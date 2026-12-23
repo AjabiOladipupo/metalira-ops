@@ -1,3 +1,4 @@
+import { WAITING_FILE_BYTES } from "@/lib/chat-files";
 import type { ChatConversation, ChatResult, ChatSummary } from "@/lib/chat-types";
 import { CHAT_PAGE, type Outgoing } from "@/lib/chat-view";
 import {
@@ -22,18 +23,20 @@ import {
 import { isStorageLow, storageEstimate } from "@/lib/offline/storage";
 
 import { chatCall, giveAnswer, SIGNED_OUT, type ChatMe } from "./chat-client";
-import type { ChatOutbox, OutboxKeeper } from "./chat-outbox";
+import { besideWords, type ChatOutbox, type OutboxKeeper } from "./chat-outbox";
 import { isRefusal, readThread, type ThreadMemory } from "./chat-read";
 
 /** Messages of a chat nobody has opened are read again after this long: one may have been removed. */
 const STALE_MS = 12 * 60 * 60_000;
 
+const LOST =
+  "The phone needed the room for clocking in, so this file wasn't kept. Delete this, then send it again.";
 const TOO_OLD = "It waited 7 days with no network. Send it now, or delete it.";
 
 /** A kept message as the outbox takes it back: one too old, or refused before, waits for the person. */
 export function fromLastTime(row: UnsentRow, now: number): Outgoing {
   const old = now - Date.parse(row.at) > UNSENT_FOR_MS;
-  const error = row.error ?? (old ? TOO_OLD : undefined);
+  const error = row.lost ? LOST : (row.error ?? (old ? TOO_OLD : undefined));
   return {
     key: row.key,
     body: row.body,
@@ -41,6 +44,9 @@ export function fromLastTime(row: UnsentRow, now: number): Outgoing {
     afterSeq: row.afterSeq,
     at: row.at,
     kept: true,
+    ...(row.file ? { file: row.file } : {}),
+    ...(row.lost ? { lost: true } : {}),
+    ...besideWords(row),
     ...(error === undefined ? { state: "waiting" } : { state: "failed", error }),
   };
 }
@@ -75,12 +81,25 @@ export class ChatPhone implements OutboxKeeper {
     );
   }
 
+  /**
+   * A small photo or voice note waits with its message (slice 14.4a). A document, a larger one, or any
+   * on a phone low on room waits only while the app is open, and the screen says so.
+   */
   async put(conversationId: string, message: Outgoing) {
+    const { file } = message;
+    if (file) {
+      const bytes = file.blob.size + (file.small?.size ?? 0);
+      if (file.kind === "document" || bytes > WAITING_FILE_BYTES) throw new Error("Not kept.");
+      if (isStorageLow(await storageEstimate())) throw new Error("No room.");
+    }
     await saveUnsent(this.me, {
       key: message.key,
       conversationId,
       title: message.title ?? "",
       body: message.body,
+      ...(file ? { file } : {}),
+      ...(message.lost ? { lost: true } : {}),
+      ...besideWords(message),
       afterSeq: message.afterSeq,
       at: message.at,
       ...(message.state === "failed" ? { error: message.error ?? "" } : {}),

@@ -678,6 +678,43 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
     `setContractVatOffSpec` lists both, so a role hiding either is refused the same way on screen
     and by a direct call. Writers are owner, super admin and the Finance pack (not Admin).
 
+## Roles that hide Leave
+
+Owner, 23 Dec 2026, asked "Shall I limit leave decisions to a person's own team when their role hides Leave?": **"Yes limit"**.
+Built on `slice/leave-hidden-role`, migration `20270108150000_leave_hidden_own_team.sql`. Found by ML.1's security review: hiding Leave
+took its pages away, while a role with Admin, HR or Operations work still reached everyone's leave through the database.
+
+- **The rule.** A custom role that hides Leave decides, cancels, changes balances for and reads the leave of the people who report to its
+  holder, and nobody else's. Built-in roles, and custom roles that show Leave, are exactly as before.
+- **Deciding.** `private.leave_can_decide_step1` and `_step2` hold it, so both decisions, cancelling, the leave list, the bulk approval, My team
+  and Lira's cards all follow. The first step for someone with no line manager stays with those who see Leave. `adjust_leave_balance` and
+  `leave_balances` have the same rule. A bulk approval, its dry run too, answers "not found" for anyone else's request, with no name,
+  type or dates, and is refused when My team is hidden as well.
+- **Reading.** One restrictive policy each on `leave_requests`, `leave_decisions`, `leave_ledger` and `leave_request_pay`. Each asks once a
+  statement whether the reader's role hides Leave; for everyone else the answer is no and nothing more runs. Exports and a person's
+  data copy read under the same policies, and their README already says that Leave isn't in them.
+- **What other parts still need.** `leave_dates` gives Timesheets who is on approved leave and when, and Payroll whose request an answer is
+  about; `leave_change_counts` gives Settings how many requests a change touches. Neither gives a type, a reason or a note, and each checks
+  the part of the app that asks. The rota keeps showing who is away, from its own function, without the type.
+- **A person's page** leaves the Leave part out for anyone outside the holder's team.
+- **Emails.** Someone whose role hides Leave isn't emailed about a request waiting for HR, or for a person with no line manager; if that
+  leaves nobody in HR, an admin or owner is. The morning email counts only their own team's first step.
+- **Who is left.** The role's form says so when hiding Leave leaves only owners and super admins for HR's decision, and that with a
+  single one nobody could decide that person's own leave. It doesn't stop the change: an owner always sees Leave.
+- **Still visible, on purpose.** With Payroll shown, leave deductions and leave pay on payslips and runs stay: that is pay.
+
+**Follow-up**, 23 Dec 2026 (`slice/leave-hidden-role-2`, migration `20270109115000_leave_hidden_followup.sql`), from the security review of #303 (no High,
+1 Medium, 4 Low; no company had a custom role yet):
+
+- **M1.** Counts by type and by day, put beside `leave_dates`, told whose leave was of which type. `leave_change_counts` gives a role that
+  hides Leave no row, and Lira's holiday, working week and leave type cards say "Your role doesn't show Leave" in place of the number.
+- **L1.** `leave_dates` answers for at most 62 days a call, and by a request's id only when it is approved. **L2.** `leave_request_pay` keeps
+  one's own rows. **L3.** `leave_day_count` follows the own-team rule.
+- **L4.** Settings, Team says who is left to decide leave before the last person in HR who does is removed or given a role that doesn't.
+- **The activity log.** An Admin role that hides Leave no longer reads its rows about leave requests, decisions, balances, leave pay and answers about leave days: they
+  carry reasons and notes, and most don't say whose they are, so they are left out whole, the role's own team's too. The rows stay in the
+  log for everyone else. A person's data copy built by an HR role that hides Leave leaves the same rows out.
+
 ## CR.5 (Lira per role)
 
 Lira for custom roles. Migration `20261205110000_custom_role_lira.sql` and the app. Built-in roles,

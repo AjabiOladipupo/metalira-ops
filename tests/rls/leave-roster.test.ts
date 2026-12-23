@@ -20,6 +20,7 @@ import { isoWeekday } from "@/lib/headcount";
 import { toPublishResult } from "@/lib/roster-publish";
 import type { Database, Json } from "@/types/db";
 
+import { needsLeaveRoom } from "./helpers/leave-room";
 import {
   adminClient,
   anonClient,
@@ -53,9 +54,6 @@ const today = lagosToday();
 /** Next Monday (never today). */
 const monday = addDays(today, 8 - isoWeekday(today));
 const day = (n: number) => addDays(monday, n);
-/** Every date the tests use stays inside this calendar year (a request lies inside one year). */
-const roomInYear =
-  day(27).slice(0, 4) === today.slice(0, 4) && addDays(today, -1).slice(0, 4) === today.slice(0, 4);
 
 async function addMember(orgId: string, user: TestUser, role: Role) {
   const { error } = await admin
@@ -313,8 +311,8 @@ describe("HR's approval opens the range's shifts", () => {
   let ids: string[];
   let requestId: string;
 
-  it("the dry run lists exactly the range's shifts and changes nothing", async () => {
-    if (!roomInYear) return;
+  it("the dry run lists exactly the range's shifts and changes nothing", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(3));
     musa = await addWorker("Musa Ibrahim");
     ids = [];
     for (let n = 0; n <= 4; n += 1) ids.push(await assigned(post.day, day(n), musa));
@@ -331,8 +329,8 @@ describe("HR's approval opens the range's shifts", () => {
     for (const r of (await rows(ids)).values()) expect(r.status).toBe("assigned");
   });
 
-  it("approving removes exactly those, on_leave, by the approver; nothing outside the range", async () => {
-    if (!roomInYear) return;
+  it("approving removes exactly those, on_leave, by the approver; nothing outside the range", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(3));
     const approved = await decideHr(requestId, "approved");
     expect(approved.error).toBeNull();
     expect((approved.data as { open_shifts: unknown[] }).open_shifts).toHaveLength(3);
@@ -353,8 +351,8 @@ describe("HR's approval opens the range's shifts", () => {
     expect(audit[0]!.n).toBe(1);
   });
 
-  it("the guard refuses an assignment onto the leave, with the dates", async () => {
-    if (!roomInYear) return;
+  it("the guard refuses an assignment onto the leave, with the dates", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(3));
     const { error } = await assign(post.night, day(2), musa);
     expect(error?.code).toBe("MLRSL");
     expect(error?.message).toMatch(/^On approved leave \d+ (to \d+ )?\w{3}/);
@@ -377,8 +375,8 @@ describe("HR's approval opens the range's shifts", () => {
     expect(direct.error?.code).toBe("MLRSL");
   });
 
-  it("the roster reads show the leave and the opened shifts to roster builders only", async () => {
-    if (!roomInYear) return;
+  it("the roster reads show the leave and the opened shifts to roster builders only", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(3));
     const leave = await ops.client.rpc("roster_leave", {
       p_organisation_id: owner.orgId,
       p_from: monday,
@@ -421,8 +419,8 @@ describe("HR's approval opens the range's shifts", () => {
 });
 
 describe("what approval leaves alone", () => {
-  it("past days and a shift today that has started stay assigned", async () => {
-    if (!roomInYear) return;
+  it("past days and a shift today that has started stay assigned", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(1), addDays(today, -1));
     const kemi = await addWorker("Kemi Ade");
     const hour = 3_600_000;
     const past = await seedAssignment(
@@ -458,8 +456,8 @@ describe("what approval leaves alone", () => {
     expect(after.get(future)!.removed_reason).toBe("on_leave");
   });
 
-  it("a declined request removes nothing", async () => {
-    if (!roomInYear) return;
+  it("a declined request removes nothing", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(5));
     const ada = await addWorker("Ada Obi");
     const a1 = await assigned(post.day, day(5), ada);
     const id = await askAndPassStep1(ada, day(5), day(5));
@@ -470,8 +468,8 @@ describe("what approval leaves alone", () => {
     expect((await assign(post.night, day(6), ada)).error).toBeNull();
   });
 
-  it("a cancelled request removes nothing and doesn't block assigning", async () => {
-    if (!roomInYear) return;
+  it("a cancelled request removes nothing and doesn't block assigning", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(5));
     const yusuf = await addWorker("Yusuf Bello");
     const a1 = await assigned(post.night, day(4), yusuf);
     const id = await askAndPassStep1(yusuf, day(4), day(5));
@@ -487,8 +485,8 @@ describe("what approval leaves alone", () => {
 });
 
 describe("copy_last_week skips approved leave", () => {
-  it("lists a worker on approved leave in the new week as skipped (MLRSL)", async () => {
-    if (!roomInYear) return;
+  it("lists a worker on approved leave in the new week as skipped (MLRSL)", async (ctx) => {
+    needsLeaveRoom(ctx, today, day(9));
     const sule = await addWorker("Sule Musa");
     // Week one: Sule on the night post Tuesday and Wednesday (no one else is on those).
     await assigned(post.night, day(1), sule);
@@ -514,7 +512,6 @@ describe("copy_last_week skips approved leave", () => {
 
 describe("decision 13: publishing never tells a leaver", () => {
   it("leaves out a worker whose employment ended, in publish and in Send notices again", async () => {
-    if (!roomInYear) return;
     const week = day(14);
     const tobi = await addWorker("Tobi Lawal");
     const bola = await addWorker("Bola Ade");
@@ -570,8 +567,8 @@ describe("decision 13: publishing never tells a leaver", () => {
 });
 
 describe("a republish doesn't tell a worker about shifts their leave opened", () => {
-  it("leaves on_leave removals out of the affected workers, other changes stay in", async () => {
-    if (!roomInYear) return;
+  it("leaves on_leave removals out of the affected workers, other changes stay in", async (ctx) => {
+    needsLeaveRoom(ctx, today, addDays(day(21), 3));
     const week = day(21);
     const funmi = await addWorker("Funmi Ade");
     const kunle = await addWorker("Kunle Bello");

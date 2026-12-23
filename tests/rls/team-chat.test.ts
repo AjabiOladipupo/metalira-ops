@@ -588,7 +588,14 @@ describe("only the people in a chat read it", () => {
          and (has_function_privilege('anon', p.oid, 'execute')
            or (n.nspname = 'public' and has_function_privilege('service_role', p.oid, 'execute')))`,
     );
-    expect(rows).toEqual([]);
+    // Slice 14.4a: the bytes of a file, which are the server's to check. None reads or sends a message,
+    // and each refuses a signed-in person by itself (chat-files.test.ts).
+    expect(rows.map((r) => r.fn.split("(")[0]).sort()).toEqual([
+      "chat_file_dropped",
+      "chat_file_ready",
+      "chat_files_swept",
+      "chat_files_to_sweep",
+    ]);
     // What a signed-in person may call in private: the wrappers' twins and the two policy helpers.
     const { rows: open } = await db.query<{ name: string }>(
       `select p.proname as name from pg_proc p where p.pronamespace = 'private'::regnamespace
@@ -1145,6 +1152,22 @@ describe("limits", () => {
       group_people: CHAT_LIMITS.groupPeople,
       group_name_chars: CHAT_LIMITS.groupNameChars,
       edit_minutes: CHAT_LIMITS.editMinutes,
+      file_bytes: CHAT_LIMITS.fileBytes,
+      small_photo_bytes: CHAT_LIMITS.smallPhotoBytes,
+      voice_seconds: CHAT_LIMITS.voiceSeconds,
+      files_a_day: CHAT_LIMITS.filesADay,
+      file_bytes_a_day: CHAT_LIMITS.fileBytesADay,
+      files_unfinished: CHAT_LIMITS.filesUnfinished,
+      company_files_unfinished: CHAT_LIMITS.companyFilesUnfinished,
+      trial_files_unfinished: CHAT_LIMITS.trialFilesUnfinished,
+      all_files_unfinished: CHAT_LIMITS.allFilesUnfinished,
+      company_files_a_day: CHAT_LIMITS.companyFilesADay,
+      removed_file_days: CHAT_LIMITS.removedFileDays,
+      mentions_a_message: CHAT_LIMITS.mentionsAMessage,
+      worker_mentions_a_message: CHAT_LIMITS.workerMentionsAMessage,
+      everyone_a_day: CHAT_LIMITS.everyoneADay,
+      reactions_a_minute: CHAT_LIMITS.reactionsAMinute,
+      reaction_signal_people: CHAT_LIMITS.reactionSignalPeople,
     });
   });
 

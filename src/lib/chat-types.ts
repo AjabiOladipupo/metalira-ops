@@ -13,6 +13,32 @@ export interface ChatState {
   state: string;
 }
 
+export type ChatFileKind = "photo" | "document" | "voice";
+
+/** Slice 14.4a: what a message says of the file it holds. The file itself is asked for apart. */
+export interface ChatFile {
+  id: string;
+  kind: ChatFileKind;
+  ext: string;
+  /** A document's own name: other people's text. */
+  name: string | null;
+  bytes: number;
+  /** The small picture's, for a photo; 0 when there is none. */
+  smallBytes: number;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+}
+
+/** Short-lived links to files, by file. One the asker may not open isn't in it. */
+export type ChatFileLinks = Record<string, string>;
+
+/** What a company's chats keep in files, and may keep. */
+export interface ChatFileSpace {
+  keptBytes: number;
+  mostBytes: number;
+}
+
 export interface ChatSummary {
   id: string;
   kind: ChatKind;
@@ -22,22 +48,69 @@ export interface ChatSummary {
   lastSeq: number;
   unread: number;
   /** The newest message the person may read. `body` is its first 140 characters, null once removed. */
-  last: { senderId: string; senderName: string; body: string | null; removed: boolean } | null;
+  last: {
+    senderId: string;
+    senderName: string;
+    body: string | null;
+    removed: boolean;
+    file?: ChatFile | null;
+  } | null;
   /** This person muted it for themselves (slice 14.3). */
   muted?: boolean;
 }
 
-export interface ChatMessage {
+export type ChatReactionKind = "ok" | "done" | "thanks" | "funny" | "sorry";
+
+/** Slice 14.4b: the message another one answers. Read from it each time, never kept with the answer. */
+export type ChatQuote =
+  | {
+      state: "shown";
+      seq: number;
+      mine: boolean;
+      name: string;
+      body: string | null;
+      file: ChatFile | null;
+    }
+  | { state: "removed"; seq: number }
+  /** From before the reader joined, or no longer kept. */
+  | { state: "earlier" };
+
+/** Someone a message names, chosen from a list and still in the chat. */
+export interface ChatMention {
+  userId: string;
+  name: string;
+}
+
+export interface ChatReaction {
+  kind: ChatReactionKind;
+  count: number;
+  mine: boolean;
+  /** The others, by name, at most 30. Null in a group too big to list its people. */
+  names: string[] | null;
+}
+
+export interface ChatExtras {
+  reply?: ChatQuote | null;
+  mentions?: ChatMention[];
+  everyone?: boolean;
+  reactions?: ChatReaction[];
+}
+
+export interface ChatMessage extends ChatExtras {
   id: string;
   seq: number;
   senderId: string;
   senderName: string;
   mine: boolean;
-  /** Null once removed. Plain text, never HTML. */
+  /** Null once removed, and for a file sent without words. Plain text, never HTML. */
   body: string | null;
+  /** Missing in a copy a phone kept from before files (14.4a). */
+  file?: ChatFile | null;
   createdAt: string;
   editedAt: string | null;
   removedAt: string | null;
+  /** A manager sent it as urgent (slice 14.5). */
+  urgent?: boolean;
 }
 
 export interface ChatMember {
@@ -85,12 +158,13 @@ export interface ChatPerson {
 /** Short-lived links to profile pictures, by login. Someone without one isn't in it. */
 export type ChatFaces = Record<string, string>;
 
-export interface SentMessage {
+export interface SentMessage extends ChatExtras {
   id: string;
   seq: number;
   createdAt: string;
   /** True when this key was already sent: the message is the first one. */
   repeated: boolean;
+  file?: ChatFile | null;
 }
 
 /** What the chat route sends: `same` when the asker already has the answer marked `have`. */

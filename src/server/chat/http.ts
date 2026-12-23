@@ -2,25 +2,35 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import type { ChatReply } from "@/lib/chat-types";
+import { after } from "next/server";
+
+import type { ChatReply, SentMessage } from "@/lib/chat-types";
 import { isCrossSiteRequest } from "@/lib/cross-site";
+import { alertKey } from "@/server/alerts/keys";
+import { sendChatAlerts } from "@/server/alerts/send";
 
 import {
   addPeopleAction,
+  cancelFileAction,
   chatFacesAction,
   createGroupAction,
   editMessageAction,
+  fileSpaceAction,
   findPeopleAction,
+  finishFileAction,
   leaveChatAction,
   listChatsAction,
   markReadAction,
   muteChatAction,
   openChatAction,
+  openFilesAction,
+  reactAction,
   readMessagesAction,
   removeMessageAction,
   removePersonAction,
   sendMessageAction,
   startDirectAction,
+  startFileAction,
 } from "./actions";
 import { chatContext, type ChatContext } from "./context";
 
@@ -46,8 +56,15 @@ const OPS = {
   send: sendMessageAction,
   edit: editMessageAction,
   remove: removeMessageAction,
+  react: reactAction,
   read: markReadAction,
   mute: muteChatAction,
+  // Slice 14.4a. The file itself goes straight to Storage: this app's server takes 4.5 MB at most.
+  "file-start": startFileAction,
+  "file-done": finishFileAction,
+  "file-cancel": cancelFileAction,
+  "file-space": fileSpaceAction,
+  files: openFilesAction,
 } as const satisfies Record<
   string,
   (input: unknown, me?: ChatContext) => Promise<ChatReply<unknown>>
@@ -58,6 +75,8 @@ const MARKED: ReadonlySet<string> = new Set(["list", "open", "messages"]);
 
 /** A message of 4,000 characters is at most 16 KB; 100 people's ids are under 4 KB. */
 const MAX_BODY_BYTES = 40_000;
+/** With a photo's small one, 64 KB, in base64. */
+const MAX_FILE_DONE_BYTES = 100_000;
 
 const answer = (body: ChatReply<unknown>, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -75,7 +94,8 @@ export async function handleChatRequest(request: Request, op: string): Promise<R
   let body: { as?: unknown; input?: unknown; have?: unknown } | null;
   try {
     const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return refuse("invalid", "That is too long to send.", 413);
+    if (text.length > (op === "file-done" ? MAX_FILE_DONE_BYTES : MAX_BODY_BYTES))
+      return refuse("invalid", "That is too long to send.", 413);
     body = JSON.parse(text) as typeof body;
   } catch {
     return refuse("invalid", "That didn't arrive whole. Try again.", 400);
@@ -87,6 +107,11 @@ export async function handleChatRequest(request: Request, op: string): Promise<R
     return refuse("signed_out", "Sign in again to use team chat.", 401);
   }
   const reply: ChatReply<unknown> = await OPS[op as keyof typeof OPS](body.input, me);
+  if (op === "send" && reply.ok && "data" in reply) {
+    // Slice 14.5: once for each message, however often its sending is repeated.
+    const sent = reply.data as SentMessage;
+    if (!sent.repeated && alertKey()) after(() => sendChatAlerts(sent.id));
+  }
   if (!MARKED.has(op) || !reply.ok || !("data" in reply)) return answer(reply);
   // Read as this person, now, before the marks are compared: "same" says only that it hasn't changed.
   const tag = createHash("sha256")

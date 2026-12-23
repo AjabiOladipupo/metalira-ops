@@ -30,7 +30,7 @@ export function mayHideLeave(day: ReviewDay, refreshed: boolean): boolean {
   return !refreshed || day.status !== "pending" || day.corrections > 0 || day.lastDecision !== null;
 }
 
-/** Whether leave_requests' own policy shows this reader the leave of everyone whose days they see. */
+/** Whether public.leave_dates (as leave_requests' own policy) shows this reader the leave of everyone whose days they see. */
 export function readsLeave(access: Access): boolean {
   return (
     hasAnyPack(access, ["owner", "super_admin", "admin", "hr"]) ||
@@ -47,15 +47,13 @@ async function leaveOf(
   const workers = [...new Set(days.map((d) => d.workerId))];
   const spans: Span[] = [];
   for (let i = 0; i < workers.length; i += 100) {
-    const { data, error } = await supabase
-      .from("leave_requests")
-      .select("worker_id, start_date, end_date")
-      .eq("organisation_id", organisationId)
-      .eq("status", "approved")
-      .in("worker_id", workers.slice(i, i + 100))
-      .lte("start_date", dates.at(-1)!)
-      .gte("end_date", dates[0]!)
-      .order("id");
+    // Dates only, so a role that shows Timesheets and hides Leave still tells leave from missing.
+    const { data, error } = await supabase.rpc("leave_dates", {
+      p_organisation_id: organisationId,
+      p_worker_ids: workers.slice(i, i + 100),
+      p_from: dates[0]!,
+      p_to: dates.at(-1)!,
+    });
     if (error) throw new Error(`Could not read leave (${error.code})`);
     for (const r of data) spans.push({ workerId: r.worker_id, from: r.start_date, to: r.end_date });
   }

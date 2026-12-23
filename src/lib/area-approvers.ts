@@ -37,6 +37,55 @@ function approves(member: ApproverCandidate, area: WaitingBankApproval["area"]):
   return member.confirmed && member.packs.some((p) => APPROVER_PACKS[area].includes(p));
 }
 
+/** Whether these packs and parts give HR's decision on anyone's leave (the last one a request needs). */
+export function decidesLeave(packs: readonly string[], areas: readonly string[] | null): boolean {
+  return (
+    packs.some((p) => ["owner", "super_admin", "admin", "hr"].includes(p)) &&
+    (areas === null || areas.includes("leave"))
+  );
+}
+
+const isTop = (m: ApproverCandidate) =>
+  m.packs.includes("owner") || m.packs.includes("super_admin");
+
+function ownersOnly(left: readonly ApproverCandidate[]): number | null {
+  const deciders = left.filter((m) => decidesLeave(m.packs, m.areas));
+  const tops = deciders.filter(isTop).length;
+  return tops === deciders.length ? tops : null;
+}
+
+/**
+ * Who is left for HR's decision on leave if the role `customRoleId` hides Leave (owner, 23 Dec 2026:
+ * such a role decides only its own team's). Null when someone else who isn't an owner or super admin
+ * decides; else how many of those there are, so the form can say so. It never blocks: an owner always
+ * sees Leave.
+ */
+export function ownersLeftForLeave(
+  customRoleId: string,
+  members: readonly ApproverCandidate[],
+): number | null {
+  return ownersOnly(members.filter((m) => m.customRoleId !== customRoleId));
+}
+
+/** The same if one person were removed, or given a role that doesn't decide leave. Null when it changes nothing. */
+export function ownersLeftWithout(
+  userId: string,
+  members: readonly ApproverCandidate[],
+): number | null {
+  const member = members.find((m) => m.userId === userId);
+  if (!member || !decidesLeave(member.packs, member.areas)) return null;
+  const left = ownersOnly(members.filter((m) => m !== member));
+  // Losing one of several owners or super admins changes nothing until a single one is left.
+  return left !== null && isTop(member) && left > 1 ? null : left;
+}
+
+/** Who decides everyone else's leave then. */
+export function leaveLeftText(owners: number): string {
+  return owners > 1
+    ? "Nobody else in HR is left to decide everyone's leave, so an owner or super admin decides it."
+    : "Nobody else in HR is left to decide everyone's leave, so the owner decides it, and nobody could decide the owner's own.";
+}
+
 /**
  * How many waiting approvals in `area` would have nobody left to approve them if the role
  * `customRoleId` hid that area.

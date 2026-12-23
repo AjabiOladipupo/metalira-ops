@@ -482,6 +482,237 @@ longer counts as a head or a boss. `private.chat_recipients` is the one rule for
 **How to check on the preview.** Settings, Company, Team chat, "Groups the app makes": turn on Places of work. As someone mapped to an office, open Chat: the
 office is at the foot of the list. Map them somewhere else and open Chat again: the old one is gone and the new one is there.
 
+## What 14.4a built
+
+23 Dec 2026, on `slice/14-4a-attachments`, migration `20270108140000_chat_attachments.sql`. The owner, 23 Dec 2026: "we should be able to send
+voice notes, files, documents, photos capped at 10mb". Reactions, mentions and quoted replies are 14.4b.
+
+- **Sending.** The paper clip adds up to 5 photos or a document; they show above the box before they go, with words if wanted. With nothing
+  written, the microphone is where Send is. One file a message. A message can hold words, a file, or both.
+- **The way in.** Vercel refuses a body over 4.5 MB, so a file goes straight to Storage. (1) `file-start`: the database checks, as the person,
+  that they may send in that chat and that there is room, and records the file. (2) The server signs an address for a holding name in the private
+  bucket `chat-files`. (3) `file-done`: the server reads the real bytes, checks and cleans them, and writes what it checked under a second name
+  that nobody was ever given an address for. The holding object is emptied, not deleted: an address works for 2 hours, and a deleted name could
+  be written again (tried on the local stack). (4) The message takes only a file checked under its own key, once. Every step may be asked again
+  on a bad network without counting or sending twice.
+- **Photos** are drawn again on the device at up to 1,600 pixels (a few hundred KB) with a small one of 320 pixels (about 15 KB). The server
+  then keeps the picture and nothing else: no place, camera, comment or colour profile. A picture chosen as a document goes as a photo.
+- **Documents:** PDF, .docx, .xlsx, .pptx, CSV and text, by what they hold and not by their name (`src/server/chat/file-check.ts`). **There is no
+  virus scanner** (a paid service). What is refused, as far as it can be seen: macros, ActiveX, OLE objects, files inside that aren't clean Office
+  files, data connections, DDE and INCLUDE fields in any part, and anything that loads from outside by itself; a PDF with JavaScript, something to
+  launch, a file inside, rich media, a form that sends itself or an XFA form, looked for in the whole file and in its packed objects; a PDF locked
+  with a password, or whose packed objects can't be read, because it can't be looked at; a CSV cell that starts a program. Ordinary links, and
+  Excel's links to other workbooks (Excel asks first), are allowed. HTML, SVG, scripts, programs, archives and old .doc, .xls and .ppt are
+  refused, with what to do instead. Every download asks first, says files aren't scanned, and is saved, never opened inside the app.
+- **A file made to be slow** can't hold anything up. The check stops at the first thing refused, with limits on what it unpacks and reads (20 MB of
+  packed PDF objects; an Office file 100 MB in all, 10 MB for one part read as words, 30 MB for all of them, 5,000 parts; a part nobody reads is
+  unpacked a little at a time and let go), counts every buffer it makes to 150 MB, and runs in a thread of its own for 4 seconds at most: stopped
+  means refused. Two at once in one copy of the server and four waiting; after that the message waits and tries again. The thread runs one string
+  kept in the repo: **after changing the check, run `node scripts/build-chat-checker.mjs`** (a unit test fails until it is).
+- **Voice notes:** up to 5 minutes (enough to explain something, short enough to be listened to), one channel at 32 kbps, about 240 KB a minute.
+  MP4 with AAC when the browser can record it, because every phone plays it; WebM with Opus otherwise, which iPhones before iOS 17.4 don't play:
+  those say so and offer to save it. The time shows while recording; cancel, or stop and listen before sending. One plays at a time, with a bar and
+  three speeds. The server walks the whole recording: one track of sound; tags, titles and padding are blanked, anything else is refused. The browser asks for the microphone at the first press only, and it is let go the moment recording stops, is cancelled, the
+  phone is put away or a call comes in (what was said so far is kept). Nothing turns speech into text.
+- **`microphone=(self)`** in the Permissions-Policy header, for every page but the admin portal and the public ID card page. Chat pages only
+  isn't possible: a page keeps the policy of the address it was first loaded from while the person moves about the app, so anyone who came
+  to a chat from Home or from signing in would have no microphone.
+- **Opening.** Asked every time, as the person: in the chat now, from the message they joined at, not removed. The address lasts 60 seconds. The
+  page holds what was opened in its memory only, and lets go of it with the message, the chat and the session. Workers' phones load small photos
+  by themselves (not with data saving on); a whole photo, a voice note and a document only on a tap, with their size shown first.
+- **Removing** a message closes its file to everyone at once. The bytes stay 7 days where nobody signed in can open them, as 14.0 keeps the
+  words, so a report made soon after still has them; then the hourly job deletes them. `private.chat_file_held()` is 14.6's place to
+  keep a reported one longer. The file's name goes with the words to `private.chat_message_history`.
+- **No network** (worker app): a photo or voice note up to 1.5 MB waits on the phone with its message, 10 MB in all, under 14.2's rules for
+  shared phones. A document waits only while the app is open. A clock-in that finds no room first deletes the saved chats, then these files; the
+  person is told. The saved copy of a chat keeps a file's name and size, never the file. A slow file never holds up words in the same chat, and
+  after 5 tries it asks the person instead of using up their data.
+- **Everything else** goes through 14.0's one check (`private.chat_caller`): off, managers only, Services, suspended, banned, paused by AP.4,
+  read-only (opens, doesn't send) and Lira. Deleting a company deletes the rows and its Storage folder; the company export leaves files out as it
+  leaves chats out. No audit row for a file sent, as for a message (owner's exception, 22 Dec 2026); a removal keeps its row, without a name.
+
+**Limits.** 10 MB a file (the app, the database and the bucket each refuse more). Production shares 1 GB of file storage between every customer
+on Supabase's free plan, so:
+
+| Limit | Now | When it is reached |
+|---|---|---|
+| A person, a day | 100 files, 50 MB | MLFI3: messages still work, try tomorrow |
+| On their way at once | 10 a person, 20 a company (5 in its trial), 40 in all | MLFI8, MLFIA: it waits and tries again |
+| A company, a day | 1,000 files | MLFI9 |
+| A company, kept | 100 MB; 25 MB in its trial | MLFI4: remove some, or ask Metalira |
+| All chat files | 300 MB | MLFI5: files can't be sent just now, messages still work |
+| All files of the app | chat stops at 750 MB | MLFI5: so chat stops first, and payslips, invoices and photos of clock-ins have the rest |
+
+A file on its way counts as 10 MB for all customers, whatever its sender said, because its address would take that much; more than was said is
+refused. One nobody sent is let go 3 hours after it was begun by an hourly job of its own (`/api/cron/chat-files`), and a phone that was away can still send it.
+
+The last three are one line of SQL (docs/OPERATIONS.md "Chat files"). Managers see their company's use in Settings, Company, Team chat, and in the
+paper clip's menu from 80%. Admin portal, System, "Chat files" shows all of it, with an alert there and on the overview from 80%. What counts is what is really in Storage, not what a browser said.
+
+**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the limits above; 5 minutes for a voice note; 5 photos at
+a time; photos always made smaller, with no "send the original"; locked PDFs refused; removed files kept 7 days (the coordinator's change from
+"at once"); documents don't wait on the phone; the notice is version 0.3, so everyone reads it once more, because a voice is new.
+
+**Accepted:** a check isn't a scan: a clever file can still get through. A person can keep a copy of what they opened, and an address copied
+in its 60 seconds works for anyone until then. A Word, Excel or PDF file keeps its author's name, and pictures
+inside it may keep where they were taken: people are told so in Help. Someone who sends the app's own requests by hand can take the 40 places for
+3 hours, and files wait meanwhile; words don't. A voice note's length is what the sender's browser said (it only moves the bar).
+
+**Review fixes** (security review of 770db82, 23 Dec 2026: 1 High, 2 Medium, 7 Low, all fixed): H1 the check's limits and its own thread; M1 the
+whole PDF is searched, any stream that may hold objects is unpacked to its own end, tags are found whatever their prefix, every part of a Word
+file is read, the main part must be in its own folder, and CSV cells are looked at; M2 the unfinished files above. L1 a file is marked given up
+before its bytes go, and only then; L2 each try has its own name for the small photo; L3 a photo is at most 4,096 pixels a side; L4 the whole
+recording is walked; L5 what is left where a file was uploaded is emptied twice over and counted; L6 a file's name is never in an address; L7
+trials have a smaller share, and the portal an alert. The reviewer's examples are tests (`tests/unit/chat-files.test.ts`), with time and memory
+measured at the full limits. One difference: names in a PDF aren't counted to 200,000, because they are no longer collected (one pass), and large real PDFs pass
+that number.
+
+**Second look** (same reviewer, d887976; fixed 23 Dec 2026). Office parts are read by a small strict reader (`file-check-xml.ts`): what two readers
+could take differently is refused (the same attribute twice, CDATA, a DOCTYPE, unknown references, a padded first line), and a field cut by a
+comment is put together again. A PDF is read piece by piece, and the two names that say a stream packs objects are refused wherever that
+reading doesn't meet them (a comment, words, another stream's bytes), so none is passed over. A CSV formula runs to the end of its line. A file on
+its way ends 3 hours after it was begun, touched or not; 5 at a time for a company in its trial. A server started with `--max-old-space-size`
+ignores the thread's own limit on memory: the count above holds in any case, and the log says so once.
+
+**A company's own Word template** (letterheads) is accepted when the document says it was kept on a computer: a drive letter, `file:///C:/…`,
+`file:///Users/…` on a Mac or a bare file name. One that could be fetched (http, ftp, a server's share, any other address, odd encodings) is refused, and so is one reached through
+a relationship under another name. A Mac's `/Volumes` is refused too: it is
+often another computer.
+
+**Ordinary files still pass:** 35 of 35, tried 23 Dec 2026 in the thread (36 to 186 ms each), none kept in the repo.
+
+| Made by | What |
+|---|---|
+| This app (@react-pdf) | An invoice, a payslip, a receipt, a service report; the people import workbook, a bank statement workbook and a CSV (made-up data) |
+| LibreOffice 24.2 | PDFs of a Word, an Excel and a PowerPoint file, and a tagged PDF/A; two .docx, one .xlsx with a chart, a picture and notes, one .pptx |
+| Chrome | A printed page with an outline, a link and a form field |
+| ReportLab, Pillow, ImageMagick, pypdf | A form with an outline, a plain page, a grey scan, a 3-page scan, a colour scan, a fax, two files joined |
+| Packed as Word and Acrobat pack them (PDF 1.5, an index with a predictor) | Three of the PDFs above, one of 10 pages |
+| xlsxwriter, openpyxl | Charts, pictures, notes, links to the web and to another workbook, drop-down lists, a table, a picture in the header |
+| python-docx, pandoc, Word's own template | Links, header and footer, contents, page number, date and mail merge fields, a picture, an embedded workbook with a chart |
+| python-pptx, pandoc, PowerPoint's own template | A chart with its table, a picture, notes, a link |
+
+Not tried: a file saved by Word, Excel or Acrobat themselves (none on this machine).
+
+**Urgent (14.5)** works with a file: `chat_send_urgent` takes one too, and a voice note recorded with Urgent on is urgent. Of several photos sent
+together only the first is urgent, because each counts against 3 an hour and one alert is enough. An alert never says that a file came.
+
+**How to check on the preview.** As the owner, turn on Team chat, open a chat, press the paper clip and send a photo and a PDF. Press the
+microphone, talk, press Stop, listen and send. In another browser, as the other person: the photo shows small and opens large, the PDF asks before
+it downloads, the voice note plays. Remove the photo: it goes from both. Try a .doc and a PDF with a password: each says what to do.
+
+## What 14.4b built
+
+23 Dec 2026, on `slice/14-4b-reactions`, migration `20270109110000_chat_replies_reactions_mentions.sql`. The owner, 23 Dec 2026: "And quote
+reply individual messages in chat".
+
+- **Replies.** Any message can be answered with a quote: Reply in its menu, or a swipe to the right on a phone (an extra, never the only way). The
+  quote (who, and the first two lines, or the kind of file) stands above the box with an X, then above the answer. Pressed, it leads to the
+  original, reading up to 1,000 older messages back, and marks it for 2 seconds. It works with a file or voice note as the answer, and with no
+  network: the phone keeps the original's number with the waiting answer, never its words.
+- **What is stored** is the original's number in the same chat (`chat_messages.reply_to_seq`), so it can't point into another chat. Its words are read
+  from it each time: an edit shows, a removal says "Message removed", and "An earlier message", with nothing else, is what someone reads who
+  joined after it, or once it is deleted after 12 months (14.6).
+- **Names.** "@" in a group offers its people; the keyboard works too. The words stay plain text; `private.chat_mentions` holds the people chosen. A name
+  typed by hand is only words. It stands out while it is in the words and the person is in the chat; after they leave it reads as words.
+  In a group too big to list (over 100), only those the list shows can be chosen. A manager names up to 20 people in a message, anyone else 5.
+- **@everyone:** managers only, 5 times a day in all their chats together. The box says what it does before it goes.
+- **Reactions:** OK, Done, Thank you, Funny and Sorry, as drawn icons with their names: no emoji in our own screens (docs/DESIGN_SYSTEM.md), though people may
+  type them in a message. One a person for each message. Pressing the count says who; in a group over 100 only managers see names, others how many. Also
+  where only managers write: it is how the others answer there. They need a network, and 30 changes a minute is the most.
+- **Telling the others.** A reaction signals the open screens of up to 25 people; in a larger chat only the message's writer, because 300 people pressing OK
+  would send 90,000 signals. One put on and off again signals once in 30 seconds. The rest see it at their next read, 2 minutes at most with the chat open.
+- **Phone alerts:** a name, @everyone or an answer to one's own message gets through a mute in a group, and nothing else: hours stay hours, and it is still 1
+  alert until the chat is read. The alert says "mentioned you", "replied to you" or "mentioned everyone", never the words. In a chat between two people a mute
+  holds, or anyone could get round it by quoting. A reaction never alerts. The alerts go 4 seconds
+  after a message, by its words then: an edit in that time decides who is named; a later one alerts nobody.
+- Never through Lira, and no row in the activity log, as for a message.
+
+**For whoever builds a copy of someone's messages, or a report (14.6):** a reply holds only its own words. Copy those, and never the original's: at
+most say that it answered a message. `chat_message_extras` is for the reader on screen only.
+
+**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the five reactions; 20 and 5 names a message (5 is the coordinator's, 23 Dec 2026); 5 times a day for @everyone and its place with
+managers only; names hidden in big groups; a mute that holds in a chat of two.
+
+**Accepted:** after someone's name is changed, older messages that name them show it as plain words. An answer to a message far back can say it is too far to
+show. A quote of a message that was changed or removed while a phone had no network shows the old words until it next reads the chat, as the message itself does.
+
+**How to check on the preview.** In a group, press the dots beside a message, then Reply, and send. On the other side, press the quote. On a phone, swipe a
+message to the right. Type "@" and choose a person; as a manager choose everyone. Press the dots and OK, then press the count.
+
+## What 14.5 built
+
+23 Dec 2026, on `slice/14-5-phone-alerts`, migration `20270108100000_phone_alerts.sql`. Rule 8 in CLAUDE.md now allows a phone alert for team
+chat and the morning brief (owner, 22 Dec 2026: "Yes to all your suggestions, build and merge"; 23 Dec 2026: "Let's continue with team chat,
+build and merge").
+
+- **What a person gets.** Me, Phone alerts in the worker app; Settings, Your account in the manager app; and a link to it in Chat. The browser's
+  question comes only when they press the button. "Ngozi Eze sent you a message", or "Ngozi Eze sent a message in Night team"; with names
+  hidden, "You have a new message". Never a word of the message. Pressing it opens that chat. It goes from the lock screen once the chat is read.
+- **One alert a chat until it is read.** None to the writer, to someone who has read it within 4 seconds, to someone who muted the chat, or on
+  a device where the app is on screen.
+- **Hours (decision 7).** A worker: from 30 minutes before a shift to 30 minutes after, or up to 2 hours after while still clocked in; or clocked in with no shift, for at most 16 hours. With no shift from 7 days ago to
+  14 days ahead: the company's working hours (Settings, Company, Team chat; 08:00 to 17:00 until an owner changes them) on their usual working
+  days, not on a public holiday or on leave. A manager: the hours and days they choose, 07:00 to 20:00 every day at first. A message
+  held back is never alerted later: the unread number is there when they open the app.
+- **Urgent.** A manager presses the bell beside the box. It comes through hours, a mute and an earlier alert. 3 an hour and 10 a day for each
+  manager, and outside a person's hours at most 3 a day from everyone together: the rest wait in Chat like any other message. The box says it may
+  not ring for everyone. Readers see "Urgent from" and the name; the activity log says how many people, never who or which chat.
+- **Sending.** After the answer to the person who wrote, in the same run (`after()`), so it never slows or fails a message. The
+  database claims who gets one, 100 people at a time, in the statement that notes they were alerted: two runs at once alert nobody twice, and a
+  message sent again alerts nobody again. Everything is asked then, not when the message was written: still in the chat, chat on, company
+  not held, sign-in still there. Who is in a chat is one rule, `private.chat_recipients`, which the live signal uses too: someone moved to another
+  site gets nothing from the old site's group, before any job has run. It goes on until everyone is told or 48 seconds are up; whoever nothing
+  reached may be told of the next message. A lost alert is lost. No package and no company in between: `src/server/alerts/web-push.ts` holds the
+  encryption (RFC 8291) and the signature (RFC 8292), tested against the standards' own examples.
+- **A device's address is a secret.** The five new tables are in the private schema: no signed-in person and no API key reads them, and no
+  export holds them. The address goes in by one function and comes out only to the server that sends. It is taken out of error reports, and no log
+  line holds one. Only four push services are ever asked, by exact host over https (`src/lib/alerts/push-hosts.ts`, and the same rule in the
+  database), and no redirect is followed.
+- **A shared phone.** A device belongs to one person and one sign-in. Signing out, a sign-in page, an accepted invite and every page someone
+  else is signed in on turn the last person's alerts off, in both apps. If one still arrives, the service worker compares its mark with whose
+  phone this is now and shows nothing. Alerts already on the lock screen go too. An ended sign-in gets none from that moment; its row goes with the daily tidy. A lost job or login takes the
+  device away at once, and so does an address the push service no longer knows. At most 5 devices a person.
+- **Service workers.** The worker app's own shows its alerts. The manager app has a second, small one at `/app/`, registered only while
+  alerts are on: it has no fetch handler and keeps no page, so it can't hold back a new version or touch `/m`.
+- **The morning brief's alert** goes the same way: "What ML.2 built" below.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. The 30 minutes around a shift, the 4 seconds, 5 devices, and a push service keeping an alert at most 30 minutes for a phone that is off.
+2. No rota means no shift from 7 days ago to 14 days ahead. A worker with a rota gets none on a day off, urgent aside.
+3. Hidden names hide the group's name too. Names show at first.
+4. Urgent comes through a mute, reaches managers outside their hours as well, and rings a person at most 3 times a day outside their hours (the
+   coordinator's decisions).
+5. Signing out turns alerts off on that device (for a manager on all of them, because it signs them out everywhere), and the person turns them on again after signing in: safer on a shared phone.
+6. Turning alerts on and off and changing the choices are in the activity log, without the device, at most 20 an hour for one person.
+7. Someone in two companies turns alerts on in each. The alert names the company, and pressing it opens Chat in the company they are in.
+8. Managers can add the app to an iPhone's home screen (`public/manager.webmanifest`), because alerts on an iPhone need it.
+
+**Phone alerts: the owner's steps.** Until these are done nothing shows and nothing is sent. The key is one secret; the public half is worked out from it.
+
+1. On the Windows PC open PowerShell and paste this. It makes the key and puts it on the clipboard; nothing is shown.
+
+   ```powershell
+   $b = New-Object byte[] 32; $r = [Security.Cryptography.RandomNumberGenerator]::Create(); $r.GetBytes($b); [Convert]::ToBase64String($b) | Set-Clipboard; Remove-Variable b, r
+   ```
+
+2. In Vercel open the project, Settings, Environment Variables, and add `PHONE_ALERTS_PRIVATE_KEY`. Paste the key as its value. Tick **Production
+   and Preview**, mark it Sensitive and save. The same key in both. Never paste it into chat, an email or a file.
+3. Copy something else, so the key leaves the clipboard. Then redeploy.
+4. Check: open Chat, press Phone alerts and turn them on. Write to yourself from another person's login, with the app closed.
+
+Changing the key later stops everyone's alerts until each person turns them on again. Change it only if it may have been seen.
+
+**How to check on the preview.** With the key set: turn alerts on as a worker inside working hours, close the app, and write from a manager's login. An
+alert comes within about 10 seconds. Write again: none. Mark one Urgent: it comes. Sign out on the phone and write again: none.
+
+**Accepted.** A phone that was off keeps the 30-minute limit but may show an alert after it was read elsewhere. Browser makers' push services see
+that a device got an alert and when, not what it says. A phone set to silent, or to save battery, may show alerts late or not at all. An
+Android phone may say the site was updated in the background when an alert for the last person arrives and nothing is shown. An urgent ring that didn't
+get through still counts as one of the person's 3 that day: giving it back could ring them more often than the limit says. When a push service
+doesn't answer, the alert counts as sent (ML.2): it may have arrived, and one missed is better than two.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text
@@ -504,3 +735,102 @@ Sources: [Realtime pricing](https://supabase.com/docs/guides/realtime/pricing),
 [how messages are counted](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages),
 [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization),
 [web push on iPhone](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## What ML.1 built
+
+23 Dec 2026, on `slice/ml-1-morning-brief`, migration `20270108120000_morning_brief.sql`. Owner, 23 Dec 2026: "Also add a feature that Lira
+sends a morning brief to people in the morning".
+
+- **What it is.** Each morning Lira tells a person what their day looks like, in the app: a card on Home ("Good morning, Ada."), and a page
+  of about 6 lines, each a link to the screen it came from (`/app/brief`, `/m/brief`). Where Chat is on it is also the first line of the chat list.
+- **No AI.** Fixed sentences over facts the app already counts (`src/lib/brief.ts`). Nothing goes to the AI service, it costs nothing to run and it
+  uses no Lira questions. The page says so.
+- **Worked out when it is opened, not sent the night before.** "In the morning" is a time: from the company's hour, on that person's working
+  days, their brief is ready until the day ends. There is no job to fail, no second copy of people's facts, and it is never out of date. The
+  one thing kept is whether a person stopped theirs and the last day they opened or dismissed one
+  (`private.morning_brief_people`, one row a person, readable by nobody signed in and not by the secret key).
+- **Managers.** Home's own "Needs you today" rows in Home's own words, late people and no-shows now, open shifts, who is on leave (first two by name,
+  never why), the last safe day for bank details within 3 days, certificates to renew in the morning email's words, and their own shift when
+  their login is linked. Each part only for someone whose screen for it opens. On the last working day before days off, open shifts cover those days.
+- **The phone app.** Today's shift and the next one (with its day when tomorrow is free), a supervisor's days and leave to decide, own days
+  rejected or waiting, leave decided since their last brief, tasks, pay day within 3 days, unread notices. No pay, address or manager's words.
+- **Working days** (`private.brief_working_days`), from the answers other slices already give: never on approved leave, planned shift or not; a
+  day with a published shift, counted on the day it starts, so a night shift that ends this morning is yesterday's; no other day for someone
+  who clocks in (12.9) and has shifts within 14 days either side; for anyone else their usual days or the company's week, not a holiday.
+- **A failed or slow read.** Home's card holds no count. On the page every part has 5 seconds; one that fails or is late is named ("Couldn't
+  check rota just now"), and "All clear" needs every one of Home's reads to have worked.
+- **Switches.** Settings, Company, Morning brief (owner only, on screen only, audited). Each person stops their own on its page, linked from Your
+  account and Me. AP.4's Lira pause and any hold on the company stop everyone's; worker Lira's pause stops the phone app's.
+
+**For phone alerts:** "What ML.2 built" below.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. No AI writes it. So the company's own Lira switch doesn't matter to it, nor does worker Lira's privacy gate.
+2. Off until an owner turns it on. 07:00, or any half hour from 05:00 to 11:00.
+3. On all plans, with or without Chat. A read-only company keeps it: it changes nothing.
+4. Managers see the first two names of people on leave; Home gives counts only. Everyone who sees a name sees it on Leave or My team already.
+5. Opening or dismissing one writes no activity log entry, as with read marks in chat: it would tell an owner who looked and when. Stopping and
+   starting do, and the switch says so.
+6. The morning email stays as it was, and the two use the same words for the same facts. Home's brief can also have what the email can't
+   count (payroll due, overdue invoices, ready to bill).
+7. Someone whose rota for a day isn't published yet, with shifts around it, gets no brief that day.
+8. The pay day is said only to someone paid through Metalira in that cycle, as "Planned for", with nothing about the run.
+9. On the phone app with no network the brief doesn't open: signed-in pages are never kept on the phone.
+
+**Security review** of a446200, 23 Dec 2026 (no High, 2 Medium, 7 Low), all fixed in the same slice:
+
+- **M1.** Someone on the phone app can stop their brief (the activity log entry was refused, and the stop with it).
+- **M2.** Who is on leave: without the Leave pages, one's own team only, and no line without a team. `private.leave_request_list` itself gave
+  the whole company's leave to an owner, admin, HR or operations role whose Leave is hidden; it now gives such a role its own reportees, as
+  a line manager's.
+- **L1 to L7.** "All clear" only with no other line and nothing failed; a pay day or holiday that can't be read says so; no open-shifts line at
+  an office one only fills for one's own team; what a tab remembers as read is by person and goes on signing out; stopping from a tab on
+  another company is refused by 13.15's check, already in place; the chats don't wait for Lira's line; the switch, Help and the data
+  copies say what the activity log shows. A read that passes its 5 seconds is left to finish by itself: the shared loaders take no stop signal.
+- The morning email's leave count for a role with Leave hidden, higher than My team's list at first, is put right with the rest of that rule in
+  docs/ROLES.md "Roles that hide Leave".
+
+**For the lawyer** (added to `docs/legal/README.md`): the last day a person opened their brief, and that Lira's name is on something no AI wrote.
+
+**How to check on the preview.** As the owner, Settings, Company, Morning brief, Managers only. On a working day after the hour, Home has Lira's
+card; read it, go back, and it is gone. Turn on Everyone and open the phone app as someone with a shift today.
+
+## What ML.2 built
+
+23 Dec 2026, on `slice/ml-2-brief-alerts`, migration `20270108130000_brief_alerts.sql`. It joins ML.1's brief and 14.5's phone alerts, under the
+owner's words for both.
+
+- **What a person gets.** "Your morning brief is ready", with the company's name for someone in more than one. Never what is in it. Pressing it
+  opens the brief, and reading the brief takes the alert off the lock screen.
+- **When.** Once a day in each company, at the later of the brief's time and the start of their hours: 30 minutes before a shift for a worker, their own
+  chosen hours for a manager. Not to someone who already opened, dismissed or stopped theirs, on a day they don't work, or while the brief is off,
+  paused or the company is on hold.
+- **Their own tick.** It follows phone alerts being on. "Tell me when my morning brief is ready" beside "Show names" leaves it out; it shows only to someone
+  who has a brief. Phone alerts are now offered to someone with a brief and no Chat too, and the brief's page links to them.
+- **The job.** `/api/cron/brief-alerts`, every 30 minutes (Vercel Pro), secret-checked and recorded on the system health page as the others.
+  So an alert can come up to 30 minutes after its time.
+- **Whose brief is ready** is one rule, `private.briefs_ready_on`, for one company and day, that only the app's own functions may ask. ML.1's
+  `morning_briefs_ready` is dropped: it named each person once, at the brief's time, and would have missed someone whose shift starts in the
+  evening. The job asks who is due now and hasn't been told today.
+- **Never twice.** The claim and the note that they were told are one statement. A send that was asked and never answered, or a gateway's that gave
+  up, counts as sent; one that never reached the push service (no address, refused, not connected in time) didn't. Only someone nothing
+  reached is asked for again, at the next run. The exception is Urgent: what got no answer, never got there or was skipped is
+  tried once more at the end of the run if there is time, under the same tag, so at worst the phone rings twice. Each run has its own connections.
+- **Fair, and it stops.** First the companies where the fewest have been told today, one person from each in turn, 100 at a time, for 48 seconds
+  at most; no send begins in the last second. A push service that doesn't answer or connect 10 times in a run isn't asked again in that run, so it can't
+  take the others' time. A device whose key nothing can be encrypted for is refused when it is saved, and deleted if one is found.
+- **Turning off.** Someone with a device that has alerts on can always turn it off, also when they have neither Chat nor a brief any more.
+
+**Follow-up.** The claim is one statement over all companies, so an error or a timeout in one company's data stops that run's alerts for all of
+them. The job's record shows the run as failed. It can wait until there are many customers.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. The tick is on at first: someone who turned phone alerts on asked to be told things.
+2. The company's name is in the alert only for someone in more than one company, as in 14.5.
+3. A night worker is told 30 minutes before the shift, in the evening, though the brief was ready in the morning.
+
+**How to check on the preview.** With 14.5's key set and the brief on for everyone at 05:00, turn phone alerts on as someone who works today, inside
+their hours, and don't open the brief. Vercel runs jobs on production only, so on a preview ask the coordinator to call the job; on production
+the alert comes within 30 minutes.

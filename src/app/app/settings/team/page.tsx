@@ -18,7 +18,12 @@ import {
 import { requireAppAccess } from "@/server/identity/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadPendingOwnerChanges } from "@/server/identity/owners";
-import { approvalsLeftWithoutApprover } from "@/lib/area-approvers";
+import {
+  approvalsLeftWithoutApprover,
+  decidesLeave,
+  ownersLeftForLeave,
+  ownersLeftWithout,
+} from "@/lib/area-approvers";
 import { loadAreaApprovalInputs } from "@/server/identity/area-members";
 import { loadCustomRoles } from "@/server/identity/custom-roles";
 import { loadTeam } from "@/server/identity/team";
@@ -63,13 +68,16 @@ async function TeamSettings() {
   // company's own roles (CR.3).
   const grantable = roleOptions(access);
   const options: Option[] = [
-    ...grantable.filter((o) => o.value !== "super_admin"),
+    ...grantable
+      .filter((o) => o.value !== "super_admin")
+      .map((o) => ({ ...o, decidesLeave: decidesLeave([o.value], null) })),
     ...(isOwner ? [{ value: "owner", label: ROLE_LABELS.owner }] : []),
     ...grantable.filter((o) => o.value === "super_admin"),
     ...customRoles.map((r) => ({
       value: customRoleValue(r.id),
       label: r.name,
       hint: `Your company's role: ${customRolePackList(r.packs)}.`,
+      decidesLeave: decidesLeave(r.packs, r.areas),
     })),
   ];
   const actor = { userId: session.user.id, access };
@@ -135,6 +143,7 @@ async function TeamSettings() {
                 photo={photos.members.get(m.membershipId)}
                 actor={actor}
                 options={options}
+                leaveOwnersLeft={ownersLeftWithout(m.userId, approvals.members)}
                 ownerActions={ownerActions}
               />
             );
@@ -172,6 +181,9 @@ async function TeamSettings() {
                       approvals.waiting,
                       approvals.members,
                     ),
+                    leave: r.packs.some((p) => p === "admin" || p === "hr")
+                      ? ownersLeftForLeave(r.id, approvals.members)
+                      : null,
                     settings: approvalsLeftWithoutApprover(
                       r.id,
                       "settings",

@@ -1,4 +1,4 @@
-import { dropChatCopies } from "./chat-store";
+import { dropChatCopies, dropWaitingFiles } from "./chat-store";
 import type { QueueDb } from "./db";
 import {
   PENDING_STATUSES,
@@ -90,14 +90,25 @@ export async function enqueue<K extends QueueKind>(
     return await save();
   } catch (error) {
     if (!noRoom(error)) throw error;
-    // A clock-in is never lost to saved chats: they go, and it is saved again.
-    // The clock-in never waits long for that, and is tried again however it went.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const enough = new Promise<void>((done) => (timer = setTimeout(done, DROP_CHATS_MS)));
-    await Promise.race([dropChatCopies().catch(() => {}), enough]);
-    clearTimeout(timer);
-    return save();
+    // A clock-in is never lost to saved chats: they go, and it is saved again. Then, if that isn't
+    // enough, photos and voice notes waiting to be sent (slice 14.4a).
+    await makeRoom(dropChatCopies);
+    try {
+      return await save();
+    } catch (again) {
+      if (!noRoom(again)) throw again;
+      await makeRoom(dropWaitingFiles);
+      return save();
+    }
   }
+}
+
+/** The clock-in never waits long for this, and is tried again however it went. */
+async function makeRoom(drop: () => Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const enough = new Promise<void>((done) => (timer = setTimeout(done, DROP_CHATS_MS)));
+  await Promise.race([drop().catch(() => {}), enough]);
+  clearTimeout(timer);
 }
 
 /** Another tab can hold a deletion up. */

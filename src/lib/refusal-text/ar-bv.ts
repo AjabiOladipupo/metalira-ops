@@ -2,6 +2,24 @@ import type { RefusalEntries } from "./types";
 
 /** MLAR to MLBV: bank files, assignments, bank-detail changes, statements, bulk people, verification. */
 export const AR_BV: RefusalEntries = {
+  MLAL0: ["Phone alerts are set on screen, not through Lira.", "", "Do it on screen."],
+  MLAL1: [
+    "This browser can't show alerts from Metalira Ops.",
+    "",
+    "Try Chrome, Edge, Firefox or Safari. On an iPhone, open the app from your home screen.",
+  ],
+  MLAL2: [
+    "Choose a start time, an end time and at least 1 day.",
+    "",
+    "Check the hours, then save again.",
+  ],
+  MLAL3: ["Only managers send urgent messages.", "A manager.", "Send it as an ordinary message."],
+  MLAL4: [
+    "You can send 3 urgent messages an hour and 10 a day.",
+    "",
+    "Delete it and send it again without Urgent.",
+  ],
+  MLAL5: ["You can change your alerts 20 times an hour.", "", "Wait an hour, then try again."],
   MLAR1: [
     "This part of the app is hidden for your role or switched off for your company.",
     "",
@@ -44,7 +62,7 @@ export const AR_BV: RefusalEntries = {
   ],
   MLAR9: [
     "You prepared or changed this run, so you can't confirm its supplementary file.",
-    "An owner, a super admin or someone in Finance who didn't prepare the run.",
+    "An owner, a super admin or someone in Finance who didn't prepare the run, or enter its workers' rent or tax records.",
     "Ask them to confirm it.",
   ],
   MLARA: [
@@ -147,7 +165,7 @@ export const AR_BV: RefusalEntries = {
   ],
   MLBF8: [
     "You prepared or changed this run, so you can't release it.",
-    "An owner, a super admin or someone in Finance who didn't prepare it.",
+    "An owner, a super admin or someone in Finance who didn't prepare it, or enter its workers' rent or tax records.",
     "Ask them to release it.",
   ],
   MLBF9: ["The bank file wasn't stored.", "", "Try again. If it keeps failing, contact support."],

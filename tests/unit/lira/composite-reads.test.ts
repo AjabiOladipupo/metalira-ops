@@ -1021,7 +1021,7 @@ describe("invoices.readiness (decision 20)", () => {
     expect(keys(out).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
     await expect(
       invoicesReadiness(readCtx("hr"), { lookup: reg.lookup, load, today: async () => "x" }),
-    ).rejects.toThrow(/can't see unbilled/);
+    ).rejects.toThrow(/can't see work not yet billed/);
   });
 });
 
@@ -1189,9 +1189,21 @@ describe("coverage.vs_contract (decision 27)", () => {
     const weeks = vi.fn(async () => ({
       weekStart: "2026-11-30",
       sites: [
-        { siteId: "s1", siteName: "Marina Tower", kind: "client" as const, week },
+        {
+          siteId: "s1",
+          siteName: "Marina Tower",
+          kind: "client" as const,
+          scope: "all" as const,
+          week,
+        },
         // Slice HO.2: an office's roster is never coverage against a contract.
-        { siteId: "o1", siteName: "Head office", kind: "office" as const, week },
+        {
+          siteId: "o1",
+          siteName: "Head office",
+          kind: "office" as const,
+          scope: "all" as const,
+          week,
+        },
       ],
     }));
     const out = await coverageVsContract(
@@ -1208,7 +1220,7 @@ describe("coverage.vs_contract (decision 27)", () => {
     // the database lists only the sites they roster), so the refusal left is Shifts off.
     await expect(
       coverageVsContract(readCtx("owner", ALL_OFF), {}, { lookup: reg.lookup, weeks }),
-    ).rejects.toThrow(/can't see the roster/);
+    ).rejects.toThrow(/can't see the rota/);
   });
 });
 

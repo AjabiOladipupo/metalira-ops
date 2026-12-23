@@ -4,6 +4,7 @@ import { CircleHelp, KeyRound, LogOut, User } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 
+import { forgetOthersAlerts } from "@/components/alerts/this-device";
 import { endChat, mayEndChat } from "@/components/chat/chat-session";
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -80,6 +81,8 @@ export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserM
           onSelect={() => {
             if (!mayEndChat()) return;
             endChat();
+            // Slice 14.5: the sign-in page does it again, in case this one closes first.
+            void forgetOthersAlerts(null).catch(() => {});
             startTransition(() => companyTab.leave(signOutAction));
           }}
         >

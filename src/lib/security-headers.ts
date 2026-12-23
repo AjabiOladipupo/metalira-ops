@@ -38,7 +38,10 @@ function origin(url: string | undefined): string | null {
 const SENTRY = "https://*.sentry.io";
 const MAPTILER = "https://api.maptiler.com";
 
-export function contentSecurityPolicy({ supabaseUrl, isDev = false }: SecurityHeaderOptions = {}): string {
+export function contentSecurityPolicy({
+  supabaseUrl,
+  isDev = false,
+}: SecurityHeaderOptions = {}): string {
   const supabase = origin(supabaseUrl);
   const supabaseWs = supabase ? supabase.replace(/^http/, "ws") : null;
   const list = (...items: (string | null | false)[]) => items.filter(Boolean).join(" ");
@@ -65,6 +68,16 @@ export function contentSecurityPolicy({ supabaseUrl, isDev = false }: SecurityHe
 }
 
 /**
+ * Slice 14.4a: voice notes in team chat need the microphone, for this app's own pages only. A page keeps
+ * the policy of the address it was first loaded from while the person moves about the app without a
+ * reload, so "chat pages only" would leave out anyone who came to a chat from Home or from signing in.
+ * The browser still asks the person, and the app asks only when they press the microphone.
+ * next.config.ts keeps it off for the admin portal and the public ID card page.
+ */
+export const PERMISSIONS = "camera=(self), geolocation=(self), microphone=(self)";
+export const PERMISSIONS_NO_MICROPHONE = "camera=(self), geolocation=(self), microphone=()";
+
+/**
  * Headers for `/:path*`. Token pages (the cancel link, the phase accept link, invites) also set
  * their own no-referrer meta, which is stricter than the Referrer-Policy here.
  */
@@ -74,7 +87,7 @@ export function securityHeaders(options: SecurityHeaderOptions = {}): SecurityHe
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
-    { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=()" },
+    { key: "Permissions-Policy", value: PERMISSIONS },
     { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy(options) },
   ];
 }

@@ -347,13 +347,32 @@ export async function loadRunsWaiting(
 // What a holiday change touches: days worked and leave on those dates
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Leave requests a change in Settings touches: numbers only (public.leave_change_counts). Nulls when
+ * the person's role hides Leave: the function gives such a role no row.
+ */
+async function leaveCounts(
+  ctx: ReadCtx,
+  of: { p_leave_type_id?: string; p_dates?: string[]; p_from?: string; p_to?: string },
+): Promise<{ waiting: number | null; approved: number | null; all: number | null } | null> {
+  const { data, error } = await ctx.supabase.rpc("leave_change_counts", {
+    p_organisation_id: ctx.organisationId,
+    ...of,
+  });
+  if (error || !data) return null;
+  const [row] = data;
+  return row
+    ? { ...row, all: row.waiting + row.approved }
+    : { waiting: null, approved: null, all: null };
+}
+
 export interface DateEffects {
   /** Timesheet days with time worked on the dates, not yet paid (pending, disputed, approved). */
   workedDays: number;
   /** Of those, days already approved. */
   approvedDays: number;
-  /** Leave requests of working-day types, waiting or approved, that cover one of the dates. */
-  leaveRequests: number;
+  /** Leave requests of working-day types, waiting or approved, that cover one of the dates; null when the role hides Leave. */
+  leaveRequests: number | null;
 }
 
 /** Counts only, as the person reads them. Null when a read is refused or fails. */
@@ -363,7 +382,7 @@ export async function loadDateEffects(
 ): Promise<DateEffects | null> {
   if (dates.length === 0) return { workedDays: 0, approvedDays: 0, leaveRequests: 0 };
   const sorted = [...new Set(dates)].sort();
-  const [lines, types, requests] = await Promise.all([
+  const [lines, leave] = await Promise.all([
     ctx.supabase
       .from("timesheet_lines")
       .select("work_date, status, worked_minutes, ot_minutes")
@@ -371,34 +390,14 @@ export async function loadDateEffects(
       .in("work_date", sorted)
       .in("status", ["pending", "disputed", "approved"])
       .limit(5000),
-    ctx.supabase
-      .from("leave_types")
-      .select("id, counting")
-      .eq("organisation_id", ctx.organisationId)
-      .limit(200),
-    ctx.supabase
-      .from("leave_requests")
-      .select("leave_type_id, start_date, end_date, status")
-      .eq("organisation_id", ctx.organisationId)
-      .lte("start_date", sorted.at(-1)!)
-      .gte("end_date", sorted[0]!)
-      .in("status", ["pending_line_manager", "pending_hr", "approved"])
-      .limit(5000),
+    leaveCounts(ctx, { p_dates: sorted }),
   ]);
-  if (lines.error || types.error || requests.error) return null;
+  if (lines.error || !leave) return null;
   const worked = (lines.data ?? []).filter((l) => l.worked_minutes + l.ot_minutes > 0);
-  const workingDayTypes = new Set(
-    (types.data ?? []).filter((t) => t.counting === "working_days").map((t) => t.id),
-  );
-  const leave = (requests.data ?? []).filter(
-    (r) =>
-      workingDayTypes.has(r.leave_type_id) &&
-      sorted.some((d) => r.start_date <= d && d <= r.end_date),
-  );
   return {
     workedDays: worked.length,
     approvedDays: worked.filter((l) => l.status === "approved").length,
-    leaveRequests: leave.length,
+    leaveRequests: leave.all,
   };
 }
 
@@ -411,8 +410,8 @@ export interface WorkWeekEffects {
   followers: number;
   /** Their timesheet days in the period, worked with no shift, on a weekday the change moves. */
   unrosteredDays: number;
-  /** Leave requests (working-day types, waiting or approved) overlapping the period. */
-  leaveRequests: number;
+  /** Leave requests (working-day types, waiting or approved) overlapping the period; null when the role hides Leave. */
+  leaveRequests: number | null;
 }
 
 export async function loadWorkWeekEffects(
@@ -420,7 +419,7 @@ export async function loadWorkWeekEffects(
   period: { start: string; end: string },
   movedWeekdays: readonly number[],
 ): Promise<WorkWeekEffects | null> {
-  const [workers, lines, types, requests] = await Promise.all([
+  const [workers, lines, leave] = await Promise.all([
     ctx.supabase
       .from("workers")
       .select("id, usual_work_days")
@@ -436,21 +435,9 @@ export async function loadWorkWeekEffects(
       .is("shift_assignment_id", null)
       .in("status", ["pending", "disputed", "approved"])
       .limit(5000),
-    ctx.supabase
-      .from("leave_types")
-      .select("id, counting")
-      .eq("organisation_id", ctx.organisationId)
-      .limit(200),
-    ctx.supabase
-      .from("leave_requests")
-      .select("worker_id, leave_type_id, start_date, end_date")
-      .eq("organisation_id", ctx.organisationId)
-      .lte("start_date", period.end)
-      .gte("end_date", period.start)
-      .in("status", ["pending_line_manager", "pending_hr", "approved"])
-      .limit(5000),
+    leaveCounts(ctx, { p_from: period.start, p_to: period.end }),
   ]);
-  if (workers.error || lines.error || types.error || requests.error) return null;
+  if (workers.error || lines.error || !leave) return null;
   const followers = new Set(
     (workers.data ?? [])
       .filter((w) => !w.usual_work_days || w.usual_work_days.length === 0)
@@ -467,16 +454,10 @@ export async function loadWorkWeekEffects(
       l.worked_minutes + l.ot_minutes > 0 &&
       moved.has(weekday(l.work_date)),
   );
-  const workingDayTypes = new Set(
-    (types.data ?? []).filter((t) => t.counting === "working_days").map((t) => t.id),
-  );
-  const leave = (requests.data ?? []).filter(
-    (r) => followers.has(r.worker_id) && workingDayTypes.has(r.leave_type_id),
-  );
   return {
     followers: followers.size,
     unrosteredDays: unrostered.length,
-    leaveRequests: leave.length,
+    leaveRequests: leave.all,
   };
 }
 
@@ -501,10 +482,10 @@ export async function loadLeaveSetupState(ctx: ReadCtx): Promise<LeaveSetupState
 export interface LeaveTypeEffects {
   /** Active employees: each gets a balance of an active type. */
   activeWorkers: number;
-  /** Requests of the type still waiting for a decision. */
-  waiting: number;
+  /** Requests of the type still waiting for a decision; null, as the next, when the role hides Leave. */
+  waiting: number | null;
   /** Approved requests of the type that end on or after the date. */
-  approvedFrom: number;
+  approvedFrom: number | null;
 }
 
 /** Counts only. Null when a read is refused or fails. */
@@ -520,19 +501,12 @@ export async function loadLeaveTypeEffects(
     .eq("status", "active");
   if (workers.error) return null;
   if (!leaveTypeId) return { activeWorkers: workers.count ?? 0, waiting: 0, approvedFrom: 0 };
-  const requests = await ctx.supabase
-    .from("leave_requests")
-    .select("status, end_date")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("leave_type_id", leaveTypeId)
-    .in("status", ["pending_line_manager", "pending_hr", "approved"])
-    .limit(5000);
-  if (requests.error) return null;
-  const rows = requests.data ?? [];
+  const leave = await leaveCounts(ctx, { p_leave_type_id: leaveTypeId, p_from: from });
+  if (!leave) return null;
   return {
     activeWorkers: workers.count ?? 0,
-    waiting: rows.filter((r) => r.status !== "approved").length,
-    approvedFrom: rows.filter((r) => r.status === "approved" && r.end_date >= from).length,
+    waiting: leave.waiting,
+    approvedFrom: leave.approved,
   };
 }
 

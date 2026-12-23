@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { CHAT_GROUP_KINDS, CHAT_GROUP_WRITERS, CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
+import { REACTION_KINDS } from "@/lib/chat-extras";
+import { chatFileMime } from "@/lib/chat-files";
 
 /** Slice 14.0: team chat's inputs. No message ever repeats what was typed. */
 
@@ -55,18 +57,91 @@ export const setCompanyChatGroupsSchema = z.strictObject({
     z.enum(CHAT_GROUP_WRITERS, "Choose who writes in each kind of group."),
   ),
 });
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose the hours.");
+/** Slice 14.5: the working hours used for phone alerts to people with no rota. */
+export const setAlertHoursSchema = z
+  .strictObject({ from: clock, to: clock })
+  .refine((v) => v.from !== v.to, "Choose a start and an end that aren't the same.");
 export const startDirectSchema = z.strictObject({ userId: person });
 export const createGroupSchema = z.strictObject({ name: groupName, userIds: people });
 export const addPeopleSchema = z.strictObject({ conversationId: chat, userIds: people });
 export const removePersonSchema = z.strictObject({ conversationId: chat, userId: person });
 export const leaveChatSchema = z.strictObject({ conversationId: chat });
+const mentions = z.array(person).max(CHAT_LIMITS.mentionsAMessage, "Name up to 20 people.");
+/** Slice 14.4b: the number of the message it answers, and whom it names. */
+const beside = {
+  replyTo: seq.min(1).optional(),
+  mentions: mentions.optional(),
+  /** A manager's, limited. */
+  everyone: z.boolean().optional(),
+};
 export const sendMessageSchema = z.strictObject({
   conversationId: chat,
   /** Made once on the device, before the first try, and kept for every resend. */
   clientKey: z.guid("Send the message again."),
   body: messageBody,
+  /** Slice 14.5: a manager's, limited: it alerts people outside their hours too. */
+  urgent: z.boolean().optional(),
+  ...beside,
 });
-export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
+/** Slice 14.4a: a message with a file, begun and checked under the same key. Its words may be empty. */
+export const sendFileSchema = z.strictObject({
+  conversationId: chat,
+  clientKey: z.guid("Send the message again."),
+  body: z.union([z.literal(""), messageBody]),
+  withFile: z.literal(true),
+  urgent: z.boolean().optional(),
+  ...beside,
+});
+const file = z.guid("Choose the file again.");
+export const startFileSchema = z
+  .strictObject({
+    conversationId: chat,
+    fileId: file,
+    kind: z.enum(["photo", "document", "voice"], "Choose a file."),
+    ext: z.string().max(8),
+    /** Cleaned on the server before it is kept. Never repeated in a refusal. */
+    name: z.string().max(1000).optional(),
+    bytes: z
+      .number()
+      .int()
+      .min(1, "That file is empty. Choose another.")
+      .max(CHAT_LIMITS.fileBytes, "A file can be up to 10 MB."),
+  })
+  .refine(
+    (v) => chatFileMime(v.kind, v.ext) !== null,
+    "That kind of file can't be sent in a chat.",
+  );
+export const finishFileSchema = z.strictObject({
+  fileId: file,
+  /** A photo's small one, in base64. */
+  small: z
+    .string()
+    .max(Math.ceil((CHAT_LIMITS.smallPhotoBytes * 4) / 3) + 4)
+    .optional(),
+  durationMs: z
+    .number()
+    .int()
+    .min(1)
+    .max((CHAT_LIMITS.voiceSeconds + 5) * 1000)
+    .optional(),
+});
+export const fileIdSchema = z.strictObject({ fileId: file });
+export const openFilesSchema = z.strictObject({
+  fileIds: z.array(file).min(1).max(50),
+  small: z.boolean().default(false),
+});
+export const editMessageSchema = z.strictObject({
+  messageId: message,
+  body: messageBody,
+  mentions: mentions.optional(),
+  everyone: z.boolean().optional(),
+});
+/** Null takes one's own back. */
+export const reactSchema = z.strictObject({
+  messageId: message,
+  kind: z.enum(REACTION_KINDS, "Choose one of the five.").nullable(),
+});
 export const removeMessageSchema = z.strictObject({ messageId: message });
 export const markChatReadSchema = z.strictObject({ conversationId: chat, seq });
 

@@ -31,6 +31,7 @@ import {
   notInFilter,
   ownWorkerIds,
 } from "@/server/lira/reads/data";
+import { within } from "@/server/brief/within";
 import { loadLeaveRequests } from "@/server/people/leave-data";
 import { PAYROLL_APPROVERS, canPreparePayroll } from "@/server/payroll/runs";
 import { BANK_CHANGE_APPROVERS } from "@/server/people/bank-changes";
@@ -133,9 +134,13 @@ export function todayPlan(
   return keys;
 }
 
-async function guarded<T>(key: TodayKey, run: () => Promise<T>): Promise<T | null> {
+async function guarded<T>(
+  key: TodayKey,
+  run: () => Promise<T>,
+  limitMs?: number,
+): Promise<T | null> {
   try {
-    return await run();
+    return await (limitMs === undefined ? run() : within(run, limitMs)); // ML.1
   } catch (e) {
     console.error(`home.today_read_failed: ${key} ${e instanceof Error ? e.name : "unknown"}`);
     return null;
@@ -417,6 +422,8 @@ export interface TodayInput {
   modules: Modules;
   payCycleStartDay: number;
   payDay: number;
+  /** Slice ML.1: a row that takes longer than this says it couldn't be checked. */
+  limitMs?: number;
 }
 
 /** The person's membership standing for approvals, from their own row. */
@@ -458,7 +465,11 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     return failedToday();
   }
   const now = new Date().toISOString();
-  const standing = await guarded("pay_runs", () => loadStanding(supabase, org, userId));
+  const standing = await guarded(
+    "pay_runs",
+    () => loadStanding(supabase, org, userId),
+    input.limitMs,
+  );
   // A failed standing read hides the approval rows as rows (fail closed) but the page says it
   // couldn't check them: the rows this person would otherwise have are shown as unavailable.
   const plan = todayPlan(access, modules, standing ?? NOT_CONFIRMED);
@@ -473,7 +484,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
         ].filter((key) => (APPROVAL_KEYS as readonly TodayKey[]).includes(key)),
       );
   const read = <T>(key: TodayKey, run: () => Promise<T>): Promise<T | null | undefined> =>
-    plan.has(key) ? guarded(key, run) : Promise.resolve(undefined);
+    plan.has(key) ? guarded(key, run, input.limitMs) : Promise.resolve(undefined);
 
   const [
     payRuns,

@@ -103,7 +103,7 @@ export const correctionSchema = z.object({
 
 /** Rule 10's refusal for a reversal, as the approver reads it. */
 export const REVERSAL_TWO_PERSON_MESSAGE =
-  "You asked for this reversal, so a different person must approve it. Ask Finance or another owner.";
+  "You asked for this reversal, so a different person must approve it. Whoever changed the run, or entered its workers' rent or tax records, can't approve it either. Ask Finance or another owner.";
 
 export const DOWNLOADED_MESSAGE =
   "The bank file was downloaded. Confirm it wasn't uploaded to the bank, or the money may be paid.";

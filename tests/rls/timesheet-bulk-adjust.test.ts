@@ -743,7 +743,8 @@ describe("review fixes: running days, runs in review and the range (money M2, L2
       [created.data!, owner.id],
     );
     const { line } = await dayMissingOut({ day: "2026-11-05" });
-    const other = await dayMissingOut();
+    // The cycle after it, which has no run: both days are fixed, so they stay 30 days apart.
+    const other = await dayMissingOut({ day: "2026-12-05" });
     const { data, error } = await bulk(owner.client, [line.id, other.line.id], {
       mode: "minutes",
       minutes: 720,

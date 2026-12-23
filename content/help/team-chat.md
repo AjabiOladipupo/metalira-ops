@@ -32,7 +32,7 @@ The people they report to are in them too. When someone moves or leaves, they st
 
 You can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.
 
-Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu.
+Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.
 
 ## Write a message
 
@@ -41,9 +41,45 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - If a message says **Not sent**, press **Try again** or **Delete**.
 - The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.
 
+## Photos, files and voice notes
+
+1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.
+2. Look at what you chose, write some words if you want, and send.
+3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.
+
+- A file can be up to 10 MB. Photos are made smaller by themselves and lose where they were taken.
+- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.
+- Files aren't scanned for viruses. Download only what you expected.
+- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.
+- Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
+
+## Answer, name and react
+
+Press the three dots beside a message:
+
+- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.
+- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.
+
+In a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.
+
+## Phone alerts
+
+Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.
+
+- An alert says who wrote, never what they wrote. You can hide the name too.
+- You get 1 alert for a chat until you read it.
+- Choose the hours and days alerts may come. What comes in outside them waits in Chat.
+- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.
+
+## Urgent messages
+
+Press the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.
+
+Urgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.
+
 ## Change or remove a message
 
-Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed.
+Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days.
 
 ## Who sees what
 

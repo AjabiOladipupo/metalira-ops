@@ -31,6 +31,14 @@ export function lastSafeBankDay(payDate: string, holidays: readonly string[]): s
   return addDays(bankFileDay(payDate, holidays), -SAFE_DAYS);
 }
 
+/** The first sentence below, alone (Lira's morning brief, slice ML.1). For a day not gone yet. */
+export function lastSafeBankDayText(today: string, payDate: string, last: string): string {
+  const pay = formatDate(payDate);
+  return today === last
+    ? `Today is the last safe day to approve bank details for the ${pay} pay day.`
+    : `Last safe day to approve bank details for the ${pay} pay day: ${formatDate(last)}.`;
+}
+
 /** The sentence every screen uses. A pay day already gone is one whose run isn't released yet. */
 export function bankCutoffText(
   today: string,
@@ -48,11 +56,7 @@ export function bankCutoffText(
     ? ` Pay day is a weekend or a holiday, so this counts from ${formatDate(fileDay)}, the last working day before it.`
     : "";
   if (today <= last) {
-    const lead =
-      today === last
-        ? `Today is the last safe day to approve bank details for the ${pay} pay day.`
-        : `Last safe day to approve bank details for the ${pay} pay day: ${formatDate(last)}.`;
-    return `${lead}${counted} A second person approves, then they wait 72 hours. Make the bank file on ${moved ? formatDate(fileDay) : "pay day"}, or approve at least ${SAFE_DAYS} days before you make it.`;
+    return `${lastSafeBankDayText(today, payDate, last)}${counted} A second person approves, then they wait 72 hours. Make the bank file on ${moved ? formatDate(fileDay) : "pay day"}, or approve at least ${SAFE_DAYS} days before you make it.`;
   }
   const ready = addDays(today, HOLD_DAYS);
   const passed = `The last safe day to approve bank details for the ${pay} pay day was ${formatDate(last)}.${counted}`;

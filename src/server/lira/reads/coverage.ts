@@ -45,7 +45,7 @@ export async function coverageVsContract(
   const lookup = deps.lookup ?? (await registryLookup());
   const rosterRead = lookup("roster.summary");
   if (!rosterRead || !(await mayRead(ctx, rosterRead))) {
-    throw new MutationError("forbidden", "Your role can't see the roster.");
+    throw new MutationError("forbidden", "Your role can't see the rota.");
   }
   const { weekStart } = coverageInput.parse(input ?? {});
   const today = await (deps.today ?? ((c) => organisationToday(c.supabase, c.organisationId)))(ctx);

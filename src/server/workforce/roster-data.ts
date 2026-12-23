@@ -710,6 +710,7 @@ export async function loadRosterSiteWeeks(
     siteId: string;
     siteName: string;
     kind: RosterSite["kind"];
+    scope: RosterScope;
     week: ReturnType<typeof buildRosterWeek>;
   }[];
 }> {
@@ -757,7 +758,13 @@ export async function loadRosterSiteWeeks(
         })),
     });
     const site = siteById.get(siteId);
-    return { siteId, siteName: site?.name ?? "", kind: site?.kind ?? "client", week };
+    return {
+      siteId,
+      siteName: site?.name ?? "",
+      kind: site?.kind ?? "client",
+      scope: site?.scope ?? "team",
+      week,
+    };
   });
   return { weekStart: start, sites: perSite };
 }

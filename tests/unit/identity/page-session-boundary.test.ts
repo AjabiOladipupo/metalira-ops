@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import { sourceFiles } from "../helpers/source-files";
 
 const PAGE_ONLY =
-  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus|loadWorkerLiraOwnState|pageWords|pageSay|workerPageWords|workerPageMessages|titleInWords|lookupWorkerAttendance|managerPageChat|workerPageChat)\b/;
+  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus|loadWorkerLiraOwnState|pageWords|pageSay|workerPageWords|workerPageMessages|titleInWords|lookupWorkerAttendance|managerPageChat|workerPageChat|myShiftsToday|managerPageBrief|workerPageBrief|managerPageBriefText|workerPageBriefText)\b/;
 
 /** The modules that define (or wrap) the page-only lookups. Each is render only for those exports. */
 const PAGE_MODULES = new Set([
@@ -35,6 +35,11 @@ const PAGE_MODULES = new Set([
   // Slice 14.1: team chat as the menu and the chat page draw it. Its calls check with getUser
   // (src/server/chat/context.ts).
   "src/server/chat/page.ts",
+  // Slice ML.1: the morning brief as a page draws it (render only).
+
+  "src/server/brief/page.ts",
+  // Slice ML.2: who can set phone alerts, as a page draws it (render only).
+  "src/server/alerts/page.ts",
   // Slice 9.6: whether a worker screen shows worker Lira, and which entry (render only).
   "src/server/lira/worker/status.ts",
   // Slice 11.1: Home's "Needs you today" list and the bell (render only).

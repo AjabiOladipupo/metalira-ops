@@ -7,6 +7,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { APP_AREAS, AREA_LABELS, type AppArea } from "@/lib/access";
+import { leaveLeftText } from "@/lib/area-approvers";
 import { areaOpenedBy } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
 import {
@@ -267,6 +268,8 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
 export interface StrandedIfHidden {
   people: number;
   settings: number;
+  /** Owners and super admins left for HR's decision on leave; null when somebody else decides too. */
+  leave: number | null;
 }
 
 function EditCustomRoleForm({
@@ -317,7 +320,9 @@ function EditCustomRoleForm({
         error={failed?.fieldErrors?.areas}
       />
       <LiraChoice idPrefix={`role-${role.id}`} current={role.liraEnabled} />
-      {strandedIfHidden.people > 0 || strandedIfHidden.settings > 0 ? (
+      {strandedIfHidden.people > 0 ||
+      strandedIfHidden.settings > 0 ||
+      strandedIfHidden.leave !== null ? (
         // CR.4 (money review M1): a warning, not a refusal.
         <div data-testid="custom-role-stranded" className="m-0 text-xs text-fg-muted">
           {strandedIfHidden.people > 0 ? (
@@ -330,6 +335,12 @@ function EditCustomRoleForm({
           {strandedIfHidden.settings > 0 ? (
             <p className="m-0">
               Hiding Settings leaves the company bank account change with no one else to approve it.
+            </p>
+          ) : null}
+          {strandedIfHidden.leave !== null ? (
+            <p className="m-0">
+              Without Leave, this role decides only its own team&apos;s leave.{" "}
+              {leaveLeftText(strandedIfHidden.leave)}
             </p>
           ) : null}
         </div>
@@ -429,7 +440,7 @@ export function CustomRoleRowView({
   role,
   isOwner,
   awaitingConfirmation = [],
-  strandedIfHidden = { people: 0, settings: 0 },
+  strandedIfHidden = { people: 0, settings: 0, leave: null },
 }: {
   role: CustomRoleRow;
   isOwner: boolean;

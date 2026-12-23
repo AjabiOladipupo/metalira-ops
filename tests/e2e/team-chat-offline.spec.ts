@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { adminClient, anonClient, pgClient } from "../rls/helpers/supabase";
+import { jpeg } from "../unit/fixtures/chat-files";
 import {
   NEEDS_SUPABASE,
   createOwner,
@@ -222,6 +223,76 @@ test("reads with no network, and a message written then goes once the app is ope
   await db.end();
   await page.goto("/m");
   await expect.poll(() => savedThreads(page), NAV).toBe("[]");
+  await context.close();
+});
+
+/** Slice 14.4a: a small photo waits as words do; a document only while the app is open. */
+test("a photo taken with no network waits on the phone and goes later, a document doesn't wait", async ({
+  browser,
+}, testInfo) => {
+  const { owner, client } = await company();
+  const peter = await invite(owner, client, "Peter", "Ade");
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    viewport: { width: 390, height: 844 },
+  });
+  let page = await context.newPage();
+  await signIn(page, peter.token);
+  const direct = await client.rpc("chat_start_direct", {
+    p_organisation_id: owner.orgId,
+    p_user_id: await userOf(peter.workerId),
+  });
+  const words = `Send me the gate ${randomUUID().slice(0, 8)}`;
+  await client.rpc("chat_send", {
+    p_organisation_id: owner.orgId,
+    p_conversation_id: direct.data!,
+    p_client_key: randomUUID(),
+    p_body: words,
+  });
+  await openChat(page);
+  await goOffline(context, page, words);
+  await page.goto("/m/chat");
+  await seen(page, "chat-row").click();
+  const attach = async (input: string, file: Parameters<Page["setInputFiles"]>[1]) => {
+    await seen(page, "chat-attach").click();
+    await page.getByTestId(input).setInputFiles(file);
+    await expect(seen(page, "chat-chosen")).toBeVisible(NAV);
+    await seen(page, "chat-send").click();
+  };
+  await attach("chat-photo-input", {
+    name: "gate.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(jpeg),
+  });
+  const waiting = seen(page, "chat-outgoing");
+  await expect(waiting).toContainText("It is saved on this phone", NAV);
+  await attach("chat-document-input", {
+    name: "Rota.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Ada, Sunday"),
+  });
+  await expect(waiting.filter({ hasText: "Rota.txt" })).toContainText("Keep the app open", NAV);
+  await waiting.filter({ hasText: "Rota.txt" }).getByTestId("chat-file-stop").click();
+  await expect(waiting).toHaveCount(1);
+  await closeApp(page);
+
+  await context.setOffline(false);
+  page = await context.newPage();
+  await page.goto("/m");
+  const sent = async () => {
+    const db = await pgClient();
+    const { rows } = await db.query<{ kind: string }>(
+      "select kind from private.chat_files where organisation_id = $1 and sent_at is not null",
+      [owner.orgId],
+    );
+    await db.end();
+    return rows.map((r) => r.kind);
+  };
+  await expect.poll(sent, NAV).toEqual(["photo"]);
+  await page.goto("/m/chat");
+  await seen(page, "chat-row").click();
+  await expect(seen(page, "chat-photo")).toHaveAttribute("data-loaded", "true", NAV);
+  await expect(seen(page, "chat-outgoing")).toHaveCount(0);
   await context.close();
 });
 

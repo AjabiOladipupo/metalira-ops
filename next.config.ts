@@ -1,13 +1,22 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
-import { securityHeaders } from "./src/lib/security-headers";
+import { PERMISSIONS_NO_MICROPHONE, securityHeaders } from "./src/lib/security-headers";
 
 // The offline queue's test sender and hooks (slice 3.4) are for the Playwright build only. A
 // Vercel build with the flag set would ship them, so it fails instead (security review M1).
 if (process.env.VERCEL && process.env.NEXT_PUBLIC_OFFLINE_TEST_SENDER) {
   throw new Error("NEXT_PUBLIC_OFFLINE_TEST_SENDER must never be set on Vercel.");
 }
+
+const SERVICE_WORKER_HEADERS = [
+  { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+  {
+    key: "Content-Security-Policy",
+    value: "default-src 'self'; script-src 'self'; worker-src 'self'",
+  },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+];
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -61,24 +70,28 @@ const nextConfig: NextConfig = {
         // to another site or a search engine, and no browser or cache keeps an old answer.
         source: "/id/:path*",
         headers: [
+          { key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE },
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
       },
       {
+        // Slice 14.4a: no voice notes in the admin portal, so no microphone.
+        source: "/admin/:path*",
+        headers: [{ key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE }],
+      },
+      {
         // The worker app's service worker (slice 3.4, built by scripts/build-sw.mjs). Never
         // cached by the browser or the CDN, so a new version is found on the next visit; its own
         // CSP limits it to this origin. Registered with scope /m (src/app/m/_components/offline).
         source: "/sw.js",
-        headers: [
-          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
-          {
-            key: "Content-Security-Policy",
-            value: "default-src 'self'; script-src 'self'; worker-src 'self'",
-          },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-        ],
+        headers: SERVICE_WORKER_HEADERS,
+      },
+      {
+        // The manager app's, for phone alerts only (slice 14.5), with scope /app/.
+        source: "/alerts-sw.js",
+        headers: SERVICE_WORKER_HEADERS,
       },
     ];
   },

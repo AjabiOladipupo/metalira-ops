@@ -237,7 +237,7 @@ export const returnRunSchema = z.object({
 
 /** Rule 10's refusal, as the approver reads it. */
 export const TWO_PERSON_MESSAGE =
-  "You prepared or changed this run, so a different person must approve it. Ask Finance or another owner.";
+  "You prepared or changed this run, so a different person must approve it. Entering a worker's rent or tax records counts as changing it. Ask Finance or another owner.";
 
 /** The refusal when the inputs changed after the run was worked out (decision 7). */
 export const INPUTS_CHANGED_MESSAGE =

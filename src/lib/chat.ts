@@ -54,6 +54,24 @@ export const CHAT_LIMITS = {
   groupPeople: 100,
   groupNameChars: 80,
   editMinutes: 15,
+  // Slice 14.4a: files.
+  fileBytes: 10 * 1024 * 1024,
+  smallPhotoBytes: 64 * 1024,
+  voiceSeconds: 300,
+  filesADay: 100,
+  fileBytesADay: 50 * 1024 * 1024,
+  filesUnfinished: 10,
+  companyFilesUnfinished: 20,
+  trialFilesUnfinished: 5,
+  allFilesUnfinished: 40,
+  companyFilesADay: 1000,
+  removedFileDays: 7,
+  // Slice 14.4b.
+  mentionsAMessage: 20,
+  workerMentionsAMessage: 5,
+  everyoneADay: 5,
+  reactionsAMinute: 30,
+  reactionSignalPeople: 25,
 } as const;
 
 /** Slice 14.3: the kinds of group the app makes and keeps up to date (`organisations.chat_groups`). */
@@ -80,6 +98,9 @@ export const CHAT_GROUP_WHO: Record<ChatGroupKind, string> = {
     "Everyone in the department and the departments under it, its head, and the people they report to.",
   project: "The project's manager and members, and everyone working on it, until it is done.",
 };
+
+/** Slice 14.5: urgent messages a manager may send. `private.phone_alert_limits()` holds the same. */
+export const URGENT_LIMITS = { anHour: 3, aDay: 10 } as const;
 
 /** What a message looks like it holds. */
 export type PrivateNumberKind = "bvn_or_nin" | "account_number" | "pension_pin";
