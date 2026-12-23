@@ -606,10 +606,10 @@ describe("only the people in a chat read it", () => {
            and w.proname = p.proname) order by 1`,
     );
     expect(open.map((r) => r.name)).toEqual([
-      "chat_report_log_hidden",
       "my_chat_ids",
       "my_chat_ids_whole",
       "my_chat_org_ids",
+      "my_chat_report_log_ids",
     ]);
   });
 
@@ -1170,6 +1170,9 @@ describe("limits", () => {
       everyone_a_day: CHAT_LIMITS.everyoneADay,
       reactions_a_minute: CHAT_LIMITS.reactionsAMinute,
       reaction_signal_people: CHAT_LIMITS.reactionSignalPeople,
+      reactions_a_day: CHAT_LIMITS.reactionsADay,
+      signal_pause_seconds: CHAT_LIMITS.signalPauseSeconds,
+      file_bytes_opened_a_day: CHAT_LIMITS.fileBytesOpenedADay,
     });
   });
 

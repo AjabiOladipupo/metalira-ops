@@ -63,6 +63,22 @@ describe("the live channel", () => {
     stop();
   });
 
+  it("refused because too many people are online: says so at once, tries less and less often, and never gives up", async () => {
+    const states: string[] = [];
+    const stop = listenToChat("u201", { onSignal: () => {}, onState: (s) => states.push(s) });
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 8; i += 1) {
+      hoisted.joins.at(-1)!.say("CHANNEL_ERROR");
+      await vi.advanceTimersByTimeAsync(30_000);
+    }
+    // "down" is what makes the open screens read by themselves every 15 seconds (use-chat-signals.ts).
+    expect(states).toEqual(["connecting", "down"]);
+    expect(hoisted.joins).toHaveLength(9);
+    hoisted.joins.at(-1)!.say("SUBSCRIBED");
+    expect(states.at(-1)).toBe("live");
+    stop();
+  });
+
   it("nowhere else in the app opens one", () => {
     const places = sourceFiles().filter(
       ({ file, text }) => file.startsWith("src/") && /\.channel\(/.test(text),

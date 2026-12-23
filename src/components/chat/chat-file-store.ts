@@ -9,10 +9,13 @@ const MOST = 50;
 /** Full photos and voice notes held at one time; the small photos are a few KB each. */
 const MOST_FULL = 12;
 
-type Ask = (fileIds: string[], small: boolean) => Promise<ChatFileLinks | null>;
+type Ask = (fileIds: string[], small: boolean) => Promise<ChatFileLinks | "too_much" | null>;
 
-/** Why a file isn't there: `gone` when the server says it isn't this person's to open now. */
-export type FileProblem = "gone" | "no_answer";
+/**
+ * Why a file isn't there: `gone` when the server says it isn't this person's to open now, `too_much` when
+ * they have opened the most for a day (slice 14.7).
+ */
+export type FileProblem = "gone" | "too_much" | "no_answer";
 
 /**
  * Slice 14.4a: the photos and voice notes a person looks at. Each is asked for as they look, by an
@@ -57,7 +60,8 @@ export class ChatFileStore {
     const { turn } = this;
     for (let i = 0; i < ids.length; i += MOST) {
       const some = ids.slice(i, i + MOST);
-      const links = await this.ask(some, true);
+      const answer = await this.ask(some, true);
+      const links = answer === "too_much" ? null : answer;
       await Promise.all(
         some.map(async (id) => {
           const blob = links?.[id] ? await this.get(links[id]) : null;
@@ -84,6 +88,7 @@ export class ChatFileStore {
     const work = (async () => {
       const links = await this.ask([id], false);
       if (!links) return "no_answer" as const;
+      if (links === "too_much") return links;
       if (!links[id]) return "gone" as const;
       const blob = await this.get(links[id]);
       if (!blob) return "no_answer" as const;
@@ -102,6 +107,7 @@ export class ChatFileStore {
   async document(id: string): Promise<Blob | FileProblem> {
     const links = await this.ask([id], false);
     if (!links) return "no_answer";
+    if (links === "too_much") return links;
     if (!links[id]) return "gone";
     const blob = await this.get(links[id]);
     return blob ? new Blob([blob], { type: "application/octet-stream" }) : "no_answer";
@@ -162,6 +168,7 @@ export const chatFileStore = (base: string, me: ChatMe, reportId?: string) =>
       : chatCall<ChatFileLinks>(base, me, "files", { fileIds, small }));
     if (result.ok) return result.data;
     // Chat, or this company, is closed to the person now: nothing of it opens.
+    if (result.code === "MLFIB") return "too_much";
     return result.code.startsWith("ML") ? {} : null;
   });
 

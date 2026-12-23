@@ -72,6 +72,10 @@ export const CHAT_LIMITS = {
   everyoneADay: 5,
   reactionsAMinute: 30,
   reactionSignalPeople: 25,
+  // Slice 14.7.
+  reactionsADay: 300,
+  signalPauseSeconds: 10,
+  fileBytesOpenedADay: 300 * 1024 * 1024,
 } as const;
 
 /** Slice 14.3: the kinds of group the app makes and keeps up to date (`organisations.chat_groups`). */

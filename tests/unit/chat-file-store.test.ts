@@ -43,6 +43,9 @@ describe("the files on screen", () => {
     );
     expect(await store.load("a")).toBe("gone");
     expect(await store.document("a")).toBe("gone");
+    const most = new ChatFileStore(async () => "too_much");
+    expect(await most.load("a")).toBe("too_much");
+    expect(await most.document("a")).toBe("too_much");
     const offline = new ChatFileStore(async () => null);
     expect(await offline.load("a")).toBe("no_answer");
     const broken = new ChatFileStore(all, async () => null);

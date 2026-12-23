@@ -48,6 +48,8 @@ export function useChatUnread(): number {
 
 /** Between two reads for the menu's number, however many messages arrive. */
 const PAUSE_MS = 3_000;
+/** Read again this often whatever comes: a full Realtime plan refuses the channel, and signals have a day's cap. */
+const EVERY_MS = 120_000;
 
 /**
  * Keeps the menu's number right on every manager page but the chat itself, which counts what it
@@ -80,7 +82,11 @@ export function ChatUnreadWatch({ organisationId, userId }: ChatMe) {
       soon();
       stop = listenToChat(userId, { onSignal: soon });
     }, 1_500);
+    const often = setInterval(() => {
+      if (document.visibilityState === "visible") soon();
+    }, EVERY_MS);
     return () => {
+      clearInterval(often);
       clearTimeout(start);
       clearTimeout(timer);
       stop();

@@ -20,6 +20,7 @@ import { useVoice, voicePlayer, type PlayProblem } from "./voice-player";
 const PLAY_PROBLEMS: Record<PlayProblem, string> = {
   no_answer: "Couldn't load it. Check your network and press play again.",
   gone: "This voice note isn't there for you any more.",
+  too_much: "You've opened 300 MB of chat files today, the most in a day. Try again tomorrow.",
   format:
     "This phone can't play this voice note. Update the phone, or save it and open it elsewhere.",
 };

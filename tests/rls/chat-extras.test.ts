@@ -513,7 +513,7 @@ describe("reactions", () => {
     expect(await signals(() => react("ada", id, null))).toEqual([]);
     expect(await signals(() => react("ada", id, "ok"))).toEqual([]);
     await db.query(
-      "update private.chat_reactions set signalled_at = now() - interval '31 seconds' where message_id = $1",
+      "update private.chat_signal_pauses set told_at = now() - interval '11 seconds' where conversation_id = (select conversation_id from public.chat_messages where id = $1)",
       [id],
     );
     expect(await signals(() => react("ada", id, "done"))).toEqual(["bola", "owner"]);

@@ -123,6 +123,7 @@ create table private.chat_report_log (
   user_id uuid not null,
   constraint chat_report_log_pkey primary key (audit_id, user_id)
 );
+create index chat_report_log_user_idx on private.chat_report_log (user_id, audit_id);
 comment on table private.chat_report_log is
   'Slice 14.6: activity log rows, and the logins each is hidden from (audit_log_select). Kept as long as the log.';
 
@@ -1015,20 +1016,21 @@ $$;
 
 revoke all on function private.chat_report_event(private.chat_reports, uuid, text, text) from public, anon, authenticated;
 
--- Whether an activity log row is about a report on this login. For audit_log_select, which every read of
--- the log follows, the company's export too. One look by key, and only for rows about reports.
-create function private.chat_report_log_hidden(p_audit_id uuid, p_uid uuid)
-returns boolean
+-- The activity log rows about a report on the caller. For audit_log_select, which every read of the log
+-- follows, the company's export too: read once a statement, never once a row (20261120110000).
+create function private.my_chat_report_log_ids()
+returns setof uuid
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (select 1 from private.chat_report_log l where l.audit_id = p_audit_id and l.user_id = p_uid)
+  select l.audit_id from private.chat_report_log l
+  where l.user_id = (select coalesce(private.session_uid(), auth.uid()))
 $$;
 
-revoke all on function private.chat_report_log_hidden(uuid, uuid) from public, anon;
-grant execute on function private.chat_report_log_hidden(uuid, uuid) to authenticated;
+revoke all on function private.my_chat_report_log_ids() from public, anon;
+grant execute on function private.my_chat_report_log_ids() to authenticated;
 
 -- The policy as it is, and one thing more.
 do $$
@@ -1037,13 +1039,12 @@ declare
 begin
   select pg_get_expr(p.polqual, p.polrelid) into v_was from pg_policy p
   where p.polrelid = 'public.audit_log'::regclass and p.polname = 'audit_log_select';
-  if v_was is null or v_was like '%chat_report_log_hidden%' then
+  if v_was is null or v_was like '%my_chat_report_log_ids%' then
     raise exception 'Expected the policy audit_log_select';
   end if;
   execute format($policy$
     alter policy audit_log_select on public.audit_log using (
-      (%s) and not (entity = 'chat_reports' and private.chat_report_log_hidden(
-        id, (select coalesce(private.session_uid(), auth.uid())))))
+      (%s) and not (entity = 'chat_reports' and id in (select private.my_chat_report_log_ids())))
   $policy$, v_was);
 end;
 $$;

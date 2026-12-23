@@ -38,6 +38,13 @@ const chatFilesSchema = z.object({
   most_bytes: count,
   company_most_bytes: count,
   trial_most_bytes: count,
+  trials_bytes: count.default(0),
+  trials_most_bytes: count.default(0),
+  // Slice 14.7. Missing between a deploy and its migration.
+  signals_today: count.default(0),
+  signals_company_today: count.default(0),
+  signals_most: count.default(1),
+  signals_company_most: count.default(1),
   going: count,
   all_bytes: count,
   all_stop_bytes: count,
@@ -48,6 +55,11 @@ export type ChatFilesHealth = z.output<typeof chatFilesSchema>;
 /** 80% of either: time to raise the limits, or to ask why (docs/OPERATIONS.md "Chat files"). */
 export const chatFilesNearlyFull = (c: ChatFilesHealth) =>
   c.bytes >= c.most_bytes * 0.8 || c.all_bytes >= c.all_stop_bytes * 0.8;
+
+/** 80% of today's live signals, for everyone or for one company: past them chat is slower, never lost. */
+export const chatSignalsNearlyOut = (c: ChatFilesHealth) =>
+  c.signals_today >= c.signals_most * 0.8 ||
+  c.signals_company_today >= c.signals_company_most * 0.8;
 
 /** Slice 14.4a: for the overview's alert. Null when it can't be read, and the page goes on without. */
 export async function loadChatFilesHealth(): Promise<ChatFilesHealth | null> {
