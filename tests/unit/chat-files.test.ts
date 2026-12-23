@@ -518,6 +518,7 @@ describe("ways round the check", () => {
     "file:///C:/Letters/Head.dotx",
     "D:\\Letters\\Caf%C3%A9 &amp; co.dotx",
     "Normal.dotm",
+    "file:///Users/ngozi/Library/Group%20Containers/UBF8T346G9.Office/Letterhead.dotx",
   ];
   const FETCHED = [
     "https://evil.test/a.dotm",
@@ -540,6 +541,15 @@ describe("ways round the check", () => {
     "C:\\a%0Ab.dotm",
     "%E0%A4%A",
     "../a.dotm",
+    "file:///Volumes/Shared/a.dotm",
+    "file:///Users/../Volumes/Shared/a.dotm",
+    "file:///Users/ngozi/%2E%2E/%2E%2E/Volumes/a.dotm",
+    "file:///Users//server/a.dotm",
+    "file:///Users/ngozi%2Fa.dotm",
+    "file:////Users/ngozi/a.dotm",
+    "file://Users/ngozi/a.dotm",
+    "file:///net/server/a.dotm",
+    "/Users/ngozi/a.dotm",
     "",
   ];
   it.each(LOCAL)("Word: made from a template kept at %s passes", async (target) => {

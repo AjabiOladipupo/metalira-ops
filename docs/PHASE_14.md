@@ -574,9 +574,10 @@ reading doesn't meet them (a comment, words, another stream's bytes), so none is
 its way ends 3 hours after it was begun, touched or not; 5 at a time for a company in its trial. A server started with `--max-old-space-size`
 ignores the thread's own limit on memory: the count above holds in any case, and the log says so once.
 
-**A company's own Word template** (letterheads) is accepted when the document says it was kept on a computer: a drive letter, `file:///C:/…` or a
-bare file name. One that could be fetched (http, ftp, a server's share, any other address, odd encodings) is refused, and so is one reached through
-a relationship under another name. A template kept in a Mac's folders is refused too: its address can't be told from a server's.
+**A company's own Word template** (letterheads) is accepted when the document says it was kept on a computer: a drive letter, `file:///C:/…`,
+`file:///Users/…` on a Mac or a bare file name. One that could be fetched (http, ftp, a server's share, any other address, odd encodings) is refused, and so is one reached through
+a relationship under another name. A Mac's `/Volumes` is refused too: it is
+often another computer.
 
 **Ordinary files still pass:** 35 of 35, tried 23 Dec 2026 in the thread (36 to 186 ms each), none kept in the repo.
 

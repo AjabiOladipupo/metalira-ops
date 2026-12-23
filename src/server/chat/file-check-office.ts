@@ -165,6 +165,8 @@ function localPath(target: string): boolean {
     return false;
   }
   if (/[\p{Cc}<>"|?*]/u.test(path)) return false;
+  // A Mac's own folders, and no way out of them: /Volumes is often another computer.
+  if (/^file:\/\/\/Users(?:\/(?!\.\.?(?:\/|$))[^\\/:]+)+$/i.test(path)) return true;
   // C:\Letters\Head.dotx, file:///C:/Letters/Head.dotx, or Head.dotx.
   return /^(?:(?:file:\/\/\/)?[a-z]:[\\/][^:]*|[^\\/:]+)$/i.test(path);
 }
