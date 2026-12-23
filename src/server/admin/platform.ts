@@ -45,6 +45,8 @@ const chatFilesSchema = z.object({
   signals_company_today: count.default(0),
   signals_most: count.default(1),
   signals_company_most: count.default(1),
+  database_bytes: count.default(0),
+  database_most_bytes: count.default(1),
   going: count,
   all_bytes: count,
   all_stop_bytes: count,
@@ -60,6 +62,10 @@ export const chatFilesNearlyFull = (c: ChatFilesHealth) =>
 export const chatSignalsNearlyOut = (c: ChatFilesHealth) =>
   c.signals_today >= c.signals_most * 0.8 ||
   c.signals_company_today >= c.signals_company_most * 0.8;
+
+/** 80% of the plan's database: at the limit the whole app stops saving. */
+export const databaseNearlyFull = (c: ChatFilesHealth) =>
+  c.database_bytes >= c.database_most_bytes * 0.8;
 
 /** Slice 14.4a: for the overview's alert. Null when it can't be read, and the page goes on without. */
 export async function loadChatFilesHealth(): Promise<ChatFilesHealth | null> {

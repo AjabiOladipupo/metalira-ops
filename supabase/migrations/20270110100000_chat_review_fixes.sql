@@ -14,14 +14,17 @@
 --    closed, or 90 days when it stays open, and at most 100 MB a company, apart from its own room.
 -- 6. Every company in its trial together: 100 MB of chat files.
 -- 7. What leavers leave: their empty one-to-one chats, blocks and readings of the notice.
+-- 8. What messages take of the database: 1 MB a login and 10 MB a company a day, every version counted.
 --
 -- Restated with the lines marked "14.7": private.chat_limits, chat_react (from 20270109110000), chat_signal (from
 -- 20270107100000), chat_add_members (from 20270103100000), chat_files_open, chat_file_bytes, chat_file_start,
 -- set_chat_file_limits, chat_files_health (from 20270108140000), set_my_morning_brief (from 20270108120000),
--- chat_signal_people, chat_create_group, chat_file_held, chat_report_open, chat_expired_guard, chat_tidy_step and
--- chat_tidy (from 20270109120000). Patched, one line each: chat_edit_message, chat_remove_message, chat_settle_stays.
+-- chat_signal_people, chat_send_urgent (from 20270109110000), chat_create_group, chat_file_held, chat_report_open, chat_expired_guard, chat_tidy_step and
+-- chat_tidy (from 20270109120000). Patched, a line or two each: chat_send, chat_edit_message, chat_remove_message,
+-- chat_settle_stays, set_company_chat.
 --
--- Refusals: MLFIB opened too much today; MLMB2 the brief switched too often; MLCHV reactions, today's most.
+-- Refusals: MLFIB opened too much today; MLMB2 the brief switched too often; MLCHV reactions, today's most; MLCHW words, today's
+-- most; MLCHX chat switched too often today.
 
 create or replace function private.chat_limits()
 returns jsonb
@@ -59,7 +62,11 @@ as $$
     -- 14.7
     'reactions_a_day', 300,
     'signal_pause_seconds', 10,
-    'file_bytes_opened_a_day', 314572800
+    'file_bytes_opened_a_day', 314572800,
+    'word_bytes_a_day', 1048576,
+    'company_word_bytes_a_day', 10485760,
+    'message_row_bytes', 500,
+    'chat_switches_a_day', 20
   )
 $$;
 
@@ -101,11 +108,23 @@ create table private.chat_file_opens (
 comment on table private.chat_file_opens is
   'Slice 14.7: bytes of chat files a login was given addresses for on its latest day. Never which files.';
 
+create table private.chat_word_days (
+  organisation_id uuid not null references public.organisations (id),
+  user_id uuid not null,
+  day date not null,
+  bytes bigint not null,
+  constraint chat_word_days_pkey primary key (user_id, organisation_id)
+);
+create index chat_word_days_day_idx on private.chat_word_days (day);
+comment on table private.chat_word_days is
+  'Slice 14.7: bytes of messages, every version, a login stored on its latest day in a company. Never which words.';
+
+alter table private.chat_word_days enable row level security;
 alter table private.chat_signal_days enable row level security;
 alter table private.chat_signal_pauses enable row level security;
 alter table private.chat_file_opens enable row level security;
-revoke all on table private.chat_signal_days, private.chat_signal_pauses, private.chat_file_opens
-  from public, anon, authenticated, service_role;
+revoke all on table private.chat_signal_days, private.chat_signal_pauses, private.chat_file_opens,
+  private.chat_word_days from public, anon, authenticated, service_role;
 
 create function private.chat_signal_most(p_name text)
 returns integer
@@ -115,13 +134,14 @@ security definer
 set search_path = ''
 as $$
   select coalesce((select s.value::integer from private.settings s where s.key = 'chat_signals_' || p_name),
-    case p_name when 'person' then 10000 when 'company' then 15000 when 'everyone' then 30000 end)
+    case p_name when 'person' then 10000 when 'company' then 15000 when 'everyone' then 30000
+      when 'database_mb' then 500 end)
 $$;
 
 revoke all on function private.chat_signal_most(text) from public, anon, authenticated;
 
 -- One line in the SQL editor, the day the plan has more room (docs/OPERATIONS.md).
-create function private.set_chat_signal_limits(p_person integer, p_company integer, p_everyone integer)
+create function private.set_chat_signal_limits(p_person integer, p_company integer, p_everyone integer, p_database_mb integer default null)
 returns void
 language plpgsql
 volatile
@@ -130,22 +150,27 @@ set search_path = ''
 as $$
 begin
   if p_person is null or p_company is null or p_everyone is null or least(p_person, p_company) < 0
-    or greatest(p_person, p_company) > p_everyone then
-    raise exception 'Give three numbers of signals a day: one login, one company, and everyone together (the largest).'
+    or greatest(p_person, p_company) > p_everyone or p_database_mb < 1 then
+    raise exception 'Give three numbers of signals a day: one login, one company, and everyone together (the largest), then if you want the plan''s database size in MB.'
       using errcode = '22023';
   end if;
   insert into private.settings (key, value)
   values ('chat_signals_person', p_person::text), ('chat_signals_company', p_company::text),
     ('chat_signals_everyone', p_everyone::text)
   on conflict (key) do update set value = excluded.value;
+  if p_database_mb is not null then
+    insert into private.settings (key, value) values ('chat_signals_database_mb', p_database_mb::text)
+    on conflict (key) do update set value = excluded.value;
+  end if;
 end;
 $$;
 
-revoke all on function private.set_chat_signal_limits(integer, integer, integer)
+revoke all on function private.set_chat_signal_limits(integer, integer, integer, integer)
   from public, anon, authenticated, service_role;
 
 -- Whether this many more signals may go today, and counts them. False: the screens read by themselves.
-create function private.chat_may_tell(p_organisation_id uuid, p_rows bigint)
+-- p_always: for someone whose access ended, so their open screens close: counted, never held back.
+create function private.chat_may_tell(p_organisation_id uuid, p_rows bigint, p_always boolean default false)
 returns boolean
 language plpgsql
 volatile
@@ -165,14 +190,16 @@ begin
   end if;
   -- Adds up the few who wrote today: no row every company would wait for. Two at once can pass a limit by
   -- what each of them sends, no more.
-  select coalesce(sum(d.sent) filter (where d.user_id = v_uid), 0),
-    coalesce(sum(d.sent) filter (where d.organisation_id = p_organisation_id), 0), coalesce(sum(d.sent), 0)
-  into v_own, v_company, v_all
-  from private.chat_signal_days d where d.day = v_day;
-  if (v_uid <> v_nobody and v_own + p_rows > private.chat_signal_most('person'))
-    or v_company + p_rows > private.chat_signal_most('company')
-    or v_all + p_rows > private.chat_signal_most('everyone') then
-    return false;
+  if not p_always then
+    select coalesce(sum(d.sent) filter (where d.user_id = v_uid), 0),
+      coalesce(sum(d.sent) filter (where d.organisation_id = p_organisation_id), 0), coalesce(sum(d.sent), 0)
+    into v_own, v_company, v_all
+    from private.chat_signal_days d where d.day = v_day;
+    if (v_uid <> v_nobody and v_own + p_rows > private.chat_signal_most('person'))
+      or v_company + p_rows > private.chat_signal_most('company')
+      or v_all + p_rows > private.chat_signal_most('everyone') then
+      return false;
+    end if;
   end if;
   -- Never waits: two at once of one login (or of the app's job) could each hold what the other needs. The
   -- second isn't counted. Sends of one login come one at a time anyway.
@@ -186,7 +213,7 @@ begin
 end;
 $$;
 
-revoke all on function private.chat_may_tell(uuid, bigint) from public, anon, authenticated;
+revoke all on function private.chat_may_tell(uuid, bigint, boolean) from public, anon, authenticated;
 
 create or replace function private.chat_signal(
   p_organisation_id uuid, p_conversation_id uuid, p_also uuid[] default '{}'
@@ -206,11 +233,14 @@ begin
     union
     select a.user_id from private.chat_people(p_organisation_id, p_also) a
   );
-  if private.chat_may_tell(p_organisation_id, cardinality(v_people)) then
-    perform realtime.send(
-      jsonb_build_object('conversation_id', p_conversation_id), 'chat', 'chat:' || u::text, true)
-    from unnest(v_people) u;
+  if not private.chat_may_tell(p_organisation_id, cardinality(v_people)) then
+    -- Someone just taken out is told all the same.
+    v_people := array(select a.user_id from private.chat_people(p_organisation_id, p_also) a);
+    perform private.chat_may_tell(p_organisation_id, cardinality(v_people), true);
   end if;
+  perform realtime.send(
+    jsonb_build_object('conversation_id', p_conversation_id), 'chat', 'chat:' || u::text, true)
+  from unnest(v_people) u;
 end;
 $$;
 
@@ -264,14 +294,47 @@ begin
   -- Only those who have ever been in a chat here have a screen that shows one.
   where exists (
     select 1 from public.chat_members s where s.organisation_id = p_organisation_id and s.user_id = u));
-  if private.chat_may_tell(p_organisation_id, cardinality(v_people)) then
-    perform realtime.send(jsonb_build_object('conversation_id', null), 'chat', 'chat:' || u::text, true)
-    from unnest(v_people) u;
-  end if;
+  perform private.chat_may_tell(p_organisation_id, cardinality(v_people), true);
+  perform realtime.send(jsonb_build_object('conversation_id', null), 'chat', 'chat:' || u::text, true)
+  from unnest(v_people) u;
 end;
 $$;
 
--- Two lines in one place each, so the rest of these stays as its own slice wrote it.
+-- What a message, or a new version of one, takes: its words and about 500 bytes for its row and indexes. Kept
+-- 12 months in the database every customer shares, so a login and a company have a day's end.
+create function private.chat_count_words(p_organisation_id uuid, p_uid uuid, p_body text)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_day date := (clock_timestamp() at time zone 'UTC')::date;
+  v_bytes bigint := coalesce(octet_length(p_body), 0) + private.chat_limit('message_row_bytes');
+  v_own bigint;
+  v_company bigint;
+begin
+  select coalesce(sum(d.bytes) filter (where d.user_id = p_uid), 0),
+    coalesce(sum(d.bytes) filter (where d.organisation_id = p_organisation_id), 0)
+  into v_own, v_company
+  from private.chat_word_days d
+  where d.day = v_day and (d.user_id = p_uid or d.organisation_id = p_organisation_id);
+  if v_own + v_bytes > private.chat_limit('word_bytes_a_day')
+    or v_company + v_bytes > private.chat_limit('company_word_bytes_a_day') then
+    raise exception 'Team chat has taken all the words it can today.' using errcode = 'MLCHW';
+  end if;
+  -- The sender's lock is held, so their own count is right.
+  insert into private.chat_word_days as d (organisation_id, user_id, day, bytes)
+  values (p_organisation_id, p_uid, v_day, v_bytes)
+  on conflict (user_id, organisation_id) do update
+  set day = excluded.day, bytes = case when d.day = excluded.day then d.bytes else 0 end + excluded.bytes;
+end;
+$$;
+
+revoke all on function private.chat_count_words(uuid, uuid, text) from public, anon, authenticated;
+
+-- A line or two in one place each, so the rest of these stays as its own slice wrote it.
 do $$
 declare
   v_patch record;
@@ -285,9 +348,31 @@ begin
       'private.chat_signal(p_organisation_id, v_msg.conversation_id);',
       'private.chat_signal_change(p_organisation_id, v_msg.conversation_id, true); -- 14.7'),
     ('private.chat_settle_stays(uuid, private.chat_place[], uuid)',
+      E'jsonb_build_array(x.conversation_id, x.user_id)) into v_changed\n  from (select * from ended union all select * from started) x;',
+      E'jsonb_build_array(x.conversation_id, x.user_id, x.gone)) into v_changed -- 14.7: whether they left\n'
+        || '  from (select *, true as gone from ended union all select *, false from started) x;'),
+    ('private.chat_settle_stays(uuid, private.chat_place[], uuid)',
       'where (x ->> 1)::uuid in (select p.user_id from private.chat_people(p_organisation_id) p);',
       E'where (x ->> 1)::uuid in (select p.user_id from private.chat_people(p_organisation_id) p)\n'
-        || '    and (select private.chat_may_tell(p_organisation_id, jsonb_array_length(v_changed))); -- 14.7')
+        || E'    -- 14.7: whoever left is told whatever the day''s count.\n'
+        || E'    and case when (x ->> 2)::boolean then (select private.chat_may_tell(p_organisation_id, (\n'
+        || E'        select count(*) from jsonb_array_elements(v_changed) y where (y ->> 2)::boolean), true))\n'
+        || E'      else (select private.chat_may_tell(p_organisation_id, (\n'
+        || E'        select count(*) from jsonb_array_elements(v_changed) y where not (y ->> 2)::boolean))) end;'),
+    ('private.chat_send(uuid, uuid, uuid, text, boolean, bigint, uuid[], boolean)',
+      'perform private.chat_check_pace(v_uid);',
+      E'perform private.chat_check_pace(v_uid);\n  perform private.chat_count_words(p_organisation_id, v_uid, v_body); -- 14.7'),
+    ('private.chat_edit_message(uuid, uuid, text, uuid[], boolean)',
+      'perform private.chat_check_pace(v_uid);',
+      E'perform private.chat_check_pace(v_uid);\n  perform private.chat_count_words(p_organisation_id, v_uid, v_body); -- 14.7'),
+    -- Each change tells everyone it shuts out, so it has a day's end of its own.
+    ('private.set_company_chat(uuid, text)',
+      'v_before := array(select p.user_id from private.chat_people(p_organisation_id) p); -- 14.6',
+      E'if (select count(*) from public.audit_log a where a.organisation_id = p_organisation_id\n'
+        || E'      and a.action = ''company.chat_changed'' and a.at > clock_timestamp() - interval ''1 day'')\n'
+        || E'    >= private.chat_limit(''chat_switches_a_day'') then -- 14.7\n'
+        || E'    raise exception ''Team chat was switched many times today.'' using errcode = ''MLCHX'';\n  end if;\n'
+        || '  v_before := array(select p.user_id from private.chat_people(p_organisation_id) p); -- 14.6')
   ) p (fn, was, now) loop
     v_def := pg_get_functiondef(v_patch.fn::regprocedure);
     if (length(v_def) - length(replace(v_def, v_patch.was, ''))) / length(v_patch.was) <> 1 then
@@ -295,6 +380,47 @@ begin
     end if;
     execute replace(v_def, v_patch.was, v_patch.now);
   end loop;
+end;
+$$;
+
+create or replace function private.chat_send_urgent(
+  p_organisation_id uuid, p_conversation_id uuid, p_client_key uuid, p_body text, p_with_file boolean,
+  p_reply_to bigint, p_mentions uuid[], p_everyone boolean -- 14.4b
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.chat_caller(p_organisation_id, true);
+  v_sent jsonb;
+begin
+  if not (select p.is_manager from private.chat_people(p_organisation_id, array[v_uid]) p) then
+    raise exception 'Only managers send urgent messages.' using errcode = 'MLAL3';
+  end if;
+  -- 14.7: before anything is stored or sent, holding the sender's lock so the count is right. One sent already
+  -- is only told of again.
+  perform private.chat_lock_sender(v_uid);
+  if not exists (select 1 from public.chat_messages m where m.sender_user_id = v_uid and m.client_key = p_client_key)
+    and ((select count(*) from private.chat_urgent u where u.sender_user_id = v_uid
+      and u.created_at > clock_timestamp() - interval '1 hour') >= private.phone_alert_limit('urgent_an_hour')
+    or (select count(*) from private.chat_urgent u where u.sender_user_id = v_uid
+      and u.created_at > clock_timestamp() - interval '1 day') >= private.phone_alert_limit('urgent_a_day')) then
+    raise exception 'You''ve sent many urgent messages. Send it without Urgent.' using errcode = 'MLAL4';
+  end if;
+  v_sent := private.chat_send(p_organisation_id, p_conversation_id, p_client_key, p_body, p_with_file, p_reply_to,
+    p_mentions, p_everyone); -- 14.4b
+  if (v_sent ->> 'repeated')::boolean then
+    return v_sent;
+  end if;
+  insert into private.chat_urgent (message_id, organisation_id, conversation_id, seq, sender_user_id)
+  values ((v_sent ->> 'id')::uuid, p_organisation_id, p_conversation_id, (v_sent ->> 'seq')::bigint, v_uid);
+  perform private.chat_audit(p_organisation_id, 'chat.urgent_sent', jsonb_build_object('people', (
+    select count(*) from private.chat_recipients(p_organisation_id, p_conversation_id) r where r <> v_uid
+  )));
+  return v_sent;
 end;
 $$;
 
@@ -657,8 +783,10 @@ as $$
       where f.ready_at is not null and f.file_deleted_at is null
         and (p_organisation_id is null or f.organisation_id = p_organisation_id)), 0)::bigint
     -- 14.7: what reports keep has its own room, and takes none of the company's.
-    - case when p_organisation_id is null then 0 else
-      coalesce((select sum(h.bytes) from private.chat_files_held(p_organisation_id) h), 0) end::bigint
+    -- Past that room they count again, and in a trial they always do.
+    - case when p_organisation_id is null or (select c.trial from private.chat_file_ceilings(p_organisation_id) c) then 0
+      else least(coalesce((select sum(h.bytes) from private.chat_files_held(p_organisation_id) h), 0),
+        private.chat_file_mb('held', 100)) end::bigint
     + coalesce((select sum(case when f.ready_at is not null or f.expired_at is not null then coalesce((o.metadata ->> 'size')::bigint, 0)
           when p_organisation_id is null then private.chat_limit('file_bytes')
           else greatest(f.declared_bytes, coalesce((o.metadata ->> 'size')::bigint, 0)) end)
@@ -861,6 +989,8 @@ as $$
       select sum(d.sent) as sent from private.chat_signal_days d
       where d.day = (clock_timestamp() at time zone 'UTC')::date group by d.organisation_id) x),
     'signals_most', private.chat_signal_most('everyone'), 'signals_company_most', private.chat_signal_most('company'),
+    'database_bytes', pg_database_size(current_database()),
+    'database_most_bytes', private.chat_signal_most('database_mb')::bigint * 1048576,
     'trials_bytes', private.chat_trials_bytes(), 'trials_most_bytes', private.chat_file_mb('trials', 100),
     'going', private.chat_files_going(null),
     'all_bytes', private.all_file_bytes(),
@@ -1071,6 +1201,8 @@ begin
       and private.chat_long_gone(n.organisation_id, n.user_id);
     delete from private.chat_signal_days d where d.day < current_date - 7;
     delete from private.chat_file_opens o where o.day < current_date - 7;
+    delete from private.chat_word_days w where w.day < current_date - 7;
+    delete from private.chat_signal_pauses p where p.told_at < clock_timestamp() - interval '1 day';
     return 0;
   elsif p_what = 'reads' then
     delete from public.chat_reads r where (r.conversation_id, r.user_id) in (
