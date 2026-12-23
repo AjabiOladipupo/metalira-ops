@@ -398,7 +398,7 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPRE: [
     "You prepared or changed this run, so you can't approve it.",
-    "An owner, a super admin or someone in Finance who didn't prepare it.",
+    "An owner, a super admin or someone in Finance who didn't prepare it, or enter its workers' rent or tax records.",
     "Ask one of them to approve it.",
   ],
   MLPRF: [

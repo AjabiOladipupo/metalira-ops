@@ -116,7 +116,7 @@ export const bankFileIdSchema = z.object({
 
 /** Rule 10 for release, as the person reads it. */
 export const RELEASE_TWO_PERSON_MESSAGE =
-  "You prepared or changed this run, so a different person must release it. Ask Finance or another owner.";
+  "You prepared or changed this run, so a different person must release it. Entering a worker's rent or tax records counts as changing it. Ask Finance or another owner.";
 
 /** Database refusals in plain English. Messages carry names, never numbers. */
 export function fromPayoutDbError(error: Pick<PostgrestError, "code" | "message">): never {

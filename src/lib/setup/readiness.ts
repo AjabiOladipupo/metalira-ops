@@ -339,7 +339,7 @@ export const PAYROLL_TEAM_RULE =
 
 /** For a team where everyone who approves could also record tax records (`approverKeepsOffTax`). */
 export const APPROVER_TAX_NOTE =
-  "The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers this year. A Finance person who only approves avoids this.";
+  "The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers. A Finance person who only approves avoids this.";
 
 /** `payroll_run_finishable`: whether the people left can still approve and release a saved run. */
 export type RunFinishable = "yes" | "no_approver" | "no_releaser";

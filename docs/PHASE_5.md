@@ -830,6 +830,25 @@ Migration `20261206000000_lw1_payroll_law.sql`; rules and sources in docs/RULES_
 - **Follow-up answers (4 Dec 2026).** Answer 5: the 20th-to-19th cycle is a valid monthly pay period when the contract states it (no change). Answer 6: a rotation's unapproved days off are now labelled "Wage adjustment: unworked days" (L2.19 already made them a negative earning, reducing gross before PAYE, pension and NHF and the cap's base, outside the cap; lines posted before keep the old label). Answer 7: leave in lieu has no 6-month bar; the pre-fill is pro rata for every leaver (a 4-month joiner with 15 days a year: 5 days, was 0), and gross misconduct forfeits only contractual leave above the statutory minimum.
 - **Changed figures.** Leave in lieu on ₦60,000 basic: 6 days ₦16,615.38 (was ₦18,000), 4 days ₦11,076.92 (was ₦12,000), 2 days ₦5,538.46, 8 days ₦22,153.85, 11 days ₦30,461.54, 1 day ₦2,769.23 (were ÷ 20). A ₦100,000 loan with ₦150,000 same-year arrears on ₦300,000: ₦50,000 taken, ₦50,000 carried (was ₦100,000 taken). Lira's minimum-wage check now compares the eval company's 12 daily and 3 hourly workers.
 
+### Rent and the second person (owner, 23 Dec 2026: "Yes, build the payroll fix and merge")
+Migration `20270109118000_payroll_rent_touchers.sql`, one condition of `private.payroll_run_touchers`. It only makes the check stricter.
+
+- **The gap.** Whoever set a worker's declared rent counted as having changed a run only when they set it in the calendar year of the run's pay
+  date. So rent set in January for a December run still open didn't count, and the same person could approve it: on payroll rules that don't ask for
+  proof of rent, that lowered the tax. No company was exposed (rules asking for proof give no relief for a declared rent).
+- **Now** the setter can't approve, release, approve a reversal or confirm a supplementary file when either is so:
+  1. they set it in the year of the run's pay date or later;
+  2. no approved run has used it yet: there is an earlier approved regular run, and none that paid this worker was worked out after the
+     rent was set. So rent set in late December counts for the run paid in January. Not for a reversal.
+- With no earlier approved run, 1 alone decides, as before. "Earlier approved run" is the one the other pay changes use
+  (`private.pay_change_authors`), and "worked out" is the run's `calculated_at`: a run approved after the rent was set but worked out before it didn't use it.
+- **What people notice.** The person who set the rent needs someone else to approve, also where the rent changed no tax. The refusal now says
+  that entering a worker's rent or tax records counts as changing the run. The run's Submit step says so earlier when nobody is left
+  (`payroll_run_finishable`), and the note about the approver no longer says "this year".
+- **Setting it again.** The latest person to change the figure is the one who counts; saving the same figure changes nothing. If one
+  person sets a rent and another changes it, the run has to be worked out again and uses the second person's.
+- Tests: `tests/rls/payroll-rent-touchers.test.ts`.
+
 ### PR.1 Payroll run tidy-ups (owner, 13 Dec 2026: "Yes, build and merge")
 Migration `20261213140000_payroll_run_tidy.sql`; branch `slice/pr-1-payroll-tidy`. Owner decisions (13 Dec 2026): (1) "give me the ability to delete a draft": a regular run in draft is discarded; (2) the adjustments added to it are discarded too ("Discard them too"), and the owner adds them again on the new run; (3) anomaly filters by kind, type and worker name, with counts, kept in the URL; (4) "Select all at once and acknowledge non-blocking anomalies".
 - **Discard a regular draft** (`discard_regular_run`, the run's Period step, "Discard this draft"): previewed, then confirmed with a reason. The run row stays (status draft with `discarded_at`, `discarded_by`, `discard_reason`, totals at ₦0), listed as Discarded, and never changes again (MLOC7, as a discarded off-cycle draft). The audit row `payroll.run_discarded` keeps what the draft would have paid and every deleted adjustment (id, worker, kind, label, amount, series and instalment).
@@ -857,7 +876,7 @@ Migration `20261213140000_payroll_run_tidy.sql`; branch `slice/pr-1-payroll-tidy
 On ops.metaliratech.com: HR, Finance and the owner on a laptop as three different people, a worker on a phone at `/m`. Set up the six workers of the golden fixture (pay rates, Lagos tax state, PFAs, rents) with a full 20 Sep–19 Oct of approved days, and leave one of them without bank details.
 1. **5.0, 5.9a** As HR, open Settings > Payroll rules: NTA 2025 v2 is in force with the PAYE bands, the adviser's figures and "Confirm with a tax adviser before the first live payroll." "Add a version" previews the figures that change.
 2. **5.9a** On the same page, ITF and turnover shows the switch; under Opening balances, "Import opening balances" with a pasted line for a worker paid elsewhere earlier in 2026 previews before it saves.
-3. **5.9a** On a worker's page, Tax and reliefs: "Declare a relief" for rent and upload the tenancy proof. Verifying it yourself is refused; as the owner, "Verify the proof". Add the NHF number: only the last 4 show. (Whoever declares or verifies a relief, or sets the NHF number, can't later approve, release or approve a reversal of a run that pays that worker this year.)
+3. **5.9a** On a worker's page, Tax and reliefs: "Declare a relief" for rent and upload the tenancy proof. Verifying it yourself is refused; as the owner, "Verify the proof". Add the NHF number: only the last 4 show. (Whoever declares or verifies a relief, or sets the NHF number, can't later approve, release or approve a reversal of a run that pays that worker this year. Setting the declared rent counts too, until an approved run has used it.)
 4. **5.2** As HR, Payroll run > "Prepare a payroll run" for October 2026: the Period step shows 20 Sep–19 Oct, pay date 25 Oct and the rule set; Timesheets lists any flagged days by site.
 5. **5.0, 5.2** Gross to net shows ₦870,000 gross, ₦55,150 PAYE, ₦69,600 pension, ₦745,250 net and ₦974,400 employer cost, with the adviser line. "Explain Musa Ibrahim" shows his PAYE of ₦5,660 step by step.
 6. **5.2** On Earnings, "Add an earning or deduction" shows the net before and after. On Anomalies, acknowledge the warnings (the missing bank details included). Submit is refused while one is open, then "Confirm and submit".
