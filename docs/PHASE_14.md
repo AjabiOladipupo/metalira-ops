@@ -726,6 +726,8 @@ could read them. No screen, help page or notice may say or suggest otherwise.
 - Anyone in a chat can report someone else's message they can read, for as long as it is kept, one removed since included. A reason from a short
   list, words if they like. One report for each message and person, 10 a day.
 - **Added back, or chat switched off, hides nothing.** Someone can report from every stay that ended in the last 7 days, in that chat again or not.
+  **Accepted limit:** in a group the app made, a stay ends when the app's job ends it, which can be after the person stopped belonging. What was
+  sent in between can still be copied into their report; none of its words reach them.
   When an owner switches chat off, or to managers only, people still employed can report what they could read until then, for 7 days.
 - **The report keeps its own copy:** the words, and each version before an edit or removal. Editing, removing or the 12 months change nothing in it.
   Only the reported message is copied, unless the reporter ticks to add up to 5 either side that they can read; the form says these can be other
