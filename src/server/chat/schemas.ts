@@ -59,6 +59,11 @@ export const setCompanyChatGroupsSchema = z.strictObject({
     z.enum(CHAT_GROUP_WRITERS, "Choose who writes in each kind of group."),
   ),
 });
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose the hours.");
+/** Slice 14.5: the working hours used for phone alerts to people with no rota. */
+export const setAlertHoursSchema = z
+  .strictObject({ from: clock, to: clock })
+  .refine((v) => v.from !== v.to, "Choose a start and an end that aren't the same.");
 export const startDirectSchema = z.strictObject({ userId: person });
 export const createGroupSchema = z.strictObject({ name: groupName, userIds: people });
 export const addPeopleSchema = z.strictObject({ conversationId: chat, userIds: people });
@@ -69,6 +74,8 @@ export const sendMessageSchema = z.strictObject({
   /** Made once on the device, before the first try, and kept for every resend. */
   clientKey: z.guid("Send the message again."),
   body: messageBody,
+  /** Slice 14.5: a manager's, limited: it alerts people outside their hours too. */
+  urgent: z.boolean().optional(),
 });
 export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
 export const removeMessageSchema = z.strictObject({ messageId: message });

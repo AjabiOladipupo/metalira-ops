@@ -81,6 +81,9 @@ export const CHAT_GROUP_WHO: Record<ChatGroupKind, string> = {
   project: "The project's manager and members, and everyone working on it, until it is done.",
 };
 
+/** Slice 14.5: urgent messages a manager may send. `private.phone_alert_limits()` holds the same. */
+export const URGENT_LIMITS = { anHour: 3, aDay: 10 } as const;
+
 /** Slice 14.6: what is wrong with a message someone reports (`private.chat_reports.reason`). */
 export const REPORT_REASONS = ["bullying", "threat", "sexual", "private_details", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];

@@ -41,6 +41,19 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - If a message says **Not sent**, press **Try again** or **Delete**.
 - The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.
 
+## Phone alerts
+
+Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.
+
+- An alert says who wrote, never what they wrote. You can hide the name too.
+- You get 1 alert for a chat until you read it.
+- Choose the hours and days alerts may come. What comes in outside them waits in Chat.
+- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.
+
+## Urgent messages
+
+Press the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.
+
 ## Change or remove a message
 
 Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed.

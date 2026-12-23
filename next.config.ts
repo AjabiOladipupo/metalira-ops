@@ -9,6 +9,15 @@ if (process.env.VERCEL && process.env.NEXT_PUBLIC_OFFLINE_TEST_SENDER) {
   throw new Error("NEXT_PUBLIC_OFFLINE_TEST_SENDER must never be set on Vercel.");
 }
 
+const SERVICE_WORKER_HEADERS = [
+  { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+  {
+    key: "Content-Security-Policy",
+    value: "default-src 'self'; script-src 'self'; worker-src 'self'",
+  },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+];
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -71,14 +80,12 @@ const nextConfig: NextConfig = {
         // cached by the browser or the CDN, so a new version is found on the next visit; its own
         // CSP limits it to this origin. Registered with scope /m (src/app/m/_components/offline).
         source: "/sw.js",
-        headers: [
-          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
-          {
-            key: "Content-Security-Policy",
-            value: "default-src 'self'; script-src 'self'; worker-src 'self'",
-          },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-        ],
+        headers: SERVICE_WORKER_HEADERS,
+      },
+      {
+        // The manager app's, for phone alerts only (slice 14.5), with scope /app/.
+        source: "/alerts-sw.js",
+        headers: SERVICE_WORKER_HEADERS,
       },
     ];
   },

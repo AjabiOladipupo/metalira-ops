@@ -7,6 +7,7 @@ export type SendCall = (input: {
   conversationId: string;
   clientKey: string;
   body: string;
+  urgent?: boolean;
 }) => Promise<ChatResult<SentMessage>>;
 
 /** Where messages wait when the app is closed: the worker's phone (slice 14.2, chat-phone.ts). */
@@ -80,7 +81,7 @@ export class ChatOutbox {
 
   add(
     conversationId: string,
-    message: Pick<Outgoing, "key" | "body" | "afterSeq" | "at" | "title">,
+    message: Pick<Outgoing, "key" | "body" | "afterSeq" | "at" | "title" | "urgent">,
   ) {
     const next: Outgoing = { ...message, state: this.online() ? "sending" : "waiting" };
     this.set(conversationId, [...this.of(conversationId), next]);
@@ -159,7 +160,12 @@ export class ChatOutbox {
       if (may && !may.ok) result = may;
       else {
         this.unchecked.delete(conversationId);
-        result = await this.send({ conversationId, clientKey: next.key, body: next.body });
+        result = await this.send({
+          conversationId,
+          clientKey: next.key,
+          body: next.body,
+          ...(next.urgent ? { urgent: true } : {}),
+        });
       }
     } catch {
       result = { ok: false, code: NO_ANSWER, message: "" };

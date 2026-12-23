@@ -2,9 +2,18 @@
 
 import { BellOff, SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
+import { clearAlert } from "@/components/alerts/this-device";
 import { Button } from "@/components/ui/button";
+import { chatTag } from "@/lib/alerts/alert";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
 import { CHAT_NOTICE_VERSION } from "@/lib/chat";
 import {
@@ -100,6 +109,8 @@ interface ChatAppProps {
   openPhone?: OpenChatPhone;
   /** The phone's copy, when the page was opened with no network. */
   saved?: SavedCopy;
+  /** ML.1: a line above the chats that isn't one, as the page drew it. */
+  pinned?: ReactNode;
 }
 
 function Chats({
@@ -109,6 +120,7 @@ function Chats({
   initial,
   today: firstToday,
   saved,
+  pinned,
   session,
 }: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
@@ -313,10 +325,12 @@ function Chats({
 
   const onRead = useCallback(
     (id: string) => {
+      // Slice 14.5: read here, so its alert goes from the lock screen.
+      void clearAlert(worker ? "m" : "app", chatTag(id));
       const list = now.current;
       if (list) show(list.map((c) => (c.id === id && c.unread > 0 ? { ...c, unread: 0 } : c)));
     },
-    [show],
+    [show, worker],
   );
 
   // The page behind a chat that fills a phone's screen doesn't scroll.
@@ -400,6 +414,7 @@ function Chats({
           ) : null}
           <UnsentMessages outbox={session.outbox} shown={new Set(chats?.map((c) => c.id))} />
           <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+            {term ? null : pinned}
             {found === null || found === undefined ? (
               error ? null : (
                 <ListRowsSkeleton />
@@ -535,6 +550,7 @@ function Chats({
             me={me}
             worker={worker}
             paused={!state.canSend}
+            canUrgent={!worker && state.canMakeGroups}
             today={today}
             session={session}
             savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { endChat, unsentChatMessages } from "@/components/chat/chat-session";
+import { forgetOthersAlerts } from "@/components/alerts/this-device";
 import { Button } from "@/components/ui/button";
 import { clearIncidentFormChoices } from "@/lib/incidents-form-cache";
 import { workerMessages } from "@/lib/messages/worker";
@@ -53,6 +54,9 @@ export function WorkerSignOutForm({
     endChat();
     const chatOwner = chatPhoneOwner();
     if (chatOwner) await deleteChatPhone(chatOwner).catch(() => {});
+    // Slice 14.5: no alert of theirs shows here again. A slow push service holds nobody up: the
+    // sign-in page does it once more.
+    await Promise.race([forgetOthersAlerts(null), new Promise((done) => setTimeout(done, 2_000))]);
     const queue = getActiveQueue();
     try {
       if (queue) await clearQueue(queue.owner);

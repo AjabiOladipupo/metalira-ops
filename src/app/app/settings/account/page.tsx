@@ -1,16 +1,23 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { FormAlert } from "@/components/form";
+import { PhoneAlerts } from "@/components/alerts/phone-alerts";
 import { ProfilePhotoEditor } from "@/components/profile-photo";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { canUnlinkGoogle, googleIdentitiesOf } from "@/lib/auth/google";
 import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { accountInitials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { loadAlertsState } from "@/server/alerts/http";
+import { alertKey } from "@/server/alerts/keys";
+import { managerPageChat } from "@/server/chat/page";
+import { managerPageBrief } from "@/server/brief/page";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
 import { loadDailyEmail } from "@/server/home/email-preference";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
@@ -88,7 +95,10 @@ async function Account({
   const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
-  const dailyEmail = await loadDailyEmail(supabase, session.active.organisationId);
+  const [dailyEmail, brief] = await Promise.all([
+    loadDailyEmail(supabase, session.active.organisationId),
+    managerPageBrief(),
+  ]);
   // The morning email is one a company: the section names the company it is about, and a link
   // from another company's email says to switch first (the switch is the company menu's).
   const companyName = session.active.organisationName;
@@ -142,6 +152,7 @@ async function Account({
           }}
         />
       </section>
+      <MyPhoneAlerts />
       <h2 className="m-0 type-h2">Ways you sign in</h2>
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
         Signed in as {email}. Steps that move money or close the company ask for your password
@@ -208,8 +219,55 @@ async function Account({
         >
           <DailyEmailForm on={dailyEmail} />
         </Way>
+        {brief?.state.state === "on" ? (
+          <Way
+            id="morning-brief"
+            title={`Lira's morning brief at ${companyName}`}
+            status={
+              brief.state.stopped
+                ? "Stopped. You can start it again on its page."
+                : `On. It is in the app, ready at ${brief.state.time} on the days you work. It isn't an email.`
+            }
+          >
+            <Button asChild variant="outline" className="h-11 self-start">
+              <Link href="/app/brief">Open the morning brief</Link>
+            </Button>
+          </Way>
+        ) : null}
       </div>
     </div>
+  );
+}
+
+/** Slice 14.5: their own phone alerts, while the server can send any and they have team chat. */
+async function MyPhoneAlerts() {
+  const key = alertKey();
+  const chat = key ? await managerPageChat() : null;
+  if (!key || !chat?.state.canRead) return null;
+  const alerts = await loadAlertsState(chat.ctx, key);
+  if (!alerts) return null;
+  const { organisationId, userId } = chat.ctx;
+  return (
+    <section
+      id="phone-alerts"
+      aria-labelledby="phone-alerts-title"
+      className="mb-8 flex scroll-mt-24 flex-col gap-4"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="phone-alerts-title" className="m-0 type-h2">
+          Phone alerts
+        </h2>
+        <p className="m-0 max-w-2xl text-sm text-fg-muted">
+          Know when someone writes to you in Chat while the app is closed, on a phone or a computer.
+        </p>
+      </div>
+      <PhoneAlerts
+        app="app"
+        me={{ organisationId, userId }}
+        publicKey={key.publicKey}
+        initial={alerts}
+      />
+    </section>
   );
 }
 
@@ -219,7 +277,7 @@ export default function Page({ searchParams }: PageProps<"/app/settings/account"
       <PageHeader
         back={{ href: "/app", label: "dashboard" }}
         title="Your account"
-        description="Your profile picture and how you sign in to Metalira Ops."
+        description="Your profile picture, phone alerts and how you sign in to Metalira Ops."
       />
       {searchParams.then((params) => (
         <Account

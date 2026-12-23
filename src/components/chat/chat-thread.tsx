@@ -48,6 +48,7 @@ export function ChatThread({
   me,
   worker,
   paused,
+  canUrgent,
   today,
   session,
   titleHint,
@@ -65,6 +66,8 @@ export function ChatThread({
   worker: boolean;
   /** The company is read-only: every chat reads and none sends. */
   paused: boolean;
+  /** A manager, who may mark a message urgent (slice 14.5). */
+  canUrgent: boolean;
   today: string;
   session: ChatSession;
   /** The name from the list, shown until the chat itself is read. */
@@ -221,6 +224,7 @@ export function ChatThread({
               createdAt: saved.createdAt,
               editedAt: null,
               removedAt: null,
+              ...(sent.urgent ? { urgent: true } : {}),
             },
           ]),
         };
@@ -357,7 +361,7 @@ export function ChatThread({
     setDraft(drafts.get(id) ?? "");
   }
 
-  async function submit(text: string) {
+  async function submit(text: string, urgent: boolean) {
     setNotice(null);
     if (!editing) {
       stick.current = true;
@@ -369,6 +373,7 @@ export function ChatThread({
         body: text,
         afterSeq: newestSeq,
         at: new Date().toISOString(),
+        ...(urgent ? { urgent } : {}),
       });
       return;
     }
@@ -616,7 +621,8 @@ export function ChatThread({
         <ChatComposer
           draft={draft}
           onDraft={changeDraft}
-          onSend={(text) => void submit(text)}
+          onSend={(text, urgent) => void submit(text, urgent)}
+          canUrgent={canUrgent}
           editing={editing !== null}
           onCancelEdit={stopEditing}
           busy={saving}

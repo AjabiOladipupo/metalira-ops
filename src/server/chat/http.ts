@@ -2,8 +2,12 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import type { ChatReply } from "@/lib/chat-types";
+import { after } from "next/server";
+
+import type { ChatReply, SentMessage } from "@/lib/chat-types";
 import { isCrossSiteRequest } from "@/lib/cross-site";
+import { alertKey } from "@/server/alerts/keys";
+import { sendChatAlerts } from "@/server/alerts/send";
 
 import {
   actOnReportAction,
@@ -106,6 +110,11 @@ export async function handleChatRequest(request: Request, op: string): Promise<R
     return refuse("signed_out", "Sign in again to use team chat.", 401);
   }
   const reply: ChatReply<unknown> = await OPS[op as keyof typeof OPS](body.input, me);
+  if (op === "send" && reply.ok && "data" in reply) {
+    // Slice 14.5: once for each message, however often its sending is repeated.
+    const sent = reply.data as SentMessage;
+    if (!sent.repeated && alertKey()) after(() => sendChatAlerts(sent.id));
+  }
   if (!MARKED.has(op) || !reply.ok || !("data" in reply)) return answer(reply);
   // Read as this person, now, before the marks are compared: "same" says only that it hasn't changed.
   const tag = createHash("sha256")

@@ -1264,6 +1264,10 @@ begin
     if exists (select 1 from public.chat_messages m where m.id = old.message_id and m.created_at < v_cut) then
       return old;
     end if;
+  elsif tg_table_name = 'chat_urgent' then
+    if exists (select 1 from public.chat_messages m where m.id = old.message_id and m.created_at < v_cut) then
+      return old;
+    end if;
   elsif tg_table_name = 'chat_members' then
     if old.left_at < v_cut then
       return old;
@@ -1293,7 +1297,7 @@ declare
   v_table text;
 begin
   foreach v_table in array array['public.chat_conversations', 'public.chat_members', 'public.chat_messages',
-    'public.chat_reads', 'private.chat_message_history'] loop
+    'public.chat_reads', 'private.chat_message_history', 'private.chat_urgent'] loop
     execute format('drop trigger %I on %s', split_part(v_table, '.', 2) || '_guard_delete', v_table);
     execute format(
       'create trigger %I before delete on %s for each row
@@ -1342,6 +1346,7 @@ begin
       where m.created_at < v_cut and m.organisation_id in (select private.chat_tidy_companies())
       order by m.created_at limit p_limit
       for update of m skip locked);
+    delete from private.chat_urgent u where u.message_id = any (v_ids); -- 14.5's
     -- What goes no longer counts as unread for those who never opened it.
     insert into public.chat_reads as r (organisation_id, conversation_id, user_id, read_seq)
     select s.organisation_id, s.conversation_id, s.user_id, x.seq
@@ -1376,6 +1381,7 @@ begin
         and not exists (select 1 from public.chat_messages m where m.conversation_id = c.id)
       limit p_limit);
     delete from public.chat_mutes q where q.conversation_id = any (v_ids);
+    delete from private.chat_alerts a where a.conversation_id = any (v_ids); -- 14.5's
     delete from public.chat_reads r where r.conversation_id = any (v_ids);
     delete from public.chat_conversations c where c.id = any (v_ids);
   elsif p_what = 'reports' then
