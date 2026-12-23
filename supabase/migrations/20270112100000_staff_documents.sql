@@ -281,4 +281,2171 @@ begin
 end;
 $patch$;
 
+-- =============================================================================================
+-- Part B. Staff documents
+-- =============================================================================================
+--
+-- Who opens a paper:
+--   owner; super admin and HR (never one on their own record);
+--   admin and ops manager: ordinary types. Of a restricted one they learn that it is on file and when
+--   it expires, only through person_documents and staff_documents, never from the table;
+--   a line manager: their own team's, when an ordinary type says so;
+--   the person: their own, unless the type is "HR only";
+--   Finance, Metalira support and Lira: none.
+-- A withdrawn paper opens for nobody. Its file belongs to the new entry, if it was moved.
+--
+-- The bucket has no policy for anyone signed in. open_worker_document checks the person and writes the
+-- audit row; the server then streams the file itself (src/server/people/staff-document-file.ts).
+--
+-- No file name is stored: scans are named after people, and a file can turn out to be somebody else's.
+-- History is added to, never rewritten: a paper is corrected by a new entry with a reason.
+--
+-- Error codes: MLSD0 never through Lira; MLSD1 history is never edited or deleted; MLSD2 not found or
+-- not open for that any more; MLSD3 the type or the person can't be used; MLSD4 the file; MLSD5 dates;
+-- MLSD6 a limit; MLSD7 one's own record; MLSD8 how many files a change opens has to be seen; MLSD9 the
+-- person wasn't asked for it.
+
+create function private.staff_documents_not_lira()
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if private.from_lira_card()
+    or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'Staff documents are handled on screen, not through Lira.' using errcode = 'MLSD0';
+  end if;
+end;
+$$;
+
+-- Any change to history, by any writer. The delete of a closed company passes (9.2).
+create function private.staff_documents_history()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'Staff documents are kept as history: nothing here is edited or deleted.'
+    using errcode = 'MLSD1';
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 1. document_types
+-- ---------------------------------------------------------------------------------------------
+
+create table public.document_types (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  name text not null
+    constraint document_types_name_text check (
+      name = btrim(name) and char_length(name) between 1 and 60
+      and name !~ '[\x01-\x1f\x7f-\x9f<>]' and name !~* '(://|www\.)'
+      and not private.has_personal_number(name)
+    ),
+  -- Only the owner, a super admin and HR open it.
+  restricted boolean not null default true,
+  -- Nor does the person it is about, except in a copy of their own data.
+  hr_only boolean not null default false,
+  -- Line managers open their own team's.
+  manager_reads boolean not null default false,
+  needs_expiry boolean not null default false,
+  required_of text not null default 'nobody'
+    constraint document_types_required_of_value check (
+      required_of in ('nobody', 'everyone', 'categories', 'departments')
+    ),
+  required_categories public.worker_category[] not null default '{}',
+  -- Each with the departments under it (12.6).
+  required_department_ids uuid[] not null default '{}',
+  warn_days integer not null default 30
+    constraint document_types_warn_days_range check (warn_days between 1 and 180),
+  status text not null default 'active'
+    constraint document_types_status_value check (status in ('active', 'archived')),
+  created_at timestamptz not null default now(),
+  created_by uuid not null,
+  updated_at timestamptz not null default now(),
+  constraint document_types_organisation_id_id_key unique (organisation_id, id),
+  constraint document_types_hr_only_restricted check (restricted or not hr_only),
+  constraint document_types_manager_ordinary check (not (restricted and manager_reads)),
+  constraint document_types_required_lists check (
+    (required_of = 'categories') = (cardinality(required_categories) > 0)
+    and (required_of = 'departments') = (cardinality(required_department_ids) > 0)
+    and cardinality(required_department_ids) <= 100
+  )
+);
+create unique index document_types_active_name_key
+  on public.document_types (organisation_id, lower(name)) where status = 'active';
+comment on table public.document_types is
+  'The kinds of paper a company keeps about its people (slice 2.1). Written only by save_document_type and archive_document_type. Never deleted: archived.';
+
+-- ---------------------------------------------------------------------------------------------
+-- 2. worker_document_files and the bucket
+-- ---------------------------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('staff-documents', 'staff-documents', false, 10485760,
+  array['application/pdf', 'image/png', 'image/jpeg'])
+on conflict (id) do update
+set public = excluded.public, file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+create table public.worker_document_files (
+  id uuid primary key,
+  organisation_id uuid not null references public.organisations (id),
+  file_ext text not null,
+  mime_type text not null,
+  -- The company and the file's number, never the person: correcting a mistake never moves a file.
+  storage_path text not null constraint worker_document_files_storage_path_key unique,
+  size_bytes bigint not null
+    constraint worker_document_files_size_range check (size_bytes between 1 and 10485760),
+  sha256 text not null
+    constraint worker_document_files_sha256_format check (sha256 ~ '^[0-9a-f]{64}$'),
+  uploaded_by uuid not null,
+  created_at timestamptz not null default now(),
+  constraint worker_document_files_organisation_id_id_key unique (organisation_id, id),
+  constraint worker_document_files_type check (
+    (file_ext, mime_type) in (('pdf', 'application/pdf'), ('png', 'image/png'), ('jpg', 'image/jpeg'))
+  ),
+  constraint worker_document_files_path_shape check (
+    storage_path = organisation_id::text || '/' || id::text || '.' || file_ext
+  )
+);
+create index worker_document_files_uploader_idx on public.worker_document_files (uploaded_by, created_at);
+create index worker_document_files_org_idx on public.worker_document_files (organisation_id);
+comment on table public.worker_document_files is
+  'Stored files of staff documents (slice 2.1), recorded by the server after it checked the bytes. Insert-only. Holds no person and no file name.';
+
+-- ---------------------------------------------------------------------------------------------
+-- 3. worker_documents
+-- ---------------------------------------------------------------------------------------------
+
+create table public.worker_documents (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  worker_id uuid not null,
+  document_type_id uuid not null,
+  file_id uuid not null,
+  issued_on date,
+  expires_on date,
+  -- moved: put here by a correction of another entry.
+  source text not null
+    constraint worker_documents_source_value check (source in ('manager', 'worker', 'moved')),
+  -- waiting: the person's own upload, until someone else checks it.
+  status text not null
+    constraint worker_documents_status_value check (
+      status in ('waiting', 'active', 'replaced', 'rejected', 'withdrawn')
+    ),
+  checked_by uuid,
+  checked_at timestamptz,
+  replaced_by uuid,
+  -- What it was before it was replaced, so taking a wrong replacement away puts it back.
+  replaced_from text
+    constraint worker_documents_replaced_from_value check (replaced_from in ('waiting', 'active')),
+  ended_at timestamptz,
+  ended_by uuid,
+  -- Why it was rejected or withdrawn.
+  reason text
+    constraint worker_documents_reason_text check (
+      reason = btrim(reason) and char_length(reason) between 1 and 300
+      and reason !~ '[\x01-\x1f\x7f-\x9f<>]' and not private.has_personal_number(reason)
+    ),
+  withdrawn_kind text
+    constraint worker_documents_withdrawn_kind_value check (
+      withdrawn_kind in ('wrong_person', 'wrong_details', 'wrong_file')
+    ),
+  -- The entry a correction made of this one, and the other way round.
+  moved_to uuid,
+  moved_from uuid,
+  created_by uuid not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint worker_documents_organisation_id_id_key unique (organisation_id, id),
+  constraint worker_documents_worker_fkey foreign key (organisation_id, worker_id)
+    references public.workers (organisation_id, id),
+  constraint worker_documents_type_fkey foreign key (organisation_id, document_type_id)
+    references public.document_types (organisation_id, id),
+  constraint worker_documents_file_fkey foreign key (organisation_id, file_id)
+    references public.worker_document_files (organisation_id, id),
+  constraint worker_documents_replaced_fkey foreign key (organisation_id, replaced_by)
+    references public.worker_documents (organisation_id, id) deferrable initially deferred,
+  constraint worker_documents_moved_to_fkey foreign key (organisation_id, moved_to)
+    references public.worker_documents (organisation_id, id) deferrable initially deferred,
+  constraint worker_documents_moved_from_fkey foreign key (organisation_id, moved_from)
+    references public.worker_documents (organisation_id, id),
+  constraint worker_documents_dates check (
+    expires_on is null or issued_on is null or expires_on >= issued_on
+  ),
+  constraint worker_documents_state check (
+    (checked_by is null) = (checked_at is null)
+    and (source = 'moved') = (moved_from is not null)
+    and (status = 'replaced') = (replaced_by is not null)
+    and (status = 'replaced') = (replaced_from is not null)
+    and (status in ('replaced', 'rejected', 'withdrawn')) = (ended_at is not null)
+    and (ended_at is null) = (ended_by is null)
+    and (status in ('rejected', 'withdrawn')) = (reason is not null)
+    and (status = 'withdrawn') = (withdrawn_kind is not null)
+    and (moved_to is not null) = (coalesce(withdrawn_kind, '') in ('wrong_person', 'wrong_details'))
+  )
+);
+-- A file is on one entry at a time. A withdrawn entry keeps its number, and opens nothing.
+create unique index worker_documents_file_once
+  on public.worker_documents (file_id) where status <> 'withdrawn';
+create index worker_documents_file_idx on public.worker_documents (file_id);
+create index worker_documents_worker_idx on public.worker_documents (organisation_id, worker_id, created_at);
+create index worker_documents_type_idx on public.worker_documents (organisation_id, document_type_id, status);
+create index worker_documents_waiting_idx
+  on public.worker_documents (organisation_id, created_at) where status = 'waiting';
+create index worker_documents_expiry_idx
+  on public.worker_documents (organisation_id, expires_on) where status = 'active' and expires_on is not null;
+create index worker_documents_replaced_by_idx
+  on public.worker_documents (replaced_by) where replaced_by is not null;
+comment on table public.worker_documents is
+  'The papers on each person''s file (slice 2.1). Added to, never rewritten: only the status moves on. Written by add_worker_document, check_worker_document and correct_worker_document.';
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. worker_document_requests
+-- ---------------------------------------------------------------------------------------------
+
+create table public.worker_document_requests (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  worker_id uuid not null,
+  document_type_id uuid not null,
+  status text not null default 'open'
+    constraint worker_document_requests_status_value check (status in ('open', 'answered', 'cancelled')),
+  inbox_item_id uuid not null references public.inbox_items (id),
+  requested_by uuid not null,
+  created_at timestamptz not null default now(),
+  -- The paper that answered it, once it was accepted.
+  document_id uuid,
+  closed_at timestamptz,
+  closed_by uuid,
+  updated_at timestamptz not null default now(),
+  constraint worker_document_requests_organisation_id_id_key unique (organisation_id, id),
+  constraint worker_document_requests_worker_fkey foreign key (organisation_id, worker_id)
+    references public.workers (organisation_id, id),
+  constraint worker_document_requests_type_fkey foreign key (organisation_id, document_type_id)
+    references public.document_types (organisation_id, id),
+  constraint worker_document_requests_document_fkey foreign key (organisation_id, document_id)
+    references public.worker_documents (organisation_id, id),
+  constraint worker_document_requests_state check (
+    (status = 'open') = (closed_at is null) and (closed_at is null) = (closed_by is null)
+    and (status = 'answered') = (document_id is not null)
+  )
+);
+create unique index worker_document_requests_one_open
+  on public.worker_document_requests (organisation_id, worker_id, document_type_id) where status = 'open';
+create index worker_document_requests_worker_idx
+  on public.worker_document_requests (organisation_id, worker_id, created_at);
+create index worker_document_requests_type_idx
+  on public.worker_document_requests (organisation_id, document_type_id);
+create index worker_document_requests_item_idx on public.worker_document_requests (inbox_item_id);
+comment on table public.worker_document_requests is
+  '"Please upload your guarantor form" (slice 2.1). Answered when a paper of that type is accepted, or cancelled.';
+
+-- How often one login opened a file: 60 an hour. Kept for a day.
+create table private.staff_document_opens (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  at timestamptz not null default now()
+);
+create index staff_document_opens_user_at_idx on private.staff_document_opens (user_id, at);
+revoke all on table private.staff_document_opens from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. Guards, audit, parts and areas
+-- ---------------------------------------------------------------------------------------------
+
+create function private.document_types_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' or (new.id, new.organisation_id, new.created_at, new.created_by)
+    is distinct from (old.id, old.organisation_id, old.created_at, old.created_by) then
+    raise exception 'A document type is never deleted. Archive it instead.' using errcode = 'MLSD1';
+  end if;
+  return new;
+end;
+$$;
+
+-- What describes a paper never changes. Its dates may be set when somebody checks it, before it counts.
+create function private.worker_documents_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' or (
+    new.id, new.organisation_id, new.worker_id, new.document_type_id, new.file_id, new.source,
+    new.moved_from, new.created_by, new.created_at
+  ) is distinct from (
+    old.id, old.organisation_id, old.worker_id, old.document_type_id, old.file_id, old.source,
+    old.moved_from, old.created_by, old.created_at
+  ) then
+    raise exception 'A staff document is never edited or deleted. Correct it with a new entry.'
+      using errcode = 'MLSD1';
+  end if;
+  if (new.issued_on, new.expires_on) is distinct from (old.issued_on, old.expires_on)
+    and not (old.status = 'waiting' and new.status = 'active') then
+    raise exception 'A staff document''s dates are never edited. Correct it with a new entry.'
+      using errcode = 'MLSD1';
+  end if;
+  if old.status in ('waiting', 'active') and new.status in ('replaced', 'withdrawn')
+    or old.status = 'waiting' and new.status in ('active', 'rejected')
+    or old.status in ('replaced', 'rejected') and new.status = 'withdrawn' then
+    return new;
+  end if;
+  -- The one that replaced it was put here by mistake: it comes back, or follows the correction.
+  if old.status = 'replaced' and new.status in ('replaced', old.replaced_from) and exists (
+    select 1 from public.worker_documents d
+    where d.organisation_id = old.organisation_id and d.id = old.replaced_by and d.status = 'withdrawn'
+  ) then
+    return new;
+  end if;
+  raise exception 'This document can''t change that way.' using errcode = 'MLSD2';
+end;
+$$;
+
+create function private.worker_document_requests_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' or old.status <> 'open' or (
+    new.id, new.organisation_id, new.worker_id, new.document_type_id, new.inbox_item_id,
+    new.requested_by, new.created_at
+  ) is distinct from (
+    old.id, old.organisation_id, old.worker_id, old.document_type_id, old.inbox_item_id,
+    old.requested_by, old.created_at
+  ) then
+    raise exception 'A request for a document is kept as it was sent.' using errcode = 'MLSD1';
+  end if;
+  return new;
+end;
+$$;
+
+-- The change log is read by admins, who may not open restricted papers, and goes in a person's copy of
+-- their data. It gets record numbers, the type, the state and the expiry. Never the file, and never the
+-- reason somebody's own upload was turned down (the record keeps that).
+create function private.worker_documents_audit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_action text;
+begin
+  v_action := case
+    when tg_op = 'INSERT' and new.source = 'moved' then 'worker_document.moved_here'
+    when tg_op = 'INSERT' and new.source = 'worker' then 'worker_document.uploaded'
+    when tg_op = 'INSERT' then 'worker_document.added'
+    when new.status = 'withdrawn' then 'worker_document.withdrawn'
+    when new.status = 'replaced' and old.status = 'replaced' then null
+    when new.status = 'replaced' then 'worker_document.replaced'
+    when old.status = 'replaced' then 'worker_document.put_back'
+    when new.status = 'rejected' then 'worker_document.rejected'
+    else 'worker_document.accepted'
+  end;
+  if v_action is null then
+    return null;
+  end if;
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after, reason)
+  values (
+    new.organisation_id, auth.uid(), v_action, 'worker_documents', new.id,
+    case when tg_op = 'UPDATE' then jsonb_build_object('status', old.status) end,
+    jsonb_strip_nulls(jsonb_build_object(
+      'worker_id', new.worker_id, 'document_type_id', new.document_type_id, 'status', new.status,
+      'expires_on', new.expires_on, 'withdrawn_kind', new.withdrawn_kind, 'moved_to', new.moved_to
+    )),
+    case when new.status = 'withdrawn' then new.reason end
+  );
+  return null;
+end;
+$$;
+
+create trigger document_types_guard before update or delete on public.document_types
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.document_types_guard();
+create trigger document_types_set_updated_at before update on public.document_types
+  for each row execute function private.set_updated_at();
+create trigger document_types_audit after insert or update or delete on public.document_types
+  for each row when (not private.deleting_company()) execute function private.audit_row_change();
+
+create trigger worker_document_files_guard before update or delete on public.worker_document_files
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.staff_documents_history();
+
+create trigger worker_documents_guard before update or delete on public.worker_documents
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.worker_documents_guard();
+create trigger worker_documents_set_updated_at before update on public.worker_documents
+  for each row execute function private.set_updated_at();
+create trigger worker_documents_audit after insert or update on public.worker_documents
+  for each row execute function private.worker_documents_audit();
+
+create trigger worker_document_requests_guard before update or delete on public.worker_document_requests
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.worker_document_requests_guard();
+create trigger worker_document_requests_set_updated_at before update on public.worker_document_requests
+  for each row execute function private.set_updated_at();
+create trigger worker_document_requests_audit after insert or update or delete on public.worker_document_requests
+  for each row when (not private.deleting_company()) execute function private.audit_row_change();
+
+revoke all on function private.staff_documents_not_lira() from public, anon, authenticated, service_role;
+revoke all on function private.staff_documents_history() from public, anon, authenticated, service_role;
+revoke all on function private.document_types_guard() from public, anon, authenticated, service_role;
+revoke all on function private.worker_documents_guard() from public, anon, authenticated, service_role;
+revoke all on function private.worker_documents_audit() from public, anon, authenticated, service_role;
+revoke all on function private.worker_document_requests_guard() from public, anon, authenticated, service_role;
+
+insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write) values
+  ('document_types', '{people}', '{people}', null, false),
+  ('worker_document_files', '{people}', '{people}', null, false),
+  ('worker_documents', '{people}', '{people}', 'worker_id', true),
+  ('worker_document_requests', '{people}', '{people}', 'worker_id', true);
+insert into private.section_tables (table_name, sections)
+select t, array['documents'] from unnest(array[
+  'document_types', 'worker_document_files', 'worker_documents', 'worker_document_requests'
+]) t;
+
+do $guards$
+declare
+  t record;
+  v_hidden text;
+begin
+  for t in
+    select a.* from private.area_tables a
+    join private.section_tables s on s.table_name = a.table_name and s.sections = array['documents']
+    order by a.table_name
+  loop
+    execute format('alter table public.%I enable row level security', t.table_name);
+    execute format('revoke all on table public.%I from anon, authenticated, service_role', t.table_name);
+    execute format('grant select on table public.%I to authenticated, service_role', t.table_name);
+    execute format('create trigger %I after insert on public.%I referencing new table as new_rows
+      for each statement execute function private.area_write_guard()', t.table_name || '_area_ins', t.table_name);
+    execute format('create trigger %I after update on public.%I referencing old table as old_rows new table as new_rows
+      for each statement execute function private.area_write_guard()', t.table_name || '_area_upd', t.table_name);
+    execute format('create trigger %I after delete on public.%I referencing old table as old_rows
+      for each statement when (not private.deleting_company()) execute function private.area_write_guard()',
+      t.table_name || '_area_del', t.table_name);
+    -- A new record, for every writer, the secret key included: refused while Documents is off.
+    execute format('create trigger %I before insert on public.%I
+      for each row execute function private.section_new_row_guard(''documents'')',
+      t.table_name || '_section_new', t.table_name);
+    execute format('create trigger %I before truncate on public.%I
+      for each statement execute function private.append_only_no_truncate()',
+      t.table_name || '_no_truncate', t.table_name);
+    execute (
+      select string_agg(format('alter table public.%I enable always trigger %I;', t.table_name, g), ' ')
+      from unnest(array[
+        t.table_name || '_area_ins', t.table_name || '_area_upd', t.table_name || '_area_del',
+        t.table_name || '_section_new', t.table_name || '_no_truncate', t.table_name || '_guard'
+      ]) g
+    );
+    v_hidden := 'organisation_id not in (select private.hidden_area_org_ids(array[''people'']))';
+    if t.own_column is not null then
+      v_hidden := format('%s or %I in (select private.my_worker_ids())', v_hidden, t.own_column);
+    end if;
+    execute format('create policy %I on public.%I as restrictive for select to authenticated using (%s)',
+      t.table_name || '_area', t.table_name, v_hidden);
+    execute format('create policy %I on public.%I as restrictive for select to authenticated using (
+      organisation_id not in (select private.section_off_org_ids(array[''documents''])))',
+      t.table_name || '_section', t.table_name);
+  end loop;
+end;
+$guards$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. Who reads the tables
+-- ---------------------------------------------------------------------------------------------
+
+-- The types of the caller's companies that a reader of this kind opens. Read by the policies below.
+create function private.open_document_type_ids(p_reader text)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.id
+  from public.document_types t
+  where t.organisation_id in (select private.user_org_ids())
+    and case p_reader
+      when 'manager' then not t.restricted
+      when 'line_manager' then not t.restricted and t.manager_reads
+      when 'person' then not t.hr_only
+      else false
+    end
+$$;
+revoke all on function private.open_document_type_ids(text) from public, anon, authenticated, service_role;
+grant execute on function private.open_document_type_ids(text) to authenticated;
+
+create policy worker_documents_select on public.worker_documents for select to authenticated using (
+  organisation_id in (select private.role_org_ids(array['owner']))
+  or (
+    organisation_id in (select private.role_org_ids(array['hr']))
+    and worker_id not in (select private.my_identity_worker_ids())
+  )
+  or (
+    status <> 'withdrawn'
+    and organisation_id in (select private.role_org_ids(array['admin', 'ops_manager']))
+    and document_type_id in (select private.open_document_type_ids('manager'))
+    and worker_id not in (select private.my_identity_worker_ids())
+  )
+  or (
+    status <> 'withdrawn'
+    and worker_id in (select private.my_reportee_ids())
+    and document_type_id in (select private.open_document_type_ids('line_manager'))
+    and worker_id not in (select private.my_identity_worker_ids())
+  )
+  or (
+    status <> 'withdrawn'
+    and worker_id in (select private.my_self_worker_ids())
+    and document_type_id in (select private.open_document_type_ids('person'))
+  )
+);
+
+-- A file's row: for whoever reads an entry it is on (the subquery runs under their own policies).
+create policy worker_document_files_select on public.worker_document_files for select to authenticated
+  using (exists (
+    select 1 from public.worker_documents d where d.file_id = worker_document_files.id
+  ));
+
+create policy worker_document_requests_select on public.worker_document_requests for select to authenticated
+  using (
+    organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager']))
+    or worker_id in (select private.my_self_worker_ids())
+  );
+
+-- An "HR only" type's name is for the managers who keep the files.
+create policy document_types_select on public.document_types for select to authenticated using (
+  organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager']))
+  or (
+    not hr_only
+    and organisation_id in (select private.role_org_ids(array['line_manager', 'worker']))
+  )
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- 7. Checks the functions share
+-- ---------------------------------------------------------------------------------------------
+
+-- Documents is on, People shows, and the caller holds one of these packs. Returns the caller.
+create function private.staff_documents_caller(p_organisation_id uuid, p_packs text[])
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  perform private.staff_documents_not_lira();
+  if v_uid is null or p_organisation_id is null or not private.has_role(p_organisation_id, p_packs) then
+    raise exception 'Your role can''t do this with staff documents.' using errcode = '42501';
+  end if;
+  perform private.assert_section_on(p_organisation_id, 'documents');
+  perform private.assert_area_visible(p_organisation_id, 'people');
+  return v_uid;
+end;
+$$;
+
+-- Nobody handles their own record, an owner included.
+create function private.staff_documents_not_own(p_worker_ids uuid[])
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from private.my_identity_worker_ids() m(id) where m.id = any (p_worker_ids)) then
+    raise exception 'Somebody else handles your own documents.' using errcode = 'MLSD7';
+  end if;
+end;
+$$;
+
+-- Whether this session opens an ordinary or a restricted paper of someone else's, as a manager.
+create function private.opens_staff_documents(p_organisation_id uuid, p_restricted boolean)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.has_role(p_organisation_id, case when p_restricted
+    then array['owner', 'hr'] else array['owner', 'hr', 'admin', 'ops_manager'] end)
+$$;
+
+-- An active type of the company, held so its settings can't change under what is being added.
+create function private.staff_document_type_for_use(p_organisation_id uuid, p_type_id uuid)
+returns public.document_types
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_type public.document_types;
+begin
+  select t.* into v_type from public.document_types t
+  where t.organisation_id = p_organisation_id and t.id = p_type_id
+  for share;
+  if v_type.id is null or v_type.status <> 'active' then
+    raise exception 'Choose one of the company''s document types.' using errcode = 'MLSD3';
+  end if;
+  return v_type;
+end;
+$$;
+
+create function private.staff_document_dates_ok(
+  p_organisation_id uuid, p_type public.document_types, p_issued_on date, p_expires_on date
+)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_today date := private.org_today(p_organisation_id);
+begin
+  if p_type.needs_expiry and p_expires_on is null then
+    raise exception 'This type needs an expiry date.' using errcode = 'MLSD5';
+  end if;
+  if p_issued_on > v_today then
+    raise exception 'The issue date can''t be in the future.' using errcode = 'MLSD5';
+  end if;
+  if p_expires_on < p_issued_on then
+    raise exception 'It can''t expire before it was issued.' using errcode = 'MLSD5';
+  end if;
+  if p_expires_on > v_today + 18263 or p_issued_on < v_today - 36525 then
+    raise exception 'Check the dates.' using errcode = 'MLSD5';
+  end if;
+end;
+$$;
+
+-- One more paper for a person: at most 20 a day and 100 current. The person's lock is held.
+create function private.staff_documents_room(p_organisation_id uuid, p_worker_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if (
+    select count(*) from public.worker_documents d
+    where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
+      and d.created_at > now() - interval '24 hours'
+  ) >= 20 then
+    raise exception 'That''s 20 documents for this person today. Try again tomorrow.' using errcode = 'MLSD6';
+  end if;
+  if (
+    select count(*) from public.worker_documents d
+    where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
+      and d.status in ('waiting', 'active')
+  ) >= 100 then
+    raise exception 'This person has 100 current documents, the most the app keeps.' using errcode = 'MLSD6';
+  end if;
+end;
+$$;
+
+-- The current paper a new one takes the place of: the same person and type.
+create function private.staff_document_replace(
+  p_organisation_id uuid, p_worker_id uuid, p_type_id uuid, p_replaces uuid, p_by uuid, p_actor uuid
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_replaces is null then
+    return;
+  end if;
+  update public.worker_documents d
+  set status = 'replaced', replaced_from = d.status, replaced_by = p_by, ended_at = now(), ended_by = p_actor
+  where d.organisation_id = p_organisation_id and d.id = p_replaces and d.worker_id = p_worker_id
+    and d.document_type_id = p_type_id and d.status = 'active' and d.id <> p_by;
+  if not found then
+    raise exception 'The document it replaces isn''t current any more. Look again.' using errcode = 'MLSD2';
+  end if;
+end;
+$$;
+
+-- An accepted paper answers what was asked for.
+create function private.staff_document_answers(p_document public.worker_documents, p_actor uuid)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  update public.worker_document_requests r
+  set status = 'answered', document_id = p_document.id, closed_at = now(), closed_by = p_actor
+  where r.organisation_id = p_document.organisation_id and r.worker_id = p_document.worker_id
+    and r.document_type_id = p_document.document_type_id and r.status = 'open'
+$$;
+
+create function private.lock_staff_documents(p_worker_ids uuid[])
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  -- In one order, so two corrections never wait on each other.
+  select pg_advisory_xact_lock(hashtextextended('staff_documents:' || w::text, 0))
+  from (select distinct u as w from unnest(p_worker_ids) u where u is not null order by u) x
+$$;
+
+-- Who each "must have it" type is asked of, among the people still working here.
+create function private.staff_documents_required(p_organisation_id uuid)
+returns table (document_type_id uuid, worker_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with t as materialized (
+    select t.id, t.required_of, t.required_categories,
+      case when t.required_of = 'departments' then array(
+        select s.id from unnest(t.required_department_ids) u(id)
+        cross join lateral private.department_subtree(p_organisation_id, u.id) s(id)
+      ) end as departments
+    from public.document_types t
+    where t.organisation_id = p_organisation_id and t.status = 'active' and t.required_of <> 'nobody'
+  )
+  select t.id, w.id
+  from t
+  join public.workers w on w.organisation_id = p_organisation_id and w.status = 'active'
+    and case t.required_of
+      when 'everyone' then true
+      when 'categories' then w.category = any (t.required_categories)
+      else w.department_id = any (t.departments)
+    end
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. Document types: owner, super admin and HR
+-- ---------------------------------------------------------------------------------------------
+
+-- What a change opens to more people: how many papers, withdrawn ones aside.
+create function private.document_type_opening(
+  p_type public.document_types, p_restricted boolean, p_hr_only boolean, p_manager_reads boolean
+)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when (p_type.restricted and not p_restricted) or (p_type.hr_only and not p_hr_only)
+      or (p_manager_reads and not p_type.manager_reads)
+    then (
+      select count(*)::integer from public.worker_documents d
+      where d.organisation_id = p_type.organisation_id and d.document_type_id = p_type.id
+        and d.status <> 'withdrawn'
+    ) else 0 end
+$$;
+
+-- Adds a type (p_type_id null) or changes one. Making it stricter works at once. Making it more open
+-- needs p_files_seen, the number of papers that opens, as the person was shown it.
+create function private.save_document_type(
+  p_organisation_id uuid, p_type_id uuid, p_name text, p_restricted boolean, p_hr_only boolean,
+  p_manager_reads boolean, p_needs_expiry boolean, p_required_of text,
+  p_required_categories public.worker_category[], p_required_department_ids uuid[], p_warn_days integer,
+  p_files_seen integer
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr']);
+  v_type public.document_types;
+  v_opens integer;
+  v_categories public.worker_category[] := '{}';
+  v_departments uuid[] := '{}';
+  v_id uuid;
+begin
+  if p_restricted is null or p_hr_only is null or p_manager_reads is null or p_needs_expiry is null
+    or p_required_of is null then
+    raise exception 'Choose who opens it and who must have it.' using errcode = '22023';
+  end if;
+  if p_required_of = 'categories' then
+    v_categories := array(select distinct c from unnest(p_required_categories) c where c is not null order by c);
+  elsif p_required_of = 'departments' then
+    v_departments := array(
+      select d.id from public.departments d
+      where d.organisation_id = p_organisation_id and d.id = any (p_required_department_ids)
+      order by d.id
+    );
+    if cardinality(v_departments) <> (select count(distinct u) from unnest(p_required_department_ids) u) then
+      raise exception 'Choose the company''s own departments.' using errcode = 'MLSD3';
+    end if;
+  end if;
+  if p_type_id is null then
+    perform pg_advisory_xact_lock(hashtextextended('document_types:' || p_organisation_id::text, 0));
+    if (select count(*) from public.document_types t
+        where t.organisation_id = p_organisation_id and t.status = 'active') >= 40 then
+      raise exception 'A company keeps at most 40 document types. Archive one first.' using errcode = 'MLSD6';
+    end if;
+    insert into public.document_types (
+      organisation_id, name, restricted, hr_only, manager_reads, needs_expiry, required_of,
+      required_categories, required_department_ids, warn_days, created_by
+    ) values (
+      p_organisation_id, btrim(p_name), p_restricted, p_hr_only, p_manager_reads, p_needs_expiry,
+      p_required_of, v_categories, v_departments, coalesce(p_warn_days, 30), v_uid
+    ) returning id into v_id;
+    return v_id;
+  end if;
+
+  select t.* into v_type from public.document_types t
+  where t.organisation_id = p_organisation_id and t.id = p_type_id
+  for update;
+  if v_type.id is null or v_type.status <> 'active' then
+    raise exception 'That document type isn''t in use.' using errcode = 'MLSD3';
+  end if;
+  v_opens := private.document_type_opening(v_type, p_restricted, p_hr_only, p_manager_reads);
+  if v_opens > 0 and p_files_seen is distinct from v_opens then
+    raise exception 'This opens % to more people. Check, then confirm.',
+      case when v_opens = 1 then '1 file' else v_opens || ' files' end
+      using errcode = 'MLSD8', detail = v_opens::text;
+  end if;
+  update public.document_types t
+  set name = btrim(p_name), restricted = p_restricted, hr_only = p_hr_only, manager_reads = p_manager_reads,
+      needs_expiry = p_needs_expiry, required_of = p_required_of, required_categories = v_categories,
+      required_department_ids = v_departments, warn_days = coalesce(p_warn_days, 30)
+  where t.id = v_type.id;
+  -- Nobody is asked for a paper they couldn't see afterwards.
+  if p_hr_only and not v_type.hr_only then
+    update public.worker_document_requests r
+    set status = 'cancelled', closed_at = now(), closed_by = v_uid
+    where r.organisation_id = p_organisation_id and r.document_type_id = v_type.id and r.status = 'open';
+  end if;
+  return v_type.id;
+end;
+$$;
+
+-- Archived: nothing new is added and nobody has to have it. What is on file stays, opened by the same people.
+create function private.archive_document_type(p_organisation_id uuid, p_type_id uuid, p_archive boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr']);
+begin
+  perform pg_advisory_xact_lock(hashtextextended('document_types:' || p_organisation_id::text, 0));
+  if p_archive is null then
+    raise exception 'Choose archive or bring back.' using errcode = '22023';
+  end if;
+  if not p_archive and (select count(*) from public.document_types t
+      where t.organisation_id = p_organisation_id and t.status = 'active' and t.id <> p_type_id) >= 40 then
+    raise exception 'A company keeps at most 40 document types. Archive one first.' using errcode = 'MLSD6';
+  end if;
+  update public.document_types t
+  set status = case when p_archive then 'archived' else 'active' end
+  where t.organisation_id = p_organisation_id and t.id = p_type_id;
+  if not found then
+    raise exception 'That document type wasn''t found.' using errcode = 'MLSD3';
+  end if;
+  if p_archive then
+    update public.worker_document_requests r
+    set status = 'cancelled', closed_at = now(), closed_by = v_uid
+    where r.organisation_id = p_organisation_id and r.document_type_id = p_type_id and r.status = 'open';
+  end if;
+end;
+$$;
+
+-- The four a company starts with, the first time Documents is turned on. Three are restricted.
+create function private.seed_document_types(p_organisation_id uuid, p_actor uuid)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  insert into public.document_types (organisation_id, name, restricted, created_by)
+  select p_organisation_id, x.name, x.restricted, p_actor
+  from (values ('ID copy', true), ('Signed contract', true), ('Guarantor form', true),
+    ('Reference letter', false)) x(name, restricted)
+  where not exists (select 1 from public.document_types t where t.organisation_id = p_organisation_id)
+$$;
+
+do $patch$
+begin
+  perform private.patch_once('private.set_staff_part(uuid, text, boolean)'::regprocedure,
+    $l$  perform private.log_audit_impl($l$,
+    $l$  if p_part = 'documents' and p_enabled then
+    perform private.seed_document_types(p_organisation_id, private.session_uid());
+  end if;
+  perform private.log_audit_impl($l$);
+end;
+$patch$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 9. Adding a paper
+-- ---------------------------------------------------------------------------------------------
+
+-- Whether the caller may add this type to this person, as a manager or (p_own) as the person. Read
+-- before the upload starts, and again when the paper is added.
+create function private.assert_may_add_staff_document(
+  p_organisation_id uuid, p_worker_id uuid, p_type_id uuid, p_own boolean
+)
+returns public.document_types
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_type public.document_types;
+begin
+  if coalesce(p_own, false) then
+    perform private.staff_documents_not_lira();
+    perform private.assert_section_on(p_organisation_id, 'documents');
+    -- MLCN1 or MLCN2 when the login isn't the employee's own, or they have left.
+    if private.my_worker_in(p_organisation_id) is distinct from p_worker_id then
+      raise exception 'You can add documents to your own file only.' using errcode = '42501';
+    end if;
+    v_type := private.staff_document_type_for_use(p_organisation_id, p_type_id);
+    -- What the company asked for: a request, or a type they must have with none in date.
+    if v_type.hr_only or not (
+      exists (
+        select 1 from public.worker_document_requests r
+        where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id
+          and r.document_type_id = p_type_id and r.status = 'open'
+      )
+      or (
+        exists (
+          select 1 from private.staff_documents_required(p_organisation_id) q
+          where q.document_type_id = p_type_id and q.worker_id = p_worker_id
+        )
+        and not exists (
+          select 1 from public.worker_documents d
+          where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
+            and d.document_type_id = p_type_id and d.status = 'active'
+            and (d.expires_on is null
+              or d.expires_on - v_type.warn_days > private.org_today(p_organisation_id))
+        )
+      )
+    ) then
+      raise exception 'Your company hasn''t asked you for this document.' using errcode = 'MLSD9';
+    end if;
+    return v_type;
+  end if;
+
+  perform private.staff_documents_caller(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+  perform private.staff_documents_not_own(array[p_worker_id]);
+  if not exists (
+    select 1 from public.workers w where w.organisation_id = p_organisation_id and w.id = p_worker_id
+  ) then
+    raise exception 'That person wasn''t found.' using errcode = 'MLSD3';
+  end if;
+  v_type := private.staff_document_type_for_use(p_organisation_id, p_type_id);
+  if not private.opens_staff_documents(p_organisation_id, v_type.restricted) then
+    raise exception 'Only an owner, a super admin or HR adds this type of document.' using errcode = '42501';
+  end if;
+  return v_type;
+end;
+$$;
+
+-- A file the server checked (the secret key only): it read the object back, checked its type from its
+-- first bytes and its size, and worked out its fingerprint. p_actor is who the server verified.
+create function private.record_worker_document_file(
+  p_organisation_id uuid, p_file_id uuid, p_actor uuid, p_file_ext text, p_size_bytes bigint, p_sha256 text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_path text := p_organisation_id::text || '/' || p_file_id::text || '.' || p_file_ext;
+  v_mime text := case p_file_ext when 'pdf' then 'application/pdf' when 'png' then 'image/png'
+    when 'jpg' then 'image/jpeg' end;
+  v_manager boolean;
+  v_object record;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server records files.' using errcode = '42501';
+  end if;
+  select bool_or(m.packs::text[] && array['owner', 'hr', 'admin', 'ops_manager']) into v_manager
+  from public.memberships m
+  where m.organisation_id = p_organisation_id and m.user_id = p_actor
+    and (m.packs::text[] && array['owner', 'hr', 'admin', 'ops_manager'] or m.worker_id is not null);
+  if v_manager is null then
+    raise exception 'Your role can''t do this with staff documents.' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('staff_document_files:' || p_actor::text, 0));
+  if (
+    select count(*) from public.worker_document_files f
+    where f.uploaded_by = p_actor and f.created_at > now() - interval '24 hours'
+  ) >= (case when v_manager then 300 else 20 end) then
+    raise exception 'That''s the most files one person uploads in a day. Try again tomorrow.' using errcode = 'MLSD6';
+  end if;
+  select (o.metadata ->> 'size')::bigint as size, o.metadata ->> 'mimetype' as mime, o.created_at
+  into v_object
+  from storage.objects o
+  where o.bucket_id = 'staff-documents' and o.name = v_path;
+  -- Not one the daily sweep may be about to take (2 hours).
+  if v_object is null or v_object.created_at <= now() - interval '90 minutes' then
+    raise exception 'The file didn''t arrive. Choose it again.' using errcode = 'MLSD4';
+  end if;
+  if v_mime is null or v_object.size is distinct from p_size_bytes or v_object.mime is distinct from v_mime then
+    raise exception 'The upload doesn''t match the file chosen. Choose it again.' using errcode = 'MLSD4';
+  end if;
+  insert into public.worker_document_files (
+    id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by
+  ) values (p_file_id, p_organisation_id, p_file_ext, v_mime, v_path, p_size_bytes, p_sha256, p_actor);
+  return p_file_id;
+end;
+$$;
+
+-- Adds the file to the person. A manager's counts at once and may take the place of a current one of
+-- its type (p_replaces). The person's own waits for a check.
+create function private.add_worker_document(
+  p_organisation_id uuid, p_worker_id uuid, p_type_id uuid, p_file_id uuid, p_issued_on date,
+  p_expires_on date, p_replaces uuid, p_own boolean
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_type public.document_types;
+  v_row public.worker_documents;
+  v_id uuid := gen_random_uuid();
+begin
+  v_type := private.assert_may_add_staff_document(p_organisation_id, p_worker_id, p_type_id, p_own);
+  perform private.staff_document_dates_ok(p_organisation_id, v_type, p_issued_on, p_expires_on);
+  if not exists (
+    select 1 from public.worker_document_files f
+    where f.organisation_id = p_organisation_id and f.id = p_file_id and f.uploaded_by = v_uid
+      and f.created_at > now() - interval '1 day'
+  ) or exists (select 1 from public.worker_documents d where d.file_id = p_file_id) then
+    raise exception 'That file can''t be used here. Upload it again.' using errcode = 'MLSD4';
+  end if;
+  perform private.lock_staff_documents(array[p_worker_id]);
+  -- A second upload of one's own takes the place of the one still waiting.
+  if coalesce(p_own, false) then
+    update public.worker_documents d
+    set status = 'replaced', replaced_from = 'waiting', replaced_by = v_id, ended_at = now(), ended_by = v_uid
+    where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
+      and d.document_type_id = p_type_id and d.status = 'waiting';
+  else
+    perform private.staff_document_replace(p_organisation_id, p_worker_id, p_type_id, p_replaces, v_id, v_uid);
+  end if;
+  perform private.staff_documents_room(p_organisation_id, p_worker_id);
+  insert into public.worker_documents (
+    id, organisation_id, worker_id, document_type_id, file_id, issued_on, expires_on, source, status, created_by
+  ) values (
+    v_id, p_organisation_id, p_worker_id, p_type_id, p_file_id, p_issued_on, p_expires_on,
+    case when coalesce(p_own, false) then 'worker' else 'manager' end,
+    case when coalesce(p_own, false) then 'waiting' else 'active' end, v_uid
+  ) returning * into v_row;
+  if v_row.status = 'active' then
+    perform private.staff_document_answers(v_row, v_uid);
+  end if;
+  return v_id;
+end;
+$$;
+
+-- Somebody else checks a person's own upload: accepted (its dates set, taking the place of p_replaces)
+-- or turned down with a reason the person reads in the app.
+create function private.check_worker_document(
+  p_organisation_id uuid, p_document_id uuid, p_accept boolean, p_reason text, p_issued_on date,
+  p_expires_on date, p_replaces uuid
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+  v_row public.worker_documents;
+  v_type public.document_types;
+  v_item uuid;
+begin
+  if p_accept is null then
+    raise exception 'Accept it or turn it down.' using errcode = '22023';
+  end if;
+  select d.* into v_row from public.worker_documents d
+  where d.organisation_id = p_organisation_id and d.id = p_document_id;
+  if v_row.id is null then
+    raise exception 'That document wasn''t found.' using errcode = 'MLSD2';
+  end if;
+  select t.* into v_type from public.document_types t where t.id = v_row.document_type_id for share;
+  if not private.opens_staff_documents(p_organisation_id, v_type.restricted) then
+    raise exception 'That document wasn''t found.' using errcode = 'MLSD2';
+  end if;
+  perform private.staff_documents_not_own(array[v_row.worker_id]);
+  if v_row.created_by = v_uid then
+    raise exception 'Somebody else checks what you uploaded.' using errcode = 'MLSD7';
+  end if;
+  perform private.lock_staff_documents(array[v_row.worker_id]);
+  select d.* into v_row from public.worker_documents d where d.id = p_document_id for update;
+  if v_row.status <> 'waiting' then
+    raise exception 'That upload isn''t waiting for a check any more.' using errcode = 'MLSD2';
+  end if;
+  if p_accept then
+    if v_type.status <> 'active' then
+      raise exception 'That type is archived. Bring it back in Settings, or turn the upload down.' using errcode = 'MLSD3';
+    end if;
+    perform private.staff_document_dates_ok(p_organisation_id, v_type, p_issued_on, p_expires_on);
+    perform private.staff_document_replace(
+      p_organisation_id, v_row.worker_id, v_row.document_type_id, p_replaces, v_row.id, v_uid);
+    update public.worker_documents d
+    set status = 'active', checked_by = v_uid, checked_at = now(), issued_on = p_issued_on, expires_on = p_expires_on
+    where d.id = v_row.id returning * into v_row;
+    perform private.staff_document_answers(v_row, v_uid);
+    return jsonb_build_object('status', 'active');
+  end if;
+  update public.worker_documents d
+  set status = 'rejected', checked_by = v_uid, checked_at = now(), ended_at = now(), ended_by = v_uid,
+      reason = btrim(coalesce(p_reason, ''))
+  where d.id = v_row.id;
+  -- The type's name and the reason stay in the app's own page.
+  insert into public.inbox_items (organisation_id, worker_id, kind, title, body, link_path)
+  values (p_organisation_id, v_row.worker_id, 'document_rejected', 'A document wasn''t accepted',
+    'Open My documents to see why, then send it again.', '/m/me/documents')
+  returning id into v_item;
+  return jsonb_build_object('status', 'rejected', 'worker_id', v_row.worker_id, 'item_id', v_item);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 10. A wrong upload: owner, super admin and HR
+-- ---------------------------------------------------------------------------------------------
+
+-- The entry is withdrawn with a reason and opens for nobody from then on.
+--   wrong_person: a new entry on the right person, with the same file.
+--   wrong_details: a new entry on the same person, with the right type or dates.
+--   wrong_file: nothing in its place.
+-- A paper this one had taken the place of comes back.
+create function private.correct_worker_document(
+  p_organisation_id uuid, p_document_id uuid, p_kind text, p_reason text, p_to_worker_id uuid,
+  p_to_type_id uuid, p_issued_on date, p_expires_on date, p_replaces uuid
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr']);
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_row public.worker_documents;
+  v_new public.worker_documents;
+  v_type public.document_types;
+  v_id uuid;
+  v_to uuid;
+begin
+  if p_kind is null or p_kind not in ('wrong_person', 'wrong_details', 'wrong_file') then
+    raise exception 'Say what is wrong with it.' using errcode = '22023';
+  end if;
+  if char_length(v_reason) not between 1 and 300 or private.has_personal_number(v_reason) then
+    raise exception 'Say why, in up to 300 characters and with no personal numbers.' using errcode = '22023';
+  end if;
+  select d.* into v_row from public.worker_documents d
+  where d.organisation_id = p_organisation_id and d.id = p_document_id;
+  if v_row.id is null then
+    raise exception 'That document wasn''t found.' using errcode = 'MLSD2';
+  end if;
+  v_to := case p_kind when 'wrong_person' then p_to_worker_id when 'wrong_details' then v_row.worker_id end;
+  perform private.staff_documents_not_own(array[v_row.worker_id, v_to]);
+  if p_kind <> 'wrong_file' then
+    if v_to is null or (p_kind = 'wrong_person') = (v_to = v_row.worker_id) or not exists (
+      select 1 from public.workers w where w.organisation_id = p_organisation_id and w.id = v_to
+    ) then
+      raise exception 'Choose the person it belongs to.' using errcode = 'MLSD3';
+    end if;
+    v_type := private.staff_document_type_for_use(p_organisation_id, coalesce(p_to_type_id, v_row.document_type_id));
+    perform private.staff_document_dates_ok(p_organisation_id, v_type, p_issued_on, p_expires_on);
+    v_id := gen_random_uuid();
+  end if;
+  perform private.lock_staff_documents(array[v_row.worker_id, v_to]);
+  select d.* into v_row from public.worker_documents d where d.id = p_document_id for update;
+  if v_row.status = 'withdrawn' or (p_kind = 'wrong_details' and v_row.status not in ('waiting', 'active')) then
+    raise exception 'That document was changed already. Look again.' using errcode = 'MLSD2';
+  end if;
+
+  update public.worker_documents d
+  set status = 'withdrawn', withdrawn_kind = p_kind, reason = v_reason, moved_to = v_id,
+      ended_at = now(), ended_by = v_uid, replaced_by = null, replaced_from = null
+  where d.id = v_row.id;
+  -- What it had replaced: back in place, or replaced by whatever replaced or corrects this one.
+  if v_row.status = 'replaced' or p_kind = 'wrong_details' then
+    update public.worker_documents d
+    set replaced_by = coalesce(v_row.replaced_by, v_id)
+    where d.organisation_id = p_organisation_id and d.replaced_by = v_row.id;
+  else
+    update public.worker_documents d
+    set status = d.replaced_from, replaced_from = null, replaced_by = null, ended_at = null, ended_by = null
+    where d.organisation_id = p_organisation_id and d.replaced_by = v_row.id;
+  end if;
+  if v_id is null then
+    return null;
+  end if;
+
+  perform private.staff_document_replace(p_organisation_id, v_to, v_type.id, p_replaces, v_id, v_uid);
+  perform private.staff_documents_room(p_organisation_id, v_to);
+  insert into public.worker_documents (
+    id, organisation_id, worker_id, document_type_id, file_id, issued_on, expires_on, source, status,
+    moved_from, created_by
+  ) values (
+    v_id, p_organisation_id, v_to, v_type.id, v_row.file_id, p_issued_on, p_expires_on, 'moved', 'active',
+    v_row.id, v_uid
+  ) returning * into v_new;
+  perform private.staff_document_answers(v_new, v_uid);
+  return v_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 11. Asking for a paper
+-- ---------------------------------------------------------------------------------------------
+
+-- One inbox item a person, naming what is asked for; the server emails after, without the names. At
+-- most 3 a person a day, and the same type not twice in 3 days. A person who can't be asked is skipped
+-- with the reason; the rest are asked.
+create function private.request_worker_documents(p_organisation_id uuid, p_worker_ids uuid[], p_type_ids uuid[])
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+  v_workers uuid[] := array(select distinct u from unnest(p_worker_ids) u where u is not null order by u);
+  v_types uuid[] := array(select distinct u from unnest(p_type_ids) u where u is not null order by u);
+  v_worker uuid;
+  v_ask uuid[];
+  v_names text;
+  v_item uuid;
+  v_out jsonb := '[]'::jsonb;
+begin
+  if cardinality(v_workers) not between 1 and 200 or cardinality(v_types) not between 1 and 10 then
+    raise exception 'Ask 1 to 200 people for 1 to 10 documents at a time.' using errcode = '22023';
+  end if;
+  if (
+    select count(*) from public.document_types t
+    where t.organisation_id = p_organisation_id and t.id = any (v_types) and t.status = 'active'
+      and not t.hr_only and private.opens_staff_documents(p_organisation_id, t.restricted)
+  ) <> cardinality(v_types) then
+    raise exception 'Choose types you can open, and none marked HR only.' using errcode = 'MLSD3';
+  end if;
+  perform private.lock_staff_documents(v_workers);
+  foreach v_worker in array v_workers loop
+    if v_worker in (select private.my_identity_worker_ids()) then
+      v_out := v_out || jsonb_build_object('worker_id', v_worker, 'status', 'own');
+      continue;
+    end if;
+    if not exists (
+      select 1 from public.workers w
+      where w.organisation_id = p_organisation_id and w.id = v_worker and w.status = 'active'
+    ) then
+      v_out := v_out || jsonb_build_object('worker_id', v_worker, 'status', 'left');
+      continue;
+    end if;
+    v_ask := array(
+      select u from unnest(v_types) u
+      where not exists (
+        select 1 from public.worker_document_requests r
+        where r.organisation_id = p_organisation_id and r.worker_id = v_worker and r.document_type_id = u
+          and r.status = 'open' and r.created_at > now() - interval '3 days'
+      ) and not exists (
+        select 1 from public.worker_documents d
+        where d.organisation_id = p_organisation_id and d.worker_id = v_worker and d.document_type_id = u
+          and d.status = 'waiting'
+      )
+    );
+    if cardinality(v_ask) = 0 then
+      v_out := v_out || jsonb_build_object('worker_id', v_worker, 'status', 'asked');
+      continue;
+    end if;
+    if (
+      select count(distinct r.inbox_item_id) from public.worker_document_requests r
+      where r.organisation_id = p_organisation_id and r.worker_id = v_worker
+        and r.created_at > now() - interval '24 hours'
+    ) >= 3 then
+      v_out := v_out || jsonb_build_object('worker_id', v_worker, 'status', 'capped');
+      continue;
+    end if;
+    select string_agg(t.name, ', ' order by lower(t.name)) into v_names
+    from public.document_types t where t.id = any (v_ask);
+    insert into public.inbox_items (organisation_id, worker_id, kind, title, body, link_path)
+    values (p_organisation_id, v_worker, 'document_request',
+      case when cardinality(v_ask) = 1 then 'Your company asks for a document'
+        else 'Your company asks for ' || cardinality(v_ask) || ' documents' end,
+      'Please upload: ' || v_names || '. Open My documents to send a photo or a PDF.', '/m/me/documents')
+    returning id into v_item;
+    update public.worker_document_requests r
+    set status = 'cancelled', closed_at = now(), closed_by = v_uid
+    where r.organisation_id = p_organisation_id and r.worker_id = v_worker
+      and r.document_type_id = any (v_ask) and r.status = 'open';
+    insert into public.worker_document_requests (organisation_id, worker_id, document_type_id, inbox_item_id, requested_by)
+    select p_organisation_id, v_worker, u, v_item, v_uid from unnest(v_ask) u;
+    v_out := v_out || jsonb_build_object('worker_id', v_worker, 'status', 'sent', 'item_id', v_item,
+      'asked', cardinality(v_ask));
+  end loop;
+  return v_out;
+end;
+$$;
+
+create function private.cancel_worker_document_request(p_organisation_id uuid, p_request_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+  v_worker uuid;
+begin
+  select r.worker_id into v_worker from public.worker_document_requests r
+  join public.document_types t on t.id = r.document_type_id
+  where r.organisation_id = p_organisation_id and r.id = p_request_id
+    and private.opens_staff_documents(p_organisation_id, t.restricted);
+  perform private.staff_documents_not_own(array[v_worker]);
+  update public.worker_document_requests r
+  set status = 'cancelled', closed_at = now(), closed_by = v_uid
+  where r.organisation_id = p_organisation_id and r.id = p_request_id and r.worker_id = v_worker and r.status = 'open';
+  if not found then
+    raise exception 'That request isn''t open any more.' using errcode = 'MLSD2';
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 12. Opening a file
+-- ---------------------------------------------------------------------------------------------
+
+-- Whether this session opens this paper now: 'manager', 'person', or null. The table's own policy, in one place.
+create function private.staff_document_way_in(p_document public.worker_documents, p_own boolean)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when p_document.status = 'withdrawn' or private.section_off(p_document.organisation_id, 'documents') then null
+    when coalesce(p_own, false) then case
+      when p_document.worker_id in (select private.my_self_worker_ids()) and not t.hr_only then 'person' end
+    when private.member_area_hidden(p_document.organisation_id, private.session_uid(), 'people') then null
+    when private.has_role(p_document.organisation_id, array['owner']) then 'manager'
+    when p_document.worker_id in (select private.my_identity_worker_ids()) then null
+    when private.opens_staff_documents(p_document.organisation_id, t.restricted) then 'manager'
+    when not t.restricted and t.manager_reads and p_document.worker_id in (select private.my_reportee_ids())
+      then 'manager'
+  end
+  from public.document_types t
+  where t.id = p_document.document_type_id
+$$;
+
+-- Asked for just before a link is made: at most 60 an hour, and an audit row for a manager.
+create function private.open_worker_document(p_organisation_id uuid, p_document_id uuid, p_own boolean)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_row public.worker_documents;
+  v_way text;
+begin
+  perform private.staff_documents_not_lira();
+  select d.* into v_row from public.worker_documents d
+  where d.organisation_id = p_organisation_id and d.id = p_document_id;
+  if v_uid is not null and v_row.id is not null then
+    v_way := private.staff_document_way_in(v_row, p_own);
+  end if;
+  if v_way is null then
+    raise exception 'You can''t open that document.' using errcode = 'MLSD2';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('staff_document_opens:' || v_uid::text, 0));
+  delete from private.staff_document_opens o where o.user_id = v_uid and o.at < now() - interval '1 day';
+  if (select count(*) from private.staff_document_opens o
+      where o.user_id = v_uid and o.at > now() - interval '1 hour') >= 60 then
+    raise exception 'You opened 60 files in the last hour. Try again later.' using errcode = 'MLSD6';
+  end if;
+  insert into private.staff_document_opens (user_id) values (v_uid);
+  if v_way = 'manager' then
+    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
+    values (p_organisation_id, v_uid, 'worker_document.opened', 'worker_documents', v_row.id,
+      jsonb_build_object('worker_id', v_row.worker_id, 'document_type_id', v_row.document_type_id));
+  end if;
+end;
+$$;
+
+-- Where the file is, for the server that streams it, checked again at that moment: a type made
+-- stricter, or a paper withdrawn, a second ago is closed even to a link already made. Only somebody who
+-- opened it (above) in the last 2 minutes.
+create function private.worker_document_file(p_organisation_id uuid, p_document_id uuid, p_own boolean)
+returns table (storage_path text, mime_type text, file_ext text, size_bytes bigint)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row public.worker_documents;
+begin
+  perform private.staff_documents_not_lira();
+  select d.* into v_row from public.worker_documents d
+  where d.organisation_id = p_organisation_id and d.id = p_document_id;
+  if private.session_uid() is null or v_row.id is null or private.staff_document_way_in(v_row, p_own) is null
+    or not exists (
+      select 1 from private.staff_document_opens o
+      where o.user_id = private.session_uid() and o.at > now() - interval '2 minutes'
+    ) then
+    raise exception 'You can''t open that document.' using errcode = 'MLSD2';
+  end if;
+  return query
+  select f.storage_path, f.mime_type, f.file_ext, f.size_bytes
+  from public.worker_document_files f where f.id = v_row.file_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 13. The lists on screen
+-- ---------------------------------------------------------------------------------------------
+
+-- One person's papers, for their page. Someone who may not open a restricted one gets its type, that it
+-- is on file and its expiry, and nothing else.
+create function private.person_documents(p_organisation_id uuid, p_worker_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(
+    p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager', 'line_manager']);
+  v_owner boolean := private.has_role(p_organisation_id, array['owner']);
+  v_hr boolean := private.has_role(p_organisation_id, array['owner', 'hr']);
+  v_admin boolean := private.has_role(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+  v_team boolean := p_worker_id in (select private.my_reportee_ids());
+  v_own boolean := p_worker_id in (select private.my_identity_worker_ids());
+  v_active boolean;
+begin
+  select w.status = 'active' into v_active from public.workers w
+  where w.organisation_id = p_organisation_id and w.id = p_worker_id;
+  if v_active is null or not (v_admin or v_team) then
+    raise exception 'That person wasn''t found.' using errcode = 'MLSD2';
+  end if;
+  -- One's own record from this side: an owner reads it and changes nothing; anyone else uses My documents.
+  if v_own and not v_owner then
+    return jsonb_build_object('own', true, 'documents', '[]'::jsonb, 'types', '[]'::jsonb,
+      'missing', '[]'::jsonb, 'requests', '[]'::jsonb);
+  end if;
+  return jsonb_build_object(
+    'own', v_own,
+    'documents', coalesce((
+      select jsonb_agg(case when x.opens then jsonb_build_object(
+          'id', x.id, 'type_id', x.document_type_id, 'type', x.type_name, 'restricted', x.restricted,
+          'status', x.status, 'issued_on', x.issued_on, 'expires_on', x.expires_on, 'warn_days', x.warn_days,
+          'opens', x.status <> 'withdrawn', 'source', x.source, 'created_at', x.created_at,
+          'reason', x.reason, 'withdrawn_kind', x.withdrawn_kind, 'ended_at', x.ended_at,
+          -- "Who moved it": managers read each other's names elsewhere too.
+          'ended_by', case when x.status = 'withdrawn' then (
+            select p.full_name from public.profiles p where p.user_id = x.ended_by) end,
+          'mine', x.created_by = v_uid
+        ) else jsonb_build_object(
+          'id', x.id, 'type_id', x.document_type_id, 'type', x.type_name, 'restricted', true,
+          'status', 'active', 'expires_on', x.expires_on, 'warn_days', x.warn_days, 'opens', false
+        ) end order by x.created_at desc, x.id)
+      from (
+        select d.*, t.name as type_name, t.restricted, t.warn_days,
+          v_hr or (not t.restricted and (v_admin or (v_team and t.manager_reads))) as opens
+        from public.worker_documents d
+        join public.document_types t on t.id = d.document_type_id
+        where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
+        order by (d.status in ('waiting', 'active')) desc, d.created_at desc, d.id
+        limit 400
+      ) x
+      where case when x.opens then x.status <> 'withdrawn' or v_hr else v_admin and x.status = 'active' end
+    ), '[]'::jsonb),
+    -- What the caller may add.
+    'types', case when v_own or not v_admin then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'restricted', t.restricted,
+        'hr_only', t.hr_only, 'needs_expiry', t.needs_expiry) order by lower(t.name))
+      from public.document_types t
+      where t.organisation_id = p_organisation_id and t.status = 'active' and (v_hr or not t.restricted)
+    ), '[]'::jsonb) end,
+    'missing', case when not v_admin then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object('type_id', t.id, 'type', t.name,
+        'can_ask', not t.hr_only and not v_own and (v_hr or not t.restricted)) order by lower(t.name))
+      from private.staff_documents_required(p_organisation_id) q
+      join public.document_types t on t.id = q.document_type_id
+      where q.worker_id = p_worker_id and not exists (
+        select 1 from public.worker_documents d
+        where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
+          and d.document_type_id = t.id and d.status = 'active'
+      )
+    ), '[]'::jsonb) end,
+    'requests', case when not v_admin then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object('id', r.id, 'type_id', t.id, 'type', t.name, 'asked_on', r.created_at,
+        'can_cancel', not v_own and (v_hr or not t.restricted)) order by r.created_at desc)
+      from public.worker_document_requests r
+      join public.document_types t on t.id = r.document_type_id
+      where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id and r.status = 'open'
+    ), '[]'::jsonb) end
+  );
+end;
+$$;
+
+-- People > Documents and Lira's read: who is missing a paper they must have ('missing'), whose is near
+-- or past its date ('expiring'), and which uploads wait for a check ('waiting', those the caller may
+-- check). p_department includes the departments under it. p_lira: restricted types the caller can't open
+-- are counted and not named.
+create function private.staff_documents(
+  p_organisation_id uuid, p_list text, p_department_id uuid, p_category public.worker_category,
+  p_type_id uuid, p_limit integer, p_offset integer, p_lira boolean
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_hr boolean;
+  v_owner boolean;
+  v_today date := private.org_today(p_organisation_id);
+  v_out jsonb;
+begin
+  -- As staff_documents_caller, but a read Lira may make.
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']) then
+    raise exception 'Your role can''t do this with staff documents.' using errcode = '42501';
+  end if;
+  perform private.assert_section_on(p_organisation_id, 'documents');
+  perform private.assert_area_visible(p_organisation_id, 'people');
+  if p_list is null or p_list not in ('missing', 'expiring', 'waiting') then
+    raise exception 'Choose missing, expiring or waiting.' using errcode = '22023';
+  end if;
+  v_hr := private.has_role(p_organisation_id, array['owner', 'hr']);
+  v_owner := private.has_role(p_organisation_id, array['owner']);
+  with rows as materialized (
+    select null::uuid as id, q.worker_id, q.document_type_id, null::date as expires_on, null::timestamptz as created_at
+    from private.staff_documents_required(p_organisation_id) q
+    where p_list = 'missing' and not exists (
+      select 1 from public.worker_documents d
+      where d.organisation_id = p_organisation_id and d.worker_id = q.worker_id
+        and d.document_type_id = q.document_type_id and d.status = 'active'
+    )
+    union all
+    select d.id, d.worker_id, d.document_type_id, d.expires_on, d.created_at
+    from public.worker_documents d
+    join public.document_types t on t.id = d.document_type_id and t.status = 'active'
+    where p_list = 'expiring' and d.organisation_id = p_organisation_id and d.status = 'active'
+      and d.expires_on is not null and d.expires_on - t.warn_days <= v_today
+      -- A newer one of the type with a later date covers it.
+      and not exists (
+        select 1 from public.worker_documents n
+        where n.organisation_id = p_organisation_id and n.worker_id = d.worker_id
+          and n.document_type_id = d.document_type_id and n.status = 'active' and n.id <> d.id
+          and (n.expires_on is null or n.expires_on - t.warn_days > v_today)
+      )
+    union all
+    select d.id, d.worker_id, d.document_type_id, d.expires_on, d.created_at
+    from public.worker_documents d
+    where p_list = 'waiting' and d.organisation_id = p_organisation_id and d.status = 'waiting'
+      and d.created_by <> v_uid
+  ),
+  picked as materialized (
+    select r.*, t.name as type_name, t.restricted, t.hr_only, w.first_name, w.last_name, w.staff_id,
+      v_hr or not t.restricted as opens
+    from rows r
+    join public.document_types t on t.id = r.document_type_id
+    join public.workers w on w.organisation_id = p_organisation_id and w.id = r.worker_id and w.status = 'active'
+    where (p_type_id is null or r.document_type_id = p_type_id)
+      and (p_category is null or w.category = p_category)
+      and (p_department_id is null or w.department_id in (
+        select private.department_subtree(p_organisation_id, p_department_id)))
+      -- One's own papers are in My documents, but for an owner.
+      and (v_owner or r.worker_id not in (select private.my_identity_worker_ids()))
+  ),
+  shown as materialized (
+    select * from picked p where p.opens or not (p_list = 'waiting' or coalesce(p_lira, false))
+  )
+  select jsonb_build_object(
+    'total', (select count(*) from shown),
+    'people', (select count(distinct s.worker_id) from shown s),
+    'not_named', (select count(*) from picked) - (select count(*) from shown),
+    'rows', coalesce((
+      select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'id', x.id, 'worker_id', x.worker_id, 'name', btrim(x.first_name || ' ' || x.last_name),
+        'staff_id', x.staff_id, 'type_id', x.document_type_id, 'type', x.type_name,
+        'expires_on', x.expires_on, 'created_at', x.created_at, 'opens', x.opens,
+        'can_ask', x.opens and not x.hr_only and x.worker_id not in (select private.my_identity_worker_ids()),
+        'asked_on', (
+          select max(r.created_at) from public.worker_document_requests r
+          where r.organisation_id = p_organisation_id and r.worker_id = x.worker_id
+            and r.document_type_id = x.document_type_id and r.status = 'open')
+      )) order by x.n)
+      from (
+        select s.*, row_number() over (
+          order by s.expires_on nulls last, case when p_list = 'waiting' then s.created_at end,
+            lower(s.last_name), lower(s.first_name), s.worker_id, lower(s.type_name), s.id
+        ) as n
+        from shown s
+        order by n
+        limit least(greatest(coalesce(p_limit, 50), 1), 200) offset greatest(coalesce(p_offset, 0), 0)
+      ) x
+    ), '[]'::jsonb)
+  ) into v_out;
+  return v_out;
+end;
+$$;
+
+-- For Home and the morning email: uploads this manager may check, and papers near or past their date.
+create function private.staff_document_counts_for(p_organisation_id uuid, p_user_id uuid, p_hr boolean)
+returns table (waiting integer, expiring integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    (select count(*)::integer
+     from public.worker_documents d
+     join public.document_types t on t.id = d.document_type_id
+     join public.workers w on w.organisation_id = d.organisation_id and w.id = d.worker_id and w.status = 'active'
+     where d.organisation_id = p_organisation_id and d.status = 'waiting' and d.created_by <> p_user_id
+       and (p_hr or not t.restricted)
+       and d.worker_id not in (select private.identity_worker_ids_for(p_user_id))),
+    (select count(*)::integer
+     from public.worker_documents d
+     join public.document_types t on t.id = d.document_type_id and t.status = 'active'
+     join public.workers w on w.organisation_id = d.organisation_id and w.id = d.worker_id and w.status = 'active'
+     where d.organisation_id = p_organisation_id and d.status = 'active' and d.expires_on is not null
+       and d.expires_on - t.warn_days <= private.org_today(p_organisation_id)
+       and d.worker_id not in (select private.identity_worker_ids_for(p_user_id))
+       and not exists (
+         select 1 from public.worker_documents n
+         where n.organisation_id = p_organisation_id and n.worker_id = d.worker_id
+           and n.document_type_id = d.document_type_id and n.status = 'active' and n.id <> d.id
+           and (n.expires_on is null or n.expires_on - t.warn_days > private.org_today(p_organisation_id))
+       ))
+$$;
+
+create function private.staff_document_counts(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.staff_documents_caller(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+begin
+  return (
+    select jsonb_build_object('waiting', c.waiting, 'expiring', c.expiring)
+    from private.staff_document_counts_for(
+      p_organisation_id, v_uid, private.has_role(p_organisation_id, array['owner', 'hr'])) c
+  );
+end;
+$$;
+
+-- The person's own: what is asked for, and what is on file. Nothing of a withdrawn entry, and nothing
+-- of a type marked "HR only".
+create function private.my_documents(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+  v_today date := private.org_today(p_organisation_id);
+begin
+  perform private.assert_section_on(p_organisation_id, 'documents');
+  v_worker := private.my_worker_in(p_organisation_id);
+  return jsonb_build_object(
+    'worker_id', v_worker,
+    'asked', coalesce((
+      select jsonb_agg(jsonb_build_object('type_id', t.id, 'type', t.name, 'needs_expiry', t.needs_expiry,
+        'asked_on', r.created_at, 'waiting', exists (
+          select 1 from public.worker_documents d
+          where d.organisation_id = p_organisation_id and d.worker_id = v_worker
+            and d.document_type_id = t.id and d.status = 'waiting')
+      ) order by r.created_at nulls last, lower(t.name))
+      from public.document_types t
+      left join public.worker_document_requests r
+        on r.organisation_id = p_organisation_id and r.worker_id = v_worker
+        and r.document_type_id = t.id and r.status = 'open'
+      where t.organisation_id = p_organisation_id and t.status = 'active' and not t.hr_only
+        and (r.id is not null or (
+          exists (
+            select 1 from private.staff_documents_required(p_organisation_id) q
+            where q.document_type_id = t.id and q.worker_id = v_worker
+          )
+          and not exists (
+            select 1 from public.worker_documents d
+            where d.organisation_id = p_organisation_id and d.worker_id = v_worker
+              and d.document_type_id = t.id and d.status = 'active'
+              and (d.expires_on is null or d.expires_on - t.warn_days > v_today)
+          )
+        ))
+    ), '[]'::jsonb),
+    'documents', coalesce((
+      select jsonb_agg(jsonb_build_object('id', x.id, 'type_id', x.document_type_id, 'type', x.type_name,
+        'status', x.status, 'issued_on', x.issued_on, 'expires_on', x.expires_on, 'warn_days', x.warn_days,
+        'created_at', x.created_at, 'reason', x.reason, 'ended_at', x.ended_at) order by x.created_at desc, x.id)
+      from (
+        select d.*, t.name as type_name, t.warn_days
+        from public.worker_documents d
+        join public.document_types t on t.id = d.document_type_id and not t.hr_only
+        where d.organisation_id = p_organisation_id and d.worker_id = v_worker and d.status <> 'withdrawn'
+        order by (d.status in ('waiting', 'active')) desc, d.created_at desc, d.id
+        limit 200
+      ) x
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- Uploads that never became a file, for the daily sweep (the secret key only).
+create function private.orphan_staff_document_objects(p_limit integer)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server sweeps uploads.' using errcode = '42501';
+  end if;
+  return query
+  select o.name from storage.objects o
+  where o.bucket_id = 'staff-documents' and o.created_at < now() - interval '2 hours'
+    and not exists (select 1 from public.worker_document_files f where f.storage_path = o.name)
+  order by o.created_at
+  limit least(greatest(coalesce(p_limit, 500), 1), 1000);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 14. Public wrappers and grants
+-- ---------------------------------------------------------------------------------------------
+
+create function public.save_document_type(
+  p_organisation_id uuid, p_name text, p_restricted boolean, p_hr_only boolean, p_manager_reads boolean,
+  p_needs_expiry boolean, p_required_of text, p_type_id uuid default null,
+  p_required_categories public.worker_category[] default null, p_required_department_ids uuid[] default null,
+  p_warn_days integer default null, p_files_seen integer default null
+)
+returns uuid language sql set search_path = '' as $$
+  select private.save_document_type(p_organisation_id, p_type_id, p_name, p_restricted, p_hr_only,
+    p_manager_reads, p_needs_expiry, p_required_of, coalesce(p_required_categories, '{}'),
+    coalesce(p_required_department_ids, '{}'), p_warn_days, p_files_seen)
+$$;
+create function public.archive_document_type(p_organisation_id uuid, p_type_id uuid, p_archive boolean)
+returns void language sql set search_path = '' as $$
+  select private.archive_document_type(p_organisation_id, p_type_id, p_archive)
+$$;
+create function public.may_add_worker_document(
+  p_organisation_id uuid, p_worker_id uuid, p_type_id uuid, p_own boolean default false
+)
+returns boolean language sql set search_path = '' as $$
+  select (private.assert_may_add_staff_document(p_organisation_id, p_worker_id, p_type_id, p_own)).id is not null
+$$;
+create function public.record_worker_document_file(
+  p_organisation_id uuid, p_file_id uuid, p_actor uuid, p_file_ext text, p_size_bytes bigint, p_sha256 text
+)
+returns uuid language sql set search_path = '' as $$
+  select private.record_worker_document_file(p_organisation_id, p_file_id, p_actor, p_file_ext, p_size_bytes, p_sha256)
+$$;
+create function public.add_worker_document(
+  p_organisation_id uuid, p_worker_id uuid, p_type_id uuid, p_file_id uuid, p_issued_on date default null,
+  p_expires_on date default null, p_replaces uuid default null, p_own boolean default false
+)
+returns uuid language sql set search_path = '' as $$
+  select private.add_worker_document(p_organisation_id, p_worker_id, p_type_id, p_file_id, p_issued_on,
+    p_expires_on, p_replaces, p_own)
+$$;
+create function public.check_worker_document(
+  p_organisation_id uuid, p_document_id uuid, p_accept boolean, p_reason text default null,
+  p_issued_on date default null, p_expires_on date default null, p_replaces uuid default null
+)
+returns jsonb language sql set search_path = '' as $$
+  select private.check_worker_document(p_organisation_id, p_document_id, p_accept, p_reason, p_issued_on,
+    p_expires_on, p_replaces)
+$$;
+create function public.correct_worker_document(
+  p_organisation_id uuid, p_document_id uuid, p_kind text, p_reason text, p_to_worker_id uuid default null,
+  p_to_type_id uuid default null, p_issued_on date default null, p_expires_on date default null,
+  p_replaces uuid default null
+)
+returns uuid language sql set search_path = '' as $$
+  select private.correct_worker_document(p_organisation_id, p_document_id, p_kind, p_reason, p_to_worker_id,
+    p_to_type_id, p_issued_on, p_expires_on, p_replaces)
+$$;
+create function public.request_worker_documents(p_organisation_id uuid, p_worker_ids uuid[], p_type_ids uuid[])
+returns jsonb language sql set search_path = '' as $$
+  select private.request_worker_documents(p_organisation_id, p_worker_ids, p_type_ids)
+$$;
+create function public.cancel_worker_document_request(p_organisation_id uuid, p_request_id uuid)
+returns void language sql set search_path = '' as $$
+  select private.cancel_worker_document_request(p_organisation_id, p_request_id)
+$$;
+create function public.open_worker_document(p_organisation_id uuid, p_document_id uuid, p_own boolean default false)
+returns void language sql set search_path = '' as $$
+  select private.open_worker_document(p_organisation_id, p_document_id, p_own)
+$$;
+create function public.worker_document_file(p_organisation_id uuid, p_document_id uuid, p_own boolean default false)
+returns table (storage_path text, mime_type text, file_ext text, size_bytes bigint)
+language sql stable set search_path = '' as $$
+  select * from private.worker_document_file(p_organisation_id, p_document_id, p_own)
+$$;
+create function public.person_documents(p_organisation_id uuid, p_worker_id uuid)
+returns jsonb language sql stable set search_path = '' as $$
+  select private.person_documents(p_organisation_id, p_worker_id)
+$$;
+create function public.staff_documents(
+  p_organisation_id uuid, p_list text, p_department_id uuid default null,
+  p_category public.worker_category default null, p_type_id uuid default null, p_limit integer default 50,
+  p_offset integer default 0, p_lira boolean default false
+)
+returns jsonb language sql stable set search_path = '' as $$
+  select private.staff_documents(p_organisation_id, p_list, p_department_id, p_category, p_type_id, p_limit,
+    p_offset, p_lira)
+$$;
+create function public.staff_document_counts(p_organisation_id uuid)
+returns jsonb language sql stable set search_path = '' as $$
+  select private.staff_document_counts(p_organisation_id)
+$$;
+create function public.my_documents(p_organisation_id uuid)
+returns jsonb language sql stable set search_path = '' as $$
+  select private.my_documents(p_organisation_id)
+$$;
+create function public.orphan_staff_document_objects(p_limit integer default 500)
+returns setof text language sql stable set search_path = '' as $$
+  select private.orphan_staff_document_objects(p_limit)
+$$;
+
+do $grants$
+declare
+  v_fn regprocedure;
+  v_open constant text[] := array[
+    'save_document_type', 'archive_document_type', 'assert_may_add_staff_document', 'may_add_worker_document',
+    'add_worker_document', 'check_worker_document', 'correct_worker_document', 'request_worker_documents',
+    'cancel_worker_document_request', 'open_worker_document', 'worker_document_file', 'person_documents',
+    'staff_documents', 'staff_document_counts', 'my_documents'
+  ];
+  v_server constant text[] := array['record_worker_document_file', 'orphan_staff_document_objects'];
+  v_inner constant text[] := array[
+    'staff_documents_caller', 'staff_documents_not_own', 'opens_staff_documents', 'staff_document_type_for_use',
+    'staff_document_dates_ok', 'staff_documents_room', 'staff_document_replace', 'staff_document_answers',
+    'lock_staff_documents', 'staff_documents_required', 'document_type_opening', 'seed_document_types',
+    'staff_document_way_in', 'staff_document_counts_for'
+  ];
+begin
+  for v_fn in
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any (v_open || v_server || v_inner)
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated, service_role', v_fn);
+  end loop;
+  for v_fn in
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any (v_open)
+  loop
+    execute format('grant execute on function %s to authenticated', v_fn);
+  end loop;
+  for v_fn in
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any (v_server)
+  loop
+    execute format('grant execute on function %s to service_role', v_fn);
+  end loop;
+end;
+$grants$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 15. The morning email, Metalira support's counts, and the exports
+-- ---------------------------------------------------------------------------------------------
+
+do $patch$
+begin
+  perform private.patch_once(
+    'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])'::regprocedure,
+    $l$  if 'worker_invites' = any (v_keys) then$l$,
+    $l$  -- 2.1. Counts only, and only of papers this manager may check or be told about.
+  if 'staff_documents' = any (v_keys) and not private.section_off(p_organisation_id, 'documents')
+    and v_m.packs::text[] && array['owner', 'hr', 'admin', 'ops_manager']
+    and not private.member_area_hidden(p_organisation_id, p_user_id, 'people') then
+    select c.waiting, c.expiring into v_n, v_n2
+    from private.staff_document_counts_for(
+      p_organisation_id, p_user_id, v_m.packs::text[] && array['owner', 'hr']) c;
+    v_out := v_out || jsonb_build_object('documents_waiting', v_n, 'documents_expiring', v_n2);
+  end if;
+
+  if 'worker_invites' = any (v_keys) then$l$);
+
+  -- How many files and how big. Never a type, a person or a date.
+  perform private.patch_once('private.platform_admin_customer(uuid)'::regprocedure,
+    $l$    'sites', (select count(*) from public.sites st where st.organisation_id = p_organisation_id),$l$,
+    $l$    'sites', (select count(*) from public.sites st where st.organisation_id = p_organisation_id),
+    'staff_documents', (select count(*) from public.worker_document_files f -- 2.1
+      where f.organisation_id = p_organisation_id),
+    'staff_document_bytes', (select coalesce(sum(f.size_bytes), 0) from public.worker_document_files f
+      where f.organisation_id = p_organisation_id),$l$);
+end;
+$patch$;
+
+-- The stored file in a company's copy: every one for an owner. A super admin's copy has the files whose
+-- current entry is somebody else's; their own papers, and withdrawn ones, are an owner's to download.
+create function private.staff_file_in_company_copy(p_organisation_id uuid, p_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.worker_document_files f
+    where f.organisation_id = p_organisation_id and f.storage_path = p_name
+      and (
+        private.has_role(p_organisation_id, array['owner'])
+        or exists (
+          select 1 from public.worker_documents d
+          where d.file_id = f.id and d.status <> 'withdrawn'
+            and d.worker_id not in (select private.my_identity_worker_ids())
+        )
+      )
+  )
+$$;
+revoke all on function private.staff_file_in_company_copy(uuid, text) from public, anon, authenticated, service_role;
+
+do $patch$
+begin
+  perform private.patch_once('private.data_export_buckets()'::regprocedure,
+    $l$    'payroll-relief-proofs'$l$, $l$    'payroll-relief-proofs', 'staff-documents'$l$);
+  perform private.patch_once('private.data_export_bucket_area(text)'::regprocedure,
+    $l$    when 'certificates' then 'people'$l$,
+    $l$    when 'certificates' then 'people'
+    when 'staff-documents' then 'people'$l$);
+  perform private.patch_once('private.data_export_object_shown(uuid, text, text)'::regprocedure,
+    $l$    and (
+      p_bucket <> 'incident-photos'$l$,
+    $l$    and (p_bucket <> 'staff-documents' or private.staff_file_in_company_copy(p_organisation_id, p_name)) -- 2.1
+    and (
+      p_bucket <> 'incident-photos'$l$);
+
+  -- One person's copy: their papers, "HR only" ones too. Never one that was withdrawn: it was put on
+  -- them by mistake and is somebody else's. Whoever makes the copy may open them all (owner, super
+  -- admin, HR), and only an owner makes one of their own record.
+  perform private.patch_once('private.data_export_worker_files(uuid)'::regprocedure,
+    $l$    union all
+    select 'set-off-agreements',$l$,
+    $l$    union all
+    select 'staff-documents', f.storage_path, f.size_bytes, 'staff_document', null -- 2.1
+    from public.worker_documents d
+    join public.worker_document_files f on f.organisation_id = d.organisation_id and f.id = d.file_id
+    where d.organisation_id = v_org and d.worker_id = v_worker and d.status <> 'withdrawn'
+    union all
+    select 'set-off-agreements',$l$);
+  perform private.patch_once(
+    'private.data_export_worker_audit(uuid, timestamptz, uuid, integer)'::regprocedure,
+    $l$    and a.entity not in ('incidents', 'incident_notes', 'incident_photos')$l$,
+    $l$    and a.entity not in ('incidents', 'incident_notes', 'incident_photos')
+    -- 2.1: what happened to a paper that was never theirs.
+    and not (a.entity = 'worker_documents' and exists (
+      select 1 from public.worker_documents d where d.id = a.entity_id and d.status = 'withdrawn'))$l$);
+  -- While Documents is off the tables come this way, past their policies.
+  perform private.patch_once(
+    'private.data_export_rows(uuid, text, text, text, uuid, integer, integer)'::regprocedure,
+    $l$      when p_table in ('bank_verification_uploads', 'cost_evidence_uploads') then 'and t.uploaded_by = $6'$l$,
+    $l$      when p_table in ('bank_verification_uploads', 'cost_evidence_uploads') then 'and t.uploaded_by = $6'
+      -- 2.1
+      when p_table = 'worker_documents' and p_kind = 'worker' then 'and t.status <> ''withdrawn'''
+      when p_table in ('worker_documents', 'worker_document_files')
+        and not private.has_role(v_export.organisation_id, array['owner'])
+        then case p_table when 'worker_documents'
+          then 'and t.worker_id not in (select private.my_identity_worker_ids())'
+          else 'and private.staff_file_in_company_copy(t.organisation_id, t.storage_path)' end$l$);
+end;
+$patch$;
+
+-- Files in parts. The company's files go past what one download carries, so they are cut into parts by
+-- the year each was stored, and a year into parts of about 500 MB or 2,000 files, oldest first. New files
+-- go at the end, so a part already downloaded stays the same.
+alter table public.data_exports add column part text
+  constraint data_exports_part_format check (
+    part is null or (kind = 'company' and with_files and part ~ '^[0-9]{4}-[0-9]{1,4}$')
+  );
+comment on column public.data_exports.part is
+  'Slice 2.1: one part of the company''s files ("2026-3"), with no tables. Null for a whole export.';
+
+create function private.data_export_file_parts(p_organisation_id uuid)
+returns table (part text, bucket text, name text, size_bytes bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with f as (
+    select o.bucket_id::text as bucket, o.name::text as name, o.created_at,
+      coalesce((o.metadata ->> 'size')::bigint, 0) as size_bytes,
+      to_char(o.created_at at time zone 'UTC', 'YYYY') as y
+    from storage.objects o
+    where o.bucket_id = any (private.data_export_buckets())
+      and o.name like p_organisation_id::text || '/%'
+      and private.data_export_object_shown(p_organisation_id, o.bucket_id, o.name)
+  ),
+  s as (
+    -- Each file counts as 250,000 bytes at least, which makes 500 MB at most 2,000 files.
+    select f.*, coalesce(sum(greatest(f.size_bytes, 250000)) over (
+      partition by f.y order by f.created_at, f.bucket, f.name rows between unbounded preceding and 1 preceding
+    ), 0) as before
+    from f
+  )
+  select s.y || '-' || (floor(s.before / 500000000) + 1)::text, s.bucket, s.name, s.size_bytes
+  from s
+$$;
+revoke all on function private.data_export_file_parts(uuid) from public, anon, authenticated, service_role;
+
+create function private.data_export_parts(p_organisation_id uuid)
+returns table (part text, files bigint, size_bytes bigint)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only an owner or a super admin can export the company''s data.' using errcode = '42501';
+  end if;
+  return query
+  select p.part, count(*)::bigint, sum(p.size_bytes)::bigint
+  from private.data_export_file_parts(p_organisation_id) p
+  group by p.part
+  order by split_part(p.part, '-', 1), split_part(p.part, '-', 2)::integer;
+end;
+$$;
+
+-- Begins the download of one part. The same people and refusals as the company's export, with its own
+-- limit: 30 an hour and 100 a day for the company.
+create function private.data_export_begin_part(p_organisation_id uuid, p_part text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_id uuid;
+begin
+  if private.from_lira_card()
+    or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'Data exports are made on screen, not through Lira.' using errcode = 'MLDX0';
+  end if;
+  if v_uid is null then
+    raise exception 'Sign in to export data.' using errcode = 'MLDX1';
+  end if;
+  if not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only an owner or a super admin can export the company''s data.' using errcode = '42501';
+  end if;
+  if p_organisation_id in (select private.hidden_all_area_org_ids(array['settings'])) then
+    raise exception 'Your role doesn''t show Settings.' using errcode = 'MLAR1';
+  end if;
+  if p_part is null or p_part !~ '^[0-9]{4}-[0-9]{1,4}$' then
+    raise exception 'Choose one of the parts.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('data_export:company:' || p_organisation_id::text, 0));
+  if (
+    select count(*) from public.data_exports e
+    where e.organisation_id = p_organisation_id and e.part is not null and e.built_at > now() - interval '1 hour'
+  ) >= 30 or (
+    select count(*) from public.data_exports e
+    where e.organisation_id = p_organisation_id and e.part is not null and e.built_at > now() - interval '1 day'
+  ) >= 100 then
+    raise exception 'The company''s files can be downloaded at most 30 parts an hour and 100 a day.'
+      using errcode = 'MLDX4';
+  end if;
+  insert into public.data_exports (organisation_id, kind, with_files, part, built_by)
+  values (p_organisation_id, 'company', true, p_part, v_uid)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+create function public.data_export_parts(p_organisation_id uuid)
+returns table (part text, files bigint, size_bytes bigint)
+language sql stable set search_path = '' as $$ select * from private.data_export_parts(p_organisation_id) $$;
+create function public.begin_data_export_part(p_organisation_id uuid, p_part text)
+returns uuid language sql set search_path = '' as $$ select private.data_export_begin_part(p_organisation_id, p_part) $$;
+revoke all on function private.data_export_parts(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.data_export_parts(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.data_export_begin_part(uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.begin_data_export_part(uuid, text) from public, anon, authenticated, service_role;
+grant execute on function private.data_export_parts(uuid) to authenticated;
+grant execute on function public.data_export_parts(uuid) to authenticated;
+grant execute on function private.data_export_begin_part(uuid, text) to authenticated;
+grant execute on function public.begin_data_export_part(uuid, text) to authenticated;
+
+do $patch$
+declare
+  v_fn constant regprocedure := 'private.data_export_begin(uuid, text, uuid, boolean)'::regprocedure;
+  v_line constant text := $l$where e.organisation_id = p_organisation_id and e.kind = 'company'$l$;
+  v_def text := pg_catalog.pg_get_functiondef(v_fn);
+begin
+  -- A part doesn't use up the whole exports' own limit: the hour's and the day's count.
+  if (length(v_def) - length(replace(v_def, v_line, ''))) / length(v_line) <> 2 then
+    raise exception '%: expected this exactly twice: %', v_fn, v_line;
+  end if;
+  execute replace(v_def, v_line, v_line || ' and e.part is null');
+
+  perform private.patch_once('private.data_export_storage_objects(uuid, text, text, integer)'::regprocedure,
+    $l$  return query
+  select o.bucket_id::text,$l$,
+    $l$  if v_export.part is not null then -- 2.1
+    return query
+    select p.bucket, p.name, p.size_bytes
+    from private.data_export_file_parts(v_export.organisation_id) p
+    where p.part = v_export.part
+      and (p_after_bucket is null or (p.bucket, p.name) > (p_after_bucket, coalesce(p_after_name, '')))
+    order by p.bucket, p.name
+    limit least(greatest(coalesce(p_limit, 1000), 1), 1000);
+    return;
+  end if;
+  return query
+  select o.bucket_id::text,$l$);
+end;
+$patch$;
+
 drop function private.patch_once(regprocedure, text, text);
