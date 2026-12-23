@@ -31,6 +31,15 @@ for (const path of PAGES) {
   });
 }
 
+test("the admin portal and the public ID card page have no microphone", async ({ request }) => {
+  for (const path of ["/admin/sign-in", "/id/not-a-code"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["permissions-policy"], path).toBe(
+      "camera=(self), geolocation=(self), microphone=()",
+    );
+  }
+});
+
 test("the service worker keeps its own CSP", async ({ request }) => {
   const response = await request.get("/sw.js");
   const headers = response.headers();

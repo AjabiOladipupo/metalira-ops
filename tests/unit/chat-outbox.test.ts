@@ -47,7 +47,7 @@ describe("the outbox, with files", () => {
   });
 
   it("shows how far it is, in steps", async () => {
-    let part = (_: number) => {};
+    let part: (done: number) => void = () => {};
     const outbox = new ChatOutbox((input) => {
       part = input.onProgress!;
       return new Promise(() => {});

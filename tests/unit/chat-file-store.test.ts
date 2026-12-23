@@ -50,7 +50,7 @@ describe("the files on screen", () => {
   });
 
   it("lets a removed one go at once, and keeps nothing that arrives after the end", async () => {
-    let arrive = (_: Blob) => {};
+    let arrive: (blob: Blob) => void = () => {};
     const store = new ChatFileStore(all, () => new Promise((resolve) => (arrive = resolve)));
     const first = store.load("a");
     await vi.advanceTimersByTimeAsync(0);

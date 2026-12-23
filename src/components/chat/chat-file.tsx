@@ -371,8 +371,8 @@ export function OutgoingFileView({ file, id }: { file: OutgoingFile; id: string 
         className="relative block max-w-full overflow-hidden rounded-md bg-surface"
         style={photoBox(file.width, file.height)}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- a picture on this device */}
         {url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a picture on this device
           <img src={url} alt="Your photo" className="absolute inset-0 size-full object-cover" />
         ) : null}
       </span>

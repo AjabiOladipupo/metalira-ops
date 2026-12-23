@@ -250,12 +250,9 @@ function Thumb({ blob }: { blob: Blob }) {
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [blob]);
+  if (!url) return <span className="size-12 shrink-0 rounded-md bg-surface" />;
   // eslint-disable-next-line @next/next/no-img-element -- a picture on this device
-  return url ? (
-    <img src={url} alt="" className="size-12 shrink-0 rounded-md object-cover" />
-  ) : (
-    <span className="size-12 shrink-0 rounded-md bg-surface" />
-  );
+  return <img src={url} alt="" className="size-12 shrink-0 rounded-md object-cover" />;
 }
 
 export const TOO_MANY = `Choose up to ${PHOTOS_AT_ONCE} photos at a time.`;
