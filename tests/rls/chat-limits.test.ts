@@ -141,6 +141,8 @@ beforeAll(async () => {
     "insert into public.organisations (id, name, chat_mode, brief_mode) values ($1, 'Limits Ltd', 'everyone', 'everyone'), ($2, 'Second Trial Ltd', 'everyone', 'everyone')",
     [org, other],
   );
+  // Past its trial; the other company is in one.
+  await trial(org, "active");
   await person("owner", "owner");
   await person("hr", "hr");
   for (const name of ["ada", "bola", "chidi"]) await person(name, "ops_manager");
@@ -159,6 +161,7 @@ beforeEach(async () => {
   await db.query("delete from private.chat_file_opens where user_id = any ($1)", [
     Object.values(U),
   ]);
+  await db.query("delete from private.chat_word_days where user_id = any ($1)", [Object.values(U)]);
 });
 afterAll(async () => {
   // Other tests count every company's files and signals.
@@ -179,7 +182,7 @@ describe("live signals", () => {
   it("nobody signed in, and no key, reads or changes the counts", async () => {
     const { rows } = await db.query(
       `select r, t, p from unnest(array['anon','authenticated','service_role']) r,
-         unnest(array['chat_signal_days','chat_signal_pauses','chat_file_opens']) t,
+         unnest(array['chat_signal_days','chat_signal_pauses','chat_file_opens','chat_word_days']) t,
          unnest(array['select','insert','update','delete']) p
        where has_table_privilege(r, 'private.' || t, p)`,
     );
@@ -187,7 +190,7 @@ describe("live signals", () => {
     const callable = await db.query(
       `select p.proname, r from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
          unnest(array['anon','authenticated']) r
-       where n.nspname = 'private' and p.proname in ('chat_may_tell', 'chat_may_tell_change', 'chat_signal_change',
+       where n.nspname = 'private' and p.proname in ('chat_may_tell', 'chat_count_words', 'chat_may_tell_change', 'chat_signal_change',
          'set_chat_signal_limits', 'chat_files_held', 'chat_trials_bytes', 'set_chat_file_limits', 'chat_assert_no_block')
          and has_function_privilege(r, p.oid, 'execute')`,
     );
@@ -320,6 +323,140 @@ describe("live signals", () => {
   });
 });
 
+describe("someone whose access ended", () => {
+  it("is told whatever the day's count, and it counts", async () => {
+    await person("goes", "ops_manager");
+    const chat = await group("ada", ["goes", "bola"]);
+    const sentTo = async (name: string, work: () => Promise<unknown>) => {
+      const count = async () =>
+        (
+          await db.query<{ n: number }>(
+            "select count(*)::int as n from realtime.messages where topic = $1",
+            [`chat:${U[name]}`],
+          )
+        ).rows[0]!.n;
+      const before = await count();
+      await work();
+      return (await count()) - before;
+    };
+    await setting("chat_signals_everyone", 0);
+    try {
+      expect(await sentTo("goes", () => send("ada", chat))).toBe(0);
+      expect(await sentTo("goes", () => one("ada", "chat_remove_member", chat, U.goes))).toBe(1);
+      const { rows } = await db.query<{ n: number }>(
+        "select sum(sent)::int as n from private.chat_signal_days where user_id = $1",
+        [U.ada],
+      );
+      expect(rows[0]!.n).toBeGreaterThan(0);
+      expect(
+        await sentTo("goes", () =>
+          db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+            org,
+            U.goes,
+          ]),
+        ),
+      ).toBe(1);
+    } finally {
+      await setting("chat_signals_everyone", null);
+    }
+  });
+
+  it("so chat is switched at most 20 times a day", async () => {
+    const mode = (to: string) => one("far2", "set_company_chat", to);
+    const third = randomUUID();
+    await db.query(
+      "insert into public.organisations (id, name, chat_mode) values ($1, 'Switch Ltd', 'everyone')",
+      [third],
+    );
+    await person("far2", "owner", third);
+    const was = org;
+    org = third;
+    try {
+      for (let i = 0; i < CHAT_LIMITS.chatSwitchesADay; i += 1)
+        await mode(i % 2 ? "everyone" : "managers");
+      expect(await codeOf(mode("managers"))).toBe("MLCHX");
+      expect(await codeOf(mode("everyone"))).toBe("none");
+    } finally {
+      org = was;
+    }
+  });
+
+  it("the note of when someone last changed something in a chat goes after a day", async () => {
+    const chat = await group("ada", ["bola"]);
+    await one("bola", "chat_react", (await send("ada", chat)).id, "ok");
+    const notes = async () =>
+      (
+        await db.query("select 1 from private.chat_signal_pauses where conversation_id = $1", [
+          chat,
+        ])
+      ).rowCount;
+    await db.query("select private.chat_tidy_step('leavers', 1000)");
+    expect(await notes()).toBe(1);
+    await db.query(
+      "update private.chat_signal_pauses set told_at = now() - interval '25 hours' where conversation_id = $1",
+      [chat],
+    );
+    await db.query("select private.chat_tidy_step('leavers', 1000)");
+    expect(await notes()).toBe(0);
+  });
+});
+
+describe("what messages store", () => {
+  const urgent = (who: string, chat: string, key: string) =>
+    one<{ repeated: boolean }>(who, "chat_send_urgent", chat, key, "Come now");
+  const stored = async (name: string) =>
+    Number(
+      (
+        await db.query("select sum(bytes) as n from private.chat_word_days where user_id = $1", [
+          U[name],
+        ])
+      ).rows[0].n ?? 0,
+    );
+  const fill = (name: string, bytes: number) =>
+    db.query("update private.chat_word_days set bytes = $2 where user_id = $1", [U[name], bytes]);
+
+  it("1 MB a login and 10 MB a company a day, each version of a message counted, urgent too", async () => {
+    const chat = await group("ada", ["bola"]);
+    const row = CHAT_LIMITS.messageRowBytes;
+    // Bytes, not letters.
+    const { id } = await send("ada", chat, "é".repeat(100));
+    expect(await stored("ada")).toBe(200 + row);
+    await one("ada", "chat_edit_message", id, "e".repeat(50));
+    expect(await stored("ada")).toBe(250 + 2 * row);
+    await fill("ada", CHAT_LIMITS.wordBytesADay - row - 8);
+    expect(await codeOf(send("ada", chat, "e".repeat(9)))).toBe("MLCHW");
+    expect(await codeOf(one("ada", "chat_edit_message", id, "e".repeat(9)))).toBe("MLCHW");
+    expect(await codeOf(urgent("ada", chat, randomUUID()))).toBe("none");
+    expect(await codeOf(urgent("ada", chat, randomUUID()))).toBe("MLCHW");
+    // Others go on, until the company's own day ends.
+    expect(await codeOf(send("bola", chat))).toBe("none");
+    await fill("ada", CHAT_LIMITS.companyWordBytesADay);
+    expect(await codeOf(send("bola", chat))).toBe("MLCHW");
+    await db.query("update private.chat_word_days set day = day - 1 where user_id = $1", [U.ada]);
+    expect(await codeOf(send("bola", chat))).toBe("none");
+    expect(await codeOf(send("ada", chat))).toBe("none");
+  });
+
+  it("urgent is counted before anything is stored, and one sent already is only told of again", async () => {
+    const chat = await group("hr", ["bola"]);
+    const keys = [randomUUID(), randomUUID(), randomUUID()];
+    for (const key of keys) await urgent("hr", chat, key);
+    const before = await stored("hr");
+    // Refused by the count of urgent ones, before the chat is even looked at.
+    expect(await codeOf(urgent("hr", randomUUID(), randomUUID()))).toBe("MLAL4");
+    expect(await stored("hr")).toBe(before);
+    expect(await urgent("hr", chat, keys[0]!)).toMatchObject({ repeated: true });
+  });
+
+  it("the size of the database is shown beside its limit", async () => {
+    const { rows } = await db.query<{ h: Record<string, number> }>(
+      "select private.chat_files_health() as h",
+    );
+    expect(rows[0]!.h.database_bytes).toBeGreaterThan(1_000_000);
+    expect(rows[0]!.h.database_most_bytes).toBe(500 * MB);
+  });
+});
+
 describe("a block", () => {
   it("holds in a new group and in one being added to, both ways, with the usual words", async () => {
     const pair = await direct("ada", "bola");
@@ -422,6 +559,13 @@ describe("files opened", () => {
   });
 });
 
+const trial = (company: string, status: string) =>
+  aside(
+    "public.company_subscriptions",
+    "update public.company_subscriptions set status = $2, plan_code = 'complete' where organisation_id = $1",
+    [company, status],
+  );
+
 describe("files a report keeps", () => {
   const removeAll = (files: string[]) =>
     aside(
@@ -507,6 +651,22 @@ describe("files a report keeps", () => {
       await setting("chat_files_held_mb", 0);
       expect(await held([fresh.around, old.around])).toBe(0);
       expect(await held([fresh.reported, old.reported])).toBe(2);
+      // Reported files past the room count to the company again, so reporting can't make room.
+      await setting("chat_files_held_mb", 100);
+      const roomy = await kept();
+      await setting("chat_files_held_mb", 3);
+      const total = Number(
+        (await db.query("select sum(bytes) as n from private.chat_files_held($1)", [org])).rows[0]
+          .n,
+      );
+      expect(total).toBeGreaterThan(3 * MB);
+      expect((await kept()) - roomy).toBeGreaterThanOrEqual(total - 3 * MB);
+      // In a trial nothing is taken off, for the company or for all trials.
+      await trial(org, "active");
+      const paying = await kept();
+      await trial(org, "trialing");
+      expect((await kept()) - paying).toBe(3 * MB);
+      await trial(org, "active");
     } finally {
       await setting("chat_files_held_mb", null);
     }
@@ -515,12 +675,6 @@ describe("files a report keeps", () => {
 
 describe("companies in their trial", () => {
   it("keep 100 MB of chat files together", async () => {
-    const trial = (company: string, status: string) =>
-      aside(
-        "public.company_subscriptions",
-        "update public.company_subscriptions set status = $2, plan_code = 'complete' where organisation_id = $1",
-        [company, status],
-      );
     await trial(org, "trialing");
     await trial(other, "trialing");
     const chat = await group("ada", ["bola"]);
@@ -530,6 +684,8 @@ describe("companies in their trial", () => {
     );
     try {
       await setting("chat_files_trials_mb", rows[0]!.mb + 3);
+      // Room enough for this company itself, whose reports count too in a trial.
+      await setting("chat_files_trial_mb", 100);
       const far = randomUUID();
       await db.query(
         "insert into public.chat_conversations (id, organisation_id, kind, title, created_by) values ($1, $2, 'group', 'Far', $3)",
@@ -542,6 +698,7 @@ describe("companies in their trial", () => {
       expect(await codeOf(begin())).toBe("none");
     } finally {
       await setting("chat_files_trials_mb", null);
+      await setting("chat_files_trial_mb", null);
     }
   });
 });

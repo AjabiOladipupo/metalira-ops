@@ -25,12 +25,13 @@ import { loadActivationFunnel } from "@/server/admin/activation";
 import {
   chatFilesNearlyFull,
   chatSignalsNearlyOut,
+  databaseNearlyFull,
   loadChatFilesHealth,
 } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
 import { ActivationFunnel } from "./_components/activation";
-import { ChatFilesAlert, ChatSignalsAlert } from "./_components/chat-files-alert";
+import { ChatFilesAlert, ChatSignalsAlert, DatabaseAlert } from "./_components/chat-files-alert";
 import { HealthBadge } from "./customers/_components/health-badge";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -257,6 +258,7 @@ async function OverviewInner() {
         title="Overview"
         description={`${s.total} customer ${s.total === 1 ? "company" : "companies"}. Counts only, no personal data.`}
       />
+      {chatFiles && databaseNearlyFull(chatFiles) ? <DatabaseAlert c={chatFiles} link /> : null}
       {chatFiles && chatFilesNearlyFull(chatFiles) ? <ChatFilesAlert c={chatFiles} link /> : null}
       {chatFiles && chatSignalsNearlyOut(chatFiles) ? (
         <ChatSignalsAlert c={chatFiles} link />

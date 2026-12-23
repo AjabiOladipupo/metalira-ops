@@ -13,6 +13,7 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import {
   chatFilesNearlyFull,
   chatSignalsNearlyOut,
+  databaseNearlyFull,
   loadFeatureKills,
   loadMaintenanceHistory,
   loadChatGroupsHealth,
@@ -22,7 +23,7 @@ import {
 } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
-import { ChatFilesAlert, ChatSignalsAlert } from "../_components/chat-files-alert";
+import { ChatFilesAlert, ChatSignalsAlert, DatabaseAlert } from "../_components/chat-files-alert";
 import { FeatureSwitch, MaintenanceForm } from "../_components/platform-forms";
 
 export const metadata: Metadata = { title: "System" };
@@ -310,6 +311,7 @@ function ChatFiles({ h }: { h: SystemHealth }) {
       description="Photos, documents and voice notes in team chat, and every file the app stores. When either limit is reached, new chat files are refused and messages still work. The limits are one line of SQL (docs/OPERATIONS.md)."
       testId="admin-system-chat-files"
     >
+      {databaseNearlyFull(c) ? <DatabaseAlert c={c} /> : null}
       {full ? <ChatFilesAlert c={c} /> : null}
       {chatSignalsNearlyOut(c) ? <ChatSignalsAlert c={c} /> : null}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
@@ -330,6 +332,12 @@ function ChatFiles({ h }: { h: SystemHealth }) {
           value={n(c.companies_near)}
           note={`Over 80% of ${fileSize(c.company_most_bytes)} each, ${fileSize(c.trial_most_bytes)} in a trial. All trials together: ${fileSize(c.trials_bytes)} of ${fileSize(c.trials_most_bytes)}`}
           variant="outline"
+        />
+        <KpiTile
+          label="Database"
+          value={fileSize(c.database_bytes)}
+          note={`of ${fileSize(c.database_most_bytes)}, everything the app keeps but files`}
+          variant={databaseNearlyFull(c) ? "filled" : "outline"}
         />
         <KpiTile
           label="Live chat signals today"

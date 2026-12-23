@@ -806,11 +806,12 @@ let go of what they hold.
   A person changes 300 reactions a day.
 - **M1, a block and small groups.** Two people with a block between them can't put each other in a group they make or run, with the words for anyone
   they can't message, so it says nothing of the block. Groups they share, and the app's own, stay.
+  **Accepted:** a manager who isn't part of it can still put both in one group, or add one to a group the other is in.
 - **M2, the brief's switch:** 20 changes an hour; a press that changes nothing isn't counted or logged.
 - **M3, files opened:** 300 MB a login a day, by the size of what is opened, small photos too. Files in a report aren't counted.
 - **L1, files in a report.** The reported message's file stays as long as the report. Those around it go 30 days after it is closed, or 90 days after it was
-  made if it stays open. What reports keep takes none of a company's 100 MB and has 100 MB of its own: past it, the files around go, the oldest reports' first,
-  never the reported one.
+  made if it stays open. What reports keep has 100 MB of its own beside a company's 100 MB: past it, the files around go, the oldest reports' first,
+  never the reported one, and what is still over counts to the company's 100 MB again. In a trial all of it counts.
 - **L2, leavers.** An empty chat of two people who both left goes 12 months after its last message; blocks, and readings of the notice, once someone has left and used
   no chat for 12 months.
 - **L3, the notice** says that a closing or held company's messages can be kept longer, and names super admins. It stays version 0.4: chat was off for
@@ -821,8 +822,18 @@ let go of what they hold.
 
 The admin portal shows today's figures and warns at 80%, for everyone and for the busiest company.
 
-**A large group uses them fast:** one message to 1,000 people is 1,000 signals, so 15 such messages end a company's day. Raise the numbers with the plan before
-selling to a company that size.
+**When a company's 15,000 signals run out:** at this plan's own figures (20 messages a person a day, 10 people in a chat) with 75 staff using chat; or with 15 messages to
+a group of 1,000. Raise the numbers with the plan before a company that size joins.
+
+**Second look at a35318e** (23 Dec 2026; M1 to M3 and L2 to L4 confirmed), all fixed:
+
+- **What messages store** had no company limit: ten logins could fill the 500 MB database in about three days. Now 1 MB a login and 10 MB a company a day, every version of an edited
+  message counted, with about 500 bytes for each message's own row. The admin portal shows the real size of the database and warns at 80%.
+- **Reports can't be used to fill the store:** what they keep past their room counts again (L1 above).
+- **Urgent** checks its limits before anything is stored.
+- **Losing access** always tells that person's open screens, whatever the day's count: taken out of a group, chat switched off, employment ended. So the owner's switch has its own
+  limit: 20 changes a day.
+- The note of when a person last reacted, edited or removed in a chat goes after a day.
 
 **Accepted:** three logins in two companies can use up everyone's 30,000 signals for a day: chat then shows new messages within 2 minutes instead of at once, for everyone, until midnight UTC. Phone alerts
 are unaffected.

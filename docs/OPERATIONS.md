@@ -518,8 +518,11 @@ Most a day now: 10,000 for one login, 15,000 for one company, 30,000 for everyon
 open screens read every 2 minutes. On Pro, one line raises them:
 
 ```sql
-select private.set_chat_signal_limits(10000, 40000, 75000);
+select private.set_chat_signal_limits(10000, 40000, 75000, 8000);
 ```
+
+The last number is the plan's database size in MB, for the warning only (500 now; left out, it stays). "Database" on the same page shows the real size of
+everything the app keeps but files; from 80% it warns there and on the overview.
 
 ## Follow-up: row-level security on older private tables
 
