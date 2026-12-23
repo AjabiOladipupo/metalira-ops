@@ -6,7 +6,9 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { adminClient, anonClient } from "../rls/helpers/supabase";
+import { addDays, lagosToday } from "@/lib/dates";
+
+import { adminClient, anonClient, pgClient } from "../rls/helpers/supabase";
 import {
   NEEDS_SUPABASE,
   addMembership,
@@ -172,12 +174,11 @@ test("someone whose shifts were never planned is put on their usual days on the 
   );
   // She joins on the second day of this pay cycle (the 20th to the 19th). One shift was planned for
   // her, the day after, and nothing since: the run asks about the days after it.
-  const today = new Date();
-  const back = today.getUTCDate() >= 20 ? 0 : -1;
-  const first = (months: number, days = 0) =>
-    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + back + months, 20 + days))
-      .toISOString()
-      .slice(0, 10);
+  const [year, month, day] = lagosToday().split("-").map(Number) as [number, number, number];
+  const cycleStart = new Date(Date.UTC(year, day >= 20 ? month - 1 : month - 2, 20))
+    .toISOString()
+    .slice(0, 10);
+  const first = (days = 0) => addDays(cycleStart, days);
   const worker = must(
     await admin
       .from("workers")
@@ -187,7 +188,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
         first_name: "Rukayat",
         last_name: "Bello",
         employment_type: "permanent",
-        start_date: first(0, 1),
+        start_date: first(1),
         tax_state: "Lagos",
       })
       .select("id")
@@ -202,7 +203,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
       housing_kobo: 6_000_000,
       transport_kobo: 4_000_000,
       other_allowances_kobo: 0,
-      effective_from: first(0, 1),
+      effective_from: first(1),
     }),
   );
   must(
@@ -210,11 +211,11 @@ test("someone whose shifts were never planned is put on their usual days on the 
       organisation_id: org,
       worker_id: worker,
       site_id: site,
-      effective_from: first(0, 1),
+      effective_from: first(1),
     }),
   );
-  const starts_at = `${first(0, 2)}T08:00:00Z`;
-  const ends_at = `${first(0, 2)}T16:00:00Z`;
+  const starts_at = `${first(2)}T08:00:00Z`;
+  const ends_at = `${first(2)}T16:00:00Z`;
   const shift = must(
     await admin
       .from("shifts")
@@ -223,7 +224,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
         post_id: post,
         contract_id: null,
         site_id: site,
-        shift_date: first(0, 2),
+        shift_date: first(2),
         starts_at,
         ends_at,
         required_count: 1,
@@ -231,17 +232,22 @@ test("someone whose shifts were never planned is put on their usual days on the 
       .select("id")
       .single(),
   ).id;
-  must(
-    await admin.from("shift_assignments").insert({
-      organisation_id: org,
-      shift_id: shift,
-      site_id: site,
-      shift_date: first(0, 2),
-      worker_id: worker,
-      starts_at,
-      ends_at,
-    }),
-  );
+  // The shift was put on the rota before its day. On most days of the cycle that day has passed, and
+  // a past day's rota rightly can't change, so it is written as it would stand by now.
+  const db = await pgClient();
+  try {
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.shift_assignments
+         (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [org, shift, site, first(2), worker, starts_at, ends_at],
+    );
+    await db.query("commit");
+  } finally {
+    await db.end();
+  }
   const client = anonClient();
   await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
   must(
@@ -249,7 +255,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
       p_organisation_id: org,
       p_site_id: site,
       p_follows: "rota",
-      p_effective_from: first(0),
+      p_effective_from: first(),
       p_no_approver_known: true,
     }),
   );
@@ -258,7 +264,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
   await page.goto("/app/payroll");
   const create = page.getByRole("form", { name: "Prepare a payroll run" });
-  await create.getByLabel("Pay period").selectOption(first(0));
+  await create.getByLabel("Pay period").selectOption(first());
   await create.getByRole("button", { name: "Preview the run" }).click();
   await expect(create.getByTestId("run-preview")).toBeVisible({ timeout: 30_000 });
   await create.getByRole("button", { name: "Prepare the run" }).click();
