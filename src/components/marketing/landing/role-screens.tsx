@@ -154,11 +154,11 @@ function Facts({ title, facts }: { title: string; facts: readonly (readonly [str
 export function PersonScreen() {
   const ends = probationEndDate("2026-09-28", 3);
   return (
-    <Screen describe="Halima Sani's record: receptionist, active, with tabs for pay and bank, time and leave, and documents. Below, her department, line manager, site, employment type and start date, and when her probation ends.">
+    <Screen describe="Zainab Yusuf's record: receptionist, active, with tabs for pay and bank, time and leave, and documents. Below, her department, line manager, site, employment type and start date, and when her probation ends.">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-4">
-          <WorkerAvatar workerId="halima-36" name="Halima Sani" size={56} />
-          <PageTitle title="Halima Sani">Receptionist · PGS-0163</PageTitle>
+          <WorkerAvatar workerId="halima-36" name="Zainab Yusuf" size={56} />
+          <PageTitle title="Zainab Yusuf">Receptionist · PGS-0163</PageTitle>
         </span>
         <Btn className="@max-2xl:hidden">Edit details</Btn>
       </div>
@@ -277,8 +277,8 @@ function Decision({ text }: { text: string }) {
 }
 
 const PROBATIONS = [
-  ["Sunday Ajayi", "Security guard · PGS-0158", "2026-09-07"],
-  ["Halima Sani", "Receptionist · PGS-0163", "2026-09-28"],
+  ["Samuel Ajayi", "Security guard · PGS-0158", "2026-09-07"],
+  ["Zainab Yusuf", "Receptionist · PGS-0163", "2026-09-28"],
   ["Bola Kareem", "Receptionist · PGS-0171", "2026-10-05"],
 ] as const;
 
@@ -376,7 +376,7 @@ export function BankChange() {
         <span className="flex flex-wrap items-start justify-between gap-2">
           <span className="flex flex-col">
             <span className="text-[17px] font-semibold">Kunle Bamidele</span>
-            <span className="text-[13px] text-fg-muted">PGS-0092</span>
+            <span className="text-[13px] text-fg-muted">PGS-0126</span>
           </span>
           <Status tone="action" className="text-[13px]">
             Waiting for your approval

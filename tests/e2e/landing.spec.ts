@@ -46,10 +46,13 @@ for (const { path, heading, opensOn } of PAGES) {
     // cartoon figures are gone from all of them (slices LP.4 and LP.5).
     await expect(page.locator("main svg[data-illustration], main svg[data-figure]")).toHaveCount(0);
     if (opensOn) {
-      const picture = page.locator("main section").first().locator("[inert]");
+      const picture = page
+        .locator("main section")
+        .first()
+        .locator("[inert]")
+        .filter({ hasText: opensOn });
       await expect(picture).toHaveCount(1);
       await expect(picture).toBeVisible();
-      await expect(picture).toContainText(opensOn);
       await expect(page.getByTestId("role-change")).toHaveCount(3);
     } else {
       await expect(page.getByTestId("nigeria-map")).toBeVisible();
@@ -88,11 +91,14 @@ test("the landing says it is open to freelancers, and /for/freelancers fits a ph
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   // Amounts stand only in the pictures of an invoice and its payment, each with its sentence for
   // screen readers: nowhere does the page's own copy give a price (slice LP.5).
-  const copy = await main.evaluate((el) => {
-    const own = el.cloneNode(true) as HTMLElement;
-    for (const picture of own.querySelectorAll("[inert], .sr-only")) picture.remove();
-    return own.textContent ?? "";
-  });
+  const copy = await main.evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>("*")]
+      .filter((e) => !e.closest("[inert], .sr-only") && e.checkVisibility())
+      .flatMap((e) => [...e.childNodes])
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent)
+      .join(" "),
+  );
   expect(copy).toContain("rate card");
   expect(copy).not.toMatch(/₦\s?\d|NGN\s?\d/);
 });

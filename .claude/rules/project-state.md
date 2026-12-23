@@ -98,7 +98,12 @@ Keep it up to date: when the owner decides something durable, add it here in the
   picture on the landing only. The owner approved the hero's direction and gave nine photographs the same day ("You can use where
   this pictures fit"): five are on the landing (warehouse, cleaning, construction, team-yard, ac-technician); security-lobby is
   left out (garbled badge lettering, a maker's logo), the others are kept for the role pages. Rules and where each picture comes from: docs/DESIGN_SYSTEM.md "Marketing pages".
-  **Owner, 23 Dec 2026, on the finished page: "Shall I publish this landing page? Yes"; on removing the 4-second loading screen: "Don't remove".** Next: the `/for/*` pages in the same style.
+  **Owner, 23 Dec 2026, on the finished page: "Shall I publish this landing page? Yes"; on removing the 4-second loading screen: "Don't remove".** Merged; main ab603b4.
+- **Role pages, LP.5 (23 Dec 2026)**, built on `slice/lp-5-role-pages` (no migration): the six `/for/*` pages in the landing's look, each
+  opening on the app screen that reader cares about with its own layout (docs/DESIGN_SYSTEM.md "Role pages"). Tilt, glass, figures and
+  small labels are gone from marketing; the app, `/m` and `/admin` keep theirs, and the role scenes stay in the gallery. Copy dropped
+  because the app doesn't do it: the owners' "cash collected next to the next payroll". Quotes aren't built, so never claim them.
+  Photographs: factory-floor (operations), grounds (workers); facility-plant and security-lobby are unused.
 - **GS.1 Sign in with Google (owner, 16 Dec 2026)**, built in GS.1 (docs/GOOGLE_SIGN_IN.md):
   1. Who: managers and owners only. Owners, super admins, admins, HR, Finance, ops managers, line managers,
      custom roles and new company sign-up get "Continue with Google". Workers and supervisors in the worker
