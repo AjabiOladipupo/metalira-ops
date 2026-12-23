@@ -23,6 +23,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembership,
+  liveClaims,
   markPasswordTrusted,
   pgClient,
   type Client,
@@ -1379,6 +1380,33 @@ describe("files in parts, and deletion", () => {
     }
     const clear = await admin.rpc("company_storage_to_clear");
     expect(JSON.stringify(clear.data)).toContain(org.orgId);
+  });
+
+  it("counts the company's files as the export's own check does, one at a time", async () => {
+    for (const id of [owner.id, staff.superAdmin.id]) {
+      await db.query("begin");
+      try {
+        const claims = await liveClaims(db, { sub: id, role: "authenticated" });
+        await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+        const { rows } = await db.query<{ n: number; differ: number }>(
+          `with whole as (select bucket, name from private.data_export_shown_objects($1)),
+             each as (
+               select o.bucket_id as bucket, o.name from storage.objects o
+               where o.bucket_id = any (private.data_export_buckets())
+                 and o.name like $1::uuid::text || '/%'
+                 and private.data_export_object_shown($1, o.bucket_id, o.name))
+           select (select count(*)::int from whole) as n,
+             (select count(*)::int from
+               ((select * from whole except select * from each) union all
+                (select * from each except select * from whole)) x) as differ`,
+          [owner.orgId],
+        );
+        expect(rows[0]!.n).toBeGreaterThan(20);
+        expect(rows[0]!.differ).toBe(0);
+      } finally {
+        await db.query("rollback");
+      }
+    }
   });
 
   it("Metalira support gets a count and a size, and no function of theirs reads more", async () => {

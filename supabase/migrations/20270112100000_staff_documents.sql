@@ -1822,6 +1822,28 @@ begin
 end;
 $$;
 
+-- Whose paper of a type is near or past its date: for each person and type, the current one that lasts
+-- longest, when even that one is inside the type's warning days. One pass over the company's papers.
+create function private.staff_documents_running_out(p_organisation_id uuid, p_today date)
+returns table (id uuid, worker_id uuid, document_type_id uuid, expires_on date, created_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with latest as materialized (
+    select distinct on (d.worker_id, d.document_type_id)
+      d.id, d.worker_id, d.document_type_id, d.expires_on, d.created_at
+    from public.worker_documents d
+    where d.organisation_id = p_organisation_id and d.status = 'active'
+    order by d.worker_id, d.document_type_id, d.expires_on desc nulls first, d.created_at desc
+  )
+  select l.id, l.worker_id, l.document_type_id, l.expires_on, l.created_at
+  from latest l
+  join public.document_types t on t.id = l.document_type_id and t.status = 'active'
+  where l.expires_on - t.warn_days <= p_today
+$$;
+
 -- People > Documents and Lira's read: who is missing a paper they must have ('missing'), whose is near
 -- or past its date ('expiring'), and which uploads wait for a check ('waiting', those the caller may
 -- check). p_department includes the departments under it. p_lira: restricted types the caller can't open
@@ -1864,18 +1886,9 @@ begin
         and d.document_type_id = q.document_type_id and d.status = 'active'
     )
     union all
-    select d.id, d.worker_id, d.document_type_id, d.expires_on, d.created_at
-    from public.worker_documents d
-    join public.document_types t on t.id = d.document_type_id and t.status = 'active'
-    where p_list = 'expiring' and d.organisation_id = p_organisation_id and d.status = 'active'
-      and d.expires_on is not null and d.expires_on - t.warn_days <= v_today
-      -- A newer one of the type with a later date covers it.
-      and not exists (
-        select 1 from public.worker_documents n
-        where n.organisation_id = p_organisation_id and n.worker_id = d.worker_id
-          and n.document_type_id = d.document_type_id and n.status = 'active' and n.id <> d.id
-          and (n.expires_on is null or n.expires_on - t.warn_days > v_today)
-      )
+    select x.id, x.worker_id, x.document_type_id, x.expires_on, x.created_at
+    from private.staff_documents_running_out(p_organisation_id, v_today) x
+    where p_list = 'expiring'
     union all
     select d.id, d.worker_id, d.document_type_id, d.expires_on, d.created_at
     from public.worker_documents d
@@ -1945,18 +1958,9 @@ as $$
        and (p_hr or not t.restricted)
        and d.worker_id not in (select private.identity_worker_ids_for(p_user_id))),
     (select count(*)::integer
-     from public.worker_documents d
-     join public.document_types t on t.id = d.document_type_id and t.status = 'active'
-     join public.workers w on w.organisation_id = d.organisation_id and w.id = d.worker_id and w.status = 'active'
-     where d.organisation_id = p_organisation_id and d.status = 'active' and d.expires_on is not null
-       and d.expires_on - t.warn_days <= private.org_today(p_organisation_id)
-       and d.worker_id not in (select private.identity_worker_ids_for(p_user_id))
-       and not exists (
-         select 1 from public.worker_documents n
-         where n.organisation_id = p_organisation_id and n.worker_id = d.worker_id
-           and n.document_type_id = d.document_type_id and n.status = 'active' and n.id <> d.id
-           and (n.expires_on is null or n.expires_on - t.warn_days > private.org_today(p_organisation_id))
-       ))
+     from private.staff_documents_running_out(p_organisation_id, private.org_today(p_organisation_id)) x
+     join public.workers w on w.organisation_id = p_organisation_id and w.id = x.worker_id and w.status = 'active'
+     where x.worker_id not in (select private.identity_worker_ids_for(p_user_id)))
 $$;
 
 create function private.staff_document_counts(p_organisation_id uuid)
@@ -2170,7 +2174,7 @@ declare
     'staff_documents_caller', 'staff_documents_not_own', 'opens_staff_documents', 'staff_document_type_for_use',
     'staff_document_dates_ok', 'staff_documents_room', 'staff_document_replace', 'staff_document_answers',
     'lock_staff_documents', 'staff_documents_required', 'document_type_opening', 'seed_document_types',
-    'staff_document_way_in', 'staff_document_counts_for'
+    'staff_document_way_in', 'staff_document_counts_for', 'staff_documents_running_out'
   ];
 begin
   for v_fn in
@@ -2310,6 +2314,46 @@ alter table public.data_exports add column part text
 comment on column public.data_exports.part is
   'Slice 2.1: one part of the company''s files ("2026-3"), with no tables. Null for a whole export.';
 
+-- The files a company export carries, as private.data_export_object_shown decides one at a time, for the
+-- whole company at once: that check takes about a millisecond a file, too slow for tens of thousands.
+create function private.data_export_shown_objects(p_organisation_id uuid)
+returns table (bucket text, name text, size_bytes bigint, created_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with open_buckets as materialized (
+    select b.bucket from unnest(private.data_export_buckets()) b(bucket)
+    where private.data_export_bucket_area(b.bucket) is not null
+      and not private.role_hides_areas(
+        p_organisation_id, private.session_uid(), array[private.data_export_bucket_area(b.bucket)])
+  ),
+  staff_files as materialized (
+    select f.storage_path from public.worker_document_files f
+    where f.organisation_id = p_organisation_id
+      and (
+        (select private.has_role(p_organisation_id, array['owner']))
+        or f.id in (
+          select d.file_id from public.worker_documents d
+          where d.organisation_id = p_organisation_id and d.status <> 'withdrawn'
+            and d.worker_id not in (select private.my_identity_worker_ids())
+        )
+      )
+  )
+  select o.bucket_id::text, o.name::text, coalesce((o.metadata ->> 'size')::bigint, 0), o.created_at
+  from storage.objects o
+  where o.bucket_id in (select b.bucket from open_buckets b)
+    and o.name like p_organisation_id::text || '/%'
+    and private.data_export_name_ok(p_organisation_id, o.name)
+    and case o.bucket_id
+      when 'staff-documents' then o.name in (select f.storage_path from staff_files f)
+      when 'incident-photos' then private.data_export_object_shown(p_organisation_id, o.bucket_id, o.name)
+      else true
+    end
+$$;
+revoke all on function private.data_export_shown_objects(uuid) from public, anon, authenticated, service_role;
+
 create function private.data_export_file_parts(p_organisation_id uuid)
 returns table (part text, bucket text, name text, size_bytes bigint)
 language sql
@@ -2318,13 +2362,9 @@ security definer
 set search_path = ''
 as $$
   with f as (
-    select o.bucket_id::text as bucket, o.name::text as name, o.created_at,
-      coalesce((o.metadata ->> 'size')::bigint, 0) as size_bytes,
+    select o.bucket, o.name, o.created_at, o.size_bytes,
       to_char(o.created_at at time zone 'UTC', 'YYYY') as y
-    from storage.objects o
-    where o.bucket_id = any (private.data_export_buckets())
-      and o.name like p_organisation_id::text || '/%'
-      and private.data_export_object_shown(p_organisation_id, o.bucket_id, o.name)
+    from private.data_export_shown_objects(p_organisation_id) o
   ),
   s as (
     -- Each file counts as 250,000 bytes at least, which makes 500 MB at most 2,000 files.
@@ -2429,6 +2469,15 @@ begin
     raise exception '%: expected this exactly twice: %', v_fn, v_line;
   end if;
   execute replace(v_def, v_line, v_line || ' and e.part is null');
+
+  perform private.patch_once('private.data_export_storage_summary(uuid)'::regprocedure,
+    $l$  select count(*)::bigint, coalesce(sum((o.metadata ->> 'size')::bigint), 0)::bigint
+  from storage.objects o
+  where o.bucket_id = any (private.data_export_buckets())
+    and o.name like p_organisation_id::text || '/%'
+    and private.data_export_object_shown(p_organisation_id, o.bucket_id, o.name);$l$,
+    $l$  select count(*)::bigint, coalesce(sum(o.size_bytes), 0)::bigint
+  from private.data_export_shown_objects(p_organisation_id) o; -- 2.1$l$);
 
   perform private.patch_once('private.data_export_storage_objects(uuid, text, text, integer)'::regprocedure,
     $l$  return query

@@ -155,6 +155,58 @@ closed company.
 **Reviews:** security. **Risks:** ID scans are the most sensitive files the app will hold, and a NIN on a scan can't be masked as a typed
 NIN is. The controls are restricted by default, an audit row for each manager's opening, and short links. **Needs:** nothing.
 
+### What 2.1 built
+
+Migration `20270112100000_staff_documents.sql`. Everything below is off until a company turns Documents on.
+
+**The four switches (for 2.2, 2.3 and 2.4 too).** `organisations.documents_enabled`, `letters_enabled`, `checklists_enabled` and
+`equipment_enabled`, all false. One function changes them, one part at a time: `set_staff_part` (owner, super admin, admin; audited; never
+through Lira). Each also counts as off while People is off. A later slice adds a `private.section_tables` row for each of its tables, calls
+`private.assert_section_on`, and sets `ready: true` in `src/lib/staff-parts.ts`. The switch is in Settings > App and features > Personal
+files. Metalira support can take a part away and give it back; only the company turns it on. Exports carry what a switched-off part holds.
+
+**Who opens a file** is one rule in the database, `private.staff_document_way_in`, and the table's own policy says the same.
+- An admin or an ops manager gets a restricted paper's type, that it is on file, and its expiry, from `person_documents` and
+  `staff_documents`. The table gives them no row, so dates, reasons and record numbers can't be read past the screen.
+- Only the owner, a super admin and HR change types. An admin who could make "ID copy" ordinary could then open every ID.
+- Opening goes: the database checks, writes the audit row (record numbers only) and counts it (60 an hour); the server makes a link that
+  works for 60 seconds, for that login only; when the link is used the database checks again, and our own server sends the file. So **a type
+  made stricter, or a paper corrected, closes at once, links already given included.** No link to the store leaves the server.
+- The file comes as a download called `document.pdf`, with the type the server checked at upload, `nosniff` and `no-store`. A browser
+  keeps no copy, but the person's Downloads folder does.
+
+**No file name is stored.** Scans are named after people, and a file can turn out to be somebody else's.
+
+**A wrong upload** has three choices: wrong person, wrong type or dates, wrong file. The old entry opens for nobody, an owner included. A
+paper the mistake had replaced comes back. The wrong person's data copy holds neither the file, nor the record, nor the log of it.
+
+**The files in parts.** A company with more than 2 GB of files, or more than 50,000, sees "Files in parts" on Settings > Data and export: by
+the year each file was stored, and a year in parts of about 500 MB or 2,000 files, oldest first. New files go at the end. Limit: 30 parts an
+hour, 100 a day, apart from the whole export's own limit. The records come in the export without files.
+
+**What the switch screen says about backups:** our daily backup covers the app's records, not uploaded files, so a lost file can't be
+brought back from it (decision 9).
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. "20 uploads a person a day" counts files put on one person's record. A manager may upload 300 a day; a worker 20.
+2. More than one current paper of a type is allowed, such as two reference letters. Whoever adds one says which it takes the place of.
+3. Four types to start with: ID copy, Signed contract and Guarantor form (restricted), Reference letter (ordinary). Nobody has to have them.
+4. "Who must have it" is everyone, some staff categories, or some departments with those under them.
+5. A person sends only what was asked for, or a type they must have with none in date. A request stays open until a paper is accepted.
+6. Papers can be added to someone who left. Only people who still work here show as missing one, or are asked.
+7. An owner's company export has every stored file. A super admin's leaves out their own papers and withdrawn files; the README says so.
+8. Asking the same person for the same paper again waits 3 days.
+9. The change log gives the reason for a correction, but not why somebody's upload was turned down: admins read the log.
+
+**Refusals:** MLSD0 to MLSD9. **Lira:** one read, `documents.missing_or_expiring`; every other entry is `agent: false` and the database
+refuses it too.
+
+**How to check it:** turn Documents on, open a person's Documents tab, add a paper, put it on the wrong person and correct it with
+"Something is wrong". Then ask someone for a paper from People > Documents and send it from the worker app.
+
+**Not covered:** a NIN on a scan can't be masked; two papers with the same fingerprint aren't pointed out; the legal drafts in `docs/legal/`
+don't mention staff documents yet ("For your lawyer" below).
+
 ---
 
 ## 2.2 Letters, signing and policies

@@ -105,7 +105,8 @@ async function AppSettings() {
         description="What you keep about each person besides their record. Off until you turn it on."
       >
         <StaffPartsForm
-          key={JSON.stringify(staffParts)}
+          // Not by the switches: a save would draw it again and lose "Documents: on."
+          key={`parts-${company.id}`}
           parts={staffParts}
           canSwitch={hasAnyPack(session.active.access, STAFF_PART_SETTERS)}
           locked={company.modulesLocked}

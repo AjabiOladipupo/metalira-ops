@@ -138,7 +138,9 @@ test("documents: turned on, set up, added, corrected and asked for", async ({
   expect(response.headers()["content-type"]).toBe("application/pdf");
   // The link is the login's own: nobody else's browser opens it.
   const stranger = await browser.newContext({ baseURL });
-  expect((await stranger.request.get(response.url())).status()).toBe(401);
+  const refused = await stranger.request.get(response.url(), { maxRedirects: 0 });
+  expect([307, 401]).toContain(refused.status());
+  expect(refused.headers()["content-type"] ?? "").not.toContain("pdf");
   await stranger.close();
 
   await onFile.getByRole("button", { name: /Something is wrong/ }).click();
