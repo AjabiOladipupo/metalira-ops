@@ -11,20 +11,25 @@ import { sendChatAlerts } from "@/server/alerts/send";
 
 import {
   addPeopleAction,
+  cancelFileAction,
   chatFacesAction,
   createGroupAction,
   editMessageAction,
+  fileSpaceAction,
   findPeopleAction,
+  finishFileAction,
   leaveChatAction,
   listChatsAction,
   markReadAction,
   muteChatAction,
   openChatAction,
+  openFilesAction,
   readMessagesAction,
   removeMessageAction,
   removePersonAction,
   sendMessageAction,
   startDirectAction,
+  startFileAction,
 } from "./actions";
 import { chatContext, type ChatContext } from "./context";
 
@@ -52,6 +57,12 @@ const OPS = {
   remove: removeMessageAction,
   read: markReadAction,
   mute: muteChatAction,
+  // Slice 14.4a. The file itself goes straight to Storage: this app's server takes 4.5 MB at most.
+  "file-start": startFileAction,
+  "file-done": finishFileAction,
+  "file-cancel": cancelFileAction,
+  "file-space": fileSpaceAction,
+  files: openFilesAction,
 } as const satisfies Record<
   string,
   (input: unknown, me?: ChatContext) => Promise<ChatReply<unknown>>
@@ -62,6 +73,8 @@ const MARKED: ReadonlySet<string> = new Set(["list", "open", "messages"]);
 
 /** A message of 4,000 characters is at most 16 KB; 100 people's ids are under 4 KB. */
 const MAX_BODY_BYTES = 40_000;
+/** With a photo's small one, 64 KB, in base64. */
+const MAX_FILE_DONE_BYTES = 100_000;
 
 const answer = (body: ChatReply<unknown>, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -79,7 +92,8 @@ export async function handleChatRequest(request: Request, op: string): Promise<R
   let body: { as?: unknown; input?: unknown; have?: unknown } | null;
   try {
     const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return refuse("invalid", "That is too long to send.", 413);
+    if (text.length > (op === "file-done" ? MAX_FILE_DONE_BYTES : MAX_BODY_BYTES))
+      return refuse("invalid", "That is too long to send.", 413);
     body = JSON.parse(text) as typeof body;
   } catch {
     return refuse("invalid", "That didn't arrive whole. Try again.", 400);

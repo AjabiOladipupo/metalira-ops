@@ -34,8 +34,13 @@ export function textsIn(file: string, source: string, word: RegExp): Found[] {
   };
   const visit = (node: ts.Node, said: boolean): void => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) return;
-    // A thrown error reaches the log, never a screen.
-    if (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) return;
+    // A plain error reaches the log, never a screen. Nor do these two of the app's own;
+    // its other kinds are how a refusal is shown.
+    if (
+      ts.isNewExpression(node) &&
+      /^(Type|Range|LiraRead|AlreadyNotified)?Error$/.test(node.expression.getText())
+    )
+      return;
     // The reason an empty screen has no button is a note for us; it is never shown.
     if (ts.isJsxAttribute(node) && node.name.getText() === "noAction") return;
     if (ts.isJsxText(node)) add(node, node.text, false);

@@ -54,6 +54,18 @@ export const CHAT_LIMITS = {
   groupPeople: 100,
   groupNameChars: 80,
   editMinutes: 15,
+  // Slice 14.4a: files.
+  fileBytes: 10 * 1024 * 1024,
+  smallPhotoBytes: 64 * 1024,
+  voiceSeconds: 300,
+  filesADay: 100,
+  fileBytesADay: 50 * 1024 * 1024,
+  filesUnfinished: 10,
+  companyFilesUnfinished: 20,
+  trialFilesUnfinished: 5,
+  allFilesUnfinished: 40,
+  companyFilesADay: 1000,
+  removedFileDays: 7,
 } as const;
 
 /** Slice 14.3: the kinds of group the app makes and keeps up to date (`organisations.chat_groups`). */

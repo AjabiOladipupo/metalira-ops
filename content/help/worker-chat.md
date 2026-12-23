@@ -17,6 +17,13 @@ Chat shows on your Home screen when your company has it on.
 
 You can write to your team, your supervisor, your line manager and HR.
 
+## Photos, files and voice notes
+
+- **Photo or document:** press the paper clip, choose it, then press the arrow.
+- **Voice note:** press the microphone and allow it. Press **Stop**, listen, then **Send**.
+- Photos are made small to save your data. A voice note uses about 240 KB a minute.
+- Photos open when you tap them. Each file shows its size before you open it.
+
 ## Groups
 
 Your company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.
@@ -27,7 +34,7 @@ Too many messages? Open the group, press the people sign, then **Mute this group
 
 Your 20 newest chats stay on your phone, so you can read them with no network. They go 3 days after you last opened Chat with a network.
 
-You can also write. Your message says **Waiting for network** and is saved on your phone. It sends when you open the app with a network, even if you closed it before. After 7 days it stops waiting: open the chat to send it or delete it. If someone else signs in on your phone, it is deleted after those 7 days.
+You can also write. Your message says **Waiting for network** and is saved on your phone. It sends when you open the app with a network, even if you closed it before. After 7 days it stops waiting: open the chat to send it or delete it. A small photo or a voice note waits in the same way. For a document, keep the app open. If someone else signs in on your phone, a waiting message is deleted after those 7 days.
 
 ## Phone alerts
 
@@ -48,4 +55,6 @@ Press the three dots beside your message. You can edit it for 15 minutes, and re
 ## Keep safe
 
 - People in a chat can see when you have read a message.
+- Files aren't scanned for viruses. Open only what you expected.
+- A Word or PDF file can show who made it and where its pictures were taken.
 - Don't send your BVN, NIN, bank account number, PIN or password.

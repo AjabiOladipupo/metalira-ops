@@ -6814,7 +6814,7 @@ export const CAPABILITIES: readonly Capability[] = [
       ]);
       // Slice HO.2: only a site the person rosters (HR and line managers: offices).
       if (!sites.some((s) => s.id === siteId)) {
-        throw new MutationError("forbidden", "That site's roster isn't one you manage.");
+        throw new MutationError("forbidden", "That site's rota isn't one you manage.");
       }
       const { week } = await loadRosterWeek(
         supabase,

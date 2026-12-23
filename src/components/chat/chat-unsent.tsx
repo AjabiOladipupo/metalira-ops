@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
+import { chatFileLabel } from "@/lib/chat-files";
 import type { ChatOutbox } from "./chat-outbox";
 
 /**
@@ -41,6 +42,11 @@ export function UnsentMessages({
               <bdi>{message.title}</bdi>
             </span>
             <span className="text-fg-muted">{message.error}</span>
+            {message.file ? (
+              <span className="[overflow-wrap:anywhere]">
+                <bdi>{message.file.name ?? chatFileLabel(message.file)}</bdi>
+              </span>
+            ) : null}
             <span className="[overflow-wrap:anywhere] whitespace-pre-wrap">
               <bdi>{message.body}</bdi>
             </span>

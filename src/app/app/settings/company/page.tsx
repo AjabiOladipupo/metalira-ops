@@ -24,6 +24,7 @@ import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
+import { fileSpace } from "@/server/chat/files";
 import { alertKey } from "@/server/alerts/keys";
 import {
   loadAlertHours,
@@ -124,19 +125,22 @@ async function CompanySettings() {
     loadCompanyBrief(supabase, company.id),
   ]);
   const ownsChat = isOwner(session.active.access);
-  const [mapped, chatPreview, chatGroups, chatGroupsPreview, alertHours] = await Promise.all([
-    countPeopleAtSites(
-      supabase,
-      company.id,
-      offices.map((o) => o.id),
-      ctx.today,
-    ),
-    ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
-    chatMode === "off" ? {} : loadChatGroups(supabase, company.id),
-    ownsChat && chatMode !== "off" ? loadChatGroupsPreview(supabase, company.id) : null,
-    // Slice 14.5: only while the server can send phone alerts.
-    chatMode === "everyone" && alertKey() ? loadAlertHours(supabase, company.id) : null,
-  ]);
+  const [mapped, chatPreview, chatSpace, chatGroups, chatGroupsPreview, alertHours] =
+    await Promise.all([
+      countPeopleAtSites(
+        supabase,
+        company.id,
+        offices.map((o) => o.id),
+        ctx.today,
+      ),
+      ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
+      // A line under the switch: the page opens without it.
+      fileSpace({ supabase, organisationId: company.id }).catch(() => null),
+      chatMode === "off" ? {} : loadChatGroups(supabase, company.id),
+      ownsChat && chatMode !== "off" ? loadChatGroupsPreview(supabase, company.id) : null,
+      // Slice 14.5: only while the server can send phone alerts.
+      chatMode === "everyone" && alertKey() ? loadAlertHours(supabase, company.id) : null,
+    ]);
 
   return (
     <>
@@ -288,7 +292,7 @@ async function CompanySettings() {
         title="Team chat"
         description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in."
       >
-        <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} />
+        <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} space={chatSpace} />
         {chatMode === "off" ? null : (
           <ChatGroupsForm
             key={chatMode}

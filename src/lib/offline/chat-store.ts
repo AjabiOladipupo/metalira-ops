@@ -1,6 +1,8 @@
 import Dexie, { type EntityTable } from "dexie";
 
+import { WAITING_FILES_BYTES } from "../chat-files";
 import type { ChatConversation, ChatMessage, ChatSummary } from "../chat-types";
+import type { OutgoingFile } from "../chat-view";
 
 /**
  * Slice 14.2: team chat on the worker's phone (docs/PHASE_14.md "14.2 worker app chat"). A copy of
@@ -71,6 +73,13 @@ export interface UnsentRow {
   /** The chat's name, to say where it was going once that chat is gone. */
   title: string;
   body: string;
+  /**
+   * Slice 14.4a: a small photo or voice note, with its bytes. What a chat holds in files already sent
+   * is never kept: only its name and size, inside the message.
+   */
+  file?: OutgoingFile;
+  /** It had a file, and the phone needed the room for clocking in: the person is told. */
+  lost?: boolean;
   afterSeq: number;
   at: string;
   /** Why the server refused it. Sent again only when the person asks. */
@@ -209,6 +218,22 @@ async function forgetOthers(unsentBefore?: string): Promise<void> {
 /** No room left for a clock-in: every saved chat goes. Messages not sent stay. */
 export async function dropChatCopies(): Promise<void> {
   for (const owner of await owners()) await clearCopy(chatDb(owner)).catch(() => {});
+}
+
+/**
+ * Still no room for a clock-in once the saved chats are gone: photos and voice notes waiting to be
+ * sent go too. Their words and their place stay, so the person is told and can send them again.
+ */
+export async function dropWaitingFiles(): Promise<void> {
+  for (const owner of await owners()) {
+    await chatDb(owner)
+      .unsent.filter((row) => row.file !== undefined)
+      .modify((row) => {
+        delete row.file;
+        row.lost = true;
+      })
+      .catch(() => {});
+  }
 }
 
 async function clearCopy(db: ChatDb): Promise<void> {
@@ -391,7 +416,18 @@ export async function readSavedChats(
 /** Resolves once the message is safely on the phone; throws when it can't be. */
 export async function saveUnsent(owner: ChatOwner, row: UnsentRow): Promise<void> {
   if (!isOwner(owner)) throw new Error("Not this person's phone now.");
-  await chatDb(owner).unsent.put(row);
+  const { unsent } = chatDb(owner);
+  if (!row.file) return void (await unsent.put(row));
+  const file = row.file;
+  await chatDb(owner).transaction("rw", unsent, async () => {
+    const others = (await unsent.toArray()).filter((r) => r.key !== row.key);
+    const bytes = [file, ...others.map((r) => r.file)].reduce(
+      (sum, f) => sum + (f?.blob.size ?? 0) + (f?.small?.size ?? 0),
+      0,
+    );
+    if (bytes > WAITING_FILES_BYTES) throw new Error("Enough files wait on this phone.");
+    await unsent.put(row);
+  });
 }
 
 export async function dropUnsent(owner: ChatOwner, key: string): Promise<void> {

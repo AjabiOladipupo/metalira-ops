@@ -51,6 +51,7 @@ export async function chatCall<T>(
   op: string,
   input: unknown,
   fetcher: typeof fetch = fetch,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<MarkedResult<T>> {
   const nothing: ChatResult<T> = {
     ok: false,
@@ -58,7 +59,7 @@ export async function chatCall<T>(
     message: "No connection. Check your network and try again.",
   };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const as = `${me.organisationId}:${me.userId}`;
   const asked = askedAs(me, op, input);
   const had = answers.get(asked);
