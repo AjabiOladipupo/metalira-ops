@@ -39,6 +39,16 @@ describe("what an alert says", () => {
     });
   });
 
+  it("why, when it names or answers this person (14.4b)", () => {
+    const group = { ...claim, direct: false, chatTitle: "Night team" };
+    const title = (over: object) => chatAlert({ ...group, ...over }).title;
+    expect(title({ about: "mention" })).toBe("Ngozi Eze mentioned you in Night team");
+    expect(title({ about: "reply" })).toBe("Ngozi Eze replied to you in Night team");
+    expect(title({ about: "everyone" })).toBe("Ngozi Eze mentioned everyone in Night team");
+    expect(title({ about: "mention", urgent: true })).toContain("an urgent message");
+    expect(title({ about: "mention", showNames: false })).toBe("You have a new message");
+  });
+
   it("no name and no group when the person hid them", () => {
     for (const direct of [true, false]) {
       const hidden = chatAlert({ ...claim, direct, chatTitle: "Night team", showNames: false });

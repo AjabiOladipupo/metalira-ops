@@ -513,14 +513,14 @@ isOneToOne: false
                   ]
                 },"chat_messages": {
                   Row: {
-                    "body": string | null,"client_key": string,"conversation_id": string,"created_at": string,"edited_at": string | null,"file_id": string | null,"id": string,"organisation_id": string,"removed_at": string | null,"sender_user_id": string,"seq": number
+                    "body": string | null,"client_key": string,"conversation_id": string,"created_at": string,"edited_at": string | null,"file_id": string | null,"id": string,"organisation_id": string,"removed_at": string | null,"reply_to_seq": number | null,"sender_user_id": string,"seq": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "body"?: string | null,"client_key": string,"conversation_id": string,"created_at"?: string,"edited_at"?: string | null,"file_id"?: string | null,"id"?: string,"organisation_id": string,"removed_at"?: string | null,"sender_user_id": string,"seq": number
+                    "body"?: string | null,"client_key": string,"conversation_id": string,"created_at"?: string,"edited_at"?: string | null,"file_id"?: string | null,"id"?: string,"organisation_id": string,"removed_at"?: string | null,"reply_to_seq"?: number | null,"sender_user_id": string,"seq": number
                   }
                   Update: {
-                    "body"?: string | null,"client_key"?: string,"conversation_id"?: string,"created_at"?: string,"edited_at"?: string | null,"file_id"?: string | null,"id"?: string,"organisation_id"?: string,"removed_at"?: string | null,"sender_user_id"?: string,"seq"?: number
+                    "body"?: string | null,"client_key"?: string,"conversation_id"?: string,"created_at"?: string,"edited_at"?: string | null,"file_id"?: string | null,"id"?: string,"organisation_id"?: string,"removed_at"?: string | null,"reply_to_seq"?: number | null,"sender_user_id"?: string,"seq"?: number
                   }
                   Relationships: [
                     {
@@ -6966,7 +6966,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_title": string,"p_user_ids": (string)[] }; Returns: string
                            },
 "chat_edit_message":
-{ Args: { "p_body": string,"p_message_id": string,"p_organisation_id": string }; Returns: boolean
+{ Args: { "p_body": string,"p_everyone"?: boolean,"p_mentions"?: (string)[],"p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_file_dropped":
 { Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string }; Returns: boolean
@@ -7011,8 +7011,11 @@ isOneToOne: false
                            },
 "chat_messages_page":
 { Args: { "p_after_seq"?: number,"p_before_seq"?: number,"p_conversation_id": string,"p_limit"?: number,"p_organisation_id": string }; Returns: {
-              "body": string,"created_at": string,"edited_at": string,"file": Json,"id": string,"mine": boolean,"removed_at": string,"sender_name": string,"sender_user_id": string,"seq": number
+              "body": string,"created_at": string,"edited_at": string,"extras": Json,"file": Json,"id": string,"mine": boolean,"removed_at": string,"sender_name": string,"sender_user_id": string,"seq": number
             }[]
+                           },
+"chat_react":
+{ Args: { "p_kind"?: string,"p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_remove_member":
 { Args: { "p_conversation_id": string,"p_organisation_id": string,"p_user_id": string }; Returns: boolean
@@ -7021,10 +7024,10 @@ isOneToOne: false
 { Args: { "p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_send":
-{ Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_organisation_id": string,"p_with_file"?: boolean }; Returns: Json
+{ Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_everyone"?: boolean,"p_mentions"?: (string)[],"p_organisation_id": string,"p_reply_to"?: number,"p_with_file"?: boolean }; Returns: Json
                            },
 "chat_send_urgent":
-{ Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_organisation_id": string,"p_with_file"?: boolean }; Returns: Json
+{ Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_everyone"?: boolean,"p_mentions"?: (string)[],"p_organisation_id": string,"p_reply_to"?: number,"p_with_file"?: boolean }; Returns: Json
                            },
 "chat_set_muted":
 { Args: { "p_conversation_id": string,"p_muted": boolean,"p_organisation_id": string }; Returns: boolean
@@ -7623,6 +7626,16 @@ isOneToOne: false
               "adjusted": number,"available": number,"balance": number,"carried": number,"granted": number,"leave_type_id": string,"pending": number,"taken": number,"worker_id": string
             }[]
                            },
+"leave_change_counts":
+{ Args: { "p_dates"?: (string)[],"p_from"?: string,"p_leave_type_id"?: string,"p_organisation_id": string,"p_to"?: string }; Returns: {
+              "approved": number,"waiting": number
+            }[]
+                           },
+"leave_dates":
+{ Args: { "p_from"?: string,"p_organisation_id": string,"p_request_id"?: string,"p_to"?: string,"p_worker_ids"?: (string)[] }; Returns: {
+              "end_date": string,"start_date": string,"worker_id": string
+            }[]
+                           },
 "leave_day_count":
 { Args: { "p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_to": string,"p_worker_id": string }; Returns: {
               "days": number,"shifts": number,"site_names": (string)[]
@@ -8134,7 +8147,7 @@ isOneToOne: false
                            },
 "phone_alert_claim_chat":
 { Args: { "p_key_id": string,"p_message_id": string,"p_people"?: number }; Returns: {
-              "app": string,"auth": string,"chat_title": string,"company_name": string,"conversation_id": string,"device_id": string,"direct": boolean,"endpoint": string,"owner_mark": string,"p256dh": string,"sender_name": string,"show_names": boolean,"urgent": boolean,"user_id": string
+              "about": string,"app": string,"auth": string,"chat_title": string,"company_name": string,"conversation_id": string,"device_id": string,"direct": boolean,"endpoint": string,"owner_mark": string,"p256dh": string,"sender_name": string,"show_names": boolean,"urgent": boolean,"user_id": string
             }[]
                            },
 "phone_alert_forget":

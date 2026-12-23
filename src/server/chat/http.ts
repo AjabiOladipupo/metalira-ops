@@ -24,6 +24,7 @@ import {
   muteChatAction,
   openChatAction,
   openFilesAction,
+  reactAction,
   readMessagesAction,
   removeMessageAction,
   removePersonAction,
@@ -55,6 +56,7 @@ const OPS = {
   send: sendMessageAction,
   edit: editMessageAction,
   remove: removeMessageAction,
+  react: reactAction,
   read: markReadAction,
   mute: muteChatAction,
   // Slice 14.4a. The file itself goes straight to Storage: this app's server takes 4.5 MB at most.

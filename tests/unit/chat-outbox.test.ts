@@ -24,6 +24,21 @@ const photo = (key: string) => ({
   },
 });
 
+/** Slice 14.4b: what a message answers and names goes with it, and nothing when there is none. */
+it("sends the answered message's number and the people named", async () => {
+  const send = vi.fn<SendCall>(() => Promise.resolve(saved));
+  const outbox = new ChatOutbox(send);
+  outbox.add("c", { ...written("1"), replyTo: 7, mentions: ["u"], everyone: true });
+  outbox.add("c", { ...written("2"), mentions: [], everyone: false });
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[0]![0]).toMatchObject({ replyTo: 7, mentions: ["u"], everyone: true });
+  expect(Object.keys(send.mock.calls[1]![0]).sort()).toEqual([
+    "body",
+    "clientKey",
+    "conversationId",
+  ]);
+});
+
 /** Slice 14.4a: a file goes beside the words of its chat. */
 describe("the outbox, with files", () => {
   beforeEach(() => void vi.useFakeTimers());

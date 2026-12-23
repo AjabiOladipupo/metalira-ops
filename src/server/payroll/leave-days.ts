@@ -90,21 +90,32 @@ async function callAnswer(ctx: Ctx, data: Input, dryRun: boolean) {
 
 const money = (k: Kobo | null) => (k === null ? "Can't be worked out yet" : formatNaira(k));
 
+/** Whose leave it is, and no more of it: a role may show Payroll and hide Leave. */
+async function personOf(ctx: Ctx, requestId: string) {
+  const leave = await ctx.supabase.rpc("leave_dates", {
+    p_organisation_id: ctx.organisationId,
+    p_request_id: requestId,
+  });
+  const workerId = leave.data?.[0]?.worker_id;
+  if (!workerId) throw new Error(`Could not read the leave (${leave.error?.code ?? "none"})`);
+  const { data: who, error } = await ctx.supabase
+    .from("workers")
+    .select("first_name, last_name")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("id", workerId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read the person (${error.code})`);
+  return { workerId, who };
+}
+
 /** The database's own checks with nothing saved, and the person's pay before and after. */
 export async function previewLeaveDays(ctx: Ctx, data: Input): Promise<CapabilityPreview> {
   const run = await draftRun(ctx.supabase, ctx.organisationId, data.runId);
   const [effect, person] = await Promise.all([
     callAnswer(ctx, data, true),
-    ctx.supabase
-      .from("leave_requests")
-      .select("worker_id, workers!leave_requests_worker_fkey ( first_name, last_name )")
-      .eq("organisation_id", ctx.organisationId)
-      .eq("id", data.requestId)
-      .single(),
+    personOf(ctx, data.requestId),
   ]);
-  if (person.error) throw new Error(`Could not read the leave (${person.error.code})`);
-  const workerId = person.data.worker_id;
-  const who = person.data.workers;
+  const { workerId, who } = person;
   const name = who ? `${who.first_name} ${who.last_name}`.trim() : "This person";
   const options = { workerIds: [workerId], itfApplies: run.itfApplies };
   const [before, after] = await Promise.all([

@@ -5,7 +5,13 @@ import type { Agent } from "node:http";
 
 import { suppressTracing } from "@sentry/nextjs";
 
-import { chatAlert, plainAlert, type Alert, type AlertApp } from "@/lib/alerts/alert";
+import {
+  chatAlert,
+  plainAlert,
+  type Alert,
+  type AlertApp,
+  type ChatAlertAbout,
+} from "@/lib/alerts/alert";
 import { pushAddressOk } from "@/lib/alerts/push-hosts";
 import { errorSummary } from "@/lib/observability/scrub";
 import { configuredAppOrigin } from "@/server/identity/origin";
@@ -275,6 +281,7 @@ export async function sendChatAlerts(
           chatTitle: row.chat_title,
           showNames: row.show_names,
           urgent: row.urgent,
+          about: row.about as ChatAlertAbout | null,
           companyName: row.company_name,
         }),
       }));

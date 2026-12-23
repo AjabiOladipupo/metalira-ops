@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { CHAT_GROUP_KINDS, CHAT_GROUP_WRITERS, CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
+import { REACTION_KINDS } from "@/lib/chat-extras";
 import { chatFileMime } from "@/lib/chat-files";
 
 /** Slice 14.0: team chat's inputs. No message ever repeats what was typed. */
@@ -66,6 +67,14 @@ export const createGroupSchema = z.strictObject({ name: groupName, userIds: peop
 export const addPeopleSchema = z.strictObject({ conversationId: chat, userIds: people });
 export const removePersonSchema = z.strictObject({ conversationId: chat, userId: person });
 export const leaveChatSchema = z.strictObject({ conversationId: chat });
+const mentions = z.array(person).max(CHAT_LIMITS.mentionsAMessage, "Name up to 20 people.");
+/** Slice 14.4b: the number of the message it answers, and whom it names. */
+const beside = {
+  replyTo: seq.min(1).optional(),
+  mentions: mentions.optional(),
+  /** A manager's, limited. */
+  everyone: z.boolean().optional(),
+};
 export const sendMessageSchema = z.strictObject({
   conversationId: chat,
   /** Made once on the device, before the first try, and kept for every resend. */
@@ -73,6 +82,7 @@ export const sendMessageSchema = z.strictObject({
   body: messageBody,
   /** Slice 14.5: a manager's, limited: it alerts people outside their hours too. */
   urgent: z.boolean().optional(),
+  ...beside,
 });
 /** Slice 14.4a: a message with a file, begun and checked under the same key. Its words may be empty. */
 export const sendFileSchema = z.strictObject({
@@ -81,6 +91,7 @@ export const sendFileSchema = z.strictObject({
   body: z.union([z.literal(""), messageBody]),
   withFile: z.literal(true),
   urgent: z.boolean().optional(),
+  ...beside,
 });
 const file = z.guid("Choose the file again.");
 export const startFileSchema = z
@@ -120,7 +131,17 @@ export const openFilesSchema = z.strictObject({
   fileIds: z.array(file).min(1).max(50),
   small: z.boolean().default(false),
 });
-export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
+export const editMessageSchema = z.strictObject({
+  messageId: message,
+  body: messageBody,
+  mentions: mentions.optional(),
+  everyone: z.boolean().optional(),
+});
+/** Null takes one's own back. */
+export const reactSchema = z.strictObject({
+  messageId: message,
+  kind: z.enum(REACTION_KINDS, "Choose one of the five.").nullable(),
+});
 export const removeMessageSchema = z.strictObject({ messageId: message });
 export const markChatReadSchema = z.strictObject({ conversationId: chat, seq });
 

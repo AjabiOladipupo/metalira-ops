@@ -23,7 +23,7 @@ import {
 import { isStorageLow, storageEstimate } from "@/lib/offline/storage";
 
 import { chatCall, giveAnswer, SIGNED_OUT, type ChatMe } from "./chat-client";
-import type { ChatOutbox, OutboxKeeper } from "./chat-outbox";
+import { besideWords, type ChatOutbox, type OutboxKeeper } from "./chat-outbox";
 import { isRefusal, readThread, type ThreadMemory } from "./chat-read";
 
 /** Messages of a chat nobody has opened are read again after this long: one may have been removed. */
@@ -46,6 +46,7 @@ export function fromLastTime(row: UnsentRow, now: number): Outgoing {
     kept: true,
     ...(row.file ? { file: row.file } : {}),
     ...(row.lost ? { lost: true } : {}),
+    ...besideWords(row),
     ...(error === undefined ? { state: "waiting" } : { state: "failed", error }),
   };
 }
@@ -98,6 +99,7 @@ export class ChatPhone implements OutboxKeeper {
       body: message.body,
       ...(file ? { file } : {}),
       ...(message.lost ? { lost: true } : {}),
+      ...besideWords(message),
       afterSeq: message.afterSeq,
       at: message.at,
       ...(message.state === "failed" ? { error: message.error ?? "" } : {}),

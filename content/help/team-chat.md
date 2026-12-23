@@ -32,7 +32,7 @@ The people they report to are in them too. When someone moves or leaves, they st
 
 You can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.
 
-Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu.
+Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.
 
 ## Write a message
 
@@ -52,6 +52,15 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - Files aren't scanned for viruses. Download only what you expected.
 - A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.
 - Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
+
+## Answer, name and react
+
+Press the three dots beside a message:
+
+- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.
+- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.
+
+In a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.
 
 ## Phone alerts
 
