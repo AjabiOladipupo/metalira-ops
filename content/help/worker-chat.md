@@ -48,4 +48,5 @@ Press the three dots beside your message. You can edit it for 15 minutes, and re
 
 - People in a chat can see when you have read a message.
 - Files aren't scanned for viruses. Open only what you expected.
+- A Word or PDF file can show who made it and where its pictures were taken.
 - Don't send your BVN, NIN, bank account number, PIN or password.

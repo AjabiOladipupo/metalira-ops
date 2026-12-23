@@ -474,14 +474,19 @@ path); unset, it is the app's own address. A printed card carries it for up to a
 ## Chat files: how full, and raising the limits (slice 14.4a)
 
 Admin portal, System, "Chat files" shows what team chat keeps and what the whole app keeps. Today every customer shares 1 GB (Supabase's
-free plan): chat keeps at most 300 MB, one company 100 MB, and chat takes nothing more once all files together pass 750 MB. Then people read
+free plan): chat keeps at most 300 MB, one company 100 MB (25 MB in its trial), and chat takes nothing more once all files together pass 750 MB. Then people read
 "Files can't be sent just now" and messages still work.
 
-One line in the SQL editor changes all three, in MB: all chat files, one company's, and where chat stops for the sake of everything else. The
+From 80% of either, the overview and the System page show an alert.
+
+One line in the SQL editor changes them all, in MB: all chat files, one company's, where chat stops for the sake of everything else, and one company's in its trial. The
 day Supabase Pro is on (100 GB included when this was written; check its page), for example:
 
 ```sql
-select private.set_chat_file_limits(40000, 2000, 80000);
+select private.set_chat_file_limits(40000, 2000, 80000, 200);
 ```
 
-Keep the last one under what the plan includes. It works at once, with no deploy.
+Keep the third under what the plan includes. It works at once, with no deploy.
+
+An hourly job (`/api/cron/chat-files`, "Chat files clean-up" on the System page) lets go of files nobody sent for 3 hours and deletes those of
+messages removed 7 days ago. If it stops, unfinished files pile up and new ones are refused; messages still work.

@@ -12,7 +12,7 @@
 --    everyone at once; the bytes stay 7 days where nobody signed in can open them, as 14.0 keeps the
 --    words, so a report made soon after (14.6) still has them.
 -- 4. Limits by person, company and for all customers together, raised with one line:
---    select private.set_chat_file_limits(platform_mb, company_mb, all_files_stop_mb);
+--    select private.set_chat_file_limits(platform_mb, company_mb, all_files_stop_mb, trial_company_mb);
 --
 -- Restated with the lines marked "14.4a": private.chat_limits, chat_messages_guard, chat_send,
 -- chat_messages_page (from 20270103100000), chat_list (from 20270107100000), and private.platform_admin_system_health
@@ -20,7 +20,8 @@
 --
 -- Refusals: MLFI1 the kind of file or its name; MLFI2 its size; MLFI3 a person's day; MLFI4 the
 -- company's space; MLFI5 all customers' space; MLFI6 not there, or too old: choose it again; MLFI7
--- kept as written; MLFI8 too many on their way; MLFI9 the company's day.
+-- kept as written; MLFI8 too many on their way; MLFI9 the company's
+-- day; MLFIA too many on their way in the company, or everywhere.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Limits
@@ -48,30 +49,48 @@ as $$
     'files_a_day', 100,
     'file_bytes_a_day', 52428800,
     'files_unfinished', 10,
+    'company_files_unfinished', 20,
+    'all_files_unfinished', 40,
     'company_files_a_day', 1000,
     'removed_file_days', 7
   )
 $$;
 
--- The three ceilings, in bytes. Today every customer shares 1 GB of file storage (Supabase's free
--- plan): chat keeps at most 300 MB of it, one company 100 MB, and chat takes nothing more once every
--- file of the app together passes 750 MB, so chat stops first and nothing else is starved.
-create function private.chat_file_ceilings()
-returns table (platform_bytes bigint, company_bytes bigint, all_files_bytes bigint)
+-- The ceilings, in bytes. Today every customer shares 1 GB of file storage (Supabase's free plan): chat
+-- keeps at most 300 MB of it, one company 100 MB (25 MB in its trial, so nobody fills it by signing up),
+-- and chat takes nothing more once every file of the app together passes 750 MB, so chat stops first and
+-- nothing else is starved.
+create function private.chat_file_mb(p_name text, p_default bigint)
+returns bigint
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select
-    coalesce((select s.value::bigint from private.settings s where s.key = 'chat_files_platform_mb'), 300) * 1048576,
-    coalesce((select s.value::bigint from private.settings s where s.key = 'chat_files_company_mb'), 100) * 1048576,
-    coalesce((select s.value::bigint from private.settings s where s.key = 'chat_files_all_stop_mb'), 750) * 1048576
+  select coalesce((select s.value::bigint from private.settings s where s.key = 'chat_files_' || p_name || '_mb'),
+    p_default) * 1048576
+$$;
+
+create function private.chat_file_ceilings(p_organisation_id uuid default null)
+returns table (platform_bytes bigint, company_bytes bigint, all_files_bytes bigint, trial_bytes bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.chat_file_mb('platform', 300),
+    case when exists (
+      select 1 from public.company_subscriptions c
+      where c.organisation_id = p_organisation_id and c.status = 'trialing'
+    ) then least(private.chat_file_mb('trial', 25), private.chat_file_mb('company', 100))
+      else private.chat_file_mb('company', 100) end,
+    private.chat_file_mb('all_stop', 750),
+    private.chat_file_mb('trial', 25)
 $$;
 
 -- Raises or lowers them, in MB. The database owner only (no grants), in the SQL editor.
 create function private.set_chat_file_limits(
-  p_platform_mb integer, p_company_mb integer, p_all_files_stop_mb integer
+  p_platform_mb integer, p_company_mb integer, p_all_files_stop_mb integer, p_trial_company_mb integer
 )
 returns void
 language plpgsql
@@ -80,21 +99,23 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_platform_mb is null or p_company_mb is null or p_all_files_stop_mb is null
-    or least(p_platform_mb, p_company_mb, p_all_files_stop_mb) < 0
+  if p_platform_mb is null or p_company_mb is null or p_all_files_stop_mb is null or p_trial_company_mb is null
+    or least(p_platform_mb, p_company_mb, p_all_files_stop_mb, p_trial_company_mb) < 0
+    or p_trial_company_mb > p_company_mb
     or p_company_mb > p_platform_mb or p_platform_mb > p_all_files_stop_mb then
-    raise exception 'Give three sizes in MB: all chat files, one company''s, and all files of the app (the largest).'
+    raise exception 'Give four sizes in MB: all chat files, one company''s, all files of the app (the largest), and one company''s in its trial (the smallest).'
       using errcode = '22023';
   end if;
   insert into private.settings (key, value)
   values ('chat_files_platform_mb', p_platform_mb::text), ('chat_files_company_mb', p_company_mb::text),
-    ('chat_files_all_stop_mb', p_all_files_stop_mb::text)
+    ('chat_files_all_stop_mb', p_all_files_stop_mb::text), ('chat_files_trial_mb', p_trial_company_mb::text)
   on conflict (key) do update set value = excluded.value;
 end;
 $$;
 
-revoke all on function private.chat_file_ceilings() from public, anon, authenticated, service_role;
-revoke all on function private.set_chat_file_limits(integer, integer, integer)
+revoke all on function private.chat_file_mb(text, bigint) from public, anon, authenticated, service_role;
+revoke all on function private.chat_file_ceilings(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.set_chat_file_limits(integer, integer, integer, integer)
   from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
@@ -164,6 +185,8 @@ create table private.chat_files (
   duration_ms integer constraint chat_files_duration check (duration_ms between 1 and 305000),
   -- The random part of its names in the bucket. Never the id, which its sender's device chose.
   storage_key uuid not null default gen_random_uuid() constraint chat_files_storage_key unique,
+  -- A photo's small one has a name of its own for each try at storing it.
+  small_key uuid,
   created_at timestamptz not null default clock_timestamp(),
   -- When its sender last began, or went on with, sending it.
   touched_at timestamptz not null default clock_timestamp(),
@@ -175,12 +198,16 @@ create table private.chat_files (
   removed_at timestamptz,
   -- Its bytes are gone (or were never accepted).
   file_deleted_at timestamptz,
+  -- Never sent, and its bytes let go 3 hours after its sender last touched it. Begun again, it goes on.
+  expired_at timestamptz,
   -- The holding object, kept empty while an upload address could still be used, is gone.
   holding_cleared_at timestamptz,
   constraint chat_files_type check (private.chat_file_mime(kind, file_ext) is not null),
   constraint chat_files_document_name check (kind = 'document' or file_name is null),
   constraint chat_files_ready check ((ready_at is null) = (size_bytes is null)),
   constraint chat_files_sent check (sent_at is null or ready_at is not null),
+  constraint chat_files_small_key check ((small_key is null) = (small_bytes = 0)),
+  constraint chat_files_expired check (expired_at is null or (sent_at is null and ready_at is null)),
   constraint chat_files_removed check (removed_at is null or (sent_at is not null and file_name is null)),
   constraint chat_files_in_chat_key unique (organisation_id, conversation_id, id),
   constraint chat_files_conversation_fkey foreign key (organisation_id, conversation_id)
@@ -194,8 +221,8 @@ create index chat_files_kept_idx on private.chat_files (organisation_id)
 create index chat_files_unsent_idx on private.chat_files (touched_at) where sent_at is null;
 create index chat_files_removed_idx on private.chat_files (removed_at)
   where removed_at is not null and file_deleted_at is null;
-create index chat_files_holding_idx on private.chat_files (touched_at)
-  where holding_cleared_at is null and sent_at is not null;
+create index chat_files_holding_idx on private.chat_files (organisation_id, touched_at)
+  where holding_cleared_at is null;
 
 comment on table private.chat_files is
   'Slice 14.4a: one photo, document or voice note in team chat. Read and written only by the chat functions; its name never goes into the audit log, logs, exports or Lira.';
@@ -211,8 +238,9 @@ set search_path = ''
 as $$
 declare
   v_moves text[] := array['touched_at', 'ready_at', 'size_bytes', 'small_bytes', 'width', 'height',
-    'duration_ms', 'sent_at', 'removed_at', 'file_name', 'file_deleted_at', 'holding_cleared_at'];
-  v_read text[] := array['ready_at', 'size_bytes', 'small_bytes', 'width', 'height', 'duration_ms'];
+    'duration_ms', 'sent_at', 'removed_at', 'file_name', 'file_deleted_at', 'holding_cleared_at',
+    'small_key', 'expired_at'];
+  v_read text[] := array['ready_at', 'size_bytes', 'small_bytes', 'small_key', 'width', 'height', 'duration_ms'];
 begin
   if tg_op = 'DELETE' then
     if old.sent_at is null and old.touched_at < clock_timestamp() - interval '1 day' then
@@ -220,8 +248,14 @@ begin
     end if;
   elsif (to_jsonb(new) - v_moves) = (to_jsonb(old) - v_moves)
     and new.touched_at >= old.touched_at
-    -- What the server read is written once, and never for one whose bytes are gone.
-    and ((old.ready_at is null and old.file_deleted_at is null) or not exists (
+    -- Let go and begun again only while it was never sent and not given up.
+    and (new.expired_at is not distinct from old.expired_at
+      or (old.sent_at is null and old.file_deleted_at is null))
+    -- What the server read is written once, forgotten only when its bytes are let go, and never written
+    -- for one whose bytes are gone.
+    and ((old.ready_at is null and old.file_deleted_at is null)
+      or (old.expired_at is null and new.expired_at is not null)
+      or not exists (
       select 1 from unnest(v_read) c where to_jsonb(new) -> c is distinct from to_jsonb(old) -> c))
     and (new.sent_at is not distinct from old.sent_at
       or (old.sent_at is null and old.file_deleted_at is null))
@@ -328,7 +362,7 @@ revoke all on function private.chat_file_json(private.chat_files) from public, a
 
 -- Its names in the bucket: where the sender uploads, then the file as the server wrote it, and a
 -- photo's small one. src/server/chat/files.ts makes the same.
-create function private.chat_file_names(p_organisation_id uuid, p_storage_key uuid)
+create function private.chat_file_names(p_organisation_id uuid, p_storage_key uuid, p_small_key uuid)
 returns table (holding text, file text, small text)
 language sql
 immutable
@@ -336,13 +370,15 @@ set search_path = ''
 as $$
   select p_organisation_id::text || '/in/' || p_storage_key::text,
     p_organisation_id::text || '/' || p_storage_key::text,
-    p_organisation_id::text || '/' || p_storage_key::text || '-small'
+    p_organisation_id::text || '/' || p_storage_key::text || '-' || p_small_key::text
 $$;
 
-revoke all on function private.chat_file_names(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.chat_file_names(uuid, uuid, uuid) from public, anon, authenticated;
 
--- Bytes kept, for one company or for all: files on show, removed ones in their 7 days, and those on
--- their way in, each at what its sender said or what is really there, whichever is more.
+-- Bytes kept, for one company or for all: files on show, removed ones in their 7 days, and what is left
+-- where they were uploaded until the job clears it. One on its way in counts, for its company, as what
+-- its sender said or what is really there, whichever is more; for all customers as the 10 MB its address
+-- would take, because nothing holds a browser to what it said.
 create function private.chat_file_bytes(p_organisation_id uuid)
 returns bigint
 language sql
@@ -354,13 +390,30 @@ as $$
     coalesce((select sum(f.size_bytes::bigint + f.small_bytes) from private.chat_files f
       where f.ready_at is not null and f.file_deleted_at is null
         and (p_organisation_id is null or f.organisation_id = p_organisation_id)), 0)::bigint
-    + coalesce((select sum(greatest(f.declared_bytes, coalesce((o.metadata ->> 'size')::bigint, 0)))
+    + coalesce((select sum(case when f.ready_at is not null then coalesce((o.metadata ->> 'size')::bigint, 0)
+          when p_organisation_id is null then private.chat_limit('file_bytes')
+          else greatest(f.declared_bytes, coalesce((o.metadata ->> 'size')::bigint, 0)) end)
       from private.chat_files f
-      cross join lateral private.chat_file_names(f.organisation_id, f.storage_key) n
+      cross join lateral private.chat_file_names(f.organisation_id, f.storage_key, f.small_key) n
       left join storage.objects o on o.bucket_id = 'chat-files' and o.name = n.holding
-      where f.sent_at is null and f.ready_at is null and f.file_deleted_at is null
+      where f.holding_cleared_at is null and f.file_deleted_at is null and f.expired_at is null
         and (p_organisation_id is null or f.organisation_id = p_organisation_id)), 0)::bigint
 $$;
+
+-- Files begun and not yet checked, for one company or for all.
+create function private.chat_files_going(p_organisation_id uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) from private.chat_files f
+  where f.sent_at is null and f.ready_at is null and f.file_deleted_at is null and f.expired_at is null
+    and (p_organisation_id is null or f.organisation_id = p_organisation_id)
+$$;
+
+revoke all on function private.chat_files_going(uuid) from public, anon, authenticated;
 
 -- Every file of the app, chat's included.
 create function private.all_file_bytes()
@@ -393,7 +446,7 @@ begin
     raise exception 'Only a manager sees this.' using errcode = '42501';
   end if;
   return jsonb_build_object('kept_bytes', private.chat_file_bytes(p_organisation_id),
-    'most_bytes', (select c.company_bytes from private.chat_file_ceilings() c));
+    'most_bytes', (select c.company_bytes from private.chat_file_ceilings(p_organisation_id) c));
 end;
 $$;
 
@@ -422,6 +475,7 @@ declare
   v_day_bytes bigint;
   v_going bigint;
   v_most record;
+  v_again boolean := false;
 begin
   if p_file_id is null then
     raise exception 'Choose the file again.' using errcode = 'MLFI6';
@@ -440,11 +494,15 @@ begin
       or v_file.file_deleted_at is not null or v_file.removed_at is not null then
       raise exception 'Choose the file again.' using errcode = 'MLFI6';
     end if;
-    if v_file.sent_at is null then
-      update private.chat_files f set touched_at = clock_timestamp() where f.id = v_file.id;
+    -- One let go after 3 hours is begun again below, where there must be room for it.
+    v_again := v_file.expired_at is not null;
+    if not v_again then
+      if v_file.sent_at is null then
+        update private.chat_files f set touched_at = clock_timestamp() where f.id = v_file.id;
+      end if;
+      return jsonb_build_object('state', case when v_file.ready_at is null then 'started' else 'ready' end,
+        'key', v_file.storage_key);
     end if;
-    return jsonb_build_object('state', case when v_file.ready_at is null then 'started' else 'ready' end,
-      'key', v_file.storage_key);
   end if;
 
   if private.chat_file_mime(p_kind, p_ext) is null
@@ -455,19 +513,18 @@ begin
     raise exception 'A file can be up to 10 MB.' using errcode = 'MLFI2';
   end if;
   select count(*), coalesce(sum(coalesce(f.size_bytes, f.declared_bytes)), 0),
-    count(*) filter (where f.ready_at is null and f.file_deleted_at is null
-      and f.touched_at > clock_timestamp() - interval '2 hours')
+    count(*) filter (where f.ready_at is null and f.file_deleted_at is null and f.expired_at is null)
   into v_day_files, v_day_bytes, v_going
   from private.chat_files f
   where f.uploader_user_id = v_uid and f.created_at > clock_timestamp() - interval '1 day';
   if v_going >= private.chat_limit('files_unfinished') then
     raise exception 'Wait for the files on their way to finish.' using errcode = 'MLFI8';
   end if;
-  if v_day_files >= private.chat_limit('files_a_day')
-    or v_day_bytes + p_bytes > private.chat_limit('file_bytes_a_day') then
+  if not v_again and (v_day_files >= private.chat_limit('files_a_day')
+    or v_day_bytes + p_bytes > private.chat_limit('file_bytes_a_day')) then
     raise exception 'You''ve reached today''s limit of files.' using errcode = 'MLFI3';
   end if;
-  if (select count(*) from private.chat_files f
+  if not v_again and (select count(*) from private.chat_files f
       where f.organisation_id = p_organisation_id and f.created_at > clock_timestamp() - interval '1 day')
     >= private.chat_limit('company_files_a_day') then
     raise exception 'Your company has reached today''s limit of files.' using errcode = 'MLFI9';
@@ -475,13 +532,23 @@ begin
 
   -- One at a time for everyone from here, so two can't both take the last of the space.
   perform pg_advisory_xact_lock(hashtextextended('chat_files', 0));
-  select * into v_most from private.chat_file_ceilings();
+  select * into v_most from private.chat_file_ceilings(p_organisation_id);
+  if private.chat_files_going(p_organisation_id) >= private.chat_limit('company_files_unfinished')
+    or private.chat_files_going(null) >= private.chat_limit('all_files_unfinished') then
+    raise exception 'Many files are on their way just now. Try again in a minute.' using errcode = 'MLFIA';
+  end if;
   if private.chat_file_bytes(p_organisation_id) + p_bytes > v_most.company_bytes then
     raise exception 'Your company''s chat files are full.' using errcode = 'MLFI4';
   end if;
-  if private.chat_file_bytes(null) + p_bytes > v_most.platform_bytes
-    or private.all_file_bytes() + p_bytes > v_most.all_files_bytes then
+  -- This one too as the 10 MB its address takes.
+  if private.chat_file_bytes(null) + private.chat_limit('file_bytes') > v_most.platform_bytes
+    or private.all_file_bytes() + (private.chat_files_going(null) + 1) * private.chat_limit('file_bytes')
+      > v_most.all_files_bytes then
     raise exception 'Files can''t be sent just now. Messages still work.' using errcode = 'MLFI5';
+  end if;
+  if v_again then
+    update private.chat_files f set expired_at = null, touched_at = clock_timestamp() where f.id = v_file.id;
+    return jsonb_build_object('state', 'started', 'key', v_file.storage_key);
   end if;
   begin
     insert into private.chat_files (
@@ -513,23 +580,25 @@ declare
 begin
   select f.* into v_file from private.chat_files f
   where f.id = p_file_id and f.organisation_id = p_organisation_id and f.uploader_user_id = v_uid
-    and f.file_deleted_at is null and f.removed_at is null;
+    and f.file_deleted_at is null and f.removed_at is null and f.expired_at is null;
   if not found then
     raise exception 'Choose the file again.' using errcode = 'MLFI6';
   end if;
   perform private.chat_stay(p_organisation_id, v_file.conversation_id, v_uid);
   return jsonb_build_object('kind', v_file.kind, 'ext', v_file.file_ext, 'key', v_file.storage_key,
+    'bytes', v_file.declared_bytes, 'small_key', v_file.small_key,
     'state', case when v_file.sent_at is not null then 'sent' when v_file.ready_at is not null then 'ready'
       else 'started' end);
 end;
 $$;
 
--- The server has stored what it checked. Its key only, for the person it verified.
+-- The server has stored what it checked. Its key only, for the person it verified. False when another try
+-- was first: what this one stored of its own (the small photo) is then the server's to delete.
 create function private.chat_file_ready(
   p_actor uuid, p_organisation_id uuid, p_file_id uuid, p_bytes integer, p_small_bytes integer,
-  p_width integer, p_height integer, p_duration_ms integer
+  p_small_key uuid, p_width integer, p_height integer, p_duration_ms integer
 )
-returns void
+returns boolean
 language plpgsql
 volatile
 security definer
@@ -544,15 +613,15 @@ begin
   end if;
   select f.* into v_file from private.chat_files f
   where f.id = p_file_id and f.organisation_id = p_organisation_id and f.uploader_user_id = p_actor
-    and f.file_deleted_at is null
+    and f.file_deleted_at is null and f.expired_at is null
   for update;
   if not found then
     raise exception 'Choose the file again.' using errcode = 'MLFI6';
   end if;
   if v_file.ready_at is not null then
-    return;
+    return false;
   end if;
-  select n.file into v_name from private.chat_file_names(p_organisation_id, v_file.storage_key) n;
+  select n.file into v_name from private.chat_file_names(p_organisation_id, v_file.storage_key, null) n;
   -- It is there, as it was said to be.
   if not exists (
     select 1 from storage.objects o
@@ -569,14 +638,16 @@ begin
   end if;
   update private.chat_files f
   set ready_at = clock_timestamp(), size_bytes = p_bytes, small_bytes = coalesce(p_small_bytes, 0),
-    width = p_width, height = p_height, duration_ms = p_duration_ms
+    small_key = p_small_key, width = p_width, height = p_height, duration_ms = p_duration_ms
   where f.id = v_file.id;
+  return true;
 end;
 $$;
 
--- The server refused the file, or its sender gave it up, and its bytes are gone. The server's key only.
+-- The server refused the file, or its sender gave it up. Said before its bytes are deleted, and only when
+-- true are they: one a message took a moment before keeps them. The server's key only.
 create function private.chat_file_dropped(p_actor uuid, p_organisation_id uuid, p_file_id uuid)
-returns void
+returns boolean
 language plpgsql
 volatile
 security definer
@@ -589,6 +660,7 @@ begin
   update private.chat_files f set file_deleted_at = clock_timestamp()
   where f.id = p_file_id and f.organisation_id = p_organisation_id and f.uploader_user_id = p_actor
     and f.sent_at is null and f.file_deleted_at is null;
+  return found;
 end;
 $$;
 
@@ -677,7 +749,7 @@ $$;
 -- Of these files, those the caller may open now: in a message they may read, in a chat they are in
 -- now, not removed. Asked every time; the rest are left out without a word.
 create function private.chat_files_open(p_organisation_id uuid, p_file_ids uuid[])
-returns table (id uuid, key uuid, name text, small boolean)
+returns table (id uuid, key uuid, small_key uuid)
 language plpgsql
 stable
 security definer
@@ -688,7 +760,7 @@ declare
   v_uid uuid := private.chat_caller(p_organisation_id, false);
 begin
   return query
-    select f.id, f.storage_key, f.file_name, f.small_bytes > 0
+    select f.id, f.storage_key, f.small_key
     from public.chat_messages m
     -- The stays that are theirs now, as 14.3 reads them: a group the app made, only while they belong.
     join private.chat_stays_now(p_organisation_id, v_uid) c
@@ -805,7 +877,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- 7. Clearing up (the daily documents job, the server's key only)
+-- 7. Clearing up (an hourly job of its own, the server's key only)
 -- ---------------------------------------------------------------------------------------------
 
 -- Whether a removed file is kept past its 7 days: 14.6 restates it, for a reported message.
@@ -819,12 +891,15 @@ as $$ select false $$;
 
 revoke all on function private.chat_file_held(uuid) from public, anon, authenticated;
 
--- 'forget': begun and never sent, a day ago. 'delete': removed 7 days ago. 'holding': the empty object
--- left where a sent file was uploaded, once its address can't be used any more (2 hours).
+-- What the hourly job deletes, with the names of the objects.
+-- 'expire': never sent, and untouched for 3 hours (its address works for 2). Let go here, first, so
+--   nothing sends it while its bytes are being deleted; begun again, it is uploaded again.
+-- 'forget': the same, a day on: it no longer counts for its sender's day, and its record goes too.
+-- 'delete': its message was removed 7 days ago. 'holding': what is left where a sent file was uploaded.
 create function private.chat_files_to_sweep(p_limit integer)
 returns table (file_id uuid, what text, names text[])
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -834,25 +909,44 @@ begin
     raise exception 'Only the server does this.' using errcode = '42501';
   end if;
   return query
+    with old as materialized (
+      select f.id, f.organisation_id, f.storage_key, f.small_key from private.chat_files f
+      where f.sent_at is null and f.file_deleted_at is null and f.expired_at is null
+        and f.touched_at < clock_timestamp() - interval '3 hours'
+      limit 100
+      for update skip locked
+    ),
+    let_go as (
+      update private.chat_files f
+      set expired_at = clock_timestamp(), ready_at = null, size_bytes = null, small_bytes = 0,
+        small_key = null, width = null, height = null, duration_ms = null
+      from old where f.id = old.id
+      returning f.id
+    )
+    select old.id, 'expire'::text, array_remove(array[n.holding, n.file, n.small], null)
+    from old join let_go on let_go.id = old.id
+    cross join lateral private.chat_file_names(old.organisation_id, old.storage_key, old.small_key) n;
+  return query
     with due as (
-      (select f.id, f.organisation_id, f.storage_key, 'forget' as what from private.chat_files f
+      (select f.id, f.organisation_id, f.storage_key, f.small_key, 'forget' as what from private.chat_files f
        where f.sent_at is null and f.touched_at < clock_timestamp() - interval '25 hours'
+         and (f.expired_at is not null or f.file_deleted_at is not null)
        limit 300)
       union all
-      (select f.id, f.organisation_id, f.storage_key, 'delete' from private.chat_files f
+      (select f.id, f.organisation_id, f.storage_key, f.small_key, 'delete' from private.chat_files f
        where f.removed_at < clock_timestamp() - make_interval(days => private.chat_limit('removed_file_days'))
          and f.file_deleted_at is null and not private.chat_file_held(f.id)
        limit 300)
       union all
-      (select f.id, f.organisation_id, f.storage_key, 'holding' from private.chat_files f
+      (select f.id, f.organisation_id, f.storage_key, f.small_key, 'holding' from private.chat_files f
        where f.sent_at is not null and f.holding_cleared_at is null
          and f.touched_at < clock_timestamp() - interval '3 hours'
        limit 300)
     )
-    select d.id, d.what,
+    select d.id, d.what, array_remove(
       case d.what when 'forget' then array[n.holding, n.file, n.small]
-        when 'delete' then array[n.file, n.small] else array[n.holding] end
-    from due d cross join lateral private.chat_file_names(d.organisation_id, d.storage_key) n
+        when 'delete' then array[n.file, n.small] else array[n.holding] end, null)
+    from due d cross join lateral private.chat_file_names(d.organisation_id, d.storage_key, d.small_key) n
     limit least(greatest(coalesce(p_limit, 300), 1), 300);
 end;
 $$;
@@ -876,19 +970,19 @@ begin
     where f.id = any (p_file_ids) and f.sent_at is null
       and f.touched_at < clock_timestamp() - interval '25 hours'
       and not exists (
-        select 1 from private.chat_file_names(f.organisation_id, f.storage_key) n
+        select 1 from private.chat_file_names(f.organisation_id, f.storage_key, f.small_key) n
         join storage.objects o on o.bucket_id = 'chat-files' and o.name in (n.holding, n.file, n.small));
   elsif p_what = 'delete' then
     update private.chat_files f set file_deleted_at = clock_timestamp()
     where f.id = any (p_file_ids) and f.removed_at is not null and f.file_deleted_at is null
       and not exists (
-        select 1 from private.chat_file_names(f.organisation_id, f.storage_key) n
+        select 1 from private.chat_file_names(f.organisation_id, f.storage_key, f.small_key) n
         join storage.objects o on o.bucket_id = 'chat-files' and o.name in (n.file, n.small));
   elsif p_what = 'holding' then
     update private.chat_files f set holding_cleared_at = clock_timestamp()
     where f.id = any (p_file_ids) and f.sent_at is not null and f.holding_cleared_at is null
       and not exists (
-        select 1 from private.chat_file_names(f.organisation_id, f.storage_key) n
+        select 1 from private.chat_file_names(f.organisation_id, f.storage_key, f.small_key) n
         join storage.objects o on o.bucket_id = 'chat-files' and o.name = n.holding);
   else
     raise exception 'Unknown step.' using errcode = '22023';
@@ -952,7 +1046,7 @@ returns jsonb language sql stable security invoker set search_path = ''
 as $$ select private.chat_file_mine(p_organisation_id, p_file_id) $$;
 
 create function public.chat_files_open(p_organisation_id uuid, p_file_ids uuid[])
-returns table (id uuid, key uuid, name text, small boolean)
+returns table (id uuid, key uuid, small_key uuid)
 language sql stable security invoker set search_path = ''
 as $$ select * from private.chat_files_open(p_organisation_id, p_file_ids) $$;
 
@@ -962,21 +1056,22 @@ as $$ select private.chat_file_space(p_organisation_id) $$;
 
 create function public.chat_file_ready(
   p_actor uuid, p_organisation_id uuid, p_file_id uuid, p_bytes integer, p_small_bytes integer default 0,
-  p_width integer default null, p_height integer default null, p_duration_ms integer default null
+  p_small_key uuid default null, p_width integer default null, p_height integer default null,
+  p_duration_ms integer default null
 )
-returns void language sql volatile security invoker set search_path = ''
+returns boolean language sql volatile security invoker set search_path = ''
 as $$
   select private.chat_file_ready(p_actor, p_organisation_id, p_file_id, p_bytes, p_small_bytes,
-    p_width, p_height, p_duration_ms)
+    p_small_key, p_width, p_height, p_duration_ms)
 $$;
 
 create function public.chat_file_dropped(p_actor uuid, p_organisation_id uuid, p_file_id uuid)
-returns void language sql volatile security invoker set search_path = ''
+returns boolean language sql volatile security invoker set search_path = ''
 as $$ select private.chat_file_dropped(p_actor, p_organisation_id, p_file_id) $$;
 
 create function public.chat_files_to_sweep(p_limit integer default 300)
 returns table (file_id uuid, what text, names text[])
-language sql stable security invoker set search_path = ''
+language sql volatile security invoker set search_path = ''
 as $$ select * from private.chat_files_to_sweep(p_limit) $$;
 
 create function public.chat_files_swept(p_file_ids uuid[], p_what text)
@@ -1021,11 +1116,14 @@ as $$
       where f.removed_at is not null and f.file_deleted_at is null),
     'most_bytes', c.platform_bytes,
     'company_most_bytes', c.company_bytes,
+    'trial_most_bytes', c.trial_bytes,
+    'going', private.chat_files_going(null),
     'all_bytes', private.all_file_bytes(),
     'all_stop_bytes', c.all_files_bytes,
     'companies_near', (
       select count(*) from (select distinct f.organisation_id from private.chat_files f where f.file_deleted_at is null) o
-      where private.chat_file_bytes(o.organisation_id) * 10 >= c.company_bytes * 8)
+      cross join lateral private.chat_file_ceilings(o.organisation_id) t
+      where private.chat_file_bytes(o.organisation_id) * 10 >= t.company_bytes * 8)
   )
   from private.chat_file_ceilings() c
 $$;
@@ -1041,5 +1139,41 @@ begin
     raise exception 'private.platform_admin_system_health is not the definition expected';
   end if;
   execute replace(v_def, v_old, v_old || E'\n    ''chat_files'', private.chat_files_health(), -- 14.4a');
+end;
+$$;
+
+-- The same alone, for the line at the top of the admin portal once chat is 80% full.
+create function private.platform_admin_chat_files()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.platform_admin_assert('read');
+  return private.chat_files_health();
+end;
+$$;
+
+create function public.platform_admin_chat_files()
+returns jsonb language sql stable security invoker set search_path = ''
+as $$ select private.platform_admin_chat_files() $$;
+
+revoke all on function private.platform_admin_chat_files() from public, anon, service_role;
+revoke all on function public.platform_admin_chat_files() from public, anon, service_role;
+grant execute on function private.platform_admin_chat_files() to authenticated;
+grant execute on function public.platform_admin_chat_files() to authenticated;
+
+-- The hourly job, for its record on the System page (AP.4). The list is patched, so a sibling's stays.
+do $$
+declare
+  v_def text := pg_get_functiondef('private.platform_job_names()'::regprocedure);
+  v_old text := '''subscriptions''';
+begin
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception 'private.platform_job_names is not the definition expected';
+  end if;
+  execute replace(v_def, v_old, v_old || ', ''chat-files''');
 end;
 $$;

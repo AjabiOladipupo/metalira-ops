@@ -50,6 +50,7 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - A file can be up to 10 MB. Photos are made smaller by themselves and lose where they were taken.
 - You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.
 - Files aren't scanned for viruses. Download only what you expected.
+- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.
 - Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
 
 ## Change or remove a message

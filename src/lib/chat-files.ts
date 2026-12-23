@@ -48,8 +48,8 @@ export const SMALL_PHOTO_SIDE = 320;
 /** What the browser makes a photo smaller than. */
 export const PHOTO_BYTES = 600 * 1024;
 export const SMALL_PHOTO_BYTES = 30 * 1024;
-/** More pixels than this isn't a photo anyone's phone should be asked to draw. */
-export const MOST_PIXELS = 50_000_000;
+/** The most a sent photo may measure, each way: an old phone must be able to draw it. */
+export const MOST_SIDE = 4096;
 
 /** With no network, a photo or voice note this small waits on the phone; and this much in all. */
 export const WAITING_FILE_BYTES = 1.5 * 1024 * 1024;

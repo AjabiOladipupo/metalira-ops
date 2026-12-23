@@ -1158,6 +1158,8 @@ describe("limits", () => {
       files_a_day: CHAT_LIMITS.filesADay,
       file_bytes_a_day: CHAT_LIMITS.fileBytesADay,
       files_unfinished: CHAT_LIMITS.filesUnfinished,
+      company_files_unfinished: CHAT_LIMITS.companyFilesUnfinished,
+      all_files_unfinished: CHAT_LIMITS.allFilesUnfinished,
       company_files_a_day: CHAT_LIMITS.companyFilesADay,
       removed_file_days: CHAT_LIMITS.removedFileDays,
     });

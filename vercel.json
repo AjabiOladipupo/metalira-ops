@@ -12,6 +12,7 @@
     { "path": "/api/cron/bank-detail-changes", "schedule": "0 7 * * *" },
     { "path": "/api/cron/billing", "schedule": "0 8 * * *" },
     { "path": "/api/cron/company-closures", "schedule": "0 5 * * *" },
-    { "path": "/api/cron/subscriptions", "schedule": "30 6 * * *" }
+    { "path": "/api/cron/subscriptions", "schedule": "30 6 * * *" },
+    { "path": "/api/cron/chat-files", "schedule": "17 * * * *" }
   ]
 }

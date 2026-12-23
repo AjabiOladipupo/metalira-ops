@@ -4,7 +4,6 @@ import { runPayrollFileSweep } from "@/server/payroll/payout-sweep";
 import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
 import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
 import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
-import { runChatFileSweep } from "@/server/chat/file-storage";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
@@ -120,16 +119,6 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
-  // Slice 14.4a: chat files never sent, and those of messages removed 7 days ago.
-  let chatFilesDeleted: number | null = null;
-  try {
-    chatFilesDeleted = (await runChatFileSweep()).deleted;
-  } catch (error) {
-    console.error(
-      "chat.file_sweep_failed:",
-      error instanceof Error ? error.name : "unknown error",
-    );
-  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -143,7 +132,6 @@ async function handle(request: Request): Promise<Response> {
     verificationUploadsDeleted,
     profilePhotosDeleted,
     idCardPhotosDeleted,
-    chatFilesDeleted,
   });
 }
 

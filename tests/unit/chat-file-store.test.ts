@@ -42,11 +42,20 @@ describe("the files on screen", () => {
       async () => null,
     );
     expect(await store.load("a")).toBe("gone");
-    expect(await store.link("a")).toBe("gone");
+    expect(await store.document("a")).toBe("gone");
     const offline = new ChatFileStore(async () => null);
     expect(await offline.load("a")).toBe("no_answer");
     const broken = new ChatFileStore(all, async () => null);
     expect(await broken.load("a")).toBe("no_answer");
+    expect(await broken.document("a")).toBe("no_answer");
+  });
+
+  it("hands over a document with no type a browser would open", async () => {
+    const page = new Blob(["<script>"], { type: "text/html" });
+    const store = new ChatFileStore(all, async () => page);
+    const blob = await store.document("a");
+    expect(blob).toMatchObject({ type: "application/octet-stream", size: 8 });
+    expect(store.fullOf("a")).toBeUndefined();
   });
 
   it("lets a removed one go at once, and keeps nothing that arrives after the end", async () => {

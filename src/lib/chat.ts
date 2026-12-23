@@ -61,6 +61,8 @@ export const CHAT_LIMITS = {
   filesADay: 100,
   fileBytesADay: 50 * 1024 * 1024,
   filesUnfinished: 10,
+  companyFilesUnfinished: 20,
+  allFilesUnfinished: 40,
   companyFilesADay: 1000,
   removedFileDays: 7,
 } as const;

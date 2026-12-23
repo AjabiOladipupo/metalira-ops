@@ -270,11 +270,13 @@ function DocumentRow({ file, mine, sender }: { file: ChatFile; mine: boolean; se
   async function download() {
     setBusy(true);
     setProblem(null);
-    const answer = (await store?.link(file.id)) ?? "no_answer";
+    const answer = (await store?.document(file.id)) ?? "no_answer";
     setBusy(false);
     if (typeof answer === "string") return setProblem(answer);
-    // Storage's own address answers "save this file", so the page stays where it is.
-    saveFrom(answer.url, file.name ?? "");
+    const url = URL.createObjectURL(answer);
+    saveFrom(url, file.name ?? "Document");
+    // The device has taken it long before this.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     setOpen(false);
   }
 

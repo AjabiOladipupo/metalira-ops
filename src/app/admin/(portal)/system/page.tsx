@@ -11,6 +11,7 @@ import { adminCan } from "@/lib/admin/roles";
 import { fileSize } from "@/lib/chat-files";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import {
+  chatFilesNearlyFull,
   loadFeatureKills,
   loadMaintenanceHistory,
   loadChatGroupsHealth,
@@ -20,6 +21,7 @@ import {
 } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
+import { ChatFilesAlert } from "../_components/chat-files-alert";
 import { FeatureSwitch, MaintenanceForm } from "../_components/platform-forms";
 
 export const metadata: Metadata = { title: "System" };
@@ -300,13 +302,14 @@ function DataAndClosures({ h }: { h: SystemHealth }) {
 function ChatFiles({ h }: { h: SystemHealth }) {
   const c = h.chat_files;
   if (!c) return null;
-  const full = c.bytes >= c.most_bytes * 0.95 || c.all_bytes >= c.all_stop_bytes * 0.95;
+  const full = chatFilesNearlyFull(c);
   return (
     <Section
       title="Chat files"
       description="Photos, documents and voice notes in team chat, and every file the app stores. When either limit is reached, new chat files are refused and messages still work. The limits are one line of SQL (docs/OPERATIONS.md)."
       testId="admin-system-chat-files"
     >
+      {full ? <ChatFilesAlert c={c} /> : null}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
         <KpiTile
           label="Chat files"
@@ -323,7 +326,7 @@ function ChatFiles({ h }: { h: SystemHealth }) {
         <KpiTile
           label="Companies nearly full"
           value={n(c.companies_near)}
-          note={`Over 80% of ${fileSize(c.company_most_bytes)} each`}
+          note={`Over 80% of ${fileSize(c.company_most_bytes)} each, ${fileSize(c.trial_most_bytes)} in a trial`}
           variant="outline"
         />
       </div>

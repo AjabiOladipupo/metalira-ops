@@ -35,6 +35,11 @@ export const FK_KP: RefusalEntries = {
     "",
     "Messages still work. Send the file again tomorrow.",
   ],
+  MLFIA: [
+    "Many files are on their way just now.",
+    "",
+    "Messages still work. Try the file again in a minute.",
+  ],
   MLFK1: [
     "Metalira support has paused this feature for your company.",
     "Metalira support.",

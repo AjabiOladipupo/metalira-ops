@@ -67,7 +67,8 @@ company's published ones.
    basis for it and for photos of people; the notice's words on them (version 0.3); that a removed file is kept 7 days
    where nobody signed in can open it, for a report; that everyone in a chat can save a copy; and that a photo or voice
    note not yet sent waits on the worker's phone, not encrypted, as a message does. Photos lose their place and camera
-   details before they are kept. Files aren't scanned for viruses, and people are told so.
+   details before they are kept; a Word, Excel or PDF
+   file keeps its author's name, and pictures inside it may keep where they were taken (people are told in Help). Files aren't scanned for viruses, and people are told so.
 
 ## What the owner must do
 

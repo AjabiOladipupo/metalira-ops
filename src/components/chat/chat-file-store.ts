@@ -98,11 +98,13 @@ export class ChatFileStore {
     return work;
   }
 
-  /** An address to download a document from, for a minute. */
-  async link(id: string): Promise<{ url: string } | FileProblem> {
+  /** A document's bytes, to save. Never held here, and with no type a browser would open it as. */
+  async document(id: string): Promise<Blob | FileProblem> {
     const links = await this.ask([id], false);
     if (!links) return "no_answer";
-    return links[id] ? { url: links[id] } : "gone";
+    if (!links[id]) return "gone";
+    const blob = await this.get(links[id]);
+    return blob ? new Blob([blob], { type: "application/octet-stream" }) : "no_answer";
   }
 
   private dropFull(id: string) {

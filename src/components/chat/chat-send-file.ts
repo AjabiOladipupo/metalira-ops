@@ -77,6 +77,11 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** Refusals that pass by themselves: the message waits and tries again, and says this if it gives up. */
+const PASSING = new Set(["MLFI8", "MLFIA", "file_missing", "file_busy"]);
+const refusal = (result: Extract<ChatResult<unknown>, { ok: false }>) =>
+  PASSING.has(result.code) ? { ...result, code: NO_ANSWER } : result;
+
 const nothing = { ok: false, code: NO_ANSWER, message: "" } as const;
 
 export const sendCall =
@@ -94,7 +99,7 @@ export const sendCall =
       ...(file.name === null ? {} : { name: file.name }),
       bytes: file.blob.size,
     });
-    if (!started.ok) return started;
+    if (!started.ok) return refusal(started);
     if (started.data.url) {
       const uploaded = await uploadFile(
         started.data.url,
@@ -124,7 +129,7 @@ export const sendCall =
         fetch,
         CHECK_MS,
       );
-      if (!checked.ok) return checked;
+      if (!checked.ok) return refusal(checked);
     }
     if (signal?.aborted) return nothing;
     return chatCall<SentMessage>(base, me, "send", {

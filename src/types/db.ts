@@ -6969,13 +6969,13 @@ isOneToOne: false
 { Args: { "p_body": string,"p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_file_dropped":
-{ Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string }; Returns: undefined
+{ Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_file_mine":
 { Args: { "p_file_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "chat_file_ready":
-{ Args: { "p_actor": string,"p_bytes": number,"p_duration_ms"?: number,"p_file_id": string,"p_height"?: number,"p_organisation_id": string,"p_small_bytes"?: number,"p_width"?: number }; Returns: undefined
+{ Args: { "p_actor": string,"p_bytes": number,"p_duration_ms"?: number,"p_file_id": string,"p_height"?: number,"p_organisation_id": string,"p_small_bytes"?: number,"p_small_key"?: string,"p_width"?: number }; Returns: boolean
                            },
 "chat_file_space":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -6985,7 +6985,7 @@ isOneToOne: false
                            },
 "chat_files_open":
 { Args: { "p_file_ids": (string)[],"p_organisation_id": string }; Returns: {
-              "id": string,"key": string,"name": string,"small": boolean
+              "id": string,"key": string,"small_key": string
             }[]
                            },
 "chat_files_swept":
@@ -8147,6 +8147,9 @@ isOneToOne: false
                            },
 "platform_admin_change_role":
 { Args: { "p_role": string,"p_user_id": string }; Returns: Json
+                           },
+"platform_admin_chat_files":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "platform_admin_chat_groups_health":
 { Args: Record<PropertyKey, never>; Returns: Json

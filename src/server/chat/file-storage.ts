@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { CHAT_FILES_BUCKET, chatFileMime } from "@/lib/chat-files";
 import type { ChatFileKind } from "@/lib/chat-types";
 import { errorSummary } from "@/lib/observability/scrub";
@@ -26,19 +28,20 @@ export interface StoredFile {
   kind: ChatFileKind;
   ext: string;
   key: string;
+  smallKey: string | null;
 }
 
 /** The names `private.chat_file_names` makes: where it is uploaded, then what people open. */
-const names = (organisationId: string, key: string) => ({
+const names = (organisationId: string, key: string, smallKey: string | null) => ({
   holding: `${organisationId}/in/${key}`,
   file: `${organisationId}/${key}`,
-  small: `${organisationId}/${key}-small`,
+  small: smallKey && `${organisationId}/${key}-${smallKey}`,
 });
-const namesOf = (file: StoredFile) => names(file.organisationId, file.key);
+const namesOf = (file: StoredFile) => names(file.organisationId, file.key, file.smallKey);
 
 /** The one address a file is uploaded to, or null when it is there already. */
 export async function uploadAddress(organisationId: string, key: string): Promise<string | null> {
-  const { holding } = names(organisationId, key);
+  const { holding } = names(organisationId, key, null);
   const signed = await bucket().createSignedUploadUrl(holding);
   if (signed.data) return signed.data.signedUrl;
   // Uploaded on an earlier try whose answer was lost: it only needs checking.
@@ -70,12 +73,17 @@ export interface CheckedBytes {
   durationMs: number | null;
 }
 
-/** Keeps what was checked, under the name people open, and says so. Returns a refusal's error. */
+/**
+ * Keeps what was checked, under the name people open, and says so. Returns a refusal's error. Two tries at
+ * once write the same bytes under the one name; each has a name of its own for the small photo, which is
+ * the sender's to choose each time, and the one that comes second deletes its own.
+ */
 export async function keepChecked(
   file: StoredFile,
   checked: CheckedBytes,
 ): Promise<{ code?: string } | null> {
-  const at = namesOf(file);
+  const at = names(file.organisationId, file.key, checked.small ? randomUUID() : null);
+  const smallKey = at.small?.slice(-36);
   const put = async (name: string, body: Uint8Array, contentType: string) => {
     const { error } = await bucket().upload(name, body, {
       upsert: true,
@@ -87,63 +95,75 @@ export async function keepChecked(
   };
   await Promise.all([
     put(at.file, checked.bytes, chatFileMime(file.kind, file.ext)!),
-    checked.small ? put(at.small, checked.small.bytes, PHOTO_MIME[checked.small.ext]) : null,
+    checked.small && at.small
+      ? put(at.small, checked.small.bytes, PHOTO_MIME[checked.small.ext])
+      : null,
   ]);
-  const { error } = await createAdminSupabase().rpc("chat_file_ready", {
+  const { data: first, error } = await createAdminSupabase().rpc("chat_file_ready", {
     p_actor: file.userId,
     p_organisation_id: file.organisationId,
     p_file_id: file.fileId,
     p_bytes: checked.bytes.length,
     p_small_bytes: checked.small?.bytes.length ?? 0,
+    p_small_key: smallKey,
     p_width: checked.width ?? undefined,
     p_height: checked.height ?? undefined,
     p_duration_ms: checked.durationMs ?? undefined,
   });
+  if (at.small && (error || !first)) await bucket().remove([at.small]);
   if (error) return error;
-  await emptyHolding(file).catch((cause) =>
-    console.error("chat.file_empty_failed:", errorSummary(cause)),
-  );
+  // Tried twice. Should both fail, what is left there is counted as kept until the hourly job clears it.
+  await emptyHolding(file)
+    .catch(() => emptyHolding(file))
+    .catch((cause) => console.error("chat.file_empty_failed:", errorSummary(cause)));
   return null;
 }
 
-/** Closed for good: its bytes go, then its record says so. */
-export async function dropFile(file: StoredFile): Promise<void> {
+/**
+ * Closed for good: its record says so first, and only then do its bytes go. False when a message took it a
+ * moment before, or it was closed already. Bytes that couldn't be deleted now go with the hourly job.
+ */
+export async function dropFile(file: StoredFile): Promise<boolean> {
   const at = namesOf(file);
-  await emptyHolding(file);
-  const removed = await bucket().remove([at.file, at.small]);
-  if (removed.error) throw removed.error;
-  const { error } = await createAdminSupabase().rpc("chat_file_dropped", {
+  const { data: dropped, error } = await createAdminSupabase().rpc("chat_file_dropped", {
     p_actor: file.userId,
     p_organisation_id: file.organisationId,
     p_file_id: file.fileId,
   });
   if (error) throw error;
+  if (!dropped) return false;
+  await emptyHolding(file);
+  const removed = await bucket().remove([at.file, at.small].filter((name) => name !== null));
+  if (removed.error) throw removed.error;
+  return true;
 }
 
-/** An address for each of these files, good for a minute; a named one is always saved, never shown. */
+/**
+ * An address for each of these files, or of its small photo, good for a minute. Opened by itself it is
+ * saved, never shown. The file's name isn't in it: addresses end up in logs.
+ */
 export async function openAddresses(
   organisationId: string,
-  files: readonly { key: string; name: string | null }[],
+  files: readonly { key: string; smallKey: string | null }[],
   small: boolean,
 ): Promise<(string | null)[]> {
-  const paths = files.map((f) => names(organisationId, f.key)[small ? "small" : "file"]);
-  const signed = await bucket().createSignedUrls(paths, OPEN_SECONDS);
+  const paths = files.map((f) => {
+    const at = names(organisationId, f.key, f.smallKey);
+    return (small ? at.small : null) ?? at.file;
+  });
+  const signed = await bucket().createSignedUrls(paths, OPEN_SECONDS, { download: true });
   if (signed.error) {
     throw new Error(`Team chat: could not sign files (${errorSummary(signed.error)})`);
   }
-  return files.map(({ name }, i) => {
-    const url = signed.data[i]?.signedUrl;
-    if (!url) return null;
-    return name ? `${url}&download=${encodeURIComponent(name)}` : url;
-  });
+  return files.map((_, i) => signed.data[i]?.signedUrl || null);
 }
 
 const PASS = 300;
 const MAX_PASSES = 20;
 
 /**
- * The daily documents job: files begun and never sent, a day on; those of messages removed 7 days ago;
- * and the empty objects left where files were uploaded. Counts only.
+ * The hourly job: files begun and not sent for 3 hours; those of messages removed 7 days ago; and the
+ * empty objects left where files were uploaded. Counts only.
  */
 export async function runChatFileSweep(): Promise<{ deleted: number }> {
   const admin = createAdminSupabase();
@@ -155,7 +175,9 @@ export async function runChatFileSweep(): Promise<{ deleted: number }> {
     const removed = await bucket().remove(data.flatMap((f) => f.names));
     if (removed.error) throw new Error(`Could not delete chat files (${removed.error.name})`);
     let done = 0;
-    for (const what of new Set(data.map((f) => f.what))) {
+    // Those let go were marked before they were listed.
+    done += data.filter((f) => f.what === "expire").length;
+    for (const what of new Set(data.map((f) => f.what).filter((w) => w !== "expire"))) {
       const swept = await admin.rpc("chat_files_swept", {
         p_file_ids: data.filter((f) => f.what === what).map((f) => f.file_id),
         p_what: what,

@@ -14,7 +14,7 @@ import { MessageFile, OutgoingFileView } from "./chat-file";
 const BUBBLE =
   "w-fit max-w-full rounded-lg px-3 py-2 text-[15px] leading-[1.4] [overflow-wrap:anywhere] whitespace-pre-wrap";
 /** Under a photo or a file: no wider than it, so the bubble keeps its shape. */
-const CAPTION = "mt-2 inline-block max-w-[min(16rem,62vw)]";
+const CAPTION = "mt-2 block max-w-[min(16rem,62vw)]";
 const MINE = "bg-foreground text-background";
 const THEIRS = "bg-surface text-foreground";
 

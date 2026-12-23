@@ -222,7 +222,7 @@ export class ChatOutbox {
       next.file &&
       (this.fileTries.get(next.key) ?? 0) >= FILE_TRIES
     ) {
-      result = { ok: false, code: "weak_network", message: WEAK_NETWORK };
+      result = { ok: false, code: "weak_network", message: result.message || WEAK_NETWORK };
     }
     if (result.ok) {
       this.tries.delete(line);

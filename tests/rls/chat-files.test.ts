@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { CHAT_FILE_TYPES, CHAT_FILES_BUCKET } from "@/lib/chat-files";
 import { cancelFile, fileSpace, finishFile, openFiles, startFile } from "@/server/chat/files";
-import { runChatFileSweep } from "@/server/chat/file-storage";
+import { dropFile, runChatFileSweep } from "@/server/chat/file-storage";
 import { sendMessageAction } from "@/server/chat/actions";
 import type { ChatContext } from "@/server/chat/context";
 
@@ -234,7 +234,8 @@ describe("sending a file", () => {
     const file = await fetch(links[sent.key]!);
     expect(await file.text()).toBe("hello");
     expect(file.headers.get("content-disposition")).toContain("attachment");
-    expect(file.headers.get("content-disposition")).toContain("Rota%20%C3%A9.txt");
+    // Its name isn't in the address, which ends up in logs: the page saves it under its name.
+    expect(links[sent.key]).not.toMatch(/Rota/);
 
     // Sent again with the same key, it is the same message.
     const again = await sendMessageAction(
@@ -602,8 +603,9 @@ describe("limits", () => {
     );
   const unseed = () =>
     aside("delete from private.chat_files where organisation_id = $1 and sent_at is null", [org]);
-  const limits = (...mb: [number, number, number]) =>
-    db.query("select private.set_chat_file_limits($1, $2, $3)", mb);
+  const limits = (...mb: [number, number, number, number]) =>
+    db.query("select private.set_chat_file_limits($1, $2, $3, $4)", mb);
+  const MB = 1024 * 1024;
 
   it("a person's day, by count and by size", async () => {
     try {
@@ -636,43 +638,92 @@ describe("limits", () => {
     }
   });
 
-  it("the company's space, all customers' space, and every file of the app", async () => {
-    try {
-      expect(await fileSpace(as("owner"))).toMatchObject({ mostBytes: 100 * 1024 * 1024 });
-      expect(await codeOf(fileSpace(as("guard")))).toBe("42501");
-      await seed(1, 6 * 1024 * 1024, who.hr.id);
-      expect((await fileSpace(as("owner"))).keptBytes).toBeGreaterThan(6 * 1024 * 1024);
-      await limits(300, 5, 750);
-      expect(await codeOf(begin("guard"))).toBe("MLFI4");
-      await limits(6, 6, 750);
-      expect(await codeOf(begin("stranger", {}, as("stranger", otherOrg)))).toBe("MLCH4");
-      await limits(6, 6, 750);
-      expect(await codeOf(begin("guard"))).toBe("MLFI4");
-      await unseed();
-      // Another company took the last of what all share.
-      await aside(
-        `insert into private.chat_files (id, organisation_id, conversation_id, uploader_user_id, kind, file_ext, declared_bytes, size_bytes, ready_at, width, height)
-         select gen_random_uuid(), $1, gen_random_uuid(), $2, 'photo', 'jpg', 10485760, 10485760, now(), 1, 1`,
-        [otherOrg, who.stranger.id],
+  /** Begun and never uploaded, by nobody in particular. */
+  const going = (count: number, orgId = org) =>
+    aside(
+      `insert into private.chat_files (id, organisation_id, conversation_id, uploader_user_id, kind, file_ext, declared_bytes)
+       select gen_random_uuid(), $1, $2, gen_random_uuid(), 'photo', 'jpg', 1 from generate_series(1, $3::int)`,
+      [orgId, chat, count],
+    );
+  const clear = async () => {
+    await db.query("delete from private.settings where key like 'chat_files%'");
+    await aside("delete from private.chat_files where organisation_id = $1", [otherOrg]);
+    await unseed();
+  };
+
+  it("the company's space: 25 MB in its trial, 100 MB after", async () => {
+    const plan = (status: string) =>
+      aside(
+        "update public.company_subscriptions set status = $2, plan_code = 'complete' where organisation_id = $1",
+        [org, status],
       );
-      await limits(8, 8, 750);
-      expect(await codeOf(begin("guard"))).toBe("MLFI5");
-      await aside("delete from private.chat_files where organisation_id = $1", [otherOrg]);
+    try {
+      expect(await fileSpace(as("owner"))).toMatchObject({ mostBytes: 25 * MB });
+      expect(await codeOf(fileSpace(as("guard")))).toBe("42501");
+      await seed(3, 8 * MB, who.hr.id);
+      expect((await fileSpace(as("owner"))).keptBytes).toBeGreaterThan(24 * MB);
+      expect(await codeOf(begin("guard", { bytes: 2 * MB }))).toBe("MLFI4");
+      await plan("active");
+      expect(await fileSpace(as("owner"))).toMatchObject({ mostBytes: 100 * MB });
+      expect(await codeOf(begin("guard", { bytes: 2 * MB }))).toBe("none");
+      await limits(300, 20, 750, 5);
+      expect(await codeOf(begin("guard"))).toBe("MLFI4");
+      expect(await codeOf(limits(10, 20, 30, 5))).toBe("22023");
+      expect(await codeOf(limits(300, 20, 750, 25))).toBe("22023");
+    } finally {
+      await plan("trialing");
+      await clear();
+    }
+  });
+
+  it("all customers' space and every file of the app: one on its way counts as 10 MB, whatever it said", async () => {
+    try {
+      await clear();
+      const kept = Number((await db.query("select private.chat_file_bytes(null) as n")).rows[0]!.n);
+      const room = Math.ceil(kept / MB) + 30;
+      await limits(room, 20, 750, 20);
+      // Another company has two on their way, each "1 byte": 20 MB of the 30.
+      await going(2, otherOrg);
+      expect(await codeOf(begin("guard", { bytes: 1 }))).toBe("none");
+      expect(await codeOf(begin("guard", { bytes: 1 }))).toBe("MLFI5");
+      await clear();
+      const all = Number((await db.query("select private.all_file_bytes() as n")).rows[0]!.n);
+      await limits(20, 20, Math.ceil(all / MB) + 25, 20);
       expect(await codeOf(begin("guard"))).toBe("none");
-      await limits(0, 0, 0);
-      expect(["MLFI4", "MLFI5"]).toContain(await codeOf(begin("guard")));
+      expect(await codeOf(begin("guard"))).toBe("MLFI5");
       // Messages still go.
       const words = await sendMessageAction(
         { conversationId: chat, clientKey: randomUUID(), body: "Still here" },
         as("guard"),
       );
       expect(words.ok).toBe(true);
-      expect(await codeOf(limits(10, 20, 30))).toBe("22023");
     } finally {
-      await db.query("delete from private.settings where key like 'chat_files%'");
-      await aside("delete from private.chat_files where organisation_id = $1", [otherOrg]);
-      await unseed();
+      await clear();
     }
+  });
+
+  it("20 on their way in a company, 40 everywhere, whoever began them", async () => {
+    try {
+      await clear();
+      await db.query("select private.set_chat_file_limits(2000, 100, 9000, 25)");
+      await going(20);
+      expect(await codeOf(begin("guard"))).toBe("MLFIA");
+      await clear();
+      await db.query("select private.set_chat_file_limits(2000, 100, 9000, 25)");
+      await going(40, otherOrg);
+      expect(await codeOf(begin("guard"))).toBe("MLFIA");
+    } finally {
+      await clear();
+    }
+  });
+
+  it("more than its sender said is refused, and gone", async () => {
+    const fileId = randomUUID();
+    const started = await begin("guard", { fileId, bytes: 5 });
+    if (started.state !== "started") throw new Error();
+    await put(started.url, text("hello, and more"), "text/plain");
+    expect(await codeOf(finishFile(as("guard"), { fileId }))).toBe("file_refused");
+    expect(await objects((await row(fileId))!.storage_key)).toEqual([["in/key", 0]]);
   });
 
   it("counts what is really there, not only what was said", async () => {
@@ -781,6 +832,78 @@ describe("kept as it was, then cleared up", () => {
     expect((await fetch(links[live.key]!)).ok).toBe(true);
   });
 
+  it("3 hours without a touch: its room is given back at once, and begun again it still goes", async () => {
+    const fileId = randomUUID();
+    const started = await begin("hr", { fileId });
+    if (started.state !== "started") throw new Error();
+    await put(started.url, text("hello"), "text/plain");
+    await finishFile(as("hr"), { fileId });
+    const before = (await fileSpace(as("owner"))).keptBytes;
+    const key = (await row(fileId))!.storage_key;
+    await aside(
+      "update private.chat_files set touched_at = now() - interval '4 hours' where id = $1",
+      [fileId],
+    );
+    await runChatFileSweep();
+    expect(await objects(key)).toEqual([]);
+    expect(before - (await fileSpace(as("owner"))).keptBytes).toBe(5);
+    // Let go, it can't be sent as it was.
+    const send = () =>
+      sendMessageAction(
+        { conversationId: chat, clientKey: fileId, body: "", withFile: true },
+        as("hr"),
+      );
+    expect(await send()).toMatchObject({ code: "MLFI6" });
+    expect(await codeOf(finishFile(as("hr"), { fileId }))).toBe("MLFI6");
+    // A phone that was away sends it from its own copy, and it counts once.
+    const again = await begin("hr", { fileId });
+    if (again.state !== "started") throw new Error(again.state);
+    expect((await put(again.url, text("hello"), "text/plain")).ok).toBe(true);
+    await finishFile(as("hr"), { fileId });
+    expect(await send()).toMatchObject({ ok: true });
+  });
+
+  it("given up a moment after a message took it: it keeps its bytes", async () => {
+    const { key } = await sendFile("hr");
+    const own = await db.query("select storage_key from private.chat_files where id = $1", [key]);
+    const dropped = await dropFile({
+      organisationId: org,
+      userId: who.hr.id,
+      fileId: key,
+      kind: "document",
+      ext: "txt",
+      key: own.rows[0]!.storage_key,
+      smallKey: null,
+    });
+    expect(dropped).toBe(false);
+    const links = await openFiles(as("owner"), { fileIds: [key], small: false });
+    expect(await (await fetch(links[key]!)).text()).toBe("hello");
+  });
+
+  it("two tries at once keep one small photo, the first's", async () => {
+    const fileId = randomUUID();
+    const started = await begin("hr", {
+      fileId,
+      kind: "photo",
+      ext: "jpg",
+      name: undefined,
+      bytes: jpeg.length,
+    });
+    if (started.state !== "started") throw new Error();
+    await put(started.url, jpeg, "image/jpeg");
+    const small = Buffer.from(webp).toString("base64");
+    await Promise.all([
+      finishFile(as("hr"), { fileId, small }),
+      finishFile(as("hr"), { fileId, small }),
+    ]);
+    const kept = (await row(fileId))!;
+    expect(await objects(kept.storage_key)).toEqual([
+      ["in/key", 0],
+      ["key", expect.any(Number)],
+      [`key-${kept.small_key as string}`, webp.length],
+    ]);
+  });
+
   it("the admin portal's counts", async () => {
     const { rows } = await db.query<{ h: Record<string, number> }>(
       "select private.chat_files_health() as h",
@@ -791,6 +914,8 @@ describe("kept as it was, then cleared up", () => {
     });
     expect(rows[0]!.h.files).toBeGreaterThan(0);
     expect(rows[0]!.h.all_bytes).toBeGreaterThan(0);
+    const { error } = await who.owner.client.rpc("platform_admin_chat_files");
+    expect(error?.code).toMatch(/^MLPA/);
   });
 
   it("a company export leaves them out", async () => {
