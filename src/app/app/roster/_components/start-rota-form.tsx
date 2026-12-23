@@ -7,6 +7,7 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { useSay } from "@/components/words";
 import { WEEKDAYS, WEEKDAY_SHORT } from "@/lib/headcount";
+import { fieldRefusal } from "@/lib/field-refusal";
 import { keepForm } from "@/lib/keep-form";
 import { startRotaAction } from "@/server/business/rates-waiting-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -72,7 +73,16 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
   const [shifts, setShifts] = useState<Shift[]>([blank()]);
   const [startDate, setStartDate] = useState(today);
   const [payWay, setPayWay] = useState("");
-  const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const sent = JSON.stringify(
+    shifts.map((s) => ({ ...s, role: s.role.trim(), band: s.band.trim() })),
+  );
+  const shiftsError = fieldRefusal(state, "shifts", sent);
+  const payWayError = fieldRefusal(state, "payWay", payWay);
+  // A refusal about a field is said at the field; the box is for the rest.
+  const formError =
+    state && !state.ok && Object.keys(state.fieldErrors ?? {}).length === 0
+      ? state.formError
+      : undefined;
   const client = clients.find((c) => c.id === clientId);
   const site = client?.sites.find((s) => s.id === siteId);
   const change = (i: number, part: Partial<Shift>) =>
@@ -86,13 +96,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
       aria-label="Start a client's rota"
       className="flex max-w-[960px] flex-col gap-6"
     >
-      <input
-        type="hidden"
-        name="shifts"
-        value={JSON.stringify(
-          shifts.map((s) => ({ ...s, role: s.role.trim(), band: s.band.trim() })),
-        )}
-      />
+      <input type="hidden" name="shifts" value={sent} />
       <section aria-labelledby="start-where" className="flex flex-col gap-4">
         <h2 id="start-where" className="m-0 type-h3">
           Where
@@ -111,7 +115,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
               }}
               placeholder="Choose a client"
               options={clients.map((c) => ({ value: c.id, label: c.name }))}
-              error={errors?.clientId}
+              error={fieldRefusal(state, "clientId", clientId)}
             />
             <Link href="/app/clients/new" className="text-sm">
               Add a new client
@@ -126,7 +130,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
               placeholder={client ? say("Choose {a site}") : "Choose the client first"}
               disabled={!client}
               options={(client?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
-              error={errors?.siteId}
+              error={fieldRefusal(state, "siteId", siteId)}
             />
             {client ? (
               <Link href={`/app/clients/${client.id}/sites/new`} className="text-sm">
@@ -233,7 +237,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
             </li>
           ))}
         </ol>
-        {errors?.shifts ? <p className="m-0 text-xs font-medium">{errors.shifts}</p> : null}
+        {shiftsError ? <p className="m-0 text-xs font-medium">{shiftsError}</p> : null}
         {shifts.length < MAX_SHIFTS ? (
           <div>
             <Button
@@ -256,7 +260,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
           value={startDate}
           onChange={(e) => setStartDate(e.currentTarget.value)}
           hint="Today or later."
-          error={errors?.startDate}
+          error={fieldRefusal(state, "startDate", startDate)}
           className="max-w-[15rem]"
         />
       </section>
@@ -287,9 +291,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
             </li>
           ))}
         </ul>
-        {errors?.payWay && payWay === "" ? (
-          <p className="m-0 text-xs font-medium">{errors.payWay}</p>
-        ) : null}
+        {payWayError ? <p className="m-0 text-xs font-medium">{payWayError}</p> : null}
       </fieldset>
 
       <p className="m-0 text-sm text-fg-muted">
@@ -297,9 +299,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
           "Nothing is published yet: the next page is the week, ready to put {workers} on the shifts. The days they work are kept off invoices until you agree the rates.",
         )}
       </p>
-      <FormAlert
-        message={state && !state.ok ? (errors?.shifts ? undefined : state.formError) : undefined}
-      />
+      <FormAlert message={formError} />
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <SubmitButton pendingLabel="Making the shifts…" className="w-auto px-5">
           Make the shifts

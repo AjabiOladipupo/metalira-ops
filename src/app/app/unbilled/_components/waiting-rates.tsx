@@ -74,8 +74,7 @@ export function WaitingRates({
                 </span>
                 {r.ageDays > RATE_WAIT_LIMIT_DAYS ? (
                   <span className="text-sm font-medium">
-                    Waiting too long: agree a price, or mark the days &quot;Won&apos;t be
-                    billed&quot;.
+                    Agree a price, or mark the days &quot;Won&apos;t be billed&quot;.
                   </span>
                 ) : null}
               </span>

@@ -85,7 +85,10 @@ test("a rota starts before rates are agreed, and its days are billed at the agre
     await expect(form.getByText("Shift 1: How many people: 1 to 200")).toBeVisible(NAV);
     await expect(form.getByLabel("Who is needed")).toHaveValue("Guard");
     await form.getByLabel("How many people").fill("2");
+    // Put right, so it no longer says so.
+    await expect(form.getByText("Shift 1: How many people: 1 to 200")).toHaveCount(0);
     await form.getByRole("radio", { name: /I don't know yet/ }).check();
+    await expect(form.getByText("Choose how the client will pay")).toHaveCount(0);
     await shot(page, "1-start");
     await form.getByRole("button", { name: "Make the shifts" }).click();
     await expect(page).toHaveURL(/\/app\/roster\?site=/, NAV);
@@ -132,7 +135,7 @@ test("a rota starts before rates are agreed, and its days are billed at the agre
     const waiting = page.getByTestId("no-rate-agreed").filter({ visible: true });
     await expect(waiting).toContainText("No rate agreed yet: 31 days", NAV);
     await expect(waiting).toContainText("Coastline Logistics");
-    await expect(waiting).toContainText("Waiting too long");
+    await expect(waiting).toContainText('Agree a price, or mark the days "Won\'t be billed".');
     await expect(waiting).not.toContainText("₦");
     await expect(page.getByTestId("unbilled-client-Coastline Logistics")).toHaveCount(0);
     await expect(page.getByTestId("unbilled-headline").filter({ visible: true })).toHaveText(
