@@ -188,6 +188,7 @@ export function opsContract(contractId: string): ContractDetail | null {
     startDate: row.startDate,
     endDate: row.endDate,
     goLiveDate: draft ? null : "2026-06-01",
+    startedWithoutRates: false,
     endReason: null,
     billingFrequency: "monthly",
     billingTermsDays: 30,

@@ -111,7 +111,7 @@ export async function loadActivationPlan(
   organisationId: string,
   contractId: string,
   options: { today?: string; goLiveDate?: string | null } = {},
-): Promise<{ context: ActivationContext; plan: ActivationPlan } | null> {
+): Promise<{ context: ActivationContext; plan: ActivationPlan; versions: number } | null> {
   const [context, rates, headcount, today] = await Promise.all([
     loadActivationContext(supabase, organisationId, contractId),
     loadRateCardVersions(supabase, organisationId, contractId),
@@ -130,7 +130,7 @@ export async function loadActivationPlan(
     versions: rates.versions,
     headcount,
   });
-  return { context, plan };
+  return { context, plan, versions: rates.versions.length };
 }
 
 export interface PostRequirement {

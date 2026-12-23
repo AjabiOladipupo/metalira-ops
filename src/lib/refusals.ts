@@ -164,6 +164,11 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLID2: "cards off, told to a person asking for their own card or to a maker (slice ID.1)",
   MLID5:
     "one's own card notice recorded as a maker, and one's own picture confirmed or taken (slice ID.1)",
+  MLNR2:
+    "a contract that can't start without rates, and a way of paying that wasn't chosen (slice 13.7)",
+  MLNR3:
+    "agreeing, taking back or writing off on a contract that isn't waiting for rates (slice 13.7)",
+  MLNR9: "write-off days outside the contract, marked already, or not on its posts (slice 13.7)",
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",

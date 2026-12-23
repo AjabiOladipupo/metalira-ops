@@ -602,6 +602,7 @@ describe("L4: limits on the cancel link", () => {
 const NO_TRUNCATE = [
   "attendance_settings",
   "bank_detail_changes",
+  "billing_write_offs",
   "certificate_files",
   "certificate_reminders",
   "certificate_types",

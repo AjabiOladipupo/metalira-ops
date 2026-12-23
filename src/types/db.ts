@@ -355,6 +355,44 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"billing_write_offs": {
+                  Row: {
+                    "contract_id": string,"created_at": string,"created_by": string,"from_date": string,"id": string,"organisation_id": string,"post_id": string | null,"reason": string,"reverses_id": string | null,"to_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contract_id": string,"created_at"?: string,"created_by": string,"from_date": string,"id"?: string,"organisation_id": string,"post_id"?: string | null,"reason": string,"reverses_id"?: string | null,"to_date": string
+                  }
+                  Update: {
+                    "contract_id"?: string,"created_at"?: string,"created_by"?: string,"from_date"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string | null,"reason"?: string,"reverses_id"?: string | null,"to_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_write_offs_contract_fkey"
+      columns: ["organisation_id","contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "billing_write_offs_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "billing_write_offs_post_fkey"
+      columns: ["organisation_id","post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "billing_write_offs_reverses_fkey"
+      columns: ["organisation_id","reverses_id"]
+isOneToOne: false
+      referencedRelation: "billing_write_offs"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"certificate_files": {
                   Row: {
                     "created_at": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"worker_id": string
@@ -915,14 +953,14 @@ isOneToOne: false
                   ]
                 },"contracts": {
                   Row: {
-                    "activated_at": string | null,"activated_by": string | null,"billing_frequency": string,"billing_terms_days": number | null,"client_id": string,"created_at": string,"created_by": string | null,"end_date": string | null,"end_reason": string | null,"ended_at": string | null,"go_live_date": string | null,"id": string,"name": string,"organisation_id": string,"reference": string,"sla": NonNullable<Json>,"start_date": string,"status": string,"type": string,"updated_at": string,"vat_applies": boolean,"vat_off_basis": string | null,"vat_off_note": string | null,"vat_reference": string | null,"vat_treatment": string
+                    "activated_at": string | null,"activated_by": string | null,"billing_frequency": string,"billing_terms_days": number | null,"client_id": string,"created_at": string,"created_by": string | null,"end_date": string | null,"end_reason": string | null,"ended_at": string | null,"go_live_date": string | null,"id": string,"name": string,"organisation_id": string,"reference": string,"sla": NonNullable<Json>,"start_date": string,"started_without_rates": boolean,"status": string,"type": string,"updated_at": string,"vat_applies": boolean,"vat_off_basis": string | null,"vat_off_note": string | null,"vat_reference": string | null,"vat_treatment": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "activated_at"?: string | null,"activated_by"?: string | null,"billing_frequency"?: string,"billing_terms_days"?: number | null,"client_id": string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string | null,"end_reason"?: string | null,"ended_at"?: string | null,"go_live_date"?: string | null,"id"?: string,"name": string,"organisation_id": string,"reference": string,"sla"?: NonNullable<Json>,"start_date": string,"status"?: string,"type": string,"updated_at"?: string,"vat_applies": boolean,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_reference"?: string | null,"vat_treatment"?: string
+                    "activated_at"?: string | null,"activated_by"?: string | null,"billing_frequency"?: string,"billing_terms_days"?: number | null,"client_id": string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string | null,"end_reason"?: string | null,"ended_at"?: string | null,"go_live_date"?: string | null,"id"?: string,"name": string,"organisation_id": string,"reference": string,"sla"?: NonNullable<Json>,"start_date": string,"started_without_rates"?: boolean,"status"?: string,"type": string,"updated_at"?: string,"vat_applies": boolean,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_reference"?: string | null,"vat_treatment"?: string
                   }
                   Update: {
-                    "activated_at"?: string | null,"activated_by"?: string | null,"billing_frequency"?: string,"billing_terms_days"?: number | null,"client_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string | null,"end_reason"?: string | null,"ended_at"?: string | null,"go_live_date"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"reference"?: string,"sla"?: NonNullable<Json>,"start_date"?: string,"status"?: string,"type"?: string,"updated_at"?: string,"vat_applies"?: boolean,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_reference"?: string | null,"vat_treatment"?: string
+                    "activated_at"?: string | null,"activated_by"?: string | null,"billing_frequency"?: string,"billing_terms_days"?: number | null,"client_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string | null,"end_reason"?: string | null,"ended_at"?: string | null,"go_live_date"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"reference"?: string,"sla"?: NonNullable<Json>,"start_date"?: string,"started_without_rates"?: boolean,"status"?: string,"type"?: string,"updated_at"?: string,"vat_applies"?: boolean,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_reference"?: string | null,"vat_treatment"?: string
                   }
                   Relationships: [
                     {
@@ -6710,6 +6748,9 @@ isOneToOne: false
 "adjust_leave_balance":
 { Args: { "p_days": number,"p_leave_type_id": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string,"p_year": number }; Returns: Json
                            },
+"agree_contract_rates":
+{ Args: { "p_contract_id": string,"p_expected": string,"p_organisation_id": string,"p_versions": Json,"p_write_off_reason"?: string }; Returns: Json
+                           },
 "allocate_payment":
 { Args: { "p_allocations": Json,"p_credit_kept_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_reason"?: string }; Returns: string
                            },
@@ -6939,6 +6980,9 @@ isOneToOne: false
                            },
 "certificate_readable_workers":
 { Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: string[]
+                           },
+"change_client_pay_way":
+{ Args: { "p_contract_id": string,"p_organisation_id": string,"p_type": string,"p_unit": string }; Returns: Json
                            },
 "change_member_role":
 { Args: { "p_custom_role_id"?: string,"p_membership_id": string,"p_organisation_id": string,"p_role": Database["public"]['Enums']["membership_role"] }; Returns: {
@@ -8574,6 +8618,9 @@ isOneToOne: false
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
                            },
+"rates_waiting":
+{ Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: Json
+                           },
 "read_id_card_notice":
 { Args: { "p_organisation_id": string,"p_version": string }; Returns: undefined
                            },
@@ -9147,11 +9194,17 @@ isOneToOne: false
 "start_bank_verification_upload":
 { Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json
                            },
+"start_contract_without_rates":
+{ Args: { "p_contract_id": string,"p_go_live_date"?: string,"p_organisation_id": string,"p_send_welcome"?: boolean }; Returns: Json
+                           },
 "start_cost_evidence_upload":
 { Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json
                            },
 "start_manager_clock_link":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
+                           },
+"start_rota_without_rates":
+{ Args: { "p_organisation_id": string,"p_rota": Json }; Returns: Json
                            },
 "start_subscription_now":
 { Args: { "p_organisation_id": string }; Returns: string
@@ -9229,6 +9282,9 @@ isOneToOne: false
               "photo_id": string,"storage_path": string
             }[]
                            },
+"take_back_agreed_rates":
+{ Args: { "p_contract_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
 "tax_rule_set_on":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: {
               "adviser_confirmed_at": string,"effective_from": string,"effective_to": string,"id": string,"name": string,"policy": Json,"rules": Json
@@ -9268,6 +9324,9 @@ isOneToOne: false
 "unbilled_inputs":
 { Args: { "p_client_ids"?: (string)[],"p_organisation_id": string,"p_up_to": string }; Returns: Json
                            },
+"undo_billing_write_off":
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_write_off_id": string }; Returns: Json
+                           },
 "undo_cancel_subscription":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
@@ -9276,6 +9335,11 @@ isOneToOne: false
                            },
 "unlock_worker_sign_in":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string
+                           },
+"unpriced_days":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+              "client_id": string,"contract_id": string,"month": string,"site_id": string,"waiting_days": number,"written_off_days": number
+            }[]
                            },
 "update_custom_role":
 { Args: { "p_areas"?: (string)[],"p_custom_role_id": string,"p_lira_enabled"?: boolean,"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: undefined
@@ -9382,6 +9446,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
               "failed_attempts": number,"has_login": boolean,"held_at": string,"last_sign_in_at": string,"locked_until": string,"pin_set_at": string
             }[]
+                           },
+"write_off_unpriced_days":
+{ Args: { "p_contract_id": string,"p_from": string,"p_organisation_id": string,"p_post_id"?: string,"p_reason": string,"p_to": string }; Returns: Json
                            }
           }
           Enums: {

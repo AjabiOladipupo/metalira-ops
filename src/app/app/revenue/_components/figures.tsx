@@ -2,6 +2,7 @@ import type { Say } from "@/lib/words";
 import Link from "next/link";
 
 import type { Column } from "@/components/data-table";
+import { NO_RATE_YET } from "@/lib/billing/waiting-rates";
 import { formatNaira } from "@/lib/money";
 import { monthLabel, type Month } from "@/lib/revenue/costs";
 import { NONE, type Figure, type MarginRow, type MarginView } from "@/lib/revenue/margins";
@@ -9,8 +10,9 @@ import type { MarginNames } from "@/server/revenue/margins";
 
 export const NOT_SHOWN = "Not shown";
 
-/** A figure's value: naira, or "Not shown". */
+/** A figure's value: naira, "No rate agreed yet" (slice 13.7), or "Not shown". */
 export function figureText(f: Figure): string {
+  if (f.noRate) return NO_RATE_YET;
   return f.kobo === null ? NOT_SHOWN : formatNaira(f.kobo);
 }
 

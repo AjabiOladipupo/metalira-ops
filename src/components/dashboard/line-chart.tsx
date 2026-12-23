@@ -29,6 +29,8 @@ type PointWords = {
   /** "Dec". */
   short: string;
   estimate?: boolean;
+  /** Said when there is no amount, instead of "Not shown" (slice 13.7: "No rate agreed yet"). */
+  missing?: string;
 };
 
 export type LinePoint = PointWords & {
@@ -125,7 +127,7 @@ export function LineChart({
             const loss = p.value !== null && p.value < 0n;
             const said =
               p.value === null
-                ? "Not shown"
+                ? (p.missing ?? "Not shown")
                 : `${words.exact(p.value)}${p.estimate ? ", estimate" : ""}`;
             const at = p.value === null ? 0 : chartPercent(p.value, scale);
             const inside = ((x(i) - from) / width) * 100;
@@ -196,7 +198,7 @@ export function LineChart({
                 >
                   <span className="block font-semibold tabular-nums">
                     {loss ? "▼ " : ""}
-                    {p.value === null ? "Not shown" : words.exact(p.value)}
+                    {p.value === null ? (p.missing ?? "Not shown") : words.exact(p.value)}
                   </span>
                   <span className="block text-fg-muted">
                     {p.label}

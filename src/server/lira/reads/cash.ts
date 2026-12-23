@@ -51,6 +51,8 @@ export type CashStage =
       totalKobo: string;
       heldOutWorkUnits: number;
       pendingTimesheetDays: number;
+      /** Slice 13.7: work whose price isn't agreed yet, in days: it isn't in `totalKobo`. */
+      noRateAgreedYet?: ReturnType<typeof summariseQueue>["noRateAgreedYet"];
     }
   | { key: "drafts"; label: string; drafts: number; totalKobo: string }
   | {
@@ -115,6 +117,7 @@ export async function cashPipeline(
       totalKobo: d.totalKobo,
       heldOutWorkUnits: d.heldOutWorkUnits,
       pendingTimesheetDays: d.pendingDays,
+      ...(d.noRateAgreedYet?.length ? { noRateAgreedYet: d.noRateAgreedYet } : {}),
     });
     links.push(screenFor(ctx, "unbilled.summary"));
   } else if (unbilled.status === "failed") failed("unbilled", "Work not yet billed");
