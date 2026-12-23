@@ -128,6 +128,7 @@ function worker(app: "m" | "app", mark: string | null) {
     opened: vi.fn(),
     focused: vi.fn(),
     said: vi.fn(),
+    closed: vi.fn(),
   };
   const self = {
     navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130" },
@@ -136,7 +137,7 @@ function worker(app: "m" | "app", mark: string | null) {
     clients: { matchAll: async () => windows, openWindow: did.opened },
     registration: {
       showNotification: did.shown,
-      getNotifications: async () => [],
+      getNotifications: async () => [{ close: did.closed }],
       pushManager: { getSubscription: async () => ({ unsubscribe: did.unsubscribed }) },
     },
   };
@@ -177,6 +178,8 @@ describe("the service worker", () => {
       expect(sw.did.shown).not.toHaveBeenCalled();
       expect(sw.did.unsubscribed).toHaveBeenCalledOnce();
       expect(sw.kept.size).toBe(0);
+      // What stood on the lock screen for the last person goes too.
+      expect(sw.did.closed).toHaveBeenCalledOnce();
     }
   });
 

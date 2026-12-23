@@ -9,6 +9,7 @@ import {
   WORKER_EXPORTS_PER_HOUR,
   formatBytes,
 } from "@/lib/data-export";
+import { formatDate, lagosToday } from "@/lib/dates";
 import { decryptPii, type PiiContext } from "@/server/crypto/pii";
 import { logAuditEvent } from "@/server/identity/audit";
 import { APP_AREAS, canSeeArea, hasAnyPack } from "@/lib/access";
@@ -78,6 +79,7 @@ export interface WorkerExportPlan {
   companyName: string;
   answersRequest: boolean;
   withheld: string[];
+  phoneAlerts?: string | null;
   files: (StorageObject & { source: string })[];
   /** Review fix M1: what the builder's role left out, for the README. */
   leftOut: string[];
@@ -110,7 +112,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         : refusal;
     }
     const exportId = begun.data;
-    const [worker, org, request, withheld, files, off] = await Promise.all([
+    const [worker, org, request, withheld, files, off, alerts] = await Promise.all([
       supabase
         .from("workers")
         .select("first_name, last_name, staff_id")
@@ -127,6 +129,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
       supabase.rpc("data_export_worker_withheld", { p_export_id: exportId }),
       supabase.rpc("data_export_worker_files", { p_export_id: exportId }),
       loadOffTables(supabase, exportId, "worker"),
+      supabase.rpc("data_export_worker_alerts", { p_export_id: exportId }),
     ]);
     if (worker.error || !worker.data) {
       throw new MutationError("invalid", "That employee wasn't found.", { workerId: "not found" });
@@ -142,6 +145,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
       companyName: org.data?.name ?? "the company",
       answersRequest: Boolean(request.data?.request_id),
       withheld: (withheld.data ?? []) as unknown as string[],
+      phoneAlerts: phoneAlertsLine(alerts.data),
       files: (files.data ?? []).map((f) => ({
         bucket: f.bucket,
         name: f.name,
@@ -220,6 +224,30 @@ export interface WorkerExportContext {
   madeBy: string;
   plan: WorkerExportPlan;
   now?: () => number;
+}
+
+const alertsSummary = z.object({
+  devices: z.number(),
+  first_on: z.string().nullable(),
+  last_used: z.string().nullable(),
+  show_names: z.boolean(),
+});
+
+/**
+ * Slice 14.5: their phone alerts in a sentence. The devices' addresses and keys aren't in the copy:
+ * whoever holds one can send to that phone.
+ */
+export function phoneAlertsLine(data: unknown): string | null {
+  const read = alertsSummary.safeParse(data);
+  if (!read.success) return null;
+  const { devices, first_on, last_used, show_names } = read.data;
+  if (devices === 0 || !first_on || !last_used) return "Not turned on.";
+  const day = (at: string) => formatDate(lagosToday(new Date(at)));
+  return [
+    `On for ${devices} ${devices === 1 ? "device" : "devices"}, first turned on ${day(first_on)}, last used ${day(last_used)}.`,
+    show_names ? "Alerts show who wrote." : "Alerts show no names.",
+    "The devices' push addresses are left out: they are keys to the devices.",
+  ].join(" ");
 }
 
 /** "data-request-EMP-7-2026-12-11.zip". */
@@ -407,6 +435,7 @@ export async function writeWorkerExport(
     madeBy: ctx.madeBy,
     person: plan.person,
     withheldIncidents: plan.withheld.length,
+    phoneAlerts: plan.phoneAlerts,
     answersRequest: plan.answersRequest,
     files,
     attachments:

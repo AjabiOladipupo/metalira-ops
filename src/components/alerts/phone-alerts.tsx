@@ -150,8 +150,15 @@ export function PhoneAlerts({
             }
           </li>
         )}
-        <li>A manager can mark a message Urgent. That alert comes at any time.</li>
-        <li>Signing out turns alerts off on this device.</li>
+        <li>
+          A manager can mark a message Urgent. That can ring at any time, at most 3 times a day
+          outside your hours.
+        </li>
+        <li>
+          {state.manager
+            ? "Signing out signs you out everywhere, and turns alerts off on all your devices."
+            : "Signing out turns alerts off on this device."}
+        </li>
       </ul>
     </div>
   );

@@ -59,11 +59,17 @@ company's published ones.
 10. **Team chat (docs/PHASE_14.md, 22 Dec 2026):** chat isn't in the Worker Privacy Notice or the DPIA yet: say what
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
-   each person has read) and messages not yet sent (7 days once someone else uses the phone).
+   each person has read) and messages not yet sent (7 days once someone else uses the phone). Groups the
+   app makes (14.3) show a person's name to everyone in their team, place of work, department or project; who muted a
+   chat is kept and shown to nobody else.
 11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
    For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
-   belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days; and the hours and days
-   a manager chose. An alert says who wrote (or nothing, if they choose), never the words. It is encrypted for that
+   belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days. We also keep, only for the
+   app's own use and shown to nobody: the hours and days a manager chose and whether names show (until they leave);
+   up to which message a person was alerted in each chat (90 days, or until they leave); how often a day they got a
+   morning brief alert or an urgent one outside their hours (7 days); and which messages were sent as urgent, by whom
+   (as long as the message). A person's copy of their data says whether alerts were on and since when, without the
+   push address, which is a key to the device. An alert says who wrote (or nothing, if they choose), never the words. It is encrypted for that
    device and carried by the browser maker's push service (Google, Apple, Mozilla or Microsoft), which sees the
    address, the time and the size, not the content: say how the notice, the DPA's sub-processor list and the
    transfer safeguards name them. Confirm that alerts only around shifts, with a limited "Urgent" at any time, meets

@@ -108,8 +108,9 @@ export function ChatComposer({
       ) : null}
       {urgent && !editing ? (
         <p role="status" className="m-0 text-sm" data-testid="chat-urgent-on">
-          <strong className="font-semibold">Urgent.</strong> Phones ring outside working hours too.
-          You can send {URGENT_LIMITS.anHour} an hour and {URGENT_LIMITS.aDay} a day.
+          <strong className="font-semibold">Urgent.</strong> It can ring phones outside working
+          hours, but may not ring for everyone. You can send {URGENT_LIMITS.anHour} an hour and{" "}
+          {URGENT_LIMITS.aDay} a day.
         </p>
       ) : null}
       <div className="flex items-end gap-2">

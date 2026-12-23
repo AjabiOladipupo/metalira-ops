@@ -170,9 +170,7 @@ describe("boundaries", () => {
   it("no file reads chats with the secret key, or straight from the tables", () => {
     const offenders = files("src").filter((file) => {
       if (file.endsWith(path.join("types", "db.ts"))) return false;
-      // Slice 14.5: who to alert about a message, decided by the database a moment before. It gives
-      // the writer's name and the group's, never the words (tests/rls/phone-alerts.test.ts).
-      const text = readFileSync(file, "utf8").replaceAll('"chat_alert_claim"', "");
+      const text = readFileSync(file, "utf8");
       return (
         /from\(\s*["'`]chat_/.test(text) ||
         (/["'`]chat_[a-z_]+["'`]/.test(text) && /supabase\/admin|createAdminSupabase/.test(text))

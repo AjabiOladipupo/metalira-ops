@@ -22,18 +22,20 @@ import { encryptPush, vapidHeader } from "./web-push";
 /**
  * Slice 14.5: sends phone alerts. Runs after the answer has gone (`after()`), so a message is never
  * slower and never fails because of one; an alert that is lost is lost. The database claims who gets
- * one (private.chat_alert_claim), a few people at a time and a moment before each is sent, so nobody
+ * one (private.phone_alert_claim_chat), a few people at a time and a moment before each is sent, so nobody
  * gets two and nobody who can't read the chat any more gets any. Logs hold counts only: a device's
  * address is as good as a key to it.
  */
 
 /** Someone with the chat open reads it in this time, and then gets no alert. */
 const READ_FIRST_MS = 4_000;
-const PEOPLE_AT_ONCE = 25;
-const SENDS_AT_ONCE = 10;
-/** A group has at most 100 people; one more turn finds nobody left. */
-const MOST_TURNS = 5;
-const STOP_AFTER_MS = 40_000;
+/** The most the database claims at once. */
+const PEOPLE_AT_ONCE = 100;
+const SENDS_AT_ONCE = 25;
+/** Everyone in a big group is told of something urgent within a few seconds. */
+const URGENT_SENDS_AT_ONCE = 75;
+/** From the first moment, the 4 seconds included: the run itself is ended at 60 (maxDuration). */
+const STOP_AFTER_MS = 48_000;
 const SEND_TIMEOUT_MS = 5_000;
 /** A phone that is off for longer gets none: by then it may be outside their hours. */
 const KEEP_SECONDS = 30 * 60;
@@ -61,7 +63,12 @@ function sendTo(endpoint: string): string {
   return test ? `http://127.0.0.1:${test[1]}/${test[2]}` : endpoint;
 }
 
-async function sendOne(target: Target, key: AlertKey, contact: string): Promise<Outcome> {
+async function sendOne(
+  target: Target,
+  key: AlertKey,
+  contact: string,
+  timeoutMs: number,
+): Promise<Outcome> {
   if (!pushAddressOk(target.endpoint)) return "gone";
   try {
     const body = encryptPush(JSON.stringify(target.alert), target, PAD_TO);
@@ -85,7 +92,7 @@ async function sendOne(target: Target, key: AlertKey, contact: string): Promise<
         cache: "no-store",
         // Never followed: only the four push services are ever asked (push-hosts.ts).
         redirect: "manual",
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       }),
     );
     void response.body?.cancel().catch(() => {});
@@ -96,29 +103,28 @@ async function sendOne(target: Target, key: AlertKey, contact: string): Promise<
   }
 }
 
-/** Sends to each, a few at once, and says what came of it. */
+/** Sends to each, some at once. Whatever hasn't begun when the time is up has failed. */
 async function sendAll(
   targets: readonly Target[],
   key: AlertKey,
   contact: string,
-): Promise<{ gone: string[]; failedPeople: string[]; failed: number }> {
+  until: number,
+): Promise<Map<Target, Outcome>> {
   const outcomes = new Map<Target, Outcome>();
   const queue = [...targets];
+  const atOnce = targets.some((t) => t.alert.urgent) ? URGENT_SENDS_AT_ONCE : SENDS_AT_ONCE;
   await Promise.all(
-    Array.from({ length: Math.min(SENDS_AT_ONCE, queue.length) }, async () => {
+    Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
-        outcomes.set(next, await sendOne(next, key, contact));
+        const left = until - Date.now();
+        outcomes.set(
+          next,
+          left <= 0 ? "failed" : await sendOne(next, key, contact, Math.min(left, SEND_TIMEOUT_MS)),
+        );
       }
     }),
   );
-  const reached = new Set<string>();
-  for (const [target, outcome] of outcomes) if (outcome === "sent") reached.add(target.userId);
-  const failed = [...outcomes].filter(([, outcome]) => outcome === "failed");
-  return {
-    gone: [...outcomes].filter(([, outcome]) => outcome === "gone").map(([t]) => t.deviceId),
-    failedPeople: [...new Set(failed.map(([t]) => t.userId))].filter((id) => !reached.has(id)),
-    failed: failed.length,
-  };
+  return outcomes;
 }
 
 /** Whom a push service may contact about this server: the app's own address, never a person's. */
@@ -130,44 +136,77 @@ function pushContact(): string {
 
 type Admin = ReturnType<typeof createAdminSupabase>;
 
+/** What the run is about, for the database: a message, or a plain alert of a kind in a company. */
+type About = { p_message_id: string } | { p_organisation_id: string; p_kind: PlainAlertKind };
+
+/**
+ * Claims and sends until the database finds nobody more or the time is up. Whoever failed is given
+ * back once, at the end: earlier, the next turn would find them again and send another copy.
+ */
 async function runTurns(
   what: string,
-  messageId: string | null,
+  about: About,
+  until: number,
   claim: (admin: Admin, key: AlertKey) => Promise<Target[]>,
 ): Promise<number> {
   const key = alertKey();
   if (!key) return 0;
-  const started = Date.now();
   const admin = createAdminSupabase();
   const contact = pushContact();
-  let people = 0;
-  for (let turn = 0; turn < MOST_TURNS && Date.now() - started < STOP_AFTER_MS; turn += 1) {
-    const targets = await claim(admin, key);
-    if (targets.length === 0) break;
-    people += new Set(targets.map((t) => t.userId)).size;
-    const { gone, failedPeople, failed } = await sendAll(targets, key, contact);
-    if (failed > 0) console.warn(`phone_alerts.${what}_not_sent: ${failed} of ${targets.length}`);
+  const gone: string[] = [];
+  const reached = new Set<string>();
+  const missed = new Set<string>();
+  let [all, failed] = [0, 0];
+  let finished = false;
+  try {
+    while (Date.now() < until) {
+      const targets = await claim(admin, key);
+      if (targets.length === 0) {
+        finished = true;
+        break;
+      }
+      all += targets.length;
+      for (const [target, outcome] of await sendAll(targets, key, contact, until)) {
+        if (outcome === "sent") reached.add(target.userId);
+        else if (outcome === "gone") gone.push(target.deviceId);
+        else {
+          failed += 1;
+          missed.add(target.userId);
+        }
+      }
+    }
+  } finally {
+    // Also when a claim failed: those already claimed are given back all the same.
+    if (failed > 0) console.warn(`phone_alerts.${what}_not_sent: ${failed} of ${all}`);
+    if (!finished && Date.now() >= until) {
+      console.warn(`phone_alerts.${what}_stopped_early: ${reached.size} people reached`);
+    }
+    const failedPeople = [...missed].filter((id) => !reached.has(id));
     if (gone.length > 0 || failedPeople.length > 0) {
       const { error } = await admin.rpc("phone_alert_result", {
         p_gone: gone,
-        p_message_id: messageId ?? undefined,
         p_failed: failedPeople,
+        ...about,
       });
       if (error) console.error(`phone_alerts.result_failed: ${error.code}`);
     }
   }
-  return people;
+  return reached.size;
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** After a message is saved: tells the people in its chat who haven't read it. Never throws. */
-export async function sendChatAlerts(messageId: string, wait = READ_FIRST_MS): Promise<void> {
+export async function sendChatAlerts(
+  messageId: string,
+  { wait = READ_FIRST_MS, stopAfter = STOP_AFTER_MS } = {},
+): Promise<void> {
   if (!alertKey()) return;
+  const until = Date.now() + stopAfter;
   try {
     await pause(wait);
-    await runTurns("chat", messageId, async (admin, key) => {
-      const { data, error } = await admin.rpc("chat_alert_claim", {
+    await runTurns("chat", { p_message_id: messageId }, until, async (admin, key) => {
+      const { data, error } = await admin.rpc("phone_alert_claim_chat", {
         p_message_id: messageId,
         p_key_id: key.id,
         p_people: PEOPLE_AT_ONCE,
@@ -203,7 +242,8 @@ export async function sendChatAlerts(messageId: string, wait = READ_FIRST_MS): P
  * Only people of that company who turned alerts on, who may still use the app and who are inside
  * their hours get it, once a day each. Someone outside their hours isn't counted, so calling again
  * later the same day reaches them then (a worker: from 30 minutes before their shift). Give at most
- * 100 people a call. Returns how many were alerted; never throws.
+ * 100 people a call. Someone nothing reached is asked again at the next call. Returns how many
+ * were reached; never throws.
  */
 export async function sendPlainAlert(
   kind: PlainAlertKind,
@@ -211,7 +251,8 @@ export async function sendPlainAlert(
 ): Promise<number> {
   if (userIds.length === 0) return 0;
   try {
-    return await runTurns(kind, null, async (admin, key) => {
+    const about = { p_organisation_id: organisationId, p_kind: kind };
+    return await runTurns(kind, about, Date.now() + STOP_AFTER_MS, async (admin, key) => {
       const { data, error } = await admin.rpc("phone_alert_claim", {
         p_organisation_id: organisationId,
         p_user_ids: [...userIds],

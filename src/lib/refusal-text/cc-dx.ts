@@ -156,6 +156,11 @@ export const CC_DX: RefusalEntries = {
     "Any manager.",
     "Ask a manager to make a new group.",
   ],
+  MLCHJ: [
+    "Only managers and supervisors write in this group.",
+    "A manager or supervisor in the group.",
+    "Message them on their own, or write in another chat.",
+  ],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],
   MLCK2: [
     "You aren't on a shift at this site now.",

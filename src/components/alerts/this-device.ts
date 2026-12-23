@@ -177,8 +177,11 @@ async function forgetApp(app: AlertApp): Promise<void> {
   // The mark first: from here on nothing for the person before is shown.
   await dropAlertOwner(app);
   try {
+    const registration = await registrationOf(app);
+    // What already stands on the lock screen goes too: the next person would see who wrote.
+    for (const alert of (await registration?.getNotifications?.()) ?? []) alert.close();
     await (await subscriptionOf(app))?.unsubscribe();
-    if (app === "app") await (await registrationOf(app))?.unregister();
+    if (app === "app") await registration?.unregister();
   } catch {
     // The push service couldn't be told. With no mark here, nothing is shown, and the service
     // worker tries again at the next alert.

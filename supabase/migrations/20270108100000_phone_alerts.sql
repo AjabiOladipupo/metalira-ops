@@ -11,14 +11,16 @@
 --    chat_messages_page stay as they are.
 -- 5. Who is alerted is decided when the alert is claimed, a moment before it is sent: still in the
 --    chat, chat on for the company and for them, company not held, sign-in still there, not read yet,
---    not muted (14.3's chat_mutes), within their hours. Never what was true when the message was written.
+--    not muted (14.3's chat_mutes), within their hours. Who is in a chat now is one rule,
+--    private.chat_recipients: 14.3's live signal (private.chat_signal) is restated to use it too. Never what was true when the message was written.
 -- 6. A sign-in that ended: no foreign key to auth.sessions (that schema is Supabase's). The claim
 --    looks for the session each time, and the daily tidy deletes the rest.
 --
 -- An alert held back by hours is never sent later: the unread number is there when they open the app.
 --
 -- Refusals: MLAL0 through Lira; MLAL1 a browser this app can't send to; MLAL2 hours or days that
--- aren't right; MLAL3 only managers send urgent messages; MLAL4 too many urgent messages.
+-- aren't right; MLAL3 only managers send urgent messages; MLAL4 too many urgent messages; MLAL5 too
+-- many changes this hour.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Tables
@@ -95,6 +97,9 @@ create table private.phone_alert_settings (
     days <@ '{1,2,3,4,5,6,7}'::smallint[] and cardinality(days) between 1 and 7
   ),
   updated_at timestamptz not null default clock_timestamp(),
+  -- Changes in the hour that began at changes_since, for the limit.
+  changes integer not null default 0,
+  changes_since timestamptz not null default clock_timestamp(),
   constraint phone_alert_settings_pkey primary key (organisation_id, user_id)
 );
 
@@ -112,19 +117,22 @@ create table private.chat_alerts (
     references public.chat_conversations (organisation_id, id)
 );
 
+create index chat_alerts_person_idx on private.chat_alerts (organisation_id, user_id);
+
 comment on table private.chat_alerts is
   'Slice 14.5: the newest message a person was alerted about in a chat. No other alert for that chat until they read it, unless one is urgent.';
 
 create table private.phone_alert_days (
   organisation_id uuid not null references public.organisations (id),
   user_id uuid not null,
-  kind text not null constraint phone_alert_days_kind check (kind in ('morning_brief')),
+  kind text not null constraint phone_alert_days_kind check (kind in ('morning_brief', 'urgent_outside')),
   day date not null,
+  times integer not null default 1 constraint phone_alert_days_times check (times between 1 and 100),
   constraint phone_alert_days_pkey primary key (organisation_id, user_id, kind, day)
 );
 
 comment on table private.phone_alert_days is
-  'Slice 14.5: a plain alert ("Your morning brief is ready") goes to a person once a day.';
+  'Slice 14.5: how often a person had an alert of a kind today. A plain alert ("Your morning brief is ready") goes once; urgent messages ring outside their hours at most 3 times, from everyone together. Kept 7 days.';
 
 create table private.chat_urgent (
   message_id uuid primary key,
@@ -185,7 +193,8 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select jsonb_build_object('devices', 5, 'urgent_an_hour', 3, 'urgent_a_day', 10, 'margin_minutes', 30)
+  select jsonb_build_object('devices', 5, 'urgent_an_hour', 3, 'urgent_a_day', 10,
+    'urgent_outside_a_day', 3, 'margin_minutes', 30, 'changes_an_hour', 20)
 $$;
 
 revoke all on function private.phone_alert_limits() from public, anon, authenticated;
@@ -245,8 +254,9 @@ revoke all on function private.in_alert_hours(timestamp, time, time, smallint[])
 
 -- Of these people, those who may be alerted at p_at (decision 7).
 --   A manager: the hours and days they chose.
---   A worker: on a shift, 30 minutes either side; or clocked in now. With no shift from 7 days ago
---   to 14 days ahead, the company's working hours on their usual days, 30 minutes either side, not
+--   A worker: on a shift, 30 minutes either side, or up to 2 hours after it while still clocked in;
+--   or clocked in for at most 16 hours with no shift. A clock-out that was forgotten so ends by
+--   itself. With no shift from 7 days ago to 14 days ahead, the company's working hours on their usual days, 30 minutes either side, not
 --   on a public holiday. Not on approved leave, unless they are clocked in.
 create function private.phone_alert_awake(
   p_organisation_id uuid, p_user_ids uuid[], p_at timestamptz default clock_timestamp()
@@ -273,13 +283,24 @@ as $$
     private.in_alert_hours(o.here, coalesce(s.hours_from, '07:00'), coalesce(s.hours_to, '20:00'),
       coalesce(s.days, '{1,2,3,4,5,6,7}'))
   else
-    coalesce((
-      select x.kind = 'in' from public.punches x
-      where x.organisation_id = p_organisation_id and x.worker_id = w.id
-        and x.kind in ('in', 'out')
-        and x.recorded_at between p_at - interval '16 hours' and p_at
-      order by x.recorded_at desc limit 1
-    ), false)
+    exists (
+      select 1
+      from (
+        select x.kind, x.recorded_at, x.shift_assignment_id from public.punches x
+        where x.organisation_id = p_organisation_id and x.worker_id = w.id
+          and x.kind in ('in', 'out')
+          and x.recorded_at between p_at - interval '16 hours' and p_at
+        order by x.recorded_at desc limit 1
+      ) l
+      where l.kind = 'in' and not exists (
+        -- The shift they clocked in for ended 2 hours ago.
+        select 1 from public.shift_assignments a
+        where a.worker_id = w.id and a.status = 'assigned'
+          and (a.id = l.shift_assignment_id
+            or (l.recorded_at >= a.starts_at - interval '2 hours' and l.recorded_at < a.ends_at))
+          and p_at >= a.ends_at + interval '2 hours'
+      )
+    )
     or (
       not private.timesheet_on_leave(p_organisation_id, w.id, o.here::date)
       and case when exists (
@@ -402,6 +423,32 @@ $$;
 
 revoke all on function private.phone_alert_hash(text) from public, anon, authenticated;
 
+-- One more change by this person: at most 20 an hour, because each is a row in the activity log.
+create function private.phone_alert_count_change(p_organisation_id uuid, p_uid uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_changes integer;
+begin
+  insert into private.phone_alert_settings as s (organisation_id, user_id, changes)
+  values (p_organisation_id, p_uid, 1)
+  on conflict (organisation_id, user_id) do update set
+    changes = case when s.changes_since < clock_timestamp() - interval '1 hour' then 1 else s.changes + 1 end,
+    changes_since = case when s.changes_since < clock_timestamp() - interval '1 hour'
+      then clock_timestamp() else s.changes_since end
+  returning s.changes into v_changes;
+  if v_changes > private.phone_alert_limit('changes_an_hour') then
+    raise exception 'You''ve changed your alerts many times this hour. Try again later.' using errcode = 'MLAL5';
+  end if;
+end;
+$$;
+
+revoke all on function private.phone_alert_count_change(uuid, uuid) from public, anon, authenticated;
+
 -- What the caller chose, on how many devices, and whether this one is one of them. Looking marks
 -- this one as used.
 create function private.phone_alert_state(p_organisation_id uuid, p_key_id text, p_endpoint text)
@@ -475,6 +522,9 @@ begin
     select 1 from private.phone_alert_devices d
     where d.endpoint_hash = v_hash and d.organisation_id = p_organisation_id
   );
+  if v_new then
+    perform private.phone_alert_count_change(p_organisation_id, v_uid);
+  end if;
   insert into private.phone_alert_devices as d
     (organisation_id, user_id, session_id, app, endpoint, endpoint_hash, p256dh, auth, owner_mark, key_id)
   values (p_organisation_id, v_uid, (auth.jwt() ->> 'session_id')::uuid, p_app, p_endpoint, v_hash,
@@ -550,6 +600,7 @@ declare
     select p.is_manager from private.phone_alert_people(p_organisation_id, array[v_uid]) p
   );
   v_days smallint[] := array(select distinct x from unnest(p_days) x order by x);
+  v_now private.phone_alert_settings;
 begin
   if p_show_names is null or (v_manager and (
     p_from is null or p_to is null or cardinality(v_days) = 0
@@ -557,14 +608,22 @@ begin
   )) then
     raise exception 'Choose at least 1 day, and the hours alerts may come.' using errcode = 'MLAL2';
   end if;
-  insert into private.phone_alert_settings as s (organisation_id, user_id, show_names)
-  values (p_organisation_id, v_uid, p_show_names)
-  on conflict (organisation_id, user_id) do update set show_names = excluded.show_names,
-    updated_at = clock_timestamp();
-  if v_manager then
-    update private.phone_alert_settings s set hours_from = p_from, hours_to = p_to, days = v_days
-    where s.organisation_id = p_organisation_id and s.user_id = v_uid;
+  select s.* into v_now from private.phone_alert_settings s
+  where s.organisation_id = p_organisation_id and s.user_id = v_uid;
+  -- Saved as it already was: nothing to keep or log.
+  if coalesce(v_now.show_names, true) = p_show_names and (not v_manager or (
+    coalesce(v_now.hours_from, '07:00') = p_from and coalesce(v_now.hours_to, '20:00') = p_to
+    and coalesce(v_now.days, '{1,2,3,4,5,6,7}') = v_days
+  )) then
+    return;
   end if;
+  -- Makes the row when there is none.
+  perform private.phone_alert_count_change(p_organisation_id, v_uid);
+  update private.phone_alert_settings s set show_names = p_show_names, updated_at = clock_timestamp(),
+    hours_from = case when v_manager then p_from else s.hours_from end,
+    hours_to = case when v_manager then p_to else s.hours_to end,
+    days = case when v_manager then v_days else s.days end
+  where s.organisation_id = p_organisation_id and s.user_id = v_uid;
   perform private.phone_alert_audit(p_organisation_id, 'phone_alerts.changed');
 end;
 $$;
@@ -606,6 +665,22 @@ $$;
 
 -- Losing a login or a job takes the phones off at once. A role that changes from the phone app to
 -- the manager app, or back, starts again.
+-- Everything kept about a person's alerts in a company.
+create function private.phone_alert_drop_person(p_organisation_id uuid, p_uid uuid)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  delete from private.phone_alert_devices d where d.organisation_id = p_organisation_id and d.user_id = p_uid;
+  delete from private.phone_alert_settings s where s.organisation_id = p_organisation_id and s.user_id = p_uid;
+  delete from private.phone_alert_days x where x.organisation_id = p_organisation_id and x.user_id = p_uid;
+  delete from private.chat_alerts a where a.organisation_id = p_organisation_id and a.user_id = p_uid;
+$$;
+
+revoke all on function private.phone_alert_drop_person(uuid, uuid) from public, anon, authenticated;
+
 create function private.memberships_end_phone_alerts()
 returns trigger
 language plpgsql
@@ -613,12 +688,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  delete from private.phone_alert_devices d
-  where d.organisation_id = old.organisation_id and d.user_id = old.user_id;
-  if tg_op = 'DELETE' then
-    delete from private.phone_alert_settings s
-    where s.organisation_id = old.organisation_id and s.user_id = old.user_id;
-  end if;
+  perform private.phone_alert_drop_person(old.organisation_id, old.user_id);
   return null;
 end;
 $$;
@@ -630,13 +700,10 @@ security definer
 set search_path = ''
 as $$
 begin
-  delete from private.phone_alert_devices d
-  using public.memberships m
+  perform private.phone_alert_drop_person(m.organisation_id, m.user_id)
+  from public.memberships m
   where m.organisation_id = new.organisation_id and m.worker_id = new.id and m.role = 'worker'
-    and d.organisation_id = m.organisation_id and d.user_id = m.user_id
-    and not exists (
-      select 1 from private.phone_alert_people(m.organisation_id, array[m.user_id])
-    );
+    and (new.status <> 'active' or new.end_date < private.org_today(new.organisation_id));
   return null;
 end;
 $$;
@@ -662,6 +729,59 @@ create trigger workers_end_phone_alerts after update on public.workers
 alter table public.memberships enable always trigger memberships_end_phone_alerts_delete;
 alter table public.memberships enable always trigger memberships_end_phone_alerts_update;
 alter table public.workers enable always trigger workers_end_phone_alerts;
+
+-- ---------------------------------------------------------------------------------------------
+-- 3b. Who is in a chat now
+-- ---------------------------------------------------------------------------------------------
+
+-- The people a message in this chat reaches at this moment: an open stay, chat open to them, and in a
+-- group the app made (14.3) a place in it by the records as they are, before any job has run. The
+-- one rule for the live signal, for alerts and for how many people an urgent message was sent to.
+create function private.chat_recipients(p_chat public.chat_conversations)
+returns setof public.chat_members
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.*
+  from public.chat_members s
+  join private.chat_people(p_chat.organisation_id, array(
+    select x.user_id from public.chat_members x
+    where x.conversation_id = p_chat.id and x.left_at is null
+  )) p on p.user_id = s.user_id
+  where s.conversation_id = p_chat.id and s.left_at is null
+    and (p_chat.source_id is null or s.user_id in (
+      select g.user_id
+      from private.chat_group_places(p_chat.organisation_id, null, p_chat.kind, p_chat.source_id) g
+    ))
+$$;
+
+revoke all on function private.chat_recipients(public.chat_conversations) from public, anon, authenticated;
+
+-- 14.3's, with its rule moved into chat_recipients.
+create or replace function private.chat_signal(
+  p_organisation_id uuid, p_conversation_id uuid, p_also uuid[] default '{}'
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_chat public.chat_conversations;
+begin
+  select v.* into v_chat from public.chat_conversations v where v.id = p_conversation_id;
+  perform realtime.send(
+    jsonb_build_object('conversation_id', p_conversation_id), 'chat', 'chat:' || u.user_id::text, true)
+  from (
+    select r.user_id from private.chat_recipients(v_chat) r
+    union
+    select p.user_id from private.chat_people(p_organisation_id, p_also) p
+  ) u;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Urgent
@@ -700,8 +820,9 @@ begin
   insert into private.chat_urgent (message_id, organisation_id, conversation_id, seq, sender_user_id)
   values ((v_sent ->> 'id')::uuid, p_organisation_id, p_conversation_id, (v_sent ->> 'seq')::bigint, v_uid);
   perform private.chat_audit(p_organisation_id, 'chat.urgent_sent', jsonb_build_object('people', (
-    select count(*) - 1 from public.chat_members c
-    where c.conversation_id = p_conversation_id and c.left_at is null
+    select count(*) from private.chat_recipients(
+      (select c from public.chat_conversations c where c.id = p_conversation_id)) r
+    where r.user_id <> v_uid
   )));
   return v_sent;
 end;
@@ -735,7 +856,7 @@ $$;
 
 -- The next people to alert about a message, at most p_people of them, with their devices. Claimed in
 -- the same statement: another run gets nobody twice. Called until it returns nothing.
-create function private.chat_alert_claim(p_message_id uuid, p_key_id text, p_people integer)
+create function private.phone_alert_claim_chat(p_message_id uuid, p_key_id text, p_people integer)
 returns table (
   device_id uuid, user_id uuid, endpoint text, p256dh text, auth text, owner_mark uuid, app text,
   show_names boolean, conversation_id uuid, direct boolean, chat_title text, sender_name text,
@@ -752,6 +873,9 @@ declare
   v_chat public.chat_conversations;
   v_urgent boolean;
   v_users uuid[];
+  v_awake uuid[];
+  v_rung uuid[] := '{}';
+  v_day date;
 begin
   select m.* into v_msg from public.chat_messages m where m.id = p_message_id;
   -- Old by now: whoever hasn't read it has the unread number.
@@ -767,18 +891,13 @@ begin
   end if;
   v_urgent := exists (select 1 from private.chat_urgent u where u.message_id = v_msg.id);
 
-  -- In the chat now, may use chat now, hasn't read it, and wasn't alerted since they last read.
+  -- In the chat now, hasn't read it, and wasn't alerted since they last read.
   v_users := array(
-    select p.user_id
-    from public.chat_members s
-    join private.chat_people(v_msg.organisation_id, array(
-      select x.user_id from public.chat_members x
-      where x.conversation_id = v_msg.conversation_id and x.left_at is null
-    )) p on p.user_id = s.user_id
+    select s.user_id
+    from private.chat_recipients(v_chat) s
     left join public.chat_reads r on r.conversation_id = s.conversation_id and r.user_id = s.user_id
     left join private.chat_alerts a on a.conversation_id = s.conversation_id and a.user_id = s.user_id
-    where s.conversation_id = v_msg.conversation_id and s.left_at is null
-      and s.user_id <> v_msg.sender_user_id
+    where s.user_id <> v_msg.sender_user_id
       and s.from_seq <= v_msg.seq
       and coalesce(r.read_seq, 0) < v_msg.seq
       and coalesce(a.alerted_seq, 0) < v_msg.seq
@@ -791,32 +910,55 @@ begin
         )
       ))
   );
+  v_awake := array(select private.phone_alert_awake(v_msg.organisation_id, v_users));
+  v_day := private.org_today(v_msg.organisation_id);
   v_users := array(
     select distinct d.user_id
     from private.phone_alert_devices_of(v_msg.organisation_id, v_users, p_key_id) d
-    where v_urgent
-      or d.user_id in (select private.phone_alert_awake(v_msg.organisation_id, v_users))
+    where d.user_id = any (v_awake)
+      -- Outside their hours, 3 urgent ones a day from everyone together. The rest wait in Chat.
+      or (v_urgent and not exists (
+        select 1 from private.phone_alert_days x
+        where x.organisation_id = v_msg.organisation_id and x.user_id = d.user_id
+          and x.kind = 'urgent_outside' and x.day = v_day
+          and x.times >= private.phone_alert_limit('urgent_outside_a_day')
+      ))
     order by d.user_id
     limit least(greatest(coalesce(p_people, 25), 1), 100)
   );
-
-  return query
-    with claimed as (
-      insert into private.chat_alerts as a (organisation_id, conversation_id, user_id, alerted_seq)
-      select v_msg.organisation_id, v_msg.conversation_id, u, v_msg.seq from unnest(v_users) u
-      on conflict (conversation_id, user_id) do update
-        set alerted_seq = excluded.alerted_seq, alerted_at = excluded.alerted_at
-        -- Asked again of the row as it is by now: a second run that waited for this one stops here.
-        where a.alerted_seq < excluded.alerted_seq
-          and (v_urgent or a.alerted_seq <= (
-            select greatest(coalesce(max(r.read_seq), 0), max(s.from_seq) - 1)
-            from public.chat_members s
-            left join public.chat_reads r
-              on r.conversation_id = s.conversation_id and r.user_id = s.user_id
-            where s.conversation_id = a.conversation_id and s.user_id = a.user_id and s.left_at is null
-          ))
-      returning a.user_id
+  if v_urgent then
+    with rung as (
+      insert into private.phone_alert_days as x (organisation_id, user_id, kind, day)
+      select v_msg.organisation_id, u, 'urgent_outside', v_day
+      from unnest(v_users) u where not u = any (v_awake)
+      on conflict (organisation_id, user_id, kind, day) do update set times = x.times + 1
+        where x.times < private.phone_alert_limit('urgent_outside_a_day')
+      returning x.user_id
     )
+    select coalesce(array_agg(g.user_id), '{}') into v_rung from rung g;
+    v_users := array(select u from unnest(v_users) u where u = any (v_awake) or u = any (v_rung) order by u);
+  end if;
+
+  with claimed as (
+    insert into private.chat_alerts as a (organisation_id, conversation_id, user_id, alerted_seq)
+    select v_msg.organisation_id, v_msg.conversation_id, u, v_msg.seq from unnest(v_users) u
+    on conflict (conversation_id, user_id) do update
+      set alerted_seq = excluded.alerted_seq, alerted_at = excluded.alerted_at
+      -- Asked again of the row as it is by now: a second run that waited for this one stops here.
+      where a.alerted_seq < excluded.alerted_seq
+        and (v_urgent or a.alerted_seq <= (
+          select greatest(coalesce(max(r.read_seq), 0), max(s.from_seq) - 1)
+          from public.chat_members s
+          left join public.chat_reads r
+            on r.conversation_id = s.conversation_id and r.user_id = s.user_id
+          where s.conversation_id = a.conversation_id and s.user_id = a.user_id and s.left_at is null
+        ))
+    returning a.user_id
+  )
+  select coalesce(array_agg(c.user_id), '{}') into v_users from claimed c;
+
+  -- A new statement, after any wait for another run: who left the chat or read it meanwhile is seen.
+  return query
     select d.id, d.user_id, d.endpoint, d.p256dh, d.auth, d.owner_mark, d.app,
       coalesce(t.show_names, true), v_msg.conversation_id, v_chat.kind = 'direct',
       -- 14.3's groups take their name from the team, site, department or project.
@@ -824,10 +966,14 @@ begin
         private.chat_group_title(v_msg.organisation_id, v_chat.kind, v_chat.source_id)),
       (select n.name from private.chat_names(v_msg.organisation_id, array[v_msg.sender_user_id]) n),
       v_urgent, private.phone_alert_company(v_msg.organisation_id, d.user_id)
-    from claimed c
-    cross join lateral private.phone_alert_devices_of(v_msg.organisation_id, array[c.user_id], p_key_id) d
+    from private.phone_alert_devices_of(v_msg.organisation_id, v_users, p_key_id) d
     left join private.phone_alert_settings t
-      on t.organisation_id = v_msg.organisation_id and t.user_id = d.user_id;
+      on t.organisation_id = v_msg.organisation_id and t.user_id = d.user_id
+    where d.user_id in (select r.user_id from private.chat_recipients(v_chat) r)
+      and not exists (
+        select 1 from public.chat_reads r
+        where r.conversation_id = v_msg.conversation_id and r.user_id = d.user_id and r.read_seq >= v_msg.seq
+      );
 end;
 $$;
 
@@ -892,8 +1038,11 @@ end;
 $$;
 
 -- What came of it: devices the push service no longer knows go, and someone whose every device
--- failed may be alerted at the next message.
-create function private.phone_alert_result(p_gone uuid[], p_message_id uuid, p_failed uuid[])
+-- failed may be alerted at the next message, or at the next call for a plain alert. Once, at the end
+-- of a run: earlier, and the same run would find them again.
+create function private.phone_alert_result(
+  p_gone uuid[], p_failed uuid[], p_message_id uuid, p_organisation_id uuid, p_kind text
+)
 returns void
 language plpgsql
 volatile
@@ -906,11 +1055,15 @@ begin
   from public.chat_messages m
   where m.id = p_message_id and a.conversation_id = m.conversation_id and a.alerted_seq = m.seq
     and a.user_id = any (p_failed);
+  delete from private.phone_alert_days x
+  where x.organisation_id = p_organisation_id and x.kind = p_kind and x.user_id = any (p_failed)
+    and x.day = private.org_today(p_organisation_id) and x.kind <> 'urgent_outside';
 end;
 $$;
 
 -- Daily: devices whose sign-in ended, whose person may have none now, or that nobody opened the app
--- on for 90 days; and old days of plain alerts.
+-- on for 90 days; the choices of people who left; and what was noted about alerts long past. Nothing
+-- goes while Metalira holds the company: that may be lifted.
 create function private.phone_alert_tidy()
 returns integer
 language plpgsql
@@ -928,13 +1081,44 @@ begin
       where s.id = d.session_id and s.user_id = d.user_id
         and (s.not_after is null or s.not_after > clock_timestamp())
     )
-    or not exists (
+    or (private.company_hold(d.organisation_id) is null and not exists (
       select 1 from private.phone_alert_people(d.organisation_id, array[d.user_id]) p
       where p.is_manager = (d.app = 'app')
-    );
+    ));
   get diagnostics v_gone = row_count;
+  delete from private.phone_alert_settings s
+  where private.company_hold(s.organisation_id) is null
+    and not exists (select 1 from private.phone_alert_people(s.organisation_id, array[s.user_id]));
+  delete from private.chat_alerts a where a.alerted_at < clock_timestamp() - interval '90 days';
   delete from private.phone_alert_days x where x.day < (clock_timestamp() - interval '7 days')::date;
   return v_gone;
+end;
+$$;
+
+-- A person's own copy of their data (9.2) says whether they had alerts on, as a summary: the address
+-- and keys are secrets of the device, not something to read. Only in a copy begun for this person.
+create function private.data_export_worker_alerts(p_export_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, 'worker');
+begin
+  return (
+    select jsonb_build_object('devices', count(*), 'first_on', min(d.created_at), 'last_used', max(d.seen_at),
+      'show_names', (
+        select coalesce(bool_and(s.show_names), true) from private.phone_alert_settings s
+        where s.organisation_id = v_export.organisation_id and s.user_id in (
+          select m.user_id from public.memberships m
+          where m.organisation_id = v_export.organisation_id and m.worker_id = v_export.worker_id)))
+    from private.phone_alert_devices d
+    where d.organisation_id = v_export.organisation_id and d.user_id in (
+      select m.user_id from public.memberships m
+      where m.organisation_id = v_export.organisation_id and m.worker_id = v_export.worker_id)
+  );
 end;
 $$;
 
@@ -982,14 +1166,14 @@ create function public.chat_urgent_seqs(
 returns setof bigint language sql stable security invoker set search_path = ''
 as $$ select private.chat_urgent_seqs(p_organisation_id, p_conversation_id, p_before_seq, p_after_seq) $$;
 
-create function public.chat_alert_claim(p_message_id uuid, p_key_id text, p_people integer default 25)
+create function public.phone_alert_claim_chat(p_message_id uuid, p_key_id text, p_people integer default 25)
 returns table (
   device_id uuid, user_id uuid, endpoint text, p256dh text, auth text, owner_mark uuid, app text,
   show_names boolean, conversation_id uuid, direct boolean, chat_title text, sender_name text,
   urgent boolean, company_name text
 )
 language sql volatile security invoker set search_path = ''
-as $$ select * from private.chat_alert_claim(p_message_id, p_key_id, p_people) $$;
+as $$ select * from private.phone_alert_claim_chat(p_message_id, p_key_id, p_people) $$;
 
 create function public.phone_alert_claim(
   p_organisation_id uuid, p_user_ids uuid[], p_kind text, p_key_id text, p_people integer default 25
@@ -1002,10 +1186,15 @@ language sql volatile security invoker set search_path = ''
 as $$ select * from private.phone_alert_claim(p_organisation_id, p_user_ids, p_kind, p_key_id, p_people) $$;
 
 create function public.phone_alert_result(
-  p_gone uuid[], p_message_id uuid default null, p_failed uuid[] default '{}'
+  p_gone uuid[], p_failed uuid[], p_message_id uuid default null, p_organisation_id uuid default null,
+  p_kind text default null
 )
 returns void language sql volatile security invoker set search_path = ''
-as $$ select private.phone_alert_result(p_gone, p_message_id, p_failed) $$;
+as $$ select private.phone_alert_result(p_gone, p_failed, p_message_id, p_organisation_id, p_kind) $$;
+
+create function public.data_export_worker_alerts(p_export_id uuid)
+returns jsonb language sql stable security invoker set search_path = ''
+as $$ select private.data_export_worker_alerts(p_export_id) $$;
 
 create function public.phone_alert_tidy()
 returns integer language sql volatile security invoker set search_path = ''
@@ -1017,12 +1206,12 @@ declare
 begin
   for v_fn in
     select p.oid::regprocedure as sig, p.proname in (
-      'chat_alert_claim', 'phone_alert_claim', 'phone_alert_result', 'phone_alert_tidy') as server
+      'phone_alert_claim_chat', 'phone_alert_claim', 'phone_alert_result', 'phone_alert_tidy') as server
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.proname in (
       'phone_alert_state', 'phone_alert_save', 'phone_alert_forget', 'phone_alert_choose',
-      'set_alert_work_hours', 'chat_send_urgent', 'chat_urgent_seqs',
-      'chat_alert_claim', 'phone_alert_claim', 'phone_alert_result', 'phone_alert_tidy')
+      'set_alert_work_hours', 'chat_send_urgent', 'chat_urgent_seqs', 'data_export_worker_alerts',
+      'phone_alert_claim_chat', 'phone_alert_claim', 'phone_alert_result', 'phone_alert_tidy')
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', v_fn.sig);
     execute format('grant execute on function %s to %I', v_fn.sig,

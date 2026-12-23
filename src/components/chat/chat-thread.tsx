@@ -19,6 +19,7 @@ import {
   CHAT_PAGE,
   chatTitle,
   mergeMessages,
+  peopleIn,
   sentLine,
   stillGoing,
   timeline,
@@ -56,6 +57,7 @@ export function ChatThread({
   onBack,
   onLeft,
   onRead,
+  onMuted,
 }: {
   id: string;
   base: string;
@@ -76,6 +78,7 @@ export function ChatThread({
   onBack: () => void;
   onLeft: () => void;
   onRead: (id: string) => void;
+  onMuted: (id: string, muted: boolean) => void;
 }) {
   const { organisationId, userId } = me;
   const { memory, drafts, outbox } = session;
@@ -257,7 +260,10 @@ export function ChatThread({
   }, [away, call, id, newestSeq, onRead, readSeq]);
 
   // A read brings no signal, so one's own newest message asks now and then who has read it.
-  const wait = newest?.mine === true && !!chat && waitingForReaders(chat.people, userId, newestSeq);
+  const wait =
+    newest?.mine === true &&
+    !!chat &&
+    waitingForReaders(chat.people, userId, newestSeq, peopleIn(chat));
   useEffect(() => {
     if (!wait) return;
     const timer = setInterval(() => {
@@ -405,7 +411,7 @@ export function ChatThread({
         ? ""
         : chat.kind === "direct"
           ? personDetail(chat.people.find((p) => p.userId !== userId) ?? NOBODY)
-          : `${chat.people.length} people`;
+          : `${peopleIn(chat)} people`;
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
 
@@ -418,6 +424,10 @@ export function ChatThread({
           chat={chat}
           onBack={() => onPeople(false)}
           onChanged={refresh}
+          onMuted={(muted) => {
+            onMuted(id, muted);
+            refresh();
+          }}
           onLeft={() => {
             session.forget(id);
             onLeft();
@@ -536,7 +546,9 @@ export function ChatThread({
                 />
               ))}
               {going.length === 0 && newest?.mine && newest.removedAt === null && chat ? (
-                <StatusLine>{sentLine(chat.kind, chat.people, userId, newest.seq)}</StatusLine>
+                <StatusLine>
+                  {sentLine(chat.kind, chat.people, userId, newest.seq, peopleIn(chat))}
+                </StatusLine>
               ) : null}
             </div>
           </div>
@@ -568,7 +580,9 @@ export function ChatThread({
             ? "You can read your chats. Sending is paused until the subscription is paid."
             : chat.closed === "no_manager"
               ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
-              : "You can read this chat, but not send in it now."}
+              : chat.closed === "leaders"
+                ? "Only managers and supervisors write in this group."
+                : "You can read this chat, but not send in it now."}
         </p>
       ) : (
         <ChatComposer

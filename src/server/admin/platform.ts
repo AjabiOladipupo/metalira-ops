@@ -101,6 +101,21 @@ export async function loadSystemHealth(): Promise<SystemHealth> {
   return healthSchema.parse(data);
 }
 
+const chatGroupsHealthSchema = z.object({
+  waiting: count,
+  oldest_at: ts.nullable(),
+  stuck: count,
+});
+export type ChatGroupsHealth = z.output<typeof chatGroupsHealthSchema>;
+
+/** Slice 14.3: companies whose chat groups wait to be brought up to date, and those that failed. */
+export async function loadChatGroupsHealth(): Promise<ChatGroupsHealth> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("platform_admin_chat_groups_health");
+  if (error) throw new Error(`Could not load the chat groups' health: ${error.code}`);
+  return chatGroupsHealthSchema.parse(data);
+}
+
 export interface FeatureState {
   feature: PlatformFeature;
   paused: boolean;

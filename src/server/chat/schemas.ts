@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
+import { CHAT_GROUP_KINDS, CHAT_GROUP_WRITERS, CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
 
 /** Slice 14.0: team chat's inputs. No message ever repeats what was typed. */
 
@@ -49,6 +49,12 @@ const people = z
 export const setCompanyChatSchema = z.strictObject({
   mode: z.enum(CHAT_MODES, "Choose off, managers only or everyone."),
 });
+export const setCompanyChatGroupsSchema = z.strictObject({
+  groups: z.partialRecord(
+    z.enum(CHAT_GROUP_KINDS),
+    z.enum(CHAT_GROUP_WRITERS, "Choose who writes in each kind of group."),
+  ),
+});
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose the hours.");
 /** Slice 14.5: the working hours used for phone alerts to people with no rota. */
 export const setAlertHoursSchema = z
@@ -70,6 +76,8 @@ export const sendMessageSchema = z.strictObject({
 export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
 export const removeMessageSchema = z.strictObject({ messageId: message });
 export const markChatReadSchema = z.strictObject({ conversationId: chat, seq });
+
+export const muteChatSchema = z.strictObject({ conversationId: chat, muted: z.boolean() });
 
 export const listChatsSchema = z.strictObject({
   before: z

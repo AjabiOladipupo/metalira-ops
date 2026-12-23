@@ -940,7 +940,11 @@ import {
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
 import { setCompanyWordsSpec } from "@/server/identity/company-words-spec";
-import { setAlertHoursSpec, setCompanyChatSpec } from "@/server/chat/settings";
+import {
+  setAlertHoursSpec,
+  setCompanyChatGroupsSpec,
+  setCompanyChatSpec,
+} from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
@@ -9087,6 +9091,17 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(setCompanyChatSpec),
     changes: "one",
     action: at("chat/settings-actions", "setCompanyChatAction"),
+    agent: false,
+    agentNote: CHAT,
+  },
+  {
+    name: "company.set_chat_groups",
+    description: "Turns the team chat groups the app makes on or off, kind by kind (an owner).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setCompanyChatGroupsSpec),
+    changes: "one",
+    action: at("chat/settings-actions", "setCompanyChatGroupsAction"),
     agent: false,
     agentNote: CHAT,
   },

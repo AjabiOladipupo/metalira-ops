@@ -30,6 +30,7 @@ export function listenForAlerts(self: ServiceWorkerGlobalScope, app: AlertApp): 
         const act = whatToDo(alert, owner?.mark ?? null, onScreen, safari);
         if (act === "stop" || !alert) {
           // Someone else's, or nobody's: this phone asks for no more.
+          for (const n of await self.registration.getNotifications()) n.close();
           await (await self.registration.pushManager.getSubscription())?.unsubscribe();
           await dropAlertOwner(app);
           return;

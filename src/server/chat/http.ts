@@ -18,6 +18,7 @@ import {
   leaveChatAction,
   listChatsAction,
   markReadAction,
+  muteChatAction,
   openChatAction,
   readMessagesAction,
   removeMessageAction,
@@ -50,6 +51,7 @@ const OPS = {
   edit: editMessageAction,
   remove: removeMessageAction,
   read: markReadAction,
+  mute: muteChatAction,
 } as const satisfies Record<
   string,
   (input: unknown, me?: ChatContext) => Promise<ChatReply<unknown>>

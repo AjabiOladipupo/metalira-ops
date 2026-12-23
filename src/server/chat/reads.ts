@@ -78,6 +78,7 @@ export async function listChats(
           removed: r.last_removed,
         }
       : null,
+    muted: r.muted ?? false,
   }));
 }
 
@@ -118,8 +119,11 @@ const conversationSchema = z
     from_seq: z.number(),
     can_send: z.boolean(),
     can_manage: z.boolean(),
-    closed: z.enum(["pair", "no_manager"]).nullable(),
+    closed: z.enum(["pair", "no_manager", "leaders"]).nullable(),
     last_manager: z.boolean(),
+    // Slice 14.3. Not there between a deploy and its migration.
+    people_count: z.number().optional(),
+    muted: z.boolean().default(false),
     people: z.array(
       z
         .object({
@@ -127,6 +131,7 @@ const conversationSchema = z
           name: z.string(),
           job_title: z.string().nullable(),
           is_manager: z.boolean(),
+          leads: z.boolean().default(false),
           active: z.boolean(),
           read_seq: z.number(),
         })
@@ -155,6 +160,8 @@ const conversationSchema = z
     /** The only manager in a group with other people: they add another before leaving (MLCHH). */
     lastManager: c.last_manager,
     people: c.people,
+    peopleCount: c.people_count ?? c.people.length,
+    muted: c.muted,
   }));
 
 /** One chat: its people by name, how far each has read, and what the person can do in it. */

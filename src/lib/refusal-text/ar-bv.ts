@@ -19,6 +19,7 @@ export const AR_BV: RefusalEntries = {
     "",
     "Delete it and send it again without Urgent.",
   ],
+  MLAL5: ["You can change your alerts 20 times an hour.", "", "Wait an hour, then try again."],
   MLAR1: [
     "This part of the app is hidden for your role or switched off for your company.",
     "",

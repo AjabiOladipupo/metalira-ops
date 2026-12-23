@@ -182,7 +182,7 @@ interface Claim extends pg.QueryResultRow {
 }
 const nameOf = (id: string) => Object.keys(U).find((k) => U[k] === id) ?? "someone else";
 const claimRows = (message: string, people = 25, key = KEY) =>
-  server<Claim>("select * from public.chat_alert_claim($1, $2, $3)", [message, key, people]);
+  server<Claim>("select * from public.phone_alert_claim_chat($1, $2, $3)", [message, key, people]);
 const claim = async (message: string) =>
   [...new Set((await claimRows(message)).map((r) => nameOf(r.user_id)))].sort();
 
@@ -240,6 +240,15 @@ beforeEach(async () => {
     org,
     otherOrg,
   ]);
+  await db.query("delete from private.phone_alert_days where organisation_id in ($1, $2)", [
+    org,
+    otherOrg,
+  ]);
+  // Each test turns alerts on often; the hourly limit has its own.
+  await db.query(
+    "update private.phone_alert_settings set changes = 0 where organisation_id in ($1, $2)",
+    [org, otherOrg],
+  );
 });
 
 afterAll(async () => {
@@ -281,15 +290,15 @@ describe("a device's address is a secret", () => {
         await db.query<{ proname: string }>(
           `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and (p.proname like 'phone_alert%' or p.proname in
-             ('chat_alert_claim', 'chat_send_urgent', 'chat_urgent_seqs', 'set_alert_work_hours'))
+             ('chat_send_urgent', 'chat_urgent_seqs', 'set_alert_work_hours'))
              and has_function_privilege($1, p.oid, 'execute') order by 1`,
           [role],
         )
       ).rows.map((r) => r.proname);
     expect(await fn("anon")).toEqual([]);
     expect(await fn("service_role")).toEqual([
-      "chat_alert_claim",
       "phone_alert_claim",
+      "phone_alert_claim_chat",
       "phone_alert_result",
       "phone_alert_tidy",
     ]);
@@ -477,7 +486,7 @@ describe("who gets an alert", () => {
     try {
       await Promise.all([db.query("begin"), other.query("begin")]);
       const ask = (conn: pg.Client, id: string) =>
-        conn.query<Claim>("select * from private.chat_alert_claim($1, $2, 25)", [id, KEY]);
+        conn.query<Claim>("select * from private.phone_alert_claim_chat($1, $2, 25)", [id, KEY]);
       const first = await ask(db, one.id);
       const waiting = ask(other, two.id);
       await new Promise((resolve) => setTimeout(resolve, 150));
@@ -501,6 +510,58 @@ describe("who gets an alert", () => {
     expect(await claim(sent.id)).toEqual(["hr"]);
     // Urgent comes through the mute, not back to someone who left.
     expect(await claim((await send("owner", chat, { urgent: true })).id)).toEqual(["bola", "hr"]);
+  });
+
+  it("not someone moved out of a group the app made, before its job has run; one rule for signals too", async () => {
+    await db.query(
+      'update public.organisations set chat_groups = \'{"site": "everyone"}\' where id = $1',
+      [org],
+    );
+    await db.query(
+      "update public.workers set line_manager_membership_id = (select id from public.memberships where user_id = $1 and organisation_id = $3) where id = $2",
+      [U.two, W.ada, org],
+    );
+    for (const name of ["ada", "bola", "chidi"]) {
+      await db.query(
+        `insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
+         values ($1, $2, $3, private.org_today($1) - 7)`,
+        [org, W[name], site],
+      );
+    }
+    await db.query("select private.chat_sync_groups($1)", [org]);
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.chat_conversations where organisation_id = $1 and source_id = $2",
+      [org, site],
+    );
+    const made = rows[0]!.id;
+    const sent = await send("chidi", made);
+    const first = await claimRows(sent.id);
+    expect(first.map((r) => nameOf(r.user_id)).sort()).toEqual(["ada", "bola"]);
+    expect(first[0]).toMatchObject({ chat_title: "Office", direct: false });
+    await readTo("ada", made, sent.seq);
+    await readTo("bola", made, sent.seq);
+    // Bola works somewhere else from now on. The stay is still open: only the job ends it.
+    const close = "update public.worker_assignments set effective_to = private.org_today($1) - 1";
+    await db.query(`${close} where organisation_id = $1 and worker_id = $2`, [org, W.bola]);
+    const stay = await db.query(
+      "select 1 from public.chat_members where conversation_id = $1 and user_id = $2 and left_at is null",
+      [made, U.bola],
+    );
+    expect(stay.rowCount).toBe(1);
+    expect(await claim((await send("chidi", made)).id)).toEqual(["ada"]);
+    const urgent = await send("two", made, { urgent: true });
+    expect(await claim(urgent.id)).toEqual(["ada"]);
+    const logged = await db.query(
+      "select after from public.audit_log where organisation_id = $1 and action = 'chat.urgent_sent' and actor_id = $2",
+      [org, U.two],
+    );
+    expect(logged.rows).toEqual([{ after: { people: 2 } }]);
+    const body = await db.query<{ src: string }>(
+      "select prosrc as src from pg_proc where oid = 'private.chat_signal(uuid, uuid, uuid[])'::regprocedure",
+    );
+    expect(body.rows[0]!.src).toContain("private.chat_recipients");
+    await db.query("update public.organisations set chat_groups = '{}' where id = $1", [org]);
+    await db.query(`${close} where organisation_id = $1 and effective_to is null`, [org]);
   });
 
   it("not once their sign-in ended, before any tidy; nor after its last moment", async () => {
@@ -538,6 +599,12 @@ describe("who gets an alert", () => {
       U.ada,
     ]);
     expect(left.rowCount).toBe(0);
+    const about = await db.query(
+      `select 1 from private.phone_alert_settings where user_id = $1
+       union all select 1 from private.chat_alerts where user_id = $1`,
+      [U.ada],
+    );
+    expect(about.rowCount).toBe(0);
     await db.query("delete from public.memberships where user_id = $1", [U.bola]);
     const gone = await db.query("select 1 from private.phone_alert_devices where user_id = $1", [
       U.bola,
@@ -599,7 +666,7 @@ describe("who gets an alert", () => {
         "update public.chat_messages set created_at = now() - interval '6 minutes' where id = $1",
         [sent.id],
       );
-      const old = await db.query("select * from private.chat_alert_claim($1, $2, 25)", [
+      const old = await db.query("select * from private.phone_alert_claim_chat($1, $2, 25)", [
         sent.id,
         KEY,
       ]);
@@ -629,6 +696,31 @@ describe("who gets an alert", () => {
     expect(await claim(sent.id)).toEqual(["efe"]);
   });
 
+  it("saved again as it was isn't a change; 20 changes an hour are the most", async () => {
+    const changed = async () =>
+      (
+        await db.query(
+          "select 1 from public.audit_log where organisation_id = $1 and actor_id = $2 and action = 'phone_alerts.changed'",
+          [org, U.dayo],
+        )
+      ).rowCount;
+    const choose = (names: boolean) =>
+      as("dayo", "select public.phone_alert_choose($1, $2)", [org, names]);
+    await choose(true);
+    expect(await changed()).toBe(0);
+    for (let i = 0; i < 20; i += 1) await choose(i % 2 === 1);
+    expect(await changed()).toBe(20);
+    await choose(true);
+    expect(await codeOf(choose(false))).toBe("MLAL5");
+    expect(await codeOf(turnOn("dayo"))).toBe("MLAL5");
+    await db.query(
+      "update private.phone_alert_settings set changes_since = now() - interval '61 minutes' where user_id = $1",
+      [U.dayo],
+    );
+    await choose(false);
+    expect(await changed()).toBe(21);
+  });
+
   it("names can be left out, for that person only", async () => {
     await as("ada", "select public.phone_alert_choose($1, false)", [org]);
     const rows = await claimRows((await send("owner", chat)).id);
@@ -640,7 +732,7 @@ describe("who gets an alert", () => {
     const sent = await send("owner", chat);
     const rows = await claimRows(sent.id);
     const of = (name: string) => rows.find((r) => r.user_id === U[name])!;
-    await server("select public.phone_alert_result($1, $2, $3)", [
+    await server("select public.phone_alert_result($1, $3, $2)", [
       [of("ada").device_id],
       sent.id,
       [U.bola],
@@ -651,6 +743,36 @@ describe("who gets an alert", () => {
 });
 
 describe("Urgent", () => {
+  it("rings a person at most 3 times a day outside their hours, from everyone together", async () => {
+    await turnOn("hr");
+    const day = ((new Date().getUTCDay() + 2) % 7) + 1;
+    const hours = (from: string, to: string, days: number[]) =>
+      as("hr", "select public.phone_alert_choose($1, true, $2, $3, $4)", [org, from, to, days]);
+    await hours("10:00", "11:00", [day]);
+    await addManager("ann", "ops_manager");
+    await addManager("ben", "ops_manager");
+    const [one, two] = [await direct("ann", "hr"), await direct("ben", "hr")];
+    const rang: string[][] = [];
+    for (const [from, chat] of [
+      ["ann", one],
+      ["ben", two],
+      ["ann", one],
+      ["ben", two],
+    ] as const) {
+      rang.push(await claim((await send(from, chat, { urgent: true })).id));
+    }
+    expect(rang).toEqual([["hr"], ["hr"], ["hr"], []]);
+    // The fourth waits like any other message: it didn't count as an alert.
+    const { rows } = await db.query<{ alerted_seq: string }>(
+      "select alerted_seq from private.chat_alerts where conversation_id = $1 and user_id = $2",
+      [two, U.hr],
+    );
+    expect(rows).toEqual([{ alerted_seq: "1" }]);
+    // Inside their hours nothing is counted.
+    await hours("00:00", "00:00", [1, 2, 3, 4, 5, 6, 7]);
+    expect(await claim((await send("ann", one, { urgent: true })).id)).toEqual(["hr"]);
+  });
+
   it("managers only, 3 an hour, shown to readers, counted without names", async () => {
     await turnOn("ada");
     const chat = await group("ops", ["ada", "hr"]);
@@ -789,6 +911,27 @@ describe("hours", () => {
       expect(await awake("2027-03-01 11:05", ["ada"])).toEqual([]);
     }));
 
+  it("a forgotten clock-out: 2 hours after the shift, or 16 with no shift", () =>
+    rolledBack(async () => {
+      const clockIn = (worker: string, at: string) =>
+        aside(
+          `insert into public.punches (organisation_id, worker_id, kind, recorded_by_user, client_event_id,
+             device_time, received_at, recorded_at, time_source, clock_drift_seconds, geofence_result, payload_hash)
+           select $1::uuid, $2::uuid, 'in', $3::uuid, gen_random_uuid(), t, t, t, 'device', 0, 'inside', md5('x')
+           from (select $4::timestamp at time zone 'Africa/Lagos' as t) x`,
+          [org, W[worker], U[worker], at],
+        );
+      await shift("ada", "2027-03-01 08:00", "2027-03-01 16:00");
+      await clockIn("ada", "2027-03-01 07:50");
+      expect(await awake("2027-03-01 17:59", ["ada"])).toEqual(["ada"]);
+      expect(await awake("2027-03-01 18:00", ["ada"])).toEqual([]);
+      // Called in on a day off: a shift another day has nothing to do with it.
+      await shift("bola", "2027-03-05 08:00", "2027-03-05 16:00");
+      await clockIn("bola", "2027-03-01 07:50");
+      expect(await awake("2027-03-01 23:49", ["bola"])).toEqual(["bola"]);
+      expect(await awake("2027-03-01 23:51", ["bola"])).toEqual([]);
+    }));
+
   it("no rota: the company's hours on its working days, not a public holiday, not on leave", () =>
     rolledBack(async () => {
       await db.query(
@@ -899,6 +1042,32 @@ describe("a plain alert (slice ML.1)", () => {
       [org],
     );
     expect(await ask(["ada", "hr", "ops"])).toEqual(["ops"]);
+    // Someone nothing reached may be asked for again the same day.
+    await server("select public.phone_alert_result('{}', $1, null, $2, 'morning_brief')", [
+      [U.ada],
+      org,
+    ]);
+    expect(await ask(["ada", "hr"])).toEqual(["ada"]);
     await db.query("update public.organisations set chat_mode = 'everyone' where id = $1", [org]);
+  });
+});
+
+describe("a person's own copy of their data (9.2)", () => {
+  it("says whether they had alerts on and since when, never the address, and only in that copy", async () => {
+    const endpoint = address();
+    await turnOn("chidi", endpoint);
+    const begun = await as<{ id: string }>(
+      "hr",
+      "select public.begin_data_export($1, 'worker', $2)::text as id",
+      [org, W.chidi],
+    );
+    const read = (who: string) =>
+      as<{ s: Record<string, unknown> }>(who, "select public.data_export_worker_alerts($1) as s", [
+        begun[0]!.id,
+      ]);
+    const summary = (await read("hr"))[0]!.s;
+    expect(summary).toMatchObject({ devices: 1, show_names: true });
+    expect(JSON.stringify(summary)).not.toMatch(/fcm|p256dh/);
+    expect(await codeOf(read("ops"))).toBe("MLDX6");
   });
 });

@@ -34,7 +34,7 @@ const device = (n: number, user = n, endpoint = `https://fcm.googleapis.com/fcm/
 /** Each turn's claim, then nobody. */
 function claims(...turns: unknown[][]) {
   hoisted.rpc.mockImplementation(async (name: string) =>
-    name.endsWith("_claim") ? { data: turns.shift() ?? [], error: null } : { error: null },
+    name.includes("_claim") ? { data: turns.shift() ?? [], error: null } : { error: null },
   );
 }
 const calls = (name: string) => hoisted.rpc.mock.calls.filter(([n]) => n === name);
@@ -60,7 +60,7 @@ describe("sending phone alerts", () => {
     for (const key of ["", "not a key"]) {
       vi.stubEnv("PHONE_ALERTS_PRIVATE_KEY", key);
       vi.spyOn(console, "error").mockImplementation(() => {});
-      await sendChatAlerts("m", 0);
+      await sendChatAlerts("m", { wait: 0 });
       expect(await sendPlainAlert("morning_brief", { organisationId: "o", userIds: ["u"] })).toBe(
         0,
       );
@@ -71,7 +71,7 @@ describe("sending phone alerts", () => {
 
   it("goes encrypted, signed and never redirected, until nobody is left", async () => {
     claims([device(1), device(2)], [device(3)]);
-    await sendChatAlerts("m", 0);
+    await sendChatAlerts("m", { wait: 0 });
     expect(fetcher).toHaveBeenCalledTimes(3);
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe("https://fcm.googleapis.com/fcm/send/1");
@@ -93,9 +93,9 @@ describe("sending phone alerts", () => {
       device(1, 1, "https://169.254.169.254/latest"),
       device(2, 2, "https://evil.example/x"),
     ]);
-    await sendChatAlerts("m", 0);
+    await sendChatAlerts("m", { wait: 0 });
     expect(fetcher).not.toHaveBeenCalled();
-    expect(result()).toEqual([{ p_gone: ["d1", "d2"], p_message_id: "m", p_failed: [] }]);
+    expect(result()).toEqual([{ p_gone: ["d1", "d2"], p_failed: [], p_message_id: "m" }]);
   });
 
   it("a dead address goes; someone with no device reached may be told of the next one", async () => {
@@ -107,7 +107,7 @@ describe("sending phone alerts", () => {
       if (status === 0) throw new Error(`no route to ${String(url)}`);
       return new Response(null, { status });
     });
-    await sendChatAlerts("m", 0);
+    await sendChatAlerts("m", { wait: 0 });
     expect(result()).toEqual([{ p_gone: ["d1"], p_message_id: "m", p_failed: ["u2", "u4", "u5"] }]);
   });
 
@@ -118,21 +118,86 @@ describe("sending phone alerts", () => {
     }
     claims([device(1)]);
     fetcher.mockRejectedValue(new Error("https://fcm.googleapis.com/fcm/send/1 refused"));
-    await sendChatAlerts("m", 0);
+    await sendChatAlerts("m", { wait: 0 });
     hoisted.rpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "Ngozi Eze" } });
-    await sendChatAlerts("m", 0);
+    await sendChatAlerts("m", { wait: 0 });
     expect(said).toHaveLength(2);
     expect(said.join("\n")).not.toMatch(/googleapis|Ngozi/);
     expect(said.join("\n")).toContain("XX000");
   });
 
-  it("stops after 5 turns, whatever comes back", async () => {
-    claims(...Array.from({ length: 20 }, (_, i) => [device(i)]));
-    await sendChatAlerts("m", 0);
-    expect(fetcher).toHaveBeenCalledTimes(5);
+  /** A database that claims people once, and again for those given back. */
+  function group(size: number, urgent = false) {
+    const waiting = Array.from({ length: size }, (_, i) => i + 1);
+    hoisted.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "phone_alert_result") {
+        waiting.push(...(args.p_failed as string[]).map((u) => Number(u.slice(1))));
+        return { error: null };
+      }
+      const next = waiting.splice(0, Number(args.p_people));
+      return { data: next.map((n) => ({ ...device(n), urgent })), error: null };
+    });
+    return waiting;
+  }
+  const sentTo = () => fetcher.mock.calls.map(([url]) => String(url).split("/").pop()!);
+
+  it("everyone in a group of 300 is told, once each", async () => {
+    for (const urgent of [false, true]) {
+      fetcher.mockClear();
+      group(300, urgent);
+      await sendChatAlerts("m", { wait: 0 });
+      expect(sentTo()).toHaveLength(300);
+      expect(new Set(sentTo()).size).toBe(300);
+    }
   });
 
-  it("a plain alert has fixed words and says how many it reached for", async () => {
+  it("a push service that is down gets one try for each person, and they are given back once", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const waiting = group(250);
+    fetcher.mockImplementation(async () => new Response(null, { status: 503 }));
+    await sendChatAlerts("m", { wait: 0 });
+    expect(sentTo()).toHaveLength(250);
+    expect(new Set(sentTo()).size).toBe(250);
+    expect(calls("phone_alert_result")).toHaveLength(1);
+    expect(waiting).toHaveLength(250);
+    expect(warned.mock.calls).toEqual([["phone_alerts.chat_not_sent: 250 of 250"]]);
+  });
+
+  it("stops when the time is up, gives back whoever it didn't reach, and says so in numbers", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const waiting = group(300);
+    fetcher.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return new Response(null, { status: 201 });
+    });
+    const begun = Date.now();
+    await sendChatAlerts("m", { wait: 0, stopAfter: 60 });
+    expect(Date.now() - begun).toBeLessThan(1_000);
+    const reached = 300 - waiting.length;
+    expect(reached).toBeGreaterThan(0);
+    expect(reached).toBeLessThan(300);
+    expect(warned.mock.calls.flat()).toContain(
+      `phone_alerts.chat_stopped_early: ${reached} people reached`,
+    );
+  });
+
+  it("a claim that fails half-way still gives back whoever wasn't reached", async () => {
+    for (const how of ["error", "warn"] as const)
+      vi.spyOn(console, how).mockImplementation(() => {});
+    fetcher.mockImplementation(async () => new Response(null, { status: 503 }));
+    let turn = 0;
+    hoisted.rpc.mockImplementation(async (name: string) => {
+      if (name === "phone_alert_result") return { error: null };
+      turn += 1;
+      return turn === 1
+        ? { data: [device(1)], error: null }
+        : { data: null, error: { code: "57014" } };
+    });
+    await sendChatAlerts("m", { wait: 0 });
+    expect(result()).toEqual([{ p_gone: [], p_failed: ["u1"], p_message_id: "m" }]);
+  });
+
+  it("a plain alert has fixed words and says how many it reached", async () => {
     claims([device(1), device(2, 1)]);
     const options = { organisationId: "o", userIds: ["u1", "u2"] };
     expect(await sendPlainAlert("morning_brief", options)).toBe(1);

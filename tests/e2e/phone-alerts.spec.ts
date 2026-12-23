@@ -181,11 +181,17 @@ test("a worker is told who wrote, once, and only on their own phone", async ({
   await deliver(page, "/m", first!);
   expect(await shown(page, "/m")).toEqual([]);
 
+  // One stands on the lock screen when Peter signs out: it goes with him.
+  await page.goto("/legal/worker-privacy");
+  await deliver(page, "/m", first!);
+  expect(await shown(page, "/m")).toEqual([first!.title]);
+
   // Signing out: whatever still arrives for Peter shows nothing, nor for the next person.
   await page.goto("/m/me");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/m\/sign-in/, NAV);
   await expect.poll(() => kept(page), NAV).toEqual([]);
+  expect(await shown(page, "/m")).toEqual([]);
   await acceptInvite(page, await invite(owner, "Tunde", "Bello"));
   await page.goto("/legal/worker-privacy");
   await deliver(page, "/m", first!);

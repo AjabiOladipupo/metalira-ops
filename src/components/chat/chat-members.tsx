@@ -3,13 +3,18 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CHAT_GROUP_WHO, type ChatGroupKind } from "@/lib/chat";
 import type { ChatConversation, ChatMember, ChatPerson } from "@/lib/chat-types";
+import { peopleIn } from "@/lib/chat-view";
 
 import { chatCall, type ChatMe } from "./chat-client";
 import { ChatFace, PanelBar, personDetail } from "./chat-parts";
 import { PeoplePicker } from "./chat-new";
 
-/** Who is in a group. Anyone can leave; a manager in it adds people and takes them out. */
+/**
+ * Who is in a group. In one someone made, anyone can leave and a manager in it adds people and takes
+ * them out. One the app made says who is in it and why; nobody changes that by hand. Anyone can mute.
+ */
 export function ChatMembers({
   base,
   me,
@@ -17,6 +22,7 @@ export function ChatMembers({
   onBack,
   onChanged,
   onLeft,
+  onMuted,
 }: {
   base: string;
   me: ChatMe;
@@ -24,6 +30,7 @@ export function ChatMembers({
   onBack: () => void;
   onChanged: () => void;
   onLeft: () => void;
+  onMuted: (muted: boolean) => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -41,6 +48,21 @@ export function ChatMembers({
     else if (op === "leave") onLeft();
     else onChanged();
   }
+
+  async function mute() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const muted = !chat.muted;
+    const result = await chatCall<unknown>(base, me, "mute", { conversationId: chat.id, muted });
+    setBusy(false);
+    if (result.ok) onMuted(muted);
+    else setError(result.message);
+  }
+
+  const kind: ChatGroupKind | null =
+    chat.kind === "group" || chat.kind === "direct" ? null : chat.kind;
+  const count = peopleIn(chat);
 
   const alert = error ? (
     <p role="alert" className="m-0 border-b border-line px-4 py-3 text-sm">
@@ -118,12 +140,30 @@ export function ChatMembers({
     <>
       <PanelBar
         title="People"
-        detail={`${chat.people.length} in ${chat.title ?? "this chat"}`}
+        detail={`${count} in ${chat.title ?? "this chat"}`}
         onBack={onBack}
         backLabel="Back to the chat"
       />
       {alert}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {kind ? (
+          <p className="m-0 px-4 pt-3 text-sm text-fg-muted" data-testid="chat-group-who">
+            {CHAT_GROUP_WHO[kind]} The app keeps this group up to date.
+            {count > chat.people.length ? " Only those who write in it, and you, are listed." : ""}
+          </p>
+        ) : null}
+        <div className="px-4 pt-3">
+          <Button
+            variant="outline"
+            className="h-11 w-full"
+            aria-pressed={chat.muted === true}
+            disabled={busy}
+            onClick={() => void mute()}
+            data-testid="chat-mute"
+          >
+            {chat.muted ? "Unmute this group" : "Mute this group"}
+          </Button>
+        </div>
         {chat.canManage ? (
           <div className="px-4 pt-3">
             <Button variant="outline" className="h-11 w-full" onClick={() => setAdding(true)}>
