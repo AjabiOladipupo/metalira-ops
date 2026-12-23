@@ -99,6 +99,26 @@ test("a role that hides Leave sees its own team's leave on a person's page, and 
     await expect(seen(owners, "custom-role-stranded")).toContainText(
       "nobody could decide the owner's own",
     );
+    // Another person in HR who decides leave: removing them says who is left, and stops nothing.
+    const second = await createAccount("hide-leave-hr", "Ngozi Eze");
+    await addMembership(owner.orgId, second.userId, "hr");
+    await owners.goto("/app/settings/team");
+    const ngozi = owners.getByRole("listitem", { name: "Ngozi Eze" }).filter({ visible: true });
+    await expect(ngozi).toBeVisible(NAV);
+    await expect(ngozi.getByTestId("team-leave-left")).toHaveCount(0);
+    await expect(async () => {
+      await ngozi
+        .getByLabel("Role", { exact: true })
+        .selectOption({ label: "People desk" }, { timeout: 2_000 });
+      await expect(ngozi.getByTestId("team-leave-left")).toContainText(
+        "Nobody else in HR is left",
+        { timeout: 2_000 },
+      );
+    }).toPass(NAV);
+    await ngozi.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(
+      ngozi.getByRole("form", { name: "Remove Ngozi Eze" }).getByTestId("team-leave-left"),
+    ).toContainText("the owner decides it");
     const overflow = await owners.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

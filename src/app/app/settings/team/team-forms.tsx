@@ -10,6 +10,7 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import type { Access } from "@/lib/access";
+import { leaveLeftText } from "@/lib/area-approvers";
 import type { Role } from "@/lib/roles";
 import { customRoleValue, isTeamRole, memberRefusal, TEAM_ROLE_HINTS } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
@@ -25,7 +26,22 @@ import {
 import type { TeamActionState } from "@/server/identity/team-state";
 
 /** A role choice: a built-in role, owner, or `custom:<id>` with its packs as the hint (CR.3). */
-export type Option = { value: string; label: string; hint?: string };
+export type Option = {
+  value: string;
+  label: string;
+  hint?: string;
+  /** Whether it gives HR's decision on anyone's leave. */
+  decidesLeave?: boolean;
+};
+
+/** Said before the last person in HR who decides leave goes, or gets a role that doesn't: never a refusal. */
+function LeaveLeft({ owners }: { owners: number }) {
+  return (
+    <p className="m-0 text-xs text-fg-muted" data-testid="team-leave-left">
+      {leaveLeftText(owners)}
+    </p>
+  );
+}
 
 const OWNER_HINT =
   "Everything, including changing the owners. With two or more owners, another owner approves.";
@@ -141,10 +157,22 @@ function displayName(member: TeamMember): string {
 }
 
 /** Change role: a select of the roles the viewer may grant, then Save. */
-function ChangeRoleForm({ member, options }: { member: TeamMember; options: Option[] }) {
+function ChangeRoleForm({
+  member,
+  options,
+  leaveOwnersLeft,
+}: {
+  member: TeamMember;
+  options: Option[];
+  leaveOwnersLeft: number | null;
+}) {
   // Owners are made through "Make owner", never a role change.
   const roles = options.filter((o) => o.value !== "owner");
   const [state, action] = useActionState(changeRoleAction, null);
+  const current = member.customRoleId ? customRoleValue(member.customRoleId) : member.role;
+  const [chosen, setChosen] = useState<string>(current);
+  const stops =
+    chosen !== current && options.find((o) => o.value === chosen)?.decidesLeave === false;
   const name = displayName(member);
   return (
     <form
@@ -159,20 +187,28 @@ function ChangeRoleForm({ member, options }: { member: TeamMember; options: Opti
           label="Role"
           name="role"
           options={roles}
-          defaultValue={member.customRoleId ? customRoleValue(member.customRoleId) : member.role}
+          defaultValue={current}
+          onChange={(e) => setChosen(e.currentTarget.value)}
           className="min-w-0 flex-[1_1_180px]"
         />
         <SubmitButton pendingLabel="Saving…" className="w-auto px-4">
           Save role
         </SubmitButton>
       </div>
+      {stops && leaveOwnersLeft !== null ? <LeaveLeft owners={leaveOwnersLeft} /> : null}
       <Outcome state={state} />
     </form>
   );
 }
 
 /** Remove, with a second click to confirm. */
-function RemoveForm({ member }: { member: TeamMember }) {
+function RemoveForm({
+  member,
+  leaveOwnersLeft,
+}: {
+  member: TeamMember;
+  leaveOwnersLeft: number | null;
+}) {
   const [state, action] = useActionState(removeMemberAction, null);
   const [confirming, setConfirming] = useState(false);
   const name = displayName(member);
@@ -195,6 +231,7 @@ function RemoveForm({ member }: { member: TeamMember }) {
     <form action={action} aria-label={`Remove ${name}`} className="flex flex-col gap-2">
       <input type="hidden" name="membershipId" value={member.membershipId} />
       <p className="m-0 text-sm">Remove {name}? They lose access to this company at once.</p>
+      {leaveOwnersLeft !== null ? <LeaveLeft owners={leaveOwnersLeft} /> : null}
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Removing…" className="w-auto px-4">
           Yes, remove
@@ -220,12 +257,15 @@ export function MemberRow({
   options,
   ownerActions,
   photo,
+  leaveOwnersLeft = null,
 }: {
   member: TeamMember;
   /** Their profile picture (a short-lived link), when they added one. */
   photo?: string | null;
   actor: { userId: string; access: Access | Role };
   options: Option[];
+  /** Owners and super admins left for HR's decision on leave without this person; null when it changes nothing. */
+  leaveOwnersLeft?: number | null;
   /** Owner changes the viewer may ask for on this row (slice 1.13), from owner-forms.tsx. */
   ownerActions?: React.ReactNode;
 }) {
@@ -274,8 +314,8 @@ export function MemberRow({
       </div>
       {refusal === null ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
-          <ChangeRoleForm member={member} options={options} />
-          <RemoveForm member={member} />
+          <ChangeRoleForm member={member} options={options} leaveOwnersLeft={leaveOwnersLeft} />
+          <RemoveForm member={member} leaveOwnersLeft={leaveOwnersLeft} />
           {ownerActions}
         </div>
       ) : ownerActions ? (

@@ -513,6 +513,111 @@ describe("what other parts read from leave", () => {
     expect(await code(one("hr timesheets"))).toBe("MLAR1");
   });
 
+  it("leave_dates: 62 days at most, and never a request that isn't approved", async () => {
+    const of = (days: number) =>
+      code(
+        as("hr", () =>
+          db.query("select * from public.leave_dates($1, $2, $3, $4)", [
+            org,
+            [W.mine],
+            day,
+            addDays(day, days),
+          ]),
+        ),
+      );
+    expect(await of(61)).toBe("none");
+    expect(await of(62)).toBe("22023");
+    for (const step of ["pending_line_manager", "pending_hr"] as const) {
+      const rows = await as("hr", async () => {
+        const got = await db.query("select * from public.leave_dates($1, p_request_id => $2)", [
+          org,
+          R.managed[step],
+        ]);
+        return got.rows;
+      });
+      expect(rows, step).toEqual([]);
+    }
+  });
+
+  it("leave_day_count: one's own team, for a role that hides Leave", async () => {
+    const counts = (name: string) =>
+      each((w) =>
+        may(name, "select * from public.leave_day_count($1, $2, $3, $4, $4)", [
+          org,
+          W[w],
+          type,
+          day,
+        ]),
+      );
+    for (const pack of ["hr", "admin", "ops_manager"]) {
+      await manage(`${pack} hides`);
+      expect(await counts(`${pack} hides`), pack).toEqual(some(true, false, false));
+      expect(await counts(pack), pack).toEqual(everyone);
+      expect(await counts(`${pack} shows`), pack).toEqual(everyone);
+    }
+  });
+
+  it("the activity log leaves leave out for an Admin role that hides Leave, and for nobody else", async () => {
+    // Undone each time: a decision's note, a reason somebody gave, and a row that isn't about leave.
+    const setup = `insert into public.audit_log (organisation_id, action, entity, reason, after) values
+      ('${org}', 'leave.decided_hr', 'leave_requests', 'A private note', '{}'),
+      ('${org}', 'leave_decisions.insert', 'leave_decisions', null, '{"note": "A private note"}'),
+      ('${org}', 'leave.balance_adjusted', 'leave_ledger', 'A private reason', '{}'),
+      ('${org}', 'leave_request_pay.insert', 'leave_request_pay', null, '{}'),
+      ('${org}', 'leave_types.update', 'leave_types', null, '{}'),
+      ('${org}', 'company.updated', 'organisations', null, '{}')`;
+    const read = (name: string) =>
+      as(
+        name,
+        async () => {
+          const { rows } = await db.query<{ entity: string }>(
+            `select distinct entity from public.audit_log
+             where entity ~ '^leave_' or entity = 'organisations' order by entity`,
+          );
+          return rows.map((x) => x.entity);
+        },
+        setup,
+      );
+    const all = [
+      "leave_decisions",
+      "leave_ledger",
+      "leave_request_pay",
+      "leave_requests",
+      "leave_types",
+      "organisations",
+    ];
+    for (const name of ["owner", "super_admin", "admin", "admin shows"]) {
+      expect(await read(name), name).toEqual(all);
+    }
+    await manage("admin hides");
+    expect(await read("admin hides")).toEqual(["leave_types", "organisations"]);
+    expect(await read("hr")).toEqual([]);
+  });
+
+  it("a person's data copy built by a role that hides Leave has none of its history", async () => {
+    const history = (name: string) =>
+      as(
+        name,
+        async () => {
+          const { rows } = await db.query<{ id: string }>(
+            "select public.begin_data_export($1, 'worker', $2)::text as id",
+            [org, W.managed],
+          );
+          const got = await db.query<{ entity: string }>(
+            "select distinct entity from public.data_export_worker_audit($1) order by entity",
+            [rows[0]!.id],
+          );
+          return got.rows.map((x) => x.entity);
+        },
+        `insert into public.audit_log (organisation_id, action, entity, after) values
+          ('${org}', 'leave_requests.insert', 'leave_requests', '{"worker_id": "${W.managed}"}'),
+          ('${org}', 'workers.note', 'worker_assignments', '{"worker_id": "${W.managed}"}')`,
+      );
+    expect(await history("hr hides")).not.toContain("leave_requests");
+    expect(await history("hr hides")).toContain("worker_assignments");
+    for (const name of ["hr", "hr shows"]) expect(await history(name)).toContain("leave_requests");
+  });
+
   it("leave_change_counts: numbers only, for who changes leave settings", async () => {
     const count = (name: string, args: string, params: unknown[]) =>
       as(name, async () => {
@@ -522,7 +627,7 @@ describe("what other parts read from leave", () => {
         ]);
         return rows[0];
       });
-    for (const name of ["hr settings", "hr hides", "owner"]) {
+    for (const name of ["hr", "hr shows", "owner"]) {
       expect(await count(name, "p_leave_type_id => $2, p_from => $3", [type, day]), name).toEqual({
         waiting: 6,
         approved: 3,
@@ -535,6 +640,14 @@ describe("what other parts read from leave", () => {
         waiting: 0,
         approved: 3,
       });
+    }
+    // Beside leave_dates the numbers would tell whose leave is of which type: none for these.
+    for (const name of ["hr settings", "hr hides", "admin hides"]) {
+      expect(await count(name, "p_leave_type_id => $2, p_from => $3", [type, day]), name).toBe(
+        undefined,
+      );
+      expect(await count(name, "p_dates => $2", [[day]]), name).toBeUndefined();
+      expect(await count(name, "p_from => $2, p_to => $2", [day]), name).toBeUndefined();
     }
     expect(await code(count("hr team", "p_dates => $2", [[day]]))).toBe("MLAR1");
     expect(await code(count("finance", "p_dates => $2", [[day]]))).toBe("42501");
