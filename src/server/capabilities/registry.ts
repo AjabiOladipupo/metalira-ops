@@ -295,6 +295,15 @@ import {
 import { defaultUpTo } from "@/lib/billing/unbilled";
 import { activateContractSpec, endContractSpec } from "@/server/business/activation";
 import {
+  agreeRatesSpec,
+  changePayWaySpec,
+  startRotaSpec,
+  startWithoutRatesSpec,
+  takeBackRatesSpec,
+  undoWriteOffSpec,
+  writeOffDaysSpec,
+} from "@/server/business/rates-waiting";
+import {
   loadPosts,
   loadRequiredShifts,
   loadRequiredShiftsSummary,
@@ -1113,6 +1122,8 @@ const FILES = "Takes a file from the person's device: uploads are made on the sc
 const OPEN_FILE = "Hands out a link to a stored file: the agent never opens or passes on files.";
 const GO_LIVE =
   "Makes a contract live or ends it, which starts or stops rotas and billing: kept to people for now (the owner may enable it later).";
+const BEFORE_RATES =
+  "Prices work already done, or says it won't be billed: a person enters and confirms it on the contract's page (slice 13.7, owner decision 2 of Phase 13). The database refuses it from a Lira card.";
 const LIVE_CHANGE =
   "Changes a live contract's staffing over several dated rows, which rotas and billing follow: kept to people for now (the owner may enable it later).";
 const OFFICE_POSTS =
@@ -6625,6 +6636,88 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/activation-actions", "activateContractAction"),
     preview: previewActivateContract,
     agent: true,
+  },
+  {
+    name: "contracts.start_without_rates",
+    description:
+      "Makes a draft contract with no rate card live: its posts and shifts open and its days wait for a price.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startWithoutRatesSpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "startWithoutRatesAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
+  },
+  {
+    name: "roster.start_client_rota",
+    description:
+      "Starts a client's rota from its site, shift times and how many people, before rates are agreed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startRotaSpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "startRotaAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
+  },
+  {
+    name: "rate_cards.agree",
+    description:
+      "Records the first rates of a contract that started without any, from the dates given; days already worked take the price for their own date.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(agreeRatesSpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "agreeRatesAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
+  },
+  {
+    name: "contracts.change_pay_way",
+    description:
+      "Changes how a client pays (a month, a shift, an hour or a visit) while no rate is agreed, for the contract, its posts and its waiting days.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(changePayWaySpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "changePayWayAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
+  },
+  {
+    name: "rate_cards.take_back",
+    description:
+      "Takes back rates agreed after the work started, with a reason, while no draft or invoice has used them.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(takeBackRatesSpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "takeBackRatesAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
+  },
+  {
+    name: "billing.write_off_days",
+    description: "Marks worked days with no agreed price as not to be billed, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(writeOffDaysSpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "writeOffDaysAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
+  },
+  {
+    name: "billing.undo_write_off",
+    description: "Puts days marked as not to be billed back, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(undoWriteOffSpec),
+    changes: "many",
+    action: at("business/rates-waiting-actions", "undoWriteOffAction"),
+    agent: false,
+    agentNote: BEFORE_RATES,
   },
   {
     name: "contracts.end",

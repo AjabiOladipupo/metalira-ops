@@ -24,6 +24,10 @@ async function RateCardPage({
   const contract = await loadContract(ctx.supabase, ctx.organisationId, clientId, contractId);
   if (!contract) notFound();
   const back = `/app/clients/${clientId}/contracts/${contract.id}?tab=rates`;
+  // Slice 13.7: the first rates of a contract that started without any.
+  if (contract.startedWithoutRates && contract.versions.length === 0) {
+    redirect(`/app/clients/${clientId}/contracts/${contract.id}/agree`);
+  }
   if (contract.status === "ended") redirect(back);
 
   const today = ctx.today;

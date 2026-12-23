@@ -206,6 +206,8 @@ export interface ContractDetail {
   startDate: string;
   endDate: string | null;
   goLiveDate: string | null;
+  /** Slice 13.7: it went live before its rates were agreed. With no version yet, its days wait. */
+  startedWithoutRates: boolean;
   /** Set by end_contract (slice 2.7): the contract is ending on endDate. */
   endReason: string | null;
   billingFrequency: BillingFrequency;
@@ -235,7 +237,7 @@ export async function loadContract(
   const { data: row, error } = await supabase
     .from("contracts")
     .select(
-      `id, client_id, reference, name, type, status, start_date, end_date, go_live_date, end_reason, billing_frequency, billing_terms_days, vat_applies, vat_treatment, vat_reference, vat_off_basis, vat_off_note, sla, created_at, clients(name), contract_sites(site_id, sites(id, name)), rate_cards(${VERSION_SELECT})`,
+      `id, client_id, reference, name, type, status, start_date, end_date, go_live_date, started_without_rates, end_reason, billing_frequency, billing_terms_days, vat_applies, vat_treatment, vat_reference, vat_off_basis, vat_off_note, sla, created_at, clients(name), contract_sites(site_id, sites(id, name)), rate_cards(${VERSION_SELECT})`,
     )
     .eq("organisation_id", organisationId)
     .eq("client_id", clientId)
@@ -258,6 +260,7 @@ export async function loadContract(
     startDate: row.start_date,
     endDate: row.end_date,
     goLiveDate: row.go_live_date,
+    startedWithoutRates: row.started_without_rates,
     endReason: row.end_reason,
     billingFrequency: row.billing_frequency as BillingFrequency,
     billingTermsDays: row.billing_terms_days,

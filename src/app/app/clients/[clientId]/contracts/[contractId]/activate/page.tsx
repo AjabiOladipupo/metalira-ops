@@ -6,11 +6,13 @@ import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { activationFixLink } from "@/lib/activation";
+import { STARTS_WITHOUT_RATES } from "@/lib/billing/waiting-rates";
 import { formatDate } from "@/lib/dates";
 import { loadActivationPlan } from "@/server/business/activation-data";
 
 import { RouteGate } from "../../../../../_shell/slots";
 import { ActivateContractForm } from "../../../../_components/activation-forms";
+import { StartWithoutRatesForm } from "../../../../_components/waiting-forms";
 import { clientsPageContext } from "../../../../_components/context";
 
 export const metadata: Metadata = { title: "Activate contract" };
@@ -128,6 +130,23 @@ async function ActivatePage({
         ready={plan.ready}
         summary={plan.summary}
       />
+      {/* Slice 13.7: only while nothing is typed on the rate card; a half-filled one is finished. */}
+      {loaded.versions === 0 &&
+      (STARTS_WITHOUT_RATES as readonly string[]).includes(context.contract.type) ? (
+        <StartWithoutRatesForm
+          clientId={clientId}
+          contractId={contractId}
+          goLiveDate={plan.goLiveDate}
+          blockers={[
+            ...plan.checks
+              .filter((c) => !["MLCT2", "MLCT4", "MLCT5", "MLCT9"].includes(c.code))
+              .flatMap((c) => c.messages),
+            ...(plan.posts.length === 0 && context.contract.type !== "manned_post"
+              ? ["Add who the client needs, so the rota has shifts to fill."]
+              : []),
+          ]}
+        />
+      ) : null}
     </>
   );
 }

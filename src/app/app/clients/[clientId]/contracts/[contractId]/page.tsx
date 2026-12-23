@@ -60,6 +60,7 @@ import { ContractVatForm } from "../../../_components/contract-vat-form";
 import { ContractVatOffForm } from "../../../_components/contract-vat-off-form";
 import { ContractRebillForm } from "../../../_components/contract-rebill-form";
 import { CancelVersionButton } from "../../../_components/rate-forms";
+import { WaitingSection } from "../../../_components/waiting-section";
 
 export const metadata: Metadata = { title: "Contract" };
 
@@ -971,7 +972,12 @@ async function ContractPage({
         />
       ) : null}
       {tab === "rates" ? (
-        <RatesTab contract={contract} today={today} canEdit={ctx.canEditContracts} />
+        <>
+          {contract.startedWithoutRates ? <WaitingSection ctx={ctx} contract={contract} /> : null}
+          {contract.startedWithoutRates && contract.versions.length === 0 ? null : (
+            <RatesTab contract={contract} today={today} canEdit={ctx.canEditContracts} />
+          )}
+        </>
       ) : null}
       {tab === "headcount" ? (
         <HeadcountTab

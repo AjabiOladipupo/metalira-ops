@@ -211,6 +211,7 @@ export function billingContract(contractId: string): ContractDetail | null {
     startDate: row.startDate,
     endDate: row.endDate,
     goLiveDate: row.status === "active" ? row.startDate : null,
+    startedWithoutRates: false,
     endReason: null,
     billingFrequency: "monthly",
     billingTermsDays: 30,

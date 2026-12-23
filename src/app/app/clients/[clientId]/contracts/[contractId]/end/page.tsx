@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
+import { dayCount } from "@/lib/billing/waiting-rates";
 import { loadActivationContext, loadPosts } from "@/server/business/activation-data";
+import { loadWaitingForRates } from "@/server/business/rates-waiting";
 
 import { RouteGate } from "../../../../../_shell/slots";
 import { EndContractForm } from "../../../../_components/activation-forms";
@@ -17,10 +19,12 @@ async function EndPage({
 }) {
   const { clientId, contractId } = await params;
   const ctx = await clientsPageContext();
-  const [context, posts] = await Promise.all([
+  const [context, posts, unpriced] = await Promise.all([
     loadActivationContext(ctx.supabase, ctx.organisationId, contractId),
     loadPosts(ctx.supabase, ctx.organisationId, contractId, ctx.today),
+    loadWaitingForRates(ctx.supabase, ctx.organisationId),
   ]);
+  const waiting = unpriced.find((w) => w.contractId === contractId);
   if (!context || context.contract.clientId !== clientId) notFound();
   const base = `/app/clients/${clientId}/contracts/${contractId}`;
   if (
@@ -38,6 +42,13 @@ async function EndPage({
         title="End contract"
         description="Choose the last day you provide the service. Posts, rota requirements and rates close on that day; nothing is deleted."
       />
+      {waiting && waiting.days > 0 ? (
+        <p className="m-0 text-sm font-medium" data-testid="end-waiting">
+          {dayCount(waiting.days)} worked so far {waiting.days === 1 ? "has" : "have"} no rate
+          agreed yet. You can still agree the rates after the contract ends, or mark the days
+          &quot;Won&apos;t be billed&quot;.
+        </p>
+      ) : null}
       <EndContractForm
         clientId={clientId}
         contractId={contractId}

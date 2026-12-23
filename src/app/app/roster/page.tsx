@@ -38,6 +38,7 @@ import {
 import { loadPublicationStatus } from "@/server/workforce/roster-publish-data";
 import { loadRotationsBetween } from "@/server/workforce/rotations";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { RosterBoard } from "./_components/roster-board";
 import { rosterEyebrow, siteGroups } from "./_components/site-label";
@@ -76,6 +77,8 @@ async function RosterPage({
     // Slice HO.2: HR and line managers roster offices only.
     // Slice 12.0: so does everyone while the company has Clients and billing off.
     const officeOnly = !canEditRoster(access) || billingOff(access);
+    // Slice 13.7: the rota can start before rates are agreed.
+    const canStart = (await canOpenPages("/app/roster/start"))["/app/roster/start"];
     return (
       <div className="flex flex-col gap-5">
         <PageHeader title="Rota" description="Who works which post, day by day." />
@@ -90,7 +93,7 @@ async function RosterPage({
                 : say(
                     "No {office} rotas for your team yet. HR adds the posts at your team's {office}.",
                   )
-              : "No posts on the rota yet. Activate a contract and its posts show here, ready to fill."
+              : "No posts on the rota yet. Enter a site, the shift times and how many people, and its shifts show here, ready to fill."
           }
           action={
             officeOnly ? (
@@ -100,9 +103,16 @@ async function RosterPage({
                 </Button>
               ) : null
             ) : (
-              <Button asChild variant="outline">
-                <Link href="/app/clients">Open clients</Link>
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                {canStart ? (
+                  <Button asChild className="h-11 px-5">
+                    <Link href="/app/roster/start">Start a client&apos;s rota</Link>
+                  </Button>
+                ) : null}
+                <Button asChild variant="outline" className="h-11 px-4">
+                  <Link href="/app/clients">Open clients</Link>
+                </Button>
+              </div>
             )
           }
           noAction={say("HR and line managers who can't add {office} posts are told who does.")}
@@ -149,6 +159,7 @@ async function RosterPage({
   );
   // Slice HO.2: every site listed is one the person rosters; the database narrows each change.
   const canEdit = !site.archived;
+  const canStartRota = (await canOpenPages("/app/roster/start"))["/app/roster/start"];
   const canPublish = canEdit && weekEnd(weekStart) >= today;
   // Slice L2.19: Roster > Rotations is the roster editors' (owner, admin, ops_manager).
   const canApplyRotations = canEditRoster(access) && canSeeArea(access, "roster");
@@ -211,6 +222,13 @@ async function RosterPage({
           <Button asChild variant="outline">
             <Link href={`/app/roster/copy?site=${site.id}&week=${weekStart}`} prefetch={false}>
               Copy last week
+            </Link>
+          </Button>
+        ) : null}
+        {canStartRota ? (
+          <Button asChild variant="outline">
+            <Link href="/app/roster/start" prefetch={false}>
+              Start a client&apos;s rota
             </Link>
           </Button>
         ) : null}

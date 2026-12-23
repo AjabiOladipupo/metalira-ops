@@ -10,6 +10,7 @@ import {
   type AgreedVersion,
   type WaitingContract,
 } from "@/lib/billing/waiting-rates";
+import { activationIssuesFromDb } from "@/lib/activation";
 import { accessFromRole, canSeeArea, type Access } from "@/lib/access";
 import { formatMinutes } from "@/lib/billing/pricing";
 import { formatDate } from "@/lib/dates";
@@ -19,7 +20,7 @@ import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database, Json } from "@/types/db";
 
-import { fromActivationDbError, type ActivationResult } from "./activation";
+import type { ActivationResult } from "./activation";
 import { organisationToday } from "./contracts-data";
 import { CONTRACT_EDITORS } from "./contracts";
 import { rateLinesField } from "./contract-schemas";
@@ -63,7 +64,11 @@ function fromDbError(error: PostgrestError): never {
   if (/^ML(NR.|RC\d|PC\d|PO\d|CO\d)$/.test(error.code)) {
     throw new MutationError("invalid", error.message);
   }
-  if (/^MLCT\d$/.test(error.code)) fromActivationDbError(error);
+  if (/^MLCT\d$/.test(error.code)) {
+    // Every missing item in its own words: these forms have no checklist beside them.
+    const said = activationIssuesFromDb(error).map((i) => i.message);
+    throw new MutationError("invalid", said.length > 0 ? said.join(" ") : error.message);
+  }
   const words = refusalText(error.code);
   if (words) throw new MutationError("invalid", words);
   throw new Error(`Database refused the change (${error.code}): ${error.message}`);
