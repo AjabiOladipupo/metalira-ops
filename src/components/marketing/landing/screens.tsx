@@ -281,13 +281,13 @@ export function RotaScreen() {
     >
       <SectionTabs items={["Rota", "Live attendance", "Timesheets"]} current="Rota" />
       <div className="flex flex-wrap items-center gap-2">
-        <Btn className="gap-3 max-@2xl:gap-1.5 max-@2xl:px-3">
+        <Btn className="gap-3 @max-2xl:gap-1.5 @max-2xl:px-3">
           Yaba office <Glyph name="down" className="size-3.5" />
         </Btn>
         <Btn className="w-9 px-0">‹</Btn>
         <Btn className="w-9 px-0">›</Btn>
         <Btn className="ml-auto hidden @2xl:inline-flex">Copy last week</Btn>
-        <Btn primary className="max-@2xl:ml-auto max-@2xl:px-3">
+        <Btn primary className="@max-2xl:ml-auto @max-2xl:px-3">
           Publish rota
         </Btn>
       </div>
@@ -383,7 +383,7 @@ export function RotaScreen() {
 
 /* ------------------------------------------------------------ Live attendance */
 
-const TILES = [
+export const ATTENDANCE_TILES = [
   ["On site", 47],
   ["Late", 2],
   ["No-show", 1],
@@ -416,7 +416,7 @@ export function AttendanceScreen() {
         5 sites · 2 clock-ins and outs sent late today
       </PageTitle>
       <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-5">
-        {TILES.map(([name, count]) => (
+        {ATTENDANCE_TILES.map(([name, count]) => (
           <div
             key={name}
             className={cn(

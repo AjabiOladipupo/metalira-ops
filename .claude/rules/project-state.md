@@ -90,6 +90,15 @@ Keep it up to date: when the owner decides something durable, add it here in the
   management), as a workforce and business operations platform that includes HR; people and pay first, clients and
   invoices for those that bill. Never name schools, clinics or hospitals. Marketing copy claims only what is live on
   `main`; add Phase 12 features to it as they merge. Built on `slice/lp-3-any-organisation`; the owner looks before it merges.
+- **Landing page look, LP.4 (owner, 23 Dec 2026):** "The landing page of paidhr looks less AI sloppy. I want the landing page of
+  metalira Ops be like it, but keep our colour branding." Built on `slice/lp-4-landing-look` (no migration): the real app large
+  under the headline in 7 tabs, Nigeria drawn in the brand mark's dots, a different layout for each section, no cartoon figures,
+  tilt, glow or small labels on the landing (this replaces LP.1's figures and glass there; the app and `/for/*` keep theirs, with
+  the shared header and footer refined). Purple may colour part of a heading, the active tab, the frame's edge and one accent a
+  picture on the landing only. The owner approved the hero's direction and gave nine photographs the same day ("You can use where
+  this pictures fit"): five are on the landing (warehouse, cleaning, construction, team-yard, ac-technician); security-lobby is
+  left out (garbled badge lettering, a maker's logo), the others are kept for the role pages. Rules and where each picture comes from: docs/DESIGN_SYSTEM.md "Marketing pages". **Awaiting the
+  owner's look before it is published;** then the role pages follow.
 - **GS.1 Sign in with Google (owner, 16 Dec 2026)**, built in GS.1 (docs/GOOGLE_SIGN_IN.md):
   1. Who: managers and owners only. Owners, super admins, admins, HR, Finance, ops managers, line managers,
      custom roles and new company sign-up get "Continue with Google". Workers and supervisors in the worker

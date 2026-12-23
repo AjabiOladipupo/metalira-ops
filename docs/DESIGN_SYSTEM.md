@@ -11,7 +11,7 @@ Monochrome with one signal colour. Calm, numeric, built for people who read tabl
 | line | #E4E4E7 | #27272A | Borders, dividers |
 | fg | #0A0A0A | #FAFAFA | Text |
 | fg-muted | #52525B | #A1A1AA | Secondary text, labels |
-| signal | #6D4CFF | #9B85FF | Links, focus rings, selected rows, the active nav item. Nothing else. |
+| signal | #6D4CFF | #9B85FF | Links, focus rings, selected rows, the active nav item. Nothing else, but for the landing (Marketing pages, below). |
 
 On dashboards only there is one more, `--loss` (#B42318 light, #F97066 dark; slice 13.4): the bar, point and amount of a loss, always with "▼" and a word or a minus sign. Emails and PDFs never use it.
 
@@ -27,7 +27,7 @@ Status is a word plus a small dot, never colour alone and never red or green (a 
 
 - Headings: Space Grotesk 500/700. Body and UI: Inter 400/500/600. Numbers: tabular figures (`font-variant-numeric: tabular-nums`).
 - Scale (px), matching the prototype screens (decided 15 Nov 2026): 12 label (Space Grotesk 500, caps, 0.06em tracking) · 13 caption · 14 body · 15 body-lg · 20 h3 · 25 h2 · 31 KPI value (Space Grotesk 700) · 34 h1 (Space Grotesk 700, −0.02em).
-- The brand book's larger scale (61/49/39px) is for marketing pages only, not the app. Utilities: `type-display` (61), `type-mkt-h1` (49), `type-mkt-h2` (39), `type-mkt-h3` (31), `type-lead` (20), used only under `src/app/(marketing)` and `src/components/marketing`.
+- The brand book's larger scale (61/49/39px) is for marketing pages only, not the app. Utilities: `type-display` (61), `type-mkt-h1` (49), `type-mkt-h2` (39), `type-mkt-h3` (31), `type-lead` (20), used only under `src/app/(marketing)` and `src/components/marketing`. The landing has its own two at weight 500, `type-hero` (38 to 72) and `type-section` (30 to 46), in `src/app/(marketing)/marketing.css`.
 - Line height 1.5 body, 1.1–1.2 headings.
 - Implemented as `type-*` utilities in `src/app/globals.css` (`type-h1`, `type-kpi`, `type-label`, …).
 
@@ -139,10 +139,21 @@ Each slot's shaded scene (LP.2): one to four figures (guard, cleaner, supervisor
 **Shaded 3D figures (LP.1, kit shared with the scenes since LP.2).** Standalone figures outside the `<Illustration>` registry: `src/components/illustrations/figures.tsx` (`ShadedFigure`).
 | Name | Screen | Size |
 | --- | --- | --- |
-| guard, cleaner, supervisor, rider, manager | Landing hero, five figures on parallax layers in front of the floating sample dashboard (`hero-stage.tsx`) | about 24% of the hero stage each |
-| guard | Landing, "The worker app": beside the clock-in phone (`clock-in-phone.tsx`) | 38% of the block |
+| guard, cleaner, supervisor, rider, manager | Were the landing hero and its clock-in phone (LP.1). Gone from the landing since LP.4; the app's scenes still use them | |
 
 Still to draw when its phase needs it: search with no results. Add the slot here first. The "Something went wrong" page (`global-error.tsx`) stays without a scene: it replaces the root layout when something has failed, so it keeps to the logo and one sentence.
+
+## Marketing pages
+
+**The landing (slice LP.4, owner 23 Dec 2026: "less AI sloppy", keep our colours).** It shows the real product and draws nothing else but one motif. The role pages (`/for/*`) keep their LP.1 look until the owner has seen this one; the header and footer are shared.
+
+- **Colour, the one exception.** On the landing `signal` may also colour part of a heading, the active tab, the product frame's edge (with a 10% tint ring) and one accent a picture. The main button stays `fg`. No other hue: a loss is `signal` beside the copy, and red only inside a picture of the app, where it is red.
+- **Headings** are Space Grotesk 500 in two tones, with no small label above them. At most one idea a section, and no two sections share a layout. Lines and space separate things, not cards. No figures, tilt, glow or glass.
+- **The motif** is the brand mark's grid. `landing/nigeria.ts` holds Nigeria's border and the Niger and Benue as points; `NigeriaMap` draws them as dots, grey for most and ink near the sample clock-ins, which light up in turn (all still with reduced motion). The mark's bar (a dot stretched) marks the chosen item in a list and the end of the shift line.
+- **Pictures of the app** (`landing/screens.tsx`, `app-frame.tsx`, `phones.tsx`, `documents.tsx`, `organisation-pictures.tsx`) copy the pages under `src/app/app` and `src/app/m`: same words, order and number formats, the app's own charts, `Status` and worker messages. **When one of those pages changes, change its picture.** They leave out rows a small frame has no room for (charts and long notes on Timesheets and Invoices), never add any. Each is `inert`, with a sentence for screen readers.
+- **One made-up company** (`landing/sample.ts`, Palmgrove Services): totals are worked out there, so the pay run, invoices, payslip and profit by site agree (`tests/unit/marketing-landing.test.ts`).
+- **Photographs** are only the ones the owner gave (23 Dec 2026), in `landing/photos/`: 5 of the 9 are on the landing, one treatment for all (loud colours calmed by about a third, skin and greys left alone), 12px corners, at most 1600px wide and 200 KB, `next/image` with `sizes`, lazy, blurred until loaded. The alt text says what is shown; never a caption, a name, a quote or a customer. No screen of ours is placed on a device in a photograph; one piece of the app overlaps one photograph's edge, once. The hero has none. A kind of organisation with no fitting photograph shows a piece of the app instead.
+- **Weight.** Everything but the tabs, the list of organisations and the Lira section is drawn on the server with no script.
 
 ## Documents (PDF)
 
@@ -165,6 +176,6 @@ Slice LP.1 built them for the landing and `/for/*`; slice LP.2 takes them across
 - **Soft shadows** on glass cards, panels, KPI tiles, tables, dialogs, menus and sheets (Shape and spacing).
 - **The app frame** (`.fx-app`): faint roster dots and two grey pools fixed behind the page; a frosted sidebar and a frosted top bar that sticks from lg up (it wraps on phones and scrolls away there); every `rounded-lg|xl border` card translucent with a top rim and a soft shadow; KPI tiles, empty states and the home header frosted (`.fx-frost`); menus, selects and sheets frosted while a page with the look is open (`<html data-look>`); a 180 ms opacity fade as a page's content arrives. A card opts out with `data-no-fx`.
 - **Tables and numbers stay upright and sharp.** Table frames are solid (never blurred) with a soft shadow and a row highlight under the pointer; they never tilt. Cards lean at most 4° (KPI tiles, small cards), 1° when they hold a form or are taller than 320px, and not at all while a button is held or a field inside has focus. A card carries a transform only while the pointer is on it.
-- **Motion** is transform and opacity only. Pointer effects (tilt up to 6° on the landing and 4° in the app, edge light, cursor glow, hero parallax) run only with a mouse (`pointer: fine`), through one delegated, frame-throttled listener a page. The loading screen (the logo's dots filling in, under 900 ms) shows once per browser session on the landing or an entry page, never with reduced motion, over a page that is already rendered.
+- **Motion** is transform and opacity only. Pointer effects (tilt up to 6° on the role pages and 4° in the app, edge light, cursor glow) run only with a mouse (`pointer: fine`), through one delegated, frame-throttled listener a page. The loading screen (the logo's dots filling in, under 900 ms) shows once per browser session on the landing or an entry page, never with reduced motion, over a page that is already rendered.
 - **Effects level** (`<html data-effects>`, set before first paint): `off` with reduced motion (nothing moves; glass and shadows stay); `lite` when the device reports 4 GB of memory or less, 4 cores or fewer, or Save-Data (no blur, no tilt, no glow; translucent surfaces and soft shadows stay); `full` otherwise. Without the script the page shows the static look, so there is no flash and no layout shift.
-- **Lira is live.** No "Coming soon" anywhere; Lira's chip reads "Available now" (a word and a solid dot). The landing's Lira showcase is a scripted animation with sample data, never the real assistant.
+- **Lira is live.** No "Coming soon" anywhere; Lira's chip reads "Available now" (a word and a solid dot). The landing's Lira section is a sample conversation with made-up data, never the real assistant.

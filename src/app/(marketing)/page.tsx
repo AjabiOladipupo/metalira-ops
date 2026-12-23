@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 
 import { LiraAvatar } from "@/components/lira-avatar";
 import { FrameSidebar, FrameTopBar } from "@/components/marketing/landing/app-frame";
+import acTechnician from "@/components/marketing/landing/photos/ac-technician.jpg";
+import teamYard from "@/components/marketing/landing/photos/team-yard.jpg";
 import { InvoicePaper, PayslipPaper } from "@/components/marketing/landing/documents";
 import { Glyph } from "@/components/marketing/landing/glyph";
 import { NigeriaMap } from "@/components/marketing/landing/nigeria-map";
@@ -21,6 +24,7 @@ import {
   SiteBars,
   TimesheetsScreen,
 } from "@/components/marketing/landing/screens";
+import { ShiftCount } from "@/components/marketing/landing/shift-count";
 import { StaffList } from "@/components/marketing/landing/staff-list";
 import { LIRA } from "@/components/marketing/lira";
 import { LiraShowcase } from "@/components/marketing/lira-showcase";
@@ -84,12 +88,12 @@ const TRUST = [
     body: "Clients pay into your own business bank account. Payroll is a bank file you upload to your own bank. Metalira never holds or moves your money.",
   },
   {
-    title: "Two people approve pay",
-    body: "Whoever prepares a pay run can't approve it. Changes to bank details need a second person too, and every step is on record.",
+    title: "Two people for every pay run",
+    body: "Whoever prepares a pay run can't approve it. A change to a worker's bank details needs a second person too, and every step is on record.",
   },
   {
     title: "It works without network",
-    body: "A clock-in saves on the worker's phone and sends when the network returns, with the time it really happened.",
+    body: "A clock-in saves on the worker's phone and sends when the network returns, with the time it was made.",
   },
   {
     title: "Your data is yours",
@@ -269,7 +273,7 @@ export default function LandingPage() {
           <h2 id="organisations-title" className="type-section m-0 mb-10 max-w-[720px] lg:mb-14">
             Built for the way <span className="text-signal">your people work</span>
           </h2>
-          <Organisations items={ORGANISATIONS} pictures={ORGANISATION_PICTURES} />
+          <Organisations items={ORGANISATIONS} pictures={ORGANISATION_PICTURES} start={2} />
         </Container>
       </section>
 
@@ -278,14 +282,21 @@ export default function LandingPage() {
         aria-labelledby="freelancers-title"
         className="border-t border-line"
       >
-        <Container className="flex flex-col gap-x-14 gap-y-2 py-9 lg:flex-row lg:items-center">
+        <Container className="flex flex-col gap-x-12 gap-y-3 py-9 lg:flex-row lg:items-center">
+          <Image
+            src={acTechnician}
+            alt="A technician on a rooftop tests an air conditioning unit."
+            placeholder="blur"
+            sizes="(min-width: 1024px) 216px, calc(100vw - 32px)"
+            className="mb-3 h-auto w-full shrink-0 rounded-xl lg:mb-0 lg:w-[216px]"
+          />
           <h2
             id="freelancers-title"
-            className="m-0 shrink-0 font-display text-[21px] leading-snug font-medium lg:max-w-[270px]"
+            className="m-0 shrink-0 font-display text-[21px] leading-snug font-medium lg:max-w-[250px]"
           >
             Also open to freelancers and sole proprietors
           </h2>
-          <p className="m-0 max-w-[600px] text-[16px] leading-[1.55] text-fg-muted">
+          <p className="m-0 max-w-[460px] text-[16px] leading-[1.55] text-fg-muted">
             Say it is just you when you set up, and you start with clients, contracts, invoices and
             payments only. Turn on staff, rotas and payroll when you hire.
           </p>
@@ -310,6 +321,16 @@ export default function LandingPage() {
             organisation, fill our spreadsheet with your staff, departments and line managers, and
             publish the first rota.
           </p>
+          <div className="relative mt-14 lg:mt-20">
+            <Image
+              src={teamYard}
+              alt="A supervisor with a tablet talks to eight workers in a yard before the shift."
+              placeholder="blur"
+              sizes="(min-width: 1200px) 1152px, calc(100vw - 32px)"
+              className="aspect-[4/3] h-auto w-full rounded-xl object-cover sm:aspect-[21/9]"
+            />
+            <ShiftCount />
+          </div>
         </Container>
       </section>
 

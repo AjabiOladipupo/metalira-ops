@@ -7,16 +7,19 @@ import { cn } from "@/lib/utils";
 /**
  * Kinds of organisation as one list beside one picture (slice LP.4): choosing a name opens its
  * line and changes the picture. Headings hold the buttons, so the six names are always there to
- * read and to jump between. Without script the first one is open.
+ * read and to jump between. Without script the one it starts on is open.
  */
 export function Organisations({
   items,
   pictures,
+  start,
 }: {
   items: readonly { title: string; body: string }[];
   pictures: readonly React.ReactNode[];
+  /** Which one is open at first. */
+  start: number;
 }) {
-  const [open, setOpen] = useState(0);
+  const [open, setOpen] = useState(start);
   const id = useId();
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:gap-20">
