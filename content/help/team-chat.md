@@ -9,7 +9,7 @@ industries: all
 screens: /app/chat
 updated: 2026-12-23
 ---
-Chat is in the menu once an owner turns it on in [Settings](/app/settings), under Company. It can be on for managers only, or for everyone.
+Chat is in the menu once an owner turns it on in [Settings > App and features](/app/settings/app), under **Team chat**. It can be on for managers only, or for everyone.
 
 ## Start a chat
 
@@ -21,7 +21,7 @@ You can also type a name in the search box on the chat list.
 
 ## Groups the app makes
 
-An owner can turn these on in [Settings](/app/settings), under Company, Team chat. They fill themselves from your records:
+An owner can turn these on in [Settings > App and features](/app/settings/app), under **Team chat**. They fill themselves from your records:
 
 - **Teams:** a supervisor and everyone who reports to them.
 - **Places of work:** everyone who works there today.
@@ -51,7 +51,7 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.
 - Files aren't scanned for viruses. Download only what you expected.
 - A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.
-- Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
+- Each company has a limit for chat files. The space used is in [Settings > App and features](/app/settings/app), under **Team chat**. When it is full, messages still work.
 
 ## Answer, name and react
 

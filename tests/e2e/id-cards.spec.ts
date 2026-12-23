@@ -126,7 +126,7 @@ test("a worker's card is made from their picture, shown on the phone and checked
   await expectNoHorizontalScroll(page);
   await many.getByRole("button", { name: "Make 1 card" }).click();
   await expect(many.getByRole("status")).toContainText("1 card made", NAV);
-  await page.goto(`/app/people/${yusuf}`);
+  await page.goto(`/app/people/${yusuf}?tab=documents`);
   await expect(shown(page, "id-card-preview").getByTestId("id-card-front")).toContainText(
     "Yusuf Bello",
     NAV,
@@ -206,7 +206,7 @@ test("somebody who doesn't use the app gets a card with a picture taken for it",
   await expect(page.getByRole("main")).toContainText("HR can take a picture of you", NAV);
   await expectNoHorizontalScroll(page);
 
-  await page.goto(`/app/people/${aisha}`);
+  await page.goto(`/app/people/${aisha}?tab=documents`);
   const give = shown(page, "give-id-card-notice");
   await give.getByRole("checkbox").check();
   await give.getByRole("button", { name: "Record that I gave it" }).click();

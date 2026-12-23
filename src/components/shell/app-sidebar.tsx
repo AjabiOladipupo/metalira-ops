@@ -21,7 +21,7 @@ export function AppSidebar({ nav, planCard }: { nav: React.ReactNode; planCard: 
 
 /**
  * The company's subscription (slice 9.4): the plan and one short line about it. `planName` is
- * undefined while it loads; `href` links billing readers to Settings > Subscription.
+ * undefined while it loads; `href` links billing readers to Settings > Your Metalira plan.
  */
 export function PlanCard({
   planName,

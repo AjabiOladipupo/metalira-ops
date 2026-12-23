@@ -16,7 +16,7 @@ async function NewOffice() {
   return (
     <>
       <PageHeader
-        back={{ href: "/app/settings/company#head-office", label: "Company" }}
+        back={{ href: "/app/settings/company#head-office", label: "Company details" }}
         eyebrow={say("Your {offices}")}
         title={say("Add {a branch office}")}
         description={

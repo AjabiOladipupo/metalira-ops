@@ -131,7 +131,7 @@ export function subscriptionRefusal(error: unknown): string | null {
       ) {
         return typeof message === "string" && message
           ? message
-          : "Paused until the subscription is paid. An owner can pay on Settings > Subscription.";
+          : "Paused until the subscription is paid. An owner can pay on Settings > Your Metalira plan.";
       }
       current = (current as { cause?: unknown }).cause;
     } else {

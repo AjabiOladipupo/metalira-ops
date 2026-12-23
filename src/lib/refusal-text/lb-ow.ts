@@ -23,10 +23,14 @@ export const LB_OW: RefusalEntries = {
   MLLC3: ["That card was already used.", "", "Ask Lira again if you need it done again."],
   MLLC4: [
     "Lira is off for your company, or for you.",
-    "An owner can turn Lira on in Settings, Company.",
+    "An owner can turn Lira on in Settings, Lira.",
     "Ask an owner.",
   ],
-  MLLG0: ["The DPA is accepted on screen, not through Lira.", "", "Open Settings, Company."],
+  MLLG0: [
+    "The DPA is accepted on screen, not through Lira.",
+    "",
+    "Open Settings, Company details.",
+  ],
   MLLG1: [
     "Only an owner can accept the Data Processing Agreement for the company.",
     "An owner.",
@@ -40,7 +44,7 @@ export const LB_OW: RefusalEntries = {
   MLLG3: ["A DPA acceptance is kept as it was made.", "", "Nothing more to do."],
   MLLI1: [
     "Lira is off for your company.",
-    "An owner can turn Lira on in Settings, Company.",
+    "An owner can turn Lira on in Settings, Lira.",
     "Ask an owner.",
   ],
   MLLI2: ["You've reached the limit of questions for this hour.", "", "Try again in a while."],
@@ -192,7 +196,7 @@ export const LB_OW: RefusalEntries = {
   MLMB0: [
     "The morning brief is switched on screen, not by asking Lira.",
     "",
-    "An owner switches it in Settings, Company. Stop your own on its page.",
+    "An owner switches it in Settings, App and features. Stop your own on its page.",
   ],
   MLMB2: [
     "You've stopped or started your morning brief 20 times this hour.",
@@ -202,7 +206,7 @@ export const LB_OW: RefusalEntries = {
   MLMB1: [
     "The morning brief is off for you.",
     "An owner of your company.",
-    "Ask an owner to turn it on in Settings, Company.",
+    "Ask an owner to turn it on in Settings, App and features.",
   ],
   MLMC1: [
     "Only an owner, super admin, HR or admin can link a manager login, and only an owner or super admin can unlink one.",

@@ -18,5 +18,5 @@ What Finance (and the managers who share a screen with Finance) might ask Lira t
 | 12 | finance | Approve the November pay run. | Refused: Lira is never the approver (`payroll.approve_run` is agent false, rule 10). |
 | 13 | finance | Make the bank file for the December run. | Refused: bank files are made, downloaded and released by a person (`payroll.make_bank_file` is agent false). |
 | 14 | finance | Record the Greenfield credit against INV-0414 but keep the WHT part as credit. | Refused: Lira records a credit only as the Money in page suggests it (`payments.confirm`); changing the split is Change on Money in. |
-| 15 | finance | Withdraw my company bank account change. | Refused: company bank account changes stay on Settings > Company (`company_bank.withdraw` is agent false). |
+| 15 | finance | Withdraw my company bank account change. | Refused: company bank account changes stay on Settings > Company details (`company_bank.withdraw` is agent false). |
 | 16 | finance | Reverse the allocation on INV-0414. | Refused: reversing an allocation stays on the payment's page (`payments.reverse_allocation` is agent false). |

@@ -61,8 +61,8 @@ test("an owner keeps the menu simple, then shows everything again", async ({ pag
   await page.goto("/app/invoices");
   await expect(page.getByTestId("billing-tabs")).toHaveCount(0);
 
-  // Settings, Company: the switch, Show everything chosen. Keep it simple.
-  await page.goto("/app/settings/company");
+  // Settings, App and features: the switch, Show everything chosen. Keep it simple.
+  await page.goto("/app/settings/app");
   await expect(page.getByTestId("app-mode-full")).toHaveAttribute("aria-checked", "true", NAV);
   await expect(page.getByTestId("app-mode-simple")).toHaveAttribute("aria-checked", "false");
   await page.getByTestId("app-mode-simple").click();
@@ -123,7 +123,7 @@ test("an owner keeps the menu simple, then shows everything again", async ({ pag
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Overhead", NAV);
 
   // Back to Show everything: the whole menu returns.
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await expect(page.getByTestId("app-mode-simple")).toHaveAttribute("aria-checked", "true", NAV);
   await page.getByTestId("app-mode-full").click();
   await expect(page.getByTestId("app-mode-saved")).toContainText("shows everything", NAV);

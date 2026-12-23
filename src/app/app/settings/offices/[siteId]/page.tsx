@@ -70,7 +70,7 @@ async function OfficePage({
     Boolean,
   );
   const back = hasAnyPack(ctx.access, ["owner", "super_admin", "admin"])
-    ? { href: "/app/settings/company#head-office", label: "Company" }
+    ? { href: "/app/settings/company#head-office", label: "Company details" }
     : hasOnlyPacks(ctx.access, ["hr"])
       ? { href: "/app/roster", label: "Rota" }
       : { href: "/app/settings/offices", label: say("Your {offices}") };

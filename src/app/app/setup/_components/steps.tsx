@@ -308,7 +308,7 @@ export async function ReadyStep() {
             </Button>
           ) : null}
           <Button asChild variant="outline" className="h-11 rounded-lg px-4">
-            <Link href="/app/settings/company">Company settings</Link>
+            <Link href="/app/settings/company">Company details</Link>
           </Button>
         </div>
       </div>

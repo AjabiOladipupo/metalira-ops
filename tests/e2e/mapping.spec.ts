@@ -156,7 +156,7 @@ test("HR maps and remaps employees from the People list", async ({ browser }) =>
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("2 employees · 1 not fully mapped");
   const kunleRow = page.getByRole("row", { name: new RegExp(kunle.staffId) });
-  await expect(kunleRow).toContainText("Incomplete");
+  await expect(kunleRow).toContainText(/Not set: /);
   await expectNoHorizontalScroll(page);
 
   // --- Map Kunle: department, a worker as line manager, a site and a project ------------

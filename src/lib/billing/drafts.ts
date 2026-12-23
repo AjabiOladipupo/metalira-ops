@@ -630,14 +630,14 @@ export function computeDraft(
       code: "vat_registered_no_date",
       blocksPosting: false,
       message:
-        "Your company is VAT registered with no registration date. Add the date in Settings > Company so invoices before it carry no VAT.",
+        "Your company is VAT registered with no registration date. Add the date in Settings > Company details so invoices before it carry no VAT.",
     });
   }
   if (treatment === "standard" && !inputs.vatRateFound) {
     warnings.push({
       code: "no_vat_rate",
       blocksPosting: true,
-      message: "No VAT rate is in force on the issue date. Check Settings > Billing.",
+      message: "No VAT rate is in force on the issue date. Check Settings > Invoice settings.",
     });
   }
   if (!p.hasTin) {
@@ -645,7 +645,7 @@ export function computeDraft(
       code: "no_tin",
       blocksPosting: true,
       message:
-        "Your company has no TIN. Every invoice must print it: add it in Settings > Company before posting.",
+        "Your company has no TIN. Every invoice must print it: add it in Settings > Company details before posting.",
     });
   }
   if (p.billingContacts === 0 && p.opsContacts === 0) {

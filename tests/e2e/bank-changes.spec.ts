@@ -112,7 +112,7 @@ test("a bank change needs a second approver and applies 72 hours later", async (
 
   // --- HR (user A) raises the change ---------------------------------------------------
   const hrPage = await signedInPage(browser, hr);
-  await hrPage.goto(`/app/people/${workerId}`);
+  await hrPage.goto(`/app/people/${workerId}?tab=pay`);
   await expect(hrPage.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(hrPage.getByTestId("bank-account")).toHaveText("••••1234");
   const form = hrPage.getByRole("form", { name: "Change bank details" });
@@ -179,7 +179,7 @@ test("a bank change needs a second approver and applies 72 hours later", async (
   );
   await expect(onHold.getByTestId("bank-change-hold")).toContainText("Approved by Femi Adeyemi");
   await expect(onHold.getByRole("button", { name: "Stop this change" })).toBeVisible();
-  await hrPage.goto(`/app/people/${workerId}`);
+  await hrPage.goto(`/app/people/${workerId}?tab=pay`);
   await expect(hrPage.getByTestId("bank-account")).toHaveText("••••1234");
   await financePage.context().close();
 
@@ -188,7 +188,7 @@ test("a bank change needs a second approver and applies 72 hours later", async (
 
   // An operations manager sees the new account, masked, with no way to show it in full.
   const opsPage = await signedInPage(browser, ops);
-  await opsPage.goto(`/app/people/${workerId}`);
+  await opsPage.goto(`/app/people/${workerId}?tab=pay`);
   await expect(opsPage.getByTestId("bank-account")).toHaveText("••••9153", { timeout: 15_000 });
   await expect(opsPage.getByRole("button", { name: "Show account number" })).toHaveCount(0);
   await expectNoHorizontalScroll(opsPage);
@@ -246,7 +246,7 @@ test("a bank change in someone else's name is refused; a close match needs a rea
   expect(error).toBeNull();
 
   const hrPage = await signedInPage(browser, hr);
-  await hrPage.goto(`/app/people/${workerId}`);
+  await hrPage.goto(`/app/people/${workerId}?tab=pay`);
   const form = hrPage.getByRole("form", { name: "Change bank details" });
   const send = form.getByRole("button", { name: "Send for approval" });
 

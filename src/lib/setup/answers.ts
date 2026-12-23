@@ -200,7 +200,7 @@ export function industryAnswerFor(industry: string | null): SetupIndustry | null
 }
 
 /**
- * The kind of organisation now: the first-day answer, unless Settings > Company has since been
+ * The kind of organisation now: the first-day answer, unless Settings > Company details has since been
  * changed to something that answer doesn't cover (slice 12.1). The stored answers never change.
  */
 export function currentSetupIndustry(
@@ -278,7 +278,7 @@ export function describeSectionsOff(plan: SetupPlan, locked: readonly string[] =
     ...(!plan.sections.projects && !locked.includes("projects") ? ["Projects"] : []),
   ];
   if (off.length === 0) return "";
-  return `${andList(off)} ${off.length === 1 ? "is" : "are"} left off your menu. Turn ${off.length === 1 ? "it" : "them"} on any time in Settings, Company, under Modules.`;
+  return `${andList(off)} ${off.length === 1 ? "is" : "are"} left off your menu. Turn ${off.length === 1 ? "it" : "them"} on any time in Settings, App and features, under Modules.`;
 }
 
 /**

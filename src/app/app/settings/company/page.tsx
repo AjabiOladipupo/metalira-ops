@@ -1,155 +1,71 @@
-import { pageWords } from "@/server/identity/company-words";
-import { sayWith, suggestedWords, WORD_SETTERS } from "@/lib/words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { hasAnyPack, isOwner } from "@/lib/access";
-import { COMPANY_EXPORTERS } from "@/lib/data-export";
 import { PageHeader } from "@/components/page-header";
+import { hasAnyPack, isOwner } from "@/lib/access";
 import { planName } from "@/lib/company";
+import { COMPANY_EXPORTERS } from "@/lib/data-export";
 import { CUSTOMER_DPA, WORKER_PRIVACY_NOTICE, showsDraftBadge } from "@/lib/legal/documents";
-import { lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadCollectionRails } from "@/server/billing/collection-rails";
-import { loadAttendanceSettings } from "@/server/identity/attendance-settings";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
+import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { legalDocsApproved, legalDocumentApproved } from "@/server/legal/approved";
 import { loadDpaView } from "@/server/legal/dpa";
-import { liraConnected } from "@/server/lira/config";
-import { loadMonthUsage } from "@/server/lira/usage";
-import { workerLiraGate } from "@/server/lira/worker/config";
-import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
-import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
-import { loadProjectTools } from "@/server/projects/simple";
-import { fileSpace } from "@/server/chat/files";
-import { alertKey } from "@/server/alerts/keys";
-import {
-  loadAlertHours,
-  loadChatGroups,
-  loadChatGroupsPreview,
-  loadChatMode,
-  loadChatSwitchPreview,
-} from "@/server/chat/settings";
-import { loadCompanyBrief } from "@/server/brief/state";
-import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
-import { APP_MODE_SETTERS } from "@/lib/app-mode";
 
-import { AttendanceForm } from "../../_company/attendance-form";
-import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
+import { DataProtection } from "../../_company/data-protection";
 import { InvoicesForm } from "../../_company/invoices-form";
-import { AppModeForm } from "../../_company/app-mode-form";
-import { AlertHoursForm } from "../../_company/alert-hours-form";
-import { BriefForm } from "../../_company/brief-form";
-import { ChatForm } from "../../_company/chat-form";
-import { ChatGroupsForm } from "../../_company/chat-groups-form";
-import { LiraForm } from "../../_company/lira-form";
-import { ProjectToolsForm } from "../../_company/project-tools-form";
-import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { LogoForm } from "../../_company/logo-form";
-import { ModulesForm } from "../../_company/modules-form";
-import { SectionsForm } from "../../_company/sections-form";
-import { WordsForm } from "../../_company/words-form";
 import { PlanForm } from "../../_company/plan-form";
 import { RouteGate } from "../../_shell/slots";
 import { clientsPageContext } from "../../clients/_components/context";
+import { CompanyTabs } from "../_components/company-tabs";
+import { Section } from "../_components/section";
+import { MovedParts } from "./_components/moved-parts";
 import { OfficesCard } from "./_components/offices-card";
 
-export const metadata: Metadata = { title: "Company settings" };
+export const metadata: Metadata = { title: "Company details" };
 
-function Section({
-  id,
-  title,
-  description,
-  children,
-}: {
-  id: string;
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-5 border-t border-line pt-7">
-      <div className="flex flex-col gap-1">
-        <h2 id={id} className="m-0 type-h2">
-          {title}
-        </h2>
-        {description ? <p className="m-0 text-sm text-fg-muted">{description}</p> : null}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** The first moment of this month in Lagos (UTC+1, no daylight saving), for Lira's usage line. */
-function lagosMonthStart(): string {
-  return `${lagosToday().slice(0, 7)}-01T00:00:00+01:00`;
-}
-
-/** The setup wizard's forms on one page, each saved on its own. Owner and admin only. */
+/**
+ * Company details: who the company is, its offices, invoices, data protection and plan, each saved
+ * on its own. Owner and admin only. Slice 13.6 moved the rest to App and features, Attendance and
+ * Lira (src/lib/company-settings.ts); old links to those parts go on to them.
+ */
 async function CompanySettings() {
-  const words = await pageWords();
-  const say = sayWith(words);
-  const [company, logoUrl, session] = await Promise.all([
+  const [say, company, logoUrl, session] = await Promise.all([
+    pageSay(),
     getActiveCompany(),
     getActiveCompanyLogoUrl(),
     getPageSession(),
   ]);
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
-  const approved = legalDocsApproved();
-  const [
-    rails,
-    attendance,
-    offices,
-    ctx,
-    liraUsage,
-    dpa,
-    workerLira,
-    projectTools,
-    chatMode,
-    brief,
-  ] = await Promise.all([
+  const [rails, offices, ctx, dpa] = await Promise.all([
     loadCollectionRails(supabase, company.id, session.active.access),
-    loadAttendanceSettings(company.id),
     listOffices(supabase, company.id),
     clientsPageContext(),
-    loadMonthUsage(supabase, company.id, lagosMonthStart()),
     loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
-    loadWorkerLiraSettings(supabase, company.id),
-    loadProjectTools(supabase, company.id),
-    loadChatMode(supabase, company.id),
-    loadCompanyBrief(supabase, company.id),
   ]);
-  const ownsChat = isOwner(session.active.access);
-  const [mapped, chatPreview, chatSpace, chatGroups, chatGroupsPreview, alertHours] =
-    await Promise.all([
-      countPeopleAtSites(
-        supabase,
-        company.id,
-        offices.map((o) => o.id),
-        ctx.today,
-      ),
-      ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
-      // A line under the switch: the page opens without it.
-      fileSpace({ supabase, organisationId: company.id }).catch(() => null),
-      chatMode === "off" ? {} : loadChatGroups(supabase, company.id),
-      ownsChat && chatMode !== "off" ? loadChatGroupsPreview(supabase, company.id) : null,
-      // Slice 14.5: only while the server can send phone alerts.
-      chatMode === "everyone" && alertKey() ? loadAlertHours(supabase, company.id) : null,
-    ]);
+  const mapped = await countPeopleAtSites(
+    supabase,
+    company.id,
+    offices.map((o) => o.id),
+    ctx.today,
+  );
 
   return (
     <>
       <PageHeader
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
-        title="Company"
+        title="Company details"
         description={`${planName(company.plan)} plan · company code ${company.companyCode}`}
       />
+      <CompanyTabs current="/app/settings/company" />
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface p-5">
         <div className="flex flex-col gap-1">
@@ -218,131 +134,6 @@ async function CompanySettings() {
       ) : null}
 
       <Section
-        id="modules"
-        title="Modules"
-        description="Switch off the parts of the app your business doesn't use. Nothing is deleted, and turning a part back on shows everything again."
-      >
-        <ModulesForm
-          key={JSON.stringify(company.modules)}
-          modules={company.modules}
-          locked={company.modulesLocked}
-        />
-        <SectionsForm
-          key={`sections-${JSON.stringify(company.sections)}`}
-          sections={company.sections}
-          locked={company.modulesLocked}
-        />
-      </Section>
-
-      {/* Slice 12.5: own words, from fixed lists. */}
-      <Section
-        id="words"
-        title="Words"
-        description={
-          company.sections.billing
-            ? "What your screens and Lira call your own premises and your people. A client's site is still called a site. Emails, PDFs, help pages and notices keep the app's words."
-            : "What your screens and Lira call your premises and your people. Emails, PDFs, help pages and notices keep the app's words."
-        }
-      >
-        <WordsForm
-          key={company.id}
-          words={{ place: words.place, people: words.people }}
-          suggestion={company.sections.billing ? null : suggestedWords(company.industry)}
-          canChange={hasAnyPack(session.active.access, WORD_SETTERS)}
-        />
-      </Section>
-
-      <Section
-        id="app-mode"
-        title="How much of the app to show"
-        description={`Keep it simple gives a shorter menu: Costs and Stores are left out${company.sections.billing ? " and Ready to bill sits inside Invoices" : ""}. Show everything is the full menu. Nothing is deleted, locked or switched off, and a page you open by its link still works.`}
-      >
-        <AppModeForm
-          mode={company.appMode}
-          canSwitch={hasAnyPack(session.active.access, APP_MODE_SETTERS)}
-        />
-      </Section>
-
-      {company.sections.projects ? (
-        <Section
-          id="project-tools"
-          title="Project tools"
-          description={`Simple keeps a project to tasks${company.sections.billing ? ", stages and billing" : " and stages"}. Advanced adds targets, risks, budgets and two-person stage checks. Nothing is deleted when you switch.`}
-        >
-          <ProjectToolsForm
-            mode={projectTools}
-            canSwitch={hasAnyPack(session.active.access, PROJECT_TOOLS_SETTERS)}
-          />
-        </Section>
-      ) : null}
-
-      {/* Late and no-show rules belong to Shifts: hidden while it is switched off (slice 3.0). */}
-      {attendance && company.modules.shifts ? (
-        <Section
-          id="attendance"
-          title="Attendance"
-          description="When a clock-in counts as late, and when a missing one counts as a no-show."
-        >
-          <AttendanceForm settings={attendance} />
-        </Section>
-      ) : null}
-
-      <Section
-        id="team-chat"
-        title="Team chat"
-        description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in."
-      >
-        <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} space={chatSpace} />
-        {chatMode === "off" ? null : (
-          <ChatGroupsForm
-            key={chatMode}
-            groups={chatGroups}
-            canSwitch={ownsChat}
-            preview={chatGroupsPreview}
-          />
-        )}
-        {alertHours ? <AlertHoursForm {...alertHours} canChange={ownsChat} /> : null}
-      </Section>
-
-      <Section
-        id="morning-brief"
-        title="Morning brief"
-        description="Lira tells each person what their day looks like, on the days they work. The app puts it together from what each person can already see. No AI writes it, and it uses none of your Lira questions."
-      >
-        <BriefForm mode={brief.mode} time={brief.time} canSwitch={ownsChat} />
-      </Section>
-
-      <Section
-        id="lira"
-        title="Lira"
-        description="An assistant that answers managers' questions in plain English, with a link to the screen that shows the full answer."
-      >
-        <LiraForm
-          enabled={company.liraEnabled}
-          canSwitch={isOwner(session.active.access)}
-          connected={liraConnected()}
-          usage={liraUsage}
-        />
-        <WorkerLiraForm
-          enabled={workerLira.enabled}
-          dailyCap={workerLira.dailyCap}
-          canSwitch={isOwner(session.active.access)}
-          waiting={
-            [
-              // Slice AP.3 re-review L-a: worker Lira needs Lira on for the company.
-              !company.liraEnabled || company.modulesLocked.includes("lira")
-                ? "Needs Lira on for the company."
-                : null,
-              workerLiraWaitingMessage(workerLiraGate()),
-            ]
-              .filter(Boolean)
-              .join(" ") || null
-          }
-          usage={workerLira.usage}
-        />
-      </Section>
-
-      <Section
         id="data-protection"
         title="Data protection"
         description="Metalira keeps and processes your company's data for you under a Data Processing Agreement. Your company decides what is recorded and why."
@@ -350,7 +141,7 @@ async function CompanySettings() {
         <DataProtection
           state={dpa.state}
           version={dpa.version}
-          draft={showsDraftBadge(CUSTOMER_DPA, approved)}
+          draft={showsDraftBadge(CUSTOMER_DPA, legalDocsApproved())}
           canAccept={isOwner(session.active.access)}
           acceptances={dpa.acceptances}
           dpaHref={CUSTOMER_DPA.path}
@@ -358,7 +149,11 @@ async function CompanySettings() {
         />
       </Section>
 
-      <Section id="plan" title="Plan">
+      <Section
+        id="plan"
+        title="Plan"
+        description="What you expect to use, for setting up. What you pay for is on Your Metalira plan."
+      >
         <PlanForm mode="settings" plan={company.plan} expectedWorkers={company.expectedWorkers} />
       </Section>
 
@@ -382,6 +177,7 @@ async function CompanySettings() {
 export default function Page() {
   return (
     <RouteGate href="/app/settings/company">
+      <MovedParts />
       <CompanySettings />
     </RouteGate>
   );

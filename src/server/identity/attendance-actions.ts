@@ -15,7 +15,7 @@ import { formFields } from "./schemas";
 const FORBIDDEN = "Only an owner or an admin can change company settings.";
 const FAILED = "That was not saved. Try again in a minute.";
 
-/** Settings -> Company -> Attendance: save the grace period and the no-show time. */
+/** Settings > Attendance: save the grace period and the no-show time. */
 export async function saveAttendance(
   _prev: CompanyFormState,
   formData: FormData,
@@ -45,7 +45,7 @@ export async function saveAttendance(
     );
     return { ok: false, status: 500, formError: FAILED, values };
   }
-  revalidatePath("/app/settings/company");
+  revalidatePath("/app/settings/attendance-rules");
   return { ok: true, status: 200, message: "Saved" };
 }
 
@@ -54,7 +54,7 @@ export type AttendanceFormState =
   (NonNullable<CompanyFormState> & { effect?: AttendanceEffectView }) | null;
 
 /**
- * Settings -> Company -> Attendance in two presses (slice 11.12, Phase 11 R17): the first
+ * Settings > Attendance in two presses (slice 11.12, Phase 11 R17): the first
  * (`intent` not "save") shows what the minutes would have done to the last released payroll
  * period, writing nothing; the second saves exactly as `saveAttendance` does. The two presses are
  * a convenience, not a gate: a hand-made request with `intent=save` saves without a preview, as

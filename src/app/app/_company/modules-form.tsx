@@ -17,7 +17,7 @@ import { saveModules } from "@/server/identity/company-actions";
 import { keepForm } from "@/lib/keep-form";
 
 /**
- * Settings > Company > Modules (slice 3.0): one switch per part of the app with one plain
+ * Settings > App and features > Modules (slice 3.0): one switch per part of the app with one plain
  * sentence each. Turning a part off asks for confirmation first and says that nothing is
  * deleted. The server checks the same rules again (payroll and shifts need people). The page
  * keys this form on the saved switches, so a successful save starts it afresh.

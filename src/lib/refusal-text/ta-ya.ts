@@ -252,11 +252,11 @@ export const TA_YA: RefusalEntries = {
   MLWL0: [
     "Lira for workers is switched on screen, not through Lira, and a worker's choice is their own.",
     "",
-    "Use Settings, Company, Lira, or the worker's Me screen.",
+    "Use Settings, Lira, or the worker's Me screen.",
   ],
   MLWL1: [
     "Lira for workers is off for your company.",
-    "An owner can turn it on in Settings, Company, Lira.",
+    "An owner can turn it on in Settings, Lira.",
     "Ask an owner.",
   ],
   MLWL2: ["You've asked 5 questions today.", "", "Try again tomorrow."],
@@ -264,7 +264,7 @@ export const TA_YA: RefusalEntries = {
   MLWL4: ["Your company's workers have used today's Lira questions.", "", "Try again tomorrow."],
   MLWL5: [
     "Lira for workers isn't on your company's plan.",
-    "An owner can choose another plan on Settings, Subscription.",
+    "An owner can choose another plan on Settings, Your Metalira plan.",
     "Ask an owner.",
   ],
   MLWL6: ["You switched Lira off.", "", "Turn it on in Me, then Lira."],
@@ -289,7 +289,7 @@ export const TA_YA: RefusalEntries = {
   MLWO0: [
     "Your company's own words are changed in Settings, not through Lira.",
     "An owner, a super admin or an admin.",
-    "Open Settings, Company and choose your words under Words.",
+    "Open Settings, App and features and choose your words under Words.",
   ],
   MLYA1: [
     "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",

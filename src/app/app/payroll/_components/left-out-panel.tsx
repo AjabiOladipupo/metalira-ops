@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { personHref } from "@/lib/person-tabs";
 import { formatDate } from "@/lib/dates";
 import {
   leftOutDaysText,
@@ -44,7 +45,7 @@ export function LeftOutPanel({
             <li key={p.workerId} className="flex flex-col gap-0.5 break-words">
               <span>
                 {linkPeople ? (
-                  <Link href={`/app/people/${p.workerId}#paid-here`}>{p.name}</Link>
+                  <Link href={personHref(p.workerId, "paid-here")}>{p.name}</Link>
                 ) : (
                   <span className="font-medium">{p.name}</span>
                 )}{" "}
@@ -103,7 +104,7 @@ export function BroughtBackPanel({
           <li key={p.workerId} className="flex flex-col gap-0.5 break-words">
             <span>
               {linkPeople ? (
-                <Link href={`/app/people/${p.workerId}#paid-here`}>{p.name}</Link>
+                <Link href={personHref(p.workerId, "paid-here")}>{p.name}</Link>
               ) : (
                 <span className="font-medium">{p.name}</span>
               )}{" "}

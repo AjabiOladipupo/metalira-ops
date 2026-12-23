@@ -339,7 +339,7 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await pickStartAnswer(page, "Yes", { group: "Do you run payroll here?" });
   // The screen says what stays off, and where to turn it on.
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
-    "This turns on 3 parts: Shifts, People and Payroll. Billing and Projects are left off your menu. Turn them on any time in Settings, Company, under Modules.",
+    "This turns on 3 parts: Shifts, People and Payroll. Billing and Projects are left off your menu. Turn them on any time in Settings, App and features, under Modules.",
   );
   await noClientWord();
   await expectNoHorizontalScroll(page);
@@ -384,7 +384,7 @@ test("a shop answers no, reaches its first branch without the word client, and c
   });
 
   // The way back is where the first-day screen said it is.
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   const form = page.getByTestId("sections-form").filter({ visible: true });
   await expect(form).toBeVisible(NAV);
   const save = form.getByRole("button", { name: "Save parts of the app" });

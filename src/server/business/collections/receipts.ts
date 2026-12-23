@@ -762,7 +762,7 @@ export async function previewSendReceipt(
         label: "Copy and replies",
         after: r.ccInvoiceEmail
           ? "Your invoice email"
-          : "None: add an invoice email in Settings > Company",
+          : "None: add an invoice email in Settings > Company details",
       },
       { label: "Attachment", after: receiptFileName(plan.number) },
     ],

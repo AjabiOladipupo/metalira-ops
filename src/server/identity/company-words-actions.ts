@@ -10,7 +10,7 @@ import { setCompanyWordsSpec } from "./company-words-spec";
 import { MutationError, mutate } from "./mutate";
 
 /**
- * Server Action for slice 12.5: Settings > Company > Words. Goes through `mutate()` with the
+ * Server Action for slice 12.5: Settings > App and features > Words. Goes through `mutate()` with the
  * spec's Zod schema, roles (owner, super admin, admin) and Settings area; the database checks again
  * and audits. The log carries an error summary only.
  */

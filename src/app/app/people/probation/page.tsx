@@ -1,3 +1,4 @@
+import { personHref } from "@/lib/person-tabs";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -33,7 +34,7 @@ function Row({ row, today }: { row: ProbationView; today: string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-line px-4 py-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <Link href={`/app/people/${row.workerId}#probation`} className="font-semibold">
+        <Link href={personHref(row.workerId, "probation")} className="font-semibold">
           {row.name}
         </Link>
         <span className="text-sm text-fg-muted">

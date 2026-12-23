@@ -46,11 +46,13 @@ function ctx(
 
 const ALL_OFF: Modules = { shifts: false, people: false, payroll: false };
 
+/** Slice 13.6: its page goes with Shifts, but who is offered the read is SITE_STAFF_READS' alone, as before. */
+const NOT_BY_SCREEN = "company.attendance_settings";
+
 /** The parts a read belongs to: its screen's, and READ_MODULE's. */
 function partsOf(name: string): string[] {
-  return [moduleForHref(LIRA_LINKS[name]!.href), READ_MODULE[name]].filter(
-    (p): p is NonNullable<typeof p> => Boolean(p),
-  );
+  const screen = name === NOT_BY_SCREEN ? null : moduleForHref(LIRA_LINKS[name]!.href);
+  return [screen, READ_MODULE[name]].filter((p): p is NonNullable<typeof p> => Boolean(p));
 }
 
 function withRead(name: string, read: Capability["read"]): Capability {
@@ -153,7 +155,7 @@ describe("every agent read has a screen", () => {
       "wht.summary",
       "payments.short_explain",
       "work.unlogged",
-      // Role parity owner and admin: Settings > Company and Settings > Team belong to no part.
+      // Role parity owner and admin: Settings > Company details and Settings > Team belong to no part.
       "company.profile",
       "company.managers",
       // L2.12 downloads: Reports belongs to no part; each file's sections check their own parts.

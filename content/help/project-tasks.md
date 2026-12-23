@@ -7,7 +7,7 @@ order: 3
 roles: owner, super_admin, admin, ops_manager
 industries: all
 screens: /app/projects, /app/projects/new, /app/projects/[id], /app/projects/[id]/tasks/[taskId], /app/my-tasks
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 Projects suit work like a deep clean, a fit-out or a site handover.
 
@@ -40,4 +40,4 @@ Use the filters to see one status, manager or client. For finished work, set **S
 
 For a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount in [Ready to bill](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.
 
-Owners and super admins can switch the company's project tools between Simple and Advanced in [Settings > Company](/app/settings/company).
+Owners and super admins can switch the company's project tools between Simple and Advanced in [Settings > App and features](/app/settings/app).

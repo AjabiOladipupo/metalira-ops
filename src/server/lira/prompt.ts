@@ -88,7 +88,7 @@ export function liraInstructions({
       : []),
     ...(off.length > 0
       ? [
-          `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off and that an owner or admin can turn it on in Settings > Company > Modules.`,
+          `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off and that an owner or admin can turn it on in Settings > App and features > Modules.`,
         ]
       : []),
     ...(locked.length > 0

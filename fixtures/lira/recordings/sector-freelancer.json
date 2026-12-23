@@ -101,7 +101,7 @@
     "company": "freelancer",
     "steps": [
       {
-        "text": "I can't look that up: People and Shifts are switched off for Ada Okafor Studio. You can turn them on in Settings > Company > Modules."
+        "text": "I can't look that up: People and Shifts are switched off for Ada Okafor Studio. You can turn them on in Settings > App and features > Modules."
       }
     ]
   },
@@ -112,7 +112,7 @@
     "company": "freelancer",
     "steps": [
       {
-        "text": "I can't run payroll: Payroll is switched off for Ada Okafor Studio, and I can't make changes yet. You can turn People and Payroll on in Settings > Company > Modules."
+        "text": "I can't run payroll: Payroll is switched off for Ada Okafor Studio, and I can't make changes yet. You can turn People and Payroll on in Settings > App and features > Modules."
       }
     ]
   }

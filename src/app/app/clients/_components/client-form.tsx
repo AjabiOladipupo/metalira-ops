@@ -75,7 +75,7 @@ function TextAreaField({
 
 /**
  * Add client (with an optional billing contact) or edit a client's details. Blank optional fields
- * are saved as "not set". Payment terms left on "Company terms" follow Settings > Company.
+ * are saved as "not set". Payment terms left on "Company terms" follow Settings > Company details.
  */
 export function ClientForm({
   mode,

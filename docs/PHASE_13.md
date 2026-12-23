@@ -311,11 +311,125 @@ choose Keep it simple: Money overview stays, Costs and Stores leave the menu. Op
 One "Add or invite" menu for Onboard, Details and Invite, with a line under each. A site on the Add person form. "Not set: site, manager"
 instead of "Mapping incomplete". Tabs on the person page: Overview, Pay and bank, Time and leave, Documents, More. **Reviews:** security.
 
+#### What 13.5 built
+
+No migration, no permission or refusal changed, nothing removed. Every page and address from before still works.
+
+| Where | Before | Now |
+| --- | --- | --- |
+| People, top right | Import, Onboard, Details, Invite and Add employee, side by side | One **Add or invite** menu, each way in with a line on when to use it. Certificates and ID cards keep their buttons |
+| Add employee | No place asked, so everyone was saved twice | It asks for the site (in the company's own word) and says the day they start there |
+| People and a person's page | "Incomplete", "Not mapped yet" | "Not set: branch, line manager", which opens the mapping panel at the first empty box |
+| A person's page | About 18 sections in one long page | Overview, Pay and bank, Time and leave, Documents, More |
+
+**Add or invite** (`src/lib/add-people.ts`), only what the role may open:
+
+| Way in | Who has it |
+| --- | --- |
+| Add one person; Invite to the worker app | Owner, super admin, admin, HR |
+| Import a list; Onboard someone new; Ask for missing details | Owner, super admin, HR |
+| Invite a manager (Settings > Team) | Owner, super admin, admin |
+
+**Adding someone at a site.** The person is added, then put there by the mapping panel's own save (`saveMapping`): same roles, refusals, audit row and
+line manager email, and the same start day: the day after, or their start date if later. Trial note 2 (a first place starting today) touches pay and isn't changed.
+- A site that isn't offered (archived, or a client's while billing is off) is refused on the form, before anyone is added.
+- If the save is refused after that, the form can't be sent again without adding them twice, so their page opens with "Added, but not put at a branch"
+  and a link. The likely case: someone paid by the day or hour, at a place where people don't clock in (12.9).
+
+**The tabs** (`src/lib/person-tabs.ts`, `_components/person-panels.tsx`)
+
+| Tab | Sections |
+| --- | --- |
+| Overview | Ask for their details, requests from them, probation, job and mapping, identity and contact, next of kin |
+| Pay and bank | Pay, paid through Metalira, tax and reliefs, bank details, tax and pension |
+| Time and leave | Leave (was inside the HR file), clocking in, manager clock-in, rotation |
+| Documents | Certificates, ID card |
+| More | HR file, phone sign-in, their data, end employment |
+
+- A tab shows only when the viewer has something in it: a line manager has no Pay and bank, an operations manager has no More. Each section still
+  checks its own roles and areas. `tests/unit/people/person-tabs.test.ts` compares the tab rules with the sections' own lists.
+- The server reads only the open tab. Bank changes, the HR file and sign-in are no longer read to show Overview.
+- A tab already opened stays on the page, hidden, so a half-filled form is still there on return. No warning is needed. A bank number, NIN or
+  RSA PIN someone chose to Show isn't kept: it is masked again once its tab or the page is left, and showing it again is logged again.
+- **Old links:** the browser doesn't send the part after `#`, so the page opens the right tab once loaded (`#bank`, `#hr-file`, Lira's
+  `#query-draft=…`, which still never reaches the server). Links the app makes name the tab, so they open at once: use `personHref(id, "bank")`.
+- **A new section needs a row in `PERSON_SECTIONS`**, and in `personTabsFor` if its roles are new. The unit test fails without the first.
+
+**Claude defaults under the owner's delegation (23 Dec 2026):**
+1. "Invite a manager" is in the menu.
+2. Probation is on Overview, because it can be waiting for a decision; ending employment is under More.
+3. The Add form shows the day the place starts and doesn't offer a choice: the mapping has none today.
+4. Projects aren't on the Add form. The hint says to choose them on People.
+
+**How to check:** People > Add or invite. Add someone with a branch, then follow "Not set" on their page. Open a person, half fill a query under More, look at
+another tab and come back. Open an old link, such as `/app/people/<id>#bank`.
+
 ### 13.6 Home, invoices, contracts, settings (medium)
 
 One checklist open at a time, others one line each; a "payments to match" row on Home. One "New invoice" button over the routes that exist
 today. A draft contract leads with its next unfinished part; expert fields under "More". Company settings split into Company details, App and
 features, Attendance, Lira; "Invoice settings" and "Your Metalira plan". Home offers to turn on Lira (off until the owner says yes).
+
+**What 13.6 built** (23 Dec 2026, branch `slice/13-6-home-settings`, on top of 12.8). No migration, no permission, check or default changed.
+
+- **Home, one checklist at a time.** "Set up your company", "Get ready to bill" and "Get ready for payroll" are one group: the first one Home has is
+  open, the others are a line each with "2 of 5 done". Opening one closes the others (native `<details>`, so it works without script).
+- **Home, "Payments to match"** in "Needs you today", the bell and the morning brief: "₦417,780 · 3 payments into your bank account to match to
+  invoices." It counts and adds up the credits Money in lists under Suggested and Not matched, and its button opens the tab that holds them. Only for the
+  owner, super admins and Finance with Money in shown, the people Money in lists those lines to. The morning email leaves it out and says Home has it.
+- **Invoices, one "New invoice" button** (`src/lib/billing/new-invoice.ts`). Each way says when to use it:
+
+  | Way | Shown when |
+  | --- | --- |
+  | From approved work | They draft invoices and open Ready to bill |
+  | Deposit invoice | A services company |
+  | Final invoice, less a deposit | A services company that has posted a deposit; it opens Ready to bill, and the deposit comes off on the draft |
+  | A finished job | There is a live per-job contract. One: straight to the job form. Several: Clients |
+  | A finished project stage | They run projects and there is a client's project |
+  | A cost to pass on | They log costs, and the menu has Costs (not in Simple) |
+
+  An admin reads invoices and drafts none, so has no such button; the way to Ready to bill stays for them.
+- **Contracts.** A draft leads with what is left, one button to the form that does it, "5 of 8 ready to activate" and "See the whole list" (the activate
+  page). The order is Home's own from 13.1, now one function (`nextActivationCheck`). It stays off a tab that has its own part to finish. "Activate contract"
+  is that button once nothing is left.
+- **"More"** (`src/components/more-fields.tsx`), closed: on the contract form the reference, payment terms and service level; on a rate line the overtime
+  multiplier, service type and WHT, with their values on the closed line ("More: Services, WHT 2%"); on a draft contract's page VAT treatment, withholding tax,
+  rebilled costs and service level. It opens when one of them is filled in or refused, every time it is refused. The fields stay in the form: sent and
+  checked as before.
+- **Settings.** The Company page is four, joined by tabs, for the same people as before (owner, super admin, admin, with Settings shown):
+
+  | Page | Address | Holds |
+  | --- | --- | --- |
+  | Company details | `/app/settings/company` | Company code, business details, head office, invoices and payments, data protection, plan, data and export |
+  | App and features | `/app/settings/app` | Modules, words, how much of the app to show, project tools, team chat, morning brief |
+  | Attendance | `/app/settings/attendance-rules` | The late and no-show minutes, only while Shifts is on, and a link to Who clocks in |
+  | Lira | `/app/settings/lira` | Lira for managers, Lira for workers |
+
+  "Billing" is "Invoice settings" and "Subscription" is "Your Metalira plan", at their old addresses. An old link with an anchor
+  (`/app/settings/company#modules`) goes on to the same part on its new page (`src/lib/company-settings.ts`). Links, refusals, help, emails and Lira's answers
+  and links use the new names; a test refuses the old ones.
+- **Home offers Lira** to an owner whose company has it off: what it is, the same three points as beside the switch (what it reads, what it never sees, the
+  lawyer's own line on where questions go) and "Open the Lira setting". It switches nothing on. Not shown while no model is connected, or while Metalira
+  support locked or paused Lira.
+
+Choices made under the owner's delegation (23 Dec 2026):
+
+1. "Not now" on the Lira card is remembered in that browser only, as an announcement is; keeping it across devices needs a small migration.
+2. The late minutes have their own address because `/app/settings/attendance` is "Who clocks in" (12.9), which HR and operations managers open too.
+3. Lira's read of the late minutes is offered to the same companies as before; its link shows only while Shifts is on.
+4. Payment terms count as a rarer field (a contract follows the client's); the VAT tick stays in view, because it changes every invoice.
+5. The headcount form is unchanged: every field on it decides the rota or the price.
+6. "Plan" on Company details now says it is for setting up, and that paying is on Your Metalira plan.
+7. The database's own sentences still say "Settings > Subscription" in a few places; the app shows its own wording for each of those refusals.
+
+**Review fixes** (security and money look, 23 Dec 2026; no High or Medium, four Lows on wording, all fixed): a blank WHT box says the usual rate that will be saved
+("WHT 2% (usual)"); the closed "More" on a contract names the payment terms that will apply; a deposit says "Any VAT is charged on it now"; the Lira points
+add that crew supervisors can ask about their own crew, where that is on. From the pictures: an old link shows the part it names, not only its page, and the
+New invoice menu keeps a margin on a phone.
+
+How to check on the preview (390px and 1440px): a new company that sends invoices and runs payroll, with a client and a person added, shows the three
+checklists; open each. Import a bank statement and look at Home as Finance, then as an operations manager. Open New invoice as Finance. Open a draft contract, then
+Add contract: type 400 as the coverage target, close More and save. Open `/app/settings/company#lira`. As an owner with Lira off, look at the end of Home.
 
 ### 13.7 Rota before rates are agreed (large)
 

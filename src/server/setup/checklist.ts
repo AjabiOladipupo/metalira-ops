@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { activationFixLink, type ActivationCode } from "@/lib/activation";
+import { activationFixLink, nextActivationCheck } from "@/lib/activation";
 import { billingOff, companyOffBy, hasAnyPack, type Access } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
@@ -59,7 +59,7 @@ export interface ChecklistContext {
 
 /**
  * The company's answers (the latest row), or null for a company that never answered. The kind of
- * organisation follows Settings > Company when that was changed since (slice 12.1).
+ * organisation follows Settings > Company details when that was changed since (slice 12.1).
  */
 export async function loadSetupAnswers(
   supabase: Client,
@@ -142,21 +142,6 @@ async function countNotInvited(supabase: Client, organisationId: string): Promis
 }
 
 /**
- * The activation checks in the order a new company meets them: who it needs, what it charges, then
- * the rest (slice 13.1).
- */
-const NEEDS_ORDER: readonly ActivationCode[] = [
-  "MLCT6",
-  "MLCT4",
-  "MLCT5",
-  "MLCT9",
-  "MLCT3",
-  "MLCT8",
-  "MLCT2",
-  "MLCT7",
-];
-
-/**
  * What stands between this company and a roster with shifts to fill, while it has no open post: the
  * first unfinished part of its draft contract (from the activate page's own checks), or, with
  * Clients and billing off or only an office set up, a post at the office.
@@ -217,17 +202,14 @@ async function loadNeedsStep(
   if (draft) {
     const base = `/app/clients/${draft.client_id}/contracts/${draft.id}`;
     const loaded = await loadActivationPlan(supabase, organisationId, draft.id);
-    const open = loaded?.plan.checks.filter((c) => !c.ok) ?? [];
-    for (const code of NEEDS_ORDER) {
-      const check = open.find((c) => c.code === code);
-      const fix = check && activationFixLink(code, draft.client_id, draft.id);
-      if (fix) {
-        return {
-          kind: "contract",
-          detail: `Left on your contract: ${check.messages[0] ?? check.label}`,
-          href: fix.href,
-        };
-      }
+    const check = loaded ? nextActivationCheck(loaded.plan) : null;
+    const fix = check && activationFixLink(check.code, draft.client_id, draft.id);
+    if (fix) {
+      return {
+        kind: "contract",
+        detail: `Left on your contract: ${check.messages[0] ?? check.label}`,
+        href: fix.href,
+      };
     }
     return {
       kind: "contract",

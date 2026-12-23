@@ -26,10 +26,11 @@ import { MANAGER_ROLES, ROLE_LABELS, isRole, type ManagerRole, type Role } from 
 import {
   encodeLineManager,
   fullName,
-  isMapped,
+  missingPlaces,
   WORKER_CATEGORY_OPTIONS,
   type EmploymentType,
   type LineManagerRef,
+  type MissingPlace,
   type PayType,
   type WorkerCategory,
 } from "@/lib/people";
@@ -275,7 +276,8 @@ export interface PeopleRow {
   projectNames: string[];
   /** The first day of site or project changes saved for later (the next shift), if any. */
   changesFrom: string | null;
-  mapped: boolean;
+  /** What is still not set of department, site and line manager; none when fully mapped. */
+  missing: MissingPlace[];
   status: Database["public"]["Enums"]["worker_status"];
   employmentType: EmploymentType;
   startDate: string;
@@ -512,7 +514,7 @@ export async function loadPeopleDirectory(
       projectIds,
       projectNames: projectIds.map((id) => projects.get(id) ?? "Project").sort(),
       changesFrom: later.sort()[0] ?? null,
-      mapped: isMapped({
+      missing: missingPlaces({
         departmentId: w.department_id,
         hasLineManager: Boolean(w.line_manager_worker_id || w.line_manager_membership_id),
         siteIds,
@@ -547,7 +549,7 @@ export async function loadPeopleDirectory(
   return {
     rows,
     activeCount: all.length,
-    unmappedCount: all.filter((r) => !r.mapped).length,
+    unmappedCount: all.filter((r) => r.missing.length > 0).length,
     noDepartmentCount: all.filter((r) => r.departmentId === null).length,
     departments: departments
       .map((d) => ({
@@ -903,7 +905,8 @@ export interface WorkerProfile {
   usualWorkDays: number[] | null;
   siteNames: string[];
   projectNames: string[];
-  mapped: boolean;
+  /** What is still not set of department, site and line manager; none when fully mapped. */
+  missing: MissingPlace[];
   /** Pay versions, oldest first. Empty when the caller's role sees no pay (only owner, hr, finance see it). */
   payRates: PayRateVersion[];
 }
@@ -1128,7 +1131,7 @@ export async function loadWorkerProfile(
     projectNames: unique(assignments.map((a) => a.project_id))
       .map((id) => projects.get(id) ?? "Project")
       .sort(),
-    mapped: isMapped({
+    missing: missingPlaces({
       departmentId: w.department_id,
       hasLineManager: lineManager !== null,
       siteIds,

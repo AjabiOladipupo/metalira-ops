@@ -31,7 +31,7 @@ import { liraTestDeps } from "./test-model";
 
 export type SetLiraResult = { ok: true; enabled: boolean } | { ok: false; message: string };
 
-/** Settings > Company > Lira: the owner turns Lira on or off for the company. */
+/** Settings > Lira: the owner turns Lira on or off for the company. */
 export async function setCompanyLiraAction(input: unknown): Promise<SetLiraResult> {
   try {
     const { enabled } = await mutate(setLiraSpec, input);

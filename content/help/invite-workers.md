@@ -7,7 +7,7 @@ order: 4
 roles: owner, super_admin, admin, hr
 industries: all
 screens: /app/people/invites
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 Workers use the worker app on their own phone. They don't need an email address.
 
@@ -22,7 +22,7 @@ An invite lasts 7 days. A new invite for someone who already signed up resets th
 
 ## How they sign in afterwards
 
-With your **company code** (on [Settings > Company](/app/settings/company)), their **staff ID** and their **PIN**.
+With your **company code** (on [Settings > Company details](/app/settings/company)), their **staff ID** and their **PIN**.
 
 ## Next
 

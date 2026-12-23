@@ -10,7 +10,7 @@ import { WORKER_LIRA_MAX_POOL } from "@/lib/worker-lira";
 import { setWorkerLiraAction } from "@/server/lira/worker/settings-actions";
 
 /**
- * Settings > Company > Lira > Lira for workers (slice 9.6): the owner's own switch, separate from
+ * Settings > Lira > Lira for workers (slice 9.6): the owner's own switch, separate from
  * manager Lira, and the company's daily pool. Until the shipping gate opens it says what it waits
  * for and offers no switch; the server and the database refuse it too (MLWL8).
  */

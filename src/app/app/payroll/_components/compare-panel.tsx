@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { personHref } from "@/lib/person-tabs";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import type { LeftOutPerson } from "@/lib/payroll/left-out";
@@ -229,7 +230,7 @@ function Rows({ rows, link }: { rows: readonly Row[]; link: boolean }) {
         >
           <span className="flex min-w-0 flex-col break-words">
             {link ? (
-              <Link href={`/app/people/${r.key}#pay`} className="inline-flex min-h-6 items-center">
+              <Link href={personHref(r.key, "pay")} className="inline-flex min-h-6 items-center">
                 {r.name}
               </Link>
             ) : (

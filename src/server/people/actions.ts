@@ -8,6 +8,7 @@ import { z } from "zod";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDate } from "@/lib/dates";
 import { PII_FIELDS } from "@/lib/mask";
+import { decodeLineManager } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { PiiKeyError } from "@/server/crypto/pii";
 import type { CompanyFormState as PeopleFormState } from "@/server/identity/company-form-state";
@@ -24,6 +25,7 @@ import {
   notifyLineManagerOfEdit,
   shouldNotifyLineManager,
 } from "./mapping-notify";
+import { loadMappingTargets } from "./people-data";
 import { PiiAccessError, PiiRecordNotFoundError, revealPii } from "./pii-access";
 import { BulkRefusal } from "./bulk";
 import { endEmploymentWithNoticeSpec } from "./offboarding";
@@ -73,24 +75,70 @@ function refreshPeople(): void {
 // Workers
 // ---------------------------------------------------------------------------
 
+/** Refuses a site the Add form doesn't offer: archived, a client's while billing is off, or not theirs. */
+async function assertSiteOffered(siteId: string): Promise<void> {
+  const organisationId = (await getSession())?.active?.organisationId;
+  if (!organisationId) return; // mutate() refuses next.
+  const { sites } = await loadMappingTargets(await createServerSupabase(), organisationId);
+  if (!sites.some((s) => s.value === siteId)) {
+    const message = "Choose a place from the list.";
+    throw new MutationError("invalid", message, { siteId: message });
+  }
+}
+
+/**
+ * Slice 13.5: puts someone just added at the site chosen on the form, through the mapping panel's
+ * own save: the same roles, rules, start day (tomorrow, or their start date if later), audit row
+ * and line manager email. The person is already on the record, so a refusal here is told on their
+ * page instead of the form, which would add them twice.
+ */
+async function placeNewWorker(
+  workerId: string,
+  siteId: string,
+  fields: Record<string, string>,
+): Promise<"clocking" | "refused" | null> {
+  try {
+    const saved = await saveMapping({
+      workerId,
+      siteId,
+      departmentId: fields.departmentId ?? "",
+      ...decodeLineManager(fields.lineManager),
+    });
+    if (shouldNotifyLineManager(saved)) {
+      const supabase = await createServerSupabase();
+      after(() => notifyLineManager(supabase, saved));
+    }
+    return null;
+  } catch (error) {
+    const cause = error instanceof MutationError ? (error.cause as { code?: unknown }) : null;
+    // MLTG2 (slice 12.9): nobody paid by the day or hour goes where people don't clock in.
+    if (cause?.code === "MLTG2") return "clocking";
+    console.error("people.place_new_failed:", errorSummary(error));
+    return "refused";
+  }
+}
+
 export async function createWorkerAction(
   _prev: PeopleFormState,
   formData: FormData,
 ): Promise<PeopleFormState> {
-  const fields = formFields(formData);
+  const { siteId = "", ...fields } = formFields(formData);
   let created: Awaited<ReturnType<typeof createWorker>>;
   try {
+    // Slice 13.5: a site nobody could be put at is refused before anyone is added.
+    if (siteId) await assertSiteOffered(siteId);
     created = await createWorker(workerFormInput(fields, "create"));
   } catch (error) {
-    return refusal(error, echoableValues(fields), workerFormErrors);
+    return refusal(error, { ...echoableValues(fields), siteId }, workerFormErrors);
   }
   // Bank details given here wait for a second approver (slice 1.7): tell the approvers.
   const organisationId = (await getSession())?.active?.organisationId;
   if (created.bankDetailsPending && organisationId) {
     after(() => notifyApproversOfNewWorkerBankDetails(organisationId, created.id));
   }
+  const refused = siteId ? await placeNewWorker(created.id, siteId, fields) : null;
   refreshPeople();
-  redirect(`/app/people/${created.id}`);
+  redirect(`/app/people/${created.id}${refused ? `?place=${refused}` : ""}`);
 }
 
 export async function updateWorkerAction(

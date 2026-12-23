@@ -151,7 +151,7 @@ test("a services business has no Roster, People or Payroll", async ({ page }, te
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This part is switched off");
   await expect(page.getByRole("link", { name: "Open Modules" })).toHaveAttribute(
     "href",
-    "/app/settings/company#modules",
+    "/app/settings/app#modules",
   );
   await expectNoHorizontalScroll(page);
 });

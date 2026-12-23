@@ -225,7 +225,7 @@ test("a run opens at the step whose turn it is, from Check to Payslips", async (
   // Each problem opens the person at the part it is about.
   await expect(mark.getByRole("link", { name: "Open their pay" }).first()).toHaveAttribute(
     "href",
-    /\/app\/people\/[0-9a-f-]+#pay$/,
+    /\/app\/people\/[0-9a-f-]+\?tab=pay#pay$/,
   );
   await expectNoHorizontalScroll(page);
   await mark.getByRole("button", { name: /^Select all shown/ }).click();

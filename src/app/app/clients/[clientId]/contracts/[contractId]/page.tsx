@@ -4,9 +4,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
+import { MoreFields } from "@/components/more-fields";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
+import { draftNextPart, type DraftNextPart } from "@/lib/activation";
 import { paymentTermsLabel } from "@/lib/company";
 import { DOCUMENT_KIND_LABELS, formatFileSize } from "@/lib/contract-documents";
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -34,7 +36,7 @@ import {
 import { BILLING_FREQUENCY_LABELS, CONTRACT_TYPE_LABELS } from "@/server/business/contract-schemas";
 import { loadContract, type ContractDetail } from "@/server/business/contracts-data";
 import { loadHeadcount } from "@/server/business/headcount-data";
-import { loadPosts, type PostRow } from "@/server/business/activation-data";
+import { loadActivationPlan, loadPosts, type PostRow } from "@/server/business/activation-data";
 import { JOB_RECORDERS } from "@/server/business/invoicing/jobs";
 import {
   canReadRebillTerms,
@@ -367,8 +369,11 @@ function DetailsTab({
   canSetVatOff,
   rebill,
   today,
+  vatRegistered,
 }: {
   contract: ContractDetail;
+  /** The company's own VAT status, which a new contract starts from. */
+  vatRegistered: boolean;
   termsLabel: string;
   canSetVat: boolean;
   /** Slice 7.4: the contract's rebill terms (null: not read by this role), and who sets them. */
@@ -378,39 +383,9 @@ function DetailsTab({
   canSetVatOff: boolean;
 }) {
   const sla = contract.sla;
-  return (
-    <div className="flex flex-col gap-8">
-      <Section id="terms" title="Terms">
-        <DetailList
-          items={[
-            { label: "Reference", value: contract.reference, testId: "contract-reference" },
-            { label: "Type", value: CONTRACT_TYPE_LABELS[contract.type] },
-            {
-              label: "Dates",
-              value:
-                dateRange(contract.startDate, contract.endDate) +
-                (contract.endDate ? "" : " (rolling)"),
-            },
-            {
-              label: "Go-live",
-              value: contract.goLiveDate ? formatDate(contract.goLiveDate) : "At activation",
-            },
-            { label: "Invoice", value: BILLING_FREQUENCY_LABELS[contract.billingFrequency] },
-            {
-              label: "Payment terms",
-              value:
-                contract.billingTermsDays === null
-                  ? termsLabel
-                  : paymentTermsLabel(contract.billingTermsDays),
-            },
-            { label: "VAT", value: vatLabel(contract), testId: "contract-vat" },
-            {
-              label: "Sites",
-              value: contract.sites.length ? contract.sites.map((s) => s.name).join(", ") : null,
-            },
-          ]}
-        />
-      </Section>
+  // Slice 13.6: on a draft these sit closed under "More" unless one of them is set.
+  const more = (
+    <>
       <Section
         id="vat"
         title="VAT treatment"
@@ -469,6 +444,56 @@ function DetailsTab({
           ]}
         />
       </Section>
+    </>
+  );
+  return (
+    <div className="flex flex-col gap-8">
+      <Section id="terms" title="Terms">
+        <DetailList
+          items={[
+            { label: "Reference", value: contract.reference, testId: "contract-reference" },
+            { label: "Type", value: CONTRACT_TYPE_LABELS[contract.type] },
+            {
+              label: "Dates",
+              value:
+                dateRange(contract.startDate, contract.endDate) +
+                (contract.endDate ? "" : " (rolling)"),
+            },
+            {
+              label: "Go-live",
+              value: contract.goLiveDate ? formatDate(contract.goLiveDate) : "At activation",
+            },
+            { label: "Invoice", value: BILLING_FREQUENCY_LABELS[contract.billingFrequency] },
+            {
+              label: "Payment terms",
+              value:
+                contract.billingTermsDays === null
+                  ? termsLabel
+                  : paymentTermsLabel(contract.billingTermsDays),
+            },
+            { label: "VAT", value: vatLabel(contract), testId: "contract-vat" },
+            {
+              label: "Sites",
+              value: contract.sites.length ? contract.sites.map((s) => s.name).join(", ") : null,
+            },
+          ]}
+        />
+      </Section>
+      {contract.status === "draft" ? (
+        <MoreFields
+          open={
+            contract.vatTreatment !== "standard" ||
+            contract.vatApplies !== vatRegistered ||
+            (rebill?.terms.length ?? 0) > 0 ||
+            Object.values(sla).some((v) => v !== undefined && v !== "")
+          }
+          summary="VAT treatment, withholding tax, rebilled costs and service level"
+        >
+          {more}
+        </MoreFields>
+      ) : (
+        more
+      )}
     </div>
   );
 }
@@ -811,6 +836,36 @@ function JobsTab({
   );
 }
 
+/** What a draft contract still needs, first part first, and one button (slice 13.6). */
+function NextPart({ next, activateHref }: { next: DraftNextPart; activateHref: string }) {
+  const ready = next.button.href === activateHref;
+  return (
+    <section
+      aria-label="Next step"
+      data-testid="contract-next-part"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4"
+    >
+      <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1">
+        <p className="m-0 font-semibold">{next.text}</p>
+        <p className="m-0 text-sm text-fg-muted tabular-nums">
+          {next.done} of {next.total} ready to activate
+          {ready ? null : (
+            <>
+              {" · "}
+              <Link href={activateHref}>See the whole list</Link>
+            </>
+          )}
+        </p>
+      </div>
+      <Button asChild className="h-11 max-w-full rounded-lg px-5">
+        <Link href={next.button.href} data-testid="contract-next-button">
+          <span className="min-w-0 truncate">{next.button.label}</span>
+        </Link>
+      </Button>
+    </section>
+  );
+}
+
 async function ContractPage({
   params,
   searchParams,
@@ -844,6 +899,22 @@ async function ContractPage({
   if (!contract || !client) notFound();
   const today = ctx.today;
   const base = `/app/clients/${clientId}/contracts/${contract.id}`;
+  // Slice 13.6: a draft leads with its next unfinished part, from the activate page's own checks.
+  const loaded =
+    ctx.canEditContracts && contract.status === "draft"
+      ? await loadActivationPlan(ctx.supabase, ctx.organisationId, contract.id, { today })
+      : null;
+  const next = loaded
+    ? draftNextPart({
+        plan: loaded.plan,
+        clientId,
+        contractId: contract.id,
+        versions: contract.versions.length,
+        headcount: loaded.plan.posts.length,
+        sites: loaded.context.sites,
+        clientHasSites: client.sites.length > 0,
+      })
+    : null;
 
   return (
     <>
@@ -856,14 +927,9 @@ async function ContractPage({
           <>
             <ContractStatusChip status={contract.status} />
             {ctx.canEditContracts && contract.status === "draft" ? (
-              <>
-                <Button asChild variant="outline" className="h-11 px-4">
-                  <Link href={`${base}/edit`}>Edit contract</Link>
-                </Button>
-                <Button asChild className="h-11 px-4">
-                  <Link href={`${base}/activate`}>Activate contract</Link>
-                </Button>
-              </>
+              <Button asChild variant="outline" className="h-11 px-4">
+                <Link href={`${base}/edit`}>Edit contract</Link>
+              </Button>
             ) : null}
             {ctx.canEditContracts && contract.status === "active" && !contract.endReason ? (
               <Button asChild variant="outline" className="h-11 px-4">
@@ -873,6 +939,9 @@ async function ContractPage({
           </>
         }
       />
+      {next && !next.unfinishedTabs.some((t) => t === tab) ? (
+        <NextPart next={next} activateHref={`${base}/activate`} />
+      ) : null}
       <TabLinks
         base={base}
         current={tab}
@@ -898,6 +967,7 @@ async function ContractPage({
               : null
           }
           today={today}
+          vatRegistered={company?.vatRegistered ?? false}
         />
       ) : null}
       {tab === "rates" ? (

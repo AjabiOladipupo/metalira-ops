@@ -101,7 +101,7 @@ test("groups that fill themselves", async ({ page, browser, baseURL }) => {
   // The owner sees what each kind would hold, and turns one on.
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app/, NAV);
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   const places = seen(page, "chat-groups-site");
   await expect(places).toContainText("1 group, 2 people. The biggest has 2.", NAV);
   await expect(seen(page, "chat-groups-team")).toContainText("No groups today");

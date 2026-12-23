@@ -10,6 +10,7 @@ import { StatusDot } from "@/components/status";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { formatDate } from "@/lib/dates";
 import { saveMappingAction } from "@/server/people/actions";
+import type { MissingPlace } from "@/lib/people";
 import type { Option, SiteOption } from "@/server/people/people-data";
 
 /** The worker the panel maps, as the People list already has them. */
@@ -71,6 +72,7 @@ export function MappingPanel({
   open,
   closeHref,
   avatar,
+  startAt = null,
 }: {
   worker: MappingWorker | null;
   options: MappingOptions;
@@ -79,6 +81,8 @@ export function MappingPanel({
   /** True when an employee was picked (`?map=`), so phones show the sheet. */
   open: boolean;
   closeHref: string;
+  /** The box a "Not set: site" link asked for: focused when the panel opens (slice 13.5). */
+  startAt?: MissingPlace | null;
 }) {
   const say = useSay();
   const isDesktop = useIsDesktop();
@@ -105,7 +109,13 @@ export function MappingPanel({
         aria-label="Mapping"
         className="hidden flex-[1_1_340px] flex-col rounded-xl border border-line p-5 lg:flex"
       >
-        <MappingForm key={worker.id} worker={worker} options={options} avatar={avatar} />
+        <MappingForm
+          key={`${worker.id} ${startAt ?? ""}`}
+          worker={worker}
+          options={options}
+          avatar={avatar}
+          startAt={isDesktop ? startAt : null}
+        />
       </aside>
       <Sheet
         open={open && !isDesktop}
@@ -118,7 +128,14 @@ export function MappingPanel({
           aria-describedby={undefined}
           className="max-h-[88dvh] gap-0 overflow-y-auto rounded-t-xl p-5 pt-6"
         >
-          <MappingForm key={worker.id} worker={worker} options={options} avatar={avatar} inSheet />
+          <MappingForm
+            key={`${worker.id} ${startAt ?? ""}`}
+            worker={worker}
+            options={options}
+            avatar={avatar}
+            startAt={startAt}
+            inSheet
+          />
         </SheetContent>
       </Sheet>
     </>
@@ -129,11 +146,13 @@ function MappingForm({
   worker,
   options,
   avatar,
+  startAt,
   inSheet = false,
 }: {
   worker: MappingWorker;
   options: MappingOptions;
   avatar?: React.ReactNode;
+  startAt: MissingPlace | null;
   inSheet?: boolean;
 }) {
   const say = useSay();
@@ -199,6 +218,7 @@ function MappingForm({
       <SelectField
         label="Department"
         name="departmentId"
+        autoFocus={startAt === "department"}
         placeholder="Not set"
         options={options.departments}
         value={departmentId}
@@ -208,6 +228,7 @@ function MappingForm({
       <SelectField
         label="Line manager"
         name="lineManager"
+        autoFocus={startAt === "manager"}
         placeholder="Not set"
         options={options.lineManagers}
         value={lineManager}
@@ -217,6 +238,7 @@ function MappingForm({
       <SelectField
         label={say("{Site}")}
         name="siteId"
+        autoFocus={startAt === "site"}
         placeholder="Not set"
         options={options.sites}
         value={siteId}

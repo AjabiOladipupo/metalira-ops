@@ -34,7 +34,7 @@ export type SubscriptionEmailProps = {
   date?: string;
   /** long_read_only: the plan was cancelled, so there is no invoice to pay (slice 11.16). */
   planCancelled?: boolean;
-  /** Absolute URL of Settings > Subscription. */
+  /** Absolute URL of Settings > Your Metalira plan. */
   billingUrl: string;
   appUrl: string;
 };
@@ -74,14 +74,14 @@ export function subscriptionSubject(
 /**
  * Metalira's subscription emails to every owner of the company (slice 9.4; docs/SUBSCRIPTION_MODEL.md
  * "Missed payment, grace period and read-only"). Invoice numbers, amounts, dates and the company's
- * name only; the link opens Settings > Subscription, where the invoice is paid. Never a payment
+ * name only; the link opens Settings > Your Metalira plan, where the invoice is paid. Never a payment
  * link in the email itself.
  */
 export function SubscriptionEmail(props: SubscriptionEmailProps) {
   const company = props.organisationName ?? "your company";
   const reason = `You received this email because you are an owner of ${company} in ${APP_NAME}.`;
   const preview = subscriptionSubject(props.kind, props.organisationName, props.invoiceNumber);
-  const button = <EmailButton href={props.billingUrl}>Open Subscription</EmailButton>;
+  const button = <EmailButton href={props.billingUrl}>Open your Metalira plan</EmailButton>;
   const what =
     props.invoiceNumber && props.amount
       ? `Invoice ${props.invoiceNumber} for ${props.amount}`
@@ -119,7 +119,7 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
       body = (
         <EmailText>
           {what} is due on {props.dueDate}. An owner, super admin or Finance can pay it by card or
-          transfer on Settings &gt; Subscription.
+          transfer on Settings &gt; Your Metalira plan.
         </EmailText>
       );
       break;
@@ -188,7 +188,7 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
           </EmailText>
           <EmailText muted>
             No refund for part of a period. To keep the plan, an owner can undo the cancel on
-            Settings &gt; Subscription before then.
+            Settings &gt; Your Metalira plan before then.
           </EmailText>
         </>
       );

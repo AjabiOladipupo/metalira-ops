@@ -33,7 +33,7 @@ export function Section({
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={id} className="m-0 type-h3">
+          <h2 id={id} className="m-0 scroll-mt-24 type-h3">
             {title}
           </h2>
           {description ? <p className="m-0 text-sm text-fg-muted">{description}</p> : null}

@@ -23,7 +23,7 @@ import {
 import type { VatVersionPreview } from "./billing-settings-data";
 
 /**
- * Server Actions for Settings > Billing and a contract's VAT treatment (slice 6.0). Each goes
+ * Server Actions for Settings > Invoice settings and a contract's VAT treatment (slice 6.0). Each goes
  * through `mutate()` (role, then Zod, then one SQL function as the user, which checks the role
  * again). Registered in src/server/capabilities/registry.ts.
  */

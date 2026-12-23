@@ -32,7 +32,7 @@ export const VAT_RATE_V1 = {
 /** The highest rate a version takes (25%), as the database checks. */
 export const MAX_VAT_RATE_BPS = 2500;
 
-/** Shown on Settings > Billing until the owner records the accountant's confirmation. */
+/** Shown on Settings > Invoice settings until the owner records the accountant's confirmation. */
 export const ACCOUNTANT_LINE =
   "Confirm VAT and WHT handling with your accountant before the first live invoice.";
 

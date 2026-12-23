@@ -305,7 +305,7 @@ export const confirmSupervisorCardSchema = z
   .strict();
 
 export const LIRA_COPY = {
-  off: "Lira is off for your company. The owner can turn it on in Settings > Company.",
+  off: "Lira is off for your company. The owner can turn it on in Settings > Lira.",
   notConnected: "Lira isn't connected yet. Your company can keep using every screen as usual.",
   failed: "Lira couldn't answer just now. Try again in a minute.",
 } as const;

@@ -11,7 +11,7 @@ import { legalDocumentApproved } from "./approved";
 
 /**
  * The customer Data Processing Agreement's acceptance (slice 9.3). An owner accepts it for the
- * company at sign-up or on Settings > Company > Data protection; the database records the version,
+ * company at sign-up or on Settings > Company details > Data protection; the database records the version,
  * the owner and the time (public.dpa_acceptances, insert-only, one row per company and version).
  *
  * While the lawyer's approval switch (LEGAL_DOCS_APPROVED) is off, nothing is recorded: the screen
@@ -24,8 +24,7 @@ type Client = SupabaseClient<Database>;
 /** Owners only: the agreement binds the company (the database checks the same, MLLG1). */
 export const DPA_ACCEPTERS = ["owner"] as const;
 
-export const DPA_FINALISING =
-  "The DPA is being finalised; you'll be asked to accept it.";
+export const DPA_FINALISING = "The DPA is being finalised; you'll be asked to accept it.";
 
 export interface DpaAcceptanceView {
   version: string;
@@ -73,7 +72,10 @@ export async function loadDpaView(
 }
 
 export const acceptDpaInput = z.object({
-  version: z.string().trim().regex(/^\d{1,3}\.\d{1,3}$/, "Reload the page and try again."),
+  version: z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}\.\d{1,3}$/, "Reload the page and try again."),
   accept: z.literal("yes", { error: "Tick the box to accept the agreement." }),
 });
 

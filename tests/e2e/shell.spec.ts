@@ -36,7 +36,7 @@ const BUILT_EMPTY: Record<string, string> = {
   // Slice 7.2: Stores; a new company has no stores yet.
   "/app/stores": "No stores yet. Add the first one in Set up.",
   // Settings has no empty box (the old "Connections" line was removed): its first section shows.
-  "/app/settings": "Business details, logo, pay cycle, invoices, modules and plan.",
+  "/app/settings": "Business details, logo, pay cycle, invoice email and plan.",
 };
 
 for (const item of NAV_ITEMS) {
