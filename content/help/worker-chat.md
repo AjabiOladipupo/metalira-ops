@@ -24,6 +24,12 @@ You can write to your team, your supervisor, your line manager and HR.
 - Photos are made small to save your data. A voice note uses about 240 KB a minute.
 - Photos open when you tap them. Each file shows its size before you open it.
 
+## Groups
+
+Your company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.
+
+Too many messages? Open the group, press the people sign, then **Mute this group**.
+
 ## No network?
 
 Your 20 newest chats stay on your phone, so you can read them with no network. They go 3 days after you last opened Chat with a network.

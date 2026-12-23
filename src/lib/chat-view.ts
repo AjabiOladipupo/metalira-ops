@@ -51,8 +51,12 @@ export function chatSavedTime(at: number, today: string): string {
   return `${words}, ${CLOCK.format(new Date(at))}`;
 }
 
-/** The time beside a chat in the list: the clock today, then the day. */
+/** A group the app made is dated before this until someone writes in it (slice 14.3). */
+const NEVER_WRITTEN = Date.parse("2001-01-01T00:00:00Z");
+
+/** The time beside a chat in the list: the clock today, then the day. Nothing before a first message. */
 export function chatListTime(at: string, today: string): string {
+  if (Date.parse(at) < NEVER_WRITTEN) return "";
   const day = dayOf(at);
   return day === today ? chatTime(at) : chatDay(day, today);
 }
@@ -85,6 +89,14 @@ export function chatPreview(chat: ChatSummary, me: string): string {
   if (last.senderId === me) return `You: ${words}`;
   return chat.kind === "direct" ? words : `${last.senderName}: ${words}`;
 }
+
+/** Unread messages in all of them, but for the chats this person muted. */
+export const sumUnread = (chats: readonly ChatSummary[]): number =>
+  chats.reduce((sum, chat) => sum + (chat.muted ? 0 : chat.unread), 0);
+
+/** How many people are in a chat. */
+export const peopleIn = (chat: Pick<ChatConversation, "people" | "peopleCount">): number =>
+  chat.peopleCount ?? chat.people.length;
 
 /** "3", then "99+". */
 export function unreadLabel(count: number): string {
@@ -228,8 +240,10 @@ export function sentLine(
   people: readonly ChatMember[],
   me: string,
   seq: number,
+  count = people.length,
 ): string {
-  if (!SHOW_READ_MARKS) return "Sent";
+  // In a big group only some of the people are listed, so nothing is said of who has read.
+  if (!SHOW_READ_MARKS || count > people.length) return "Sent";
   const others = people.filter((p) => p.userId !== me);
   const read = others.filter((p) => p.readSeq >= seq).length;
   if (read === 0) return "Sent";
@@ -237,7 +251,13 @@ export function sentLine(
 }
 
 /** Whether someone in the chat still hasn't read up to `seq`. */
-export function waitingForReaders(people: readonly ChatMember[], me: string, seq: number): boolean {
+export function waitingForReaders(
+  people: readonly ChatMember[],
+  me: string,
+  seq: number,
+  count = people.length,
+): boolean {
+  if (count > people.length) return false;
   return SHOW_READ_MARKS && people.some((p) => p.userId !== me && p.active && p.readSeq < seq);
 }
 

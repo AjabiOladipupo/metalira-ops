@@ -55,6 +55,8 @@ export interface ChatSummary {
     removed: boolean;
     file?: ChatFile | null;
   } | null;
+  /** This person muted it for themselves (slice 14.3). */
+  muted?: boolean;
 }
 
 export interface ChatMessage {
@@ -77,6 +79,8 @@ export interface ChatMember {
   name: string;
   jobTitle: string | null;
   isManager: boolean;
+  /** In a group the app made (slice 14.3): someone in it reports to them, or they head it. */
+  leads?: boolean;
   /** False once they can no longer use team chat (they left, or it is off for them). */
   active: boolean;
   readSeq: number;
@@ -91,11 +95,18 @@ export interface ChatConversation {
   fromSeq: number;
   canSend: boolean;
   canManage: boolean;
-  /** Why nobody can send here: its two people may no longer message, or nobody runs the group. */
-  closed: "pair" | "no_manager" | null;
+  /**
+   * Why this person can't send here: its two people may no longer message, nobody runs the group, or
+   * only managers and supervisors write in it.
+   */
+  closed: "pair" | "no_manager" | "leaders" | null;
   /** The only manager in a group with other people: they add another before leaving. */
   lastManager: boolean;
+  /** In a group of over 100, only those who write in it, and this person. */
   people: ChatMember[];
+  /** Everyone in it. Not in a copy an older version kept on the phone. */
+  peopleCount?: number;
+  muted?: boolean;
 }
 
 export interface ChatPerson {

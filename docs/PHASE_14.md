@@ -411,6 +411,62 @@ network again or the 3 days end. The copy isn't encrypted, as the clock-in queue
 time they were saved. Write a message, close the app, switch flight mode off and open the app: it goes. Sign out, switch flight mode on: no
 chats.
 
+## 14.3 design and what it built
+
+23 Dec 2026, on `slice/14-3-auto-groups`, migration `20270107100000_chat_auto_groups.sql` (owner, 23 Dec 2026: "Let's continue with team chat, build
+and merge").
+
+**Which groups, and who is in them.** Each kind is off until an owner turns it on, with the count shown first.
+
+| Kind | In it |
+|---|---|
+| Team | A crew supervisor on the phone app, everyone who reports to them, and the person the supervisor reports to |
+| Place of work | Everyone mapped to an active site or office today, and the people they report to |
+| Department | Its people and those of the departments under it (as 12.6 reads a department), its head, and the people they report to |
+| Project | Its manager, its members and everyone mapped to it, until it is done or cancelled |
+
+Only people who can use chat are in one, so never a client's people. A group starts once it has 2 people. Its name is read from the record each
+time; two active sites with one name also show the client's.
+
+- **One rule, read each time.** `private.chat_group_places` says who belongs where from the records as they are. Every read and send asks it, in the
+  functions and in the policies, and so does the signal for a new message: someone who moves loses the group at once, before any job runs.
+- **Stays follow.** `private.chat_sync_groups` ends the stays of those who no longer belong and starts the newcomers' at the next message, so coming back
+  is a new stay, as in 14.0.
+- **An import never waits for chat.** Triggers add one row a transaction to a queue. A job (pg_cron, each minute) empties it: 20 companies and about
+  10 seconds a run. With nothing waiting it looks at one empty table. Each hour every company with groups is asked for, for dates that pass.
+  Opening the chat list settles one's own groups straight away.
+- **One company never holds up the others.** One that fails is left for 2 minutes, then longer, up to an hour. The admin portal's System page counts
+  those waiting and those failing. pg_cron's run history is pruned to 3 days, for every job.
+- **Who writes.** For each kind: everyone, or only managers and supervisors (MLCHJ). Above 100 people it is always the second, and the group's people
+  list shows only those who write, with the full count.
+- **Nobody adds, takes out or leaves by hand** (MLCHB, MLCHG). Anyone can mute a group for themselves (`chat_mutes`, read only by them): its messages
+  leave the unread number, and 14.5 sends no alert for it.
+- **What people see of each other:** a name, and "Manager" or "Supervisor". A worker sees no job title. Someone on leave, or with a query, looks no
+  different. Sharing a group doesn't let two people message each other one to one.
+- **The activity log** holds the switch and nothing else: the change that moved someone is already there.
+- **A closed site, department or project,** a kind turned off, or Projects or Clients and billing switched off closes the group. A site opened again
+  gets the same group, read from then on.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. The owner, HR and operations managers aren't put in every group. They are in one only through a record: someone in it reports to them, they head
+   the department or they are on the project. Each can still message anyone.
+2. A department's group includes the departments under it, so someone can be in up to three.
+3. Teams are crews with a supervisor on the phone app. A manager's direct reports aren't a team group; that manager can make one.
+4. A group without a manager in it still works: the app runs it, and its people may already message each other or work side by side.
+5. A group nobody has written in sits at the foot of the list.
+6. Over 100 people, only managers and supervisors write.
+7. "Everyone writes" and "only managers and supervisors" are set for a kind, not for one group.
+
+**Accepted:** someone who leaves a group and comes back within the same minute, before the job and without opening chat, keeps one stay and can read
+what was said in that minute.
+
+**Speed**, 500 people in 50 sites, one department and 40 crews, on the local stack: mapping 490 people at once took the same with chat's trigger as
+without it; the job took 130 ms when every group was new and 30 ms when nothing had changed; opening the list 12 ms.
+
+**How to check on the preview.** Settings, Company, Team chat, "Groups the app makes": turn on Places of work. As someone mapped to an office, open Chat: the
+office is at the foot of the list. Map them somewhere else and open Chat again: the old one is gone and the new one is there.
+
 ## What 14.4a built
 
 23 Dec 2026, on `slice/14-4a-attachments`, migration `20270107110000_chat_attachments.sql`. The owner, 23 Dec 2026: "we should be able to send

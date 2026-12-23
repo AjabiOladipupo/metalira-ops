@@ -25,7 +25,12 @@ import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
 import { fileSpace } from "@/server/chat/files";
-import { loadChatMode, loadChatSwitchPreview } from "@/server/chat/settings";
+import {
+  loadChatGroups,
+  loadChatGroupsPreview,
+  loadChatMode,
+  loadChatSwitchPreview,
+} from "@/server/chat/settings";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 import { APP_MODE_SETTERS } from "@/lib/app-mode";
 
@@ -35,6 +40,7 @@ import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { AppModeForm } from "../../_company/app-mode-form";
 import { ChatForm } from "../../_company/chat-form";
+import { ChatGroupsForm } from "../../_company/chat-groups-form";
 import { LiraForm } from "../../_company/lira-form";
 import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
@@ -103,7 +109,7 @@ async function CompanySettings() {
       loadChatMode(supabase, company.id),
     ]);
   const ownsChat = isOwner(session.active.access);
-  const [mapped, chatPreview, chatSpace] = await Promise.all([
+  const [mapped, chatPreview, chatSpace, chatGroups, chatGroupsPreview] = await Promise.all([
     countPeopleAtSites(
       supabase,
       company.id,
@@ -113,6 +119,8 @@ async function CompanySettings() {
     ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
     // A line under the switch: the page opens without it.
     fileSpace({ supabase, organisationId: company.id }).catch(() => null),
+    chatMode === "off" ? {} : loadChatGroups(supabase, company.id),
+    ownsChat && chatMode !== "off" ? loadChatGroupsPreview(supabase, company.id) : null,
   ]);
 
   return (
@@ -266,6 +274,14 @@ async function CompanySettings() {
         description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in."
       >
         <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} space={chatSpace} />
+        {chatMode === "off" ? null : (
+          <ChatGroupsForm
+            key={chatMode}
+            groups={chatGroups}
+            canSwitch={ownsChat}
+            preview={chatGroupsPreview}
+          />
+        )}
       </Section>
 
       <Section

@@ -59,7 +59,9 @@ company's published ones.
 10. **Team chat (docs/PHASE_14.md, 22 Dec 2026):** chat isn't in the Worker Privacy Notice or the DPIA yet: say what
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
-   each person has read) and messages not yet sent (7 days once someone else uses the phone).
+   each person has read) and messages not yet sent (7 days once someone else uses the phone). Groups the
+   app makes (14.3) show a person's name to everyone in their team, place of work, department or project; who muted a
+   chat is kept and shown to nobody else.
    **Photos, files and voice notes (14.4a, 23 Dec 2026):** a voice note is a recording of a person's voice, kept with the
    messages (12 months, the same question) and never turned into text or used to recognise anyone. Confirm: the lawful
    basis for it and for photos of people; the notice's words on them (version 0.3); that a removed file is kept 7 days

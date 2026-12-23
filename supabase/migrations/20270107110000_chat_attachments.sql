@@ -15,7 +15,7 @@
 --    select private.set_chat_file_limits(platform_mb, company_mb, all_files_stop_mb);
 --
 -- Restated with the lines marked "14.4a": private.chat_limits, chat_messages_guard, chat_send,
--- chat_messages_page, chat_list (from 20270103100000), and private.platform_admin_system_health
+-- chat_messages_page (from 20270103100000), chat_list (from 20270107100000), and private.platform_admin_system_health
 -- (patched, one key added).
 --
 -- Refusals: MLFI1 the kind of file or its name; MLFI2 its size; MLFI3 a person's day; MLFI4 the
@@ -690,8 +690,9 @@ begin
   return query
     select f.id, f.storage_key, f.file_name, f.small_bytes > 0
     from public.chat_messages m
-    join public.chat_members c on c.conversation_id = m.conversation_id and c.user_id = v_uid
-      and c.left_at is null and c.from_seq <= m.seq
+    -- The stays that are theirs now, as 14.3 reads them: a group the app made, only while they belong.
+    join private.chat_stays_now(p_organisation_id, v_uid) c
+      on c.conversation_id = m.conversation_id and c.from_seq <= m.seq
     join private.chat_files f on f.id = m.file_id
     where m.organisation_id = p_organisation_id and m.file_id = any (p_file_ids[1:50])
       and m.removed_at is null and f.removed_at is null and f.file_deleted_at is null;
@@ -707,10 +708,10 @@ create function private.chat_list(
 returns table (
   conversation_id uuid, kind text, title text, other_user_id uuid, active_at timestamptz,
   last_seq bigint, unread bigint, last_sender_id uuid, last_sender_name text, last_body text,
-  last_removed boolean, last_file jsonb -- 14.4a
+  last_removed boolean, muted boolean, last_file jsonb -- 14.4a
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -718,15 +719,15 @@ as $$
 declare
   v_uid uuid := private.chat_caller(p_organisation_id, false);
 begin
+  perform private.chat_settle_mine(p_organisation_id, v_uid); -- 14.3
   return query
     with page as materialized (
-      select c.id, c.kind, c.title, c.active_at, c.last_seq, s.from_seq,
+      select c.id, c.kind, c.title, c.source_id, c.active_at, c.last_seq, s.from_seq,
         case when c.kind = 'direct' then case when c.user_low = v_uid then c.user_high else c.user_low end end
           as other_id
-      from public.chat_members s
+      from private.chat_stays_now(p_organisation_id, v_uid) s -- 14.3
       join public.chat_conversations c on c.id = s.conversation_id
-      where s.user_id = v_uid and s.left_at is null and s.organisation_id = p_organisation_id
-        and (c.kind <> 'direct' or c.last_seq > 0 or c.created_by = v_uid)
+      where (c.kind <> 'direct' or c.last_seq > 0 or c.created_by = v_uid)
         and (p_before_id is null or (c.active_at, c.id) < (p_before_at, p_before_id))
       order by c.active_at desc, c.id desc
       limit least(greatest(coalesce(p_limit, 30), 1), 100)
@@ -745,8 +746,10 @@ begin
       select n.user_id, n.name from private.chat_names(p_organisation_id, array(
         select x.other_id from shown x union select x.sender_user_id from shown x)) n
     )
-    select x.id, x.kind, coalesce(x.title, o.name), x.other_id, x.active_at, x.last_seq, x.unread,
-      x.sender_user_id, w.name, x.body, x.removed_at is not null, x.file
+    select x.id, x.kind, coalesce(x.title, o.name, private.chat_group_title(p_organisation_id, x.kind, x.source_id)), x.other_id, x.active_at, x.last_seq, x.unread,
+      x.sender_user_id, w.name, x.body, x.removed_at is not null,
+      exists (select 1 from public.chat_mutes q where q.conversation_id = x.id and q.user_id = v_uid), -- 14.3
+      x.file -- 14.4a
     from shown x
     left join names o on o.user_id = x.other_id
     left join names w on w.user_id = x.sender_user_id
@@ -915,9 +918,9 @@ create function public.chat_list(
 returns table (
   conversation_id uuid, kind text, title text, other_user_id uuid, active_at timestamptz,
   last_seq bigint, unread bigint, last_sender_id uuid, last_sender_name text, last_body text,
-  last_removed boolean, last_file jsonb
+  last_removed boolean, muted boolean, last_file jsonb
 )
-language sql stable security invoker set search_path = ''
+language sql volatile security invoker set search_path = ''
 as $$ select * from private.chat_list(p_organisation_id, p_before_at, p_before_id, p_limit) $$;
 
 create function public.chat_messages_page(

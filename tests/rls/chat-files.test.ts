@@ -404,6 +404,47 @@ describe("who opens a file", () => {
     expect(await opens("line", later.key)).toBe(false);
   });
 
+  it("in a group the app made (14.3), only while they belong there, before any job has run", async () => {
+    const { rows } = await db.query<{ id: string }>(
+      "insert into public.departments (organisation_id, name) values ($1, 'Night') returning id::text",
+      [org],
+    );
+    const move = (id: string | null) =>
+      db.query("update public.workers set department_id = $2 where organisation_id = $1", [
+        org,
+        id,
+      ]);
+    // Whoever they report to is in the group with them.
+    await db.query(
+      `update public.workers set line_manager_membership_id =
+         (select id from public.memberships where organisation_id = $1 and user_id = $2)
+       where organisation_id = $1`,
+      [org, who.hr.id],
+    );
+    await move(rows[0]!.id);
+    const on = await who.owner.client.rpc("set_company_chat_groups", {
+      p_organisation_id: org,
+      p_groups: { department: "everyone" },
+    });
+    expect(on.error).toBeNull();
+    await db.query("select private.chat_sync_groups($1)", [org]);
+    const group = await db.query<{ id: string }>(
+      "select id::text from public.chat_conversations where organisation_id = $1 and kind = 'department'",
+      [org],
+    );
+    const before = chat;
+    chat = group.rows[0]!.id;
+    try {
+      const { key } = await sendFile("hr");
+      expect(await opens("guard", key)).toBe(true);
+      await move(null);
+      expect(await opens("guard", key)).toBe(false);
+      expect(await codeOf(begin("guard"))).toBe("MLCH4");
+    } finally {
+      chat = before;
+    }
+  });
+
   it("nobody signed in reads the table or the bucket", async () => {
     const { key } = await sendFile("guard");
     const { storage_key } = (await row(key))!;

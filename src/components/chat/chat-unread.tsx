@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { ChatSummary } from "@/lib/chat-types";
-import { unreadLabel } from "@/lib/chat-view";
+import { sumUnread, unreadLabel } from "@/lib/chat-view";
 
 import { chatCall, type ChatMe } from "./chat-client";
 import { listenToChat } from "./chat-live";
@@ -41,9 +41,6 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-
-export const sumUnread = (chats: readonly ChatSummary[]) =>
-  chats.reduce((sum, chat) => sum + chat.unread, 0);
 
 export function useChatUnread(): number {
   return useSyncExternalStore(subscribe, chatUnreadNow, () => 0);
@@ -92,13 +89,23 @@ export function ChatUnreadWatch({ organisationId, userId }: ChatMe) {
   return null;
 }
 
-/** The number itself; nothing at 0. The words are for screen readers. */
-export function UnreadBadge({ count, className = "" }: { count: number; className?: string }) {
+/** The number itself; nothing at 0, and quiet in a muted chat. The words are for screen readers. */
+export function UnreadBadge({
+  count,
+  muted = false,
+  className = "",
+}: {
+  count: number;
+  muted?: boolean;
+  className?: string;
+}) {
   if (count === 0) return null;
   return (
     <span
       data-testid="chat-unread"
-      className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-signal px-1.5 text-[11px] leading-none font-semibold text-white tabular-nums dark:text-black ${className}`}
+      className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold tabular-nums ${
+        muted ? "border border-line text-fg-muted" : "bg-signal text-white dark:text-black"
+      } ${className}`}
     >
       {unreadLabel(count)}
       <span className="sr-only"> unread</span>

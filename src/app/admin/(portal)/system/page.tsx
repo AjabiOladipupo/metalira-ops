@@ -13,6 +13,7 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import {
   loadFeatureKills,
   loadMaintenanceHistory,
+  loadChatGroupsHealth,
   loadSystemHealth,
   type JobHealth,
   type SystemHealth,
@@ -389,6 +390,28 @@ async function GlobalFeatures({ canSwitch }: { canSwitch: boolean }) {
   );
 }
 
+/** Slice 14.3. The job runs each minute, so anything waiting for long, or failing, shows here. */
+async function ChatGroups() {
+  const h = await loadChatGroupsHealth();
+  return (
+    <Section
+      title="Team chat groups"
+      description="Companies whose chat groups are waiting to be brought up to date (a job runs each minute), and those it couldn't do. Those are tried again, up to an hour apart, and never hold up the others."
+      testId="admin-system-chat-groups"
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+        <KpiTile
+          label="Companies waiting"
+          value={n(h.waiting)}
+          note={h.oldest_at ? `Oldest since ${formatDateTime(h.oldest_at)}` : undefined}
+          variant="filled"
+        />
+        <KpiTile label="Companies failing" value={n(h.stuck)} variant="outline" />
+      </div>
+    </Section>
+  );
+}
+
 async function SystemInner() {
   const admin = await requireAdmin("read");
   const h = await loadSystemHealth();
@@ -413,6 +436,7 @@ async function SystemInner() {
         />
       </div>
       <Jobs h={h} />
+      <ChatGroups />
       <Emails h={h} />
       <Payments h={h} />
       <Lira h={h} />

@@ -1,12 +1,19 @@
 "use client";
 
-import { SquarePen } from "lucide-react";
+import { BellOff, SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
-import { chatListTime, chatPreview, chatSavedTime, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import {
+  chatListTime,
+  chatPreview,
+  chatSavedTime,
+  FIRST_CHATS,
+  mergeChats,
+  sumUnread,
+} from "@/lib/chat-view";
 import type { SavedCopy, SavedThread } from "@/lib/offline/chat-store";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -14,13 +21,14 @@ import { cn } from "@/lib/utils";
 import { chatCall, type ChatMe } from "./chat-client";
 import { NewChat } from "./chat-new";
 import { FacesContext, faceStore } from "./chat-faces";
+import { FilesContext } from "./chat-file-store";
 import { ChatNotice, useChatNoticeRead } from "./chat-notice";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
 import type { OpenChatPhone } from "./chat-phone";
 import { isRefusal, type ThreadMemory } from "./chat-read";
 import { chatSession, type ChatSession } from "./chat-session";
 import { ChatThread } from "./chat-thread";
-import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
+import { setChatUnread, UnreadBadge } from "./chat-unread";
 import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
 import { usePaced, useChatSignals, useRetries } from "./use-chat-signals";
@@ -56,7 +64,11 @@ function OwnChats(props: ChatAppProps) {
   );
   // The browser keeps a page to come back to, so Back after signing out can show this one again.
   if (endedAt !== null) return <ChatEnded base={base} at={endedAt} />;
-  return <Chats {...props} session={session} />;
+  return (
+    <FilesContext value={session.files}>
+      <Chats {...props} session={session} />
+    </FilesContext>
+  );
 }
 
 /** How long signing out or changing company may take before this page counts as gone back to. */
@@ -406,7 +418,9 @@ function Chats({
                           <span
                             className={cn(
                               "min-w-0 flex-1 truncate text-sm",
-                              chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
+                              chat.unread > 0 && !chat.muted
+                                ? "font-medium text-foreground"
+                                : "text-fg-muted",
                             )}
                           >
                             <bdi>
@@ -415,7 +429,14 @@ function Chats({
                                 : chatPreview(chat, userId)}
                             </bdi>
                           </span>
-                          <UnreadBadge count={chat.unread} />
+                          {chat.muted ? (
+                            <BellOff
+                              strokeWidth={1.75}
+                              className="size-4 shrink-0 text-fg-muted"
+                              aria-label="Muted"
+                            />
+                          ) : null}
+                          <UnreadBadge count={chat.unread} muted={chat.muted} />
                         </span>
                       </span>
                     </a>
@@ -475,6 +496,10 @@ function Chats({
             savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}
             titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
             showPeople={showPeople}
+            onMuted={(id, muted) => {
+              const list = now.current;
+              if (list) show(list.map((c) => (c.id === id ? { ...c, muted } : c)));
+            }}
             onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}
             onBack={() => back()}
             onLeft={() => {

@@ -3,13 +3,29 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { isChatMode, type ChatMode } from "@/lib/chat";
+import {
+  CHAT_GROUP_KINDS,
+  CHAT_GROUP_WRITERS,
+  isChatMode,
+  type ChatGroupKind,
+  type ChatGroupKinds,
+  type ChatMode,
+} from "@/lib/chat";
 import { errorSummary } from "@/lib/observability/scrub";
 import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
-import { setCompanyChatSchema } from "./schemas";
+import { setCompanyChatGroupsSchema, setCompanyChatSchema } from "./schemas";
+
+function refuse(error: { code: string }): never {
+  if (error.code === "42501") {
+    throw new MutationError("forbidden", "Only an owner can switch team chat.");
+  }
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("forbidden", plain);
+  throw new Error(`Could not switch team chat (${error.code})`);
+}
 
 /**
  * Slice 14.0: Settings > Company > Team chat. An owner turns it on for managers or for everyone, or
@@ -28,14 +44,7 @@ export const setCompanyChatSpec: MutationSpec<
       p_organisation_id: organisationId,
       p_mode: data.mode,
     });
-    if (error) {
-      if (error.code === "42501") {
-        throw new MutationError("forbidden", "Only an owner can switch team chat.");
-      }
-      const plain = refusalText(error.code);
-      if (plain) throw new MutationError("forbidden", plain);
-      throw new Error(`Could not switch team chat (${error.code})`);
-    }
+    if (error) refuse(error);
     const row = saved as { mode?: unknown; changed?: unknown } | null;
     return {
       mode: isChatMode(row?.mode) ? row.mode : data.mode,
@@ -82,4 +91,67 @@ export async function loadChatMode(
     return "off";
   }
   return isChatMode(data?.chat_mode) ? data.chat_mode : "off";
+}
+
+/**
+ * Slice 14.3: the groups the app makes, kind by kind. The kinds given are on; the rest are off, and
+ * turning one off ends everyone's place in its groups. Audited as company.chat_groups_changed.
+ */
+export const setCompanyChatGroupsSpec: MutationSpec<
+  typeof setCompanyChatGroupsSchema,
+  { changed: boolean }
+> = {
+  area: "settings",
+  schema: setCompanyChatGroupsSchema,
+  roles: ["owner"],
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: saved, error } = await supabase.rpc("set_company_chat_groups", {
+      p_organisation_id: organisationId,
+      p_groups: data.groups,
+    });
+    if (error) refuse(error);
+    return { changed: (saved as { changed?: unknown } | null)?.changed === true };
+  },
+};
+
+const groupsSchema = z.partialRecord(z.enum(CHAT_GROUP_KINDS), z.enum(CHAT_GROUP_WRITERS));
+
+/** The kinds of group that are on, read apart from the company as `loadChatMode` is. */
+export async function loadChatGroups(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+): Promise<ChatGroupKinds> {
+  const { data, error } = await supabase
+    .from("organisations")
+    .select("chat_groups")
+    .eq("id", organisationId)
+    .maybeSingle();
+  const read = error ? null : groupsSchema.safeParse(data?.chat_groups ?? {});
+  if (read?.success) return read.data;
+  console.error("chat.groups_read_failed:", errorSummary(new Error(error?.code ?? "shape")));
+  return {};
+}
+
+export type ChatGroupsPreview = Partial<
+  Record<ChatGroupKind, { groups: number; people: number; biggest: number; overLimit: number }>
+>;
+
+/** What each kind holds now, on or off, for the owner before they choose. Null when it can't be read. */
+export async function loadChatGroupsPreview(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+): Promise<ChatGroupsPreview | null> {
+  const { data, error } = await supabase.rpc("chat_groups_preview", {
+    p_organisation_id: organisationId,
+  });
+  if (error) {
+    console.error("chat.groups_preview_failed:", errorSummary(new Error(error.code)));
+    return null;
+  }
+  return Object.fromEntries(
+    data.map((r) => [
+      r.kind,
+      { groups: r.groups, people: r.people, biggest: r.biggest, overLimit: r.over_limit },
+    ]),
+  );
 }

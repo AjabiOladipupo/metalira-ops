@@ -19,6 +19,7 @@ import {
   CHAT_PAGE,
   chatTitle,
   mergeMessages,
+  peopleIn,
   sentLine,
   stillGoing,
   timeline,
@@ -29,7 +30,6 @@ import {
 
 import { chatCall, type ChatMe } from "./chat-client";
 import { ChatComposer } from "./chat-composer";
-import { FilesContext } from "./chat-file-store";
 import { ChatMembers } from "./chat-members";
 import { UnsentMessages } from "./chat-unsent";
 import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
@@ -57,6 +57,7 @@ export function ChatThread({
   onBack,
   onLeft,
   onRead,
+  onMuted,
 }: {
   id: string;
   base: string;
@@ -75,6 +76,7 @@ export function ChatThread({
   onBack: () => void;
   onLeft: () => void;
   onRead: (id: string) => void;
+  onMuted: (id: string, muted: boolean) => void;
 }) {
   const { organisationId, userId } = me;
   const { memory, drafts, outbox } = session;
@@ -261,7 +263,10 @@ export function ChatThread({
   }, [away, call, id, newestSeq, onRead, readSeq]);
 
   // A read brings no signal, so one's own newest message asks now and then who has read it.
-  const wait = newest?.mine === true && !!chat && waitingForReaders(chat.people, userId, newestSeq);
+  const wait =
+    newest?.mine === true &&
+    !!chat &&
+    waitingForReaders(chat.people, userId, newestSeq, peopleIn(chat));
   useEffect(() => {
     if (!wait) return;
     const timer = setInterval(() => {
@@ -419,7 +424,7 @@ export function ChatThread({
         ? ""
         : chat.kind === "direct"
           ? personDetail(chat.people.find((p) => p.userId !== userId) ?? NOBODY)
-          : `${chat.people.length} people`;
+          : `${peopleIn(chat)} people`;
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
 
@@ -432,6 +437,10 @@ export function ChatThread({
           chat={chat}
           onBack={() => onPeople(false)}
           onChanged={refresh}
+          onMuted={(muted) => {
+            onMuted(id, muted);
+            refresh();
+          }}
           onLeft={() => {
             session.forget(id);
             onLeft();
@@ -444,163 +453,165 @@ export function ChatThread({
   const manager = chat?.people.find((p) => p.userId === userId)?.isManager === true;
 
   return (
-    <FilesContext value={session.files}>
-      <ChatPanel label="Chat" testId="chat-thread" worker={worker}>
-        <PanelBar
-          title={title}
-          detail={detail}
-          onBack={onBack}
-          backLabel="Back to chats"
-          hideBackOnDesktop={!worker}
-        >
-          {chat && chat.kind !== "direct" ? (
-            <button
-              type="button"
-              onClick={() => onPeople(true)}
-              aria-label="People in this group"
-              data-testid="chat-open-people"
-              className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
-            >
-              <Users strokeWidth={1.75} className="size-5" aria-hidden />
-            </button>
-          ) : null}
-        </PanelBar>
-
-        {refused ? (
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <PanelNote alert>{refused}</PanelNote>
-            <UnsentMessages outbox={outbox} only={id} />
-          </div>
-        ) : (
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            <div
-              ref={scroller}
-              onScroll={onScroll}
-              tabIndex={0}
-              role="log"
-              aria-label="Messages"
-              data-testid="chat-messages"
-              className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-2 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset"
-            >
-              <div ref={top} className="h-px shrink-0" />
-              {hasOlder ? (
-                <button
-                  type="button"
-                  onClick={() => void loadOlder()}
-                  disabled={loadingOlder}
-                  className="mx-auto min-h-11 shrink-0 px-4 text-sm text-fg-muted"
-                >
-                  {loadingOlder ? "Reading earlier messages…" : "Earlier messages"}
-                </button>
-              ) : null}
-              <div className="mt-auto flex flex-col">
-                {data === null ? (
-                  <p className="m-0 py-6 text-center text-sm text-fg-muted">
-                    {!online && worker
-                      ? "This chat isn't saved on this phone yet. It opens once you have a network."
-                      : unreachable
-                        ? "Can't read this chat yet. It tries again by itself."
-                        : "Reading…"}
-                  </p>
-                ) : messages.length === 0 && going.length === 0 ? (
-                  <p className="m-0 py-6 text-center text-[15px] text-fg-muted">
-                    {canSend ? "No messages yet. Write the first one." : "No messages yet."}
-                  </p>
-                ) : null}
-                {items.map((item) =>
-                  item.type === "day" ? (
-                    <div
-                      key={item.key}
-                      className="mt-4 mb-1 self-center type-caption font-medium text-fg-muted"
-                    >
-                      {item.label}
-                    </div>
-                  ) : (
-                    <div key={item.key} className="flex flex-col">
-                      <MessageRow
-                        message={item.message}
-                        first={item.first}
-                        showName={chat?.kind !== "direct"}
-                        onOptions={canSend ? openOptions : undefined}
-                      />
-                      {options?.id === item.message.id && item.message.removedAt === null ? (
-                        <MessageOptions
-                          {...options}
-                          hasFile={!!item.message.file}
-                          onEdit={() => {
-                            setOptions(undefined);
-                            setNotice(null);
-                            setEditing(item.message);
-                            setDraft(item.message.body ?? "");
-                          }}
-                          onRemove={() => {
-                            if (options.removing) void removeMessage(item.message.id);
-                            else setOptions({ ...options, removing: true });
-                          }}
-                          onClose={() => setOptions(undefined)}
-                        />
-                      ) : null}
-                    </div>
-                  ),
-                )}
-                {going.map((message, i) => (
-                  <OutgoingRow
-                    key={message.key}
-                    message={message}
-                    first={i === 0 && newest?.mine !== true}
-                    last={i === going.length - 1}
-                    onRetry={() => outbox.retry(id, message.key)}
-                    onDiscard={() => outbox.discard(id, message.key)}
-                  />
-                ))}
-                {going.length === 0 && newest?.mine && newest.removedAt === null && chat ? (
-                  <StatusLine>{sentLine(chat.kind, chat.people, userId, newest.seq)}</StatusLine>
-                ) : null}
-              </div>
-            </div>
-            {away !== null ? (
-              <Button
-                variant="outline"
-                className="absolute right-3 bottom-3 h-11 rounded-full shadow-[var(--shadow-card)]"
-                onClick={toBottom}
-                data-testid="chat-to-newest"
-              >
-                {fresh > 0 ? `${unreadLabel(fresh)} new` : <span className="sr-only">Newest</span>}
-                <ArrowDown strokeWidth={1.75} className="size-4" aria-hidden />
-              </Button>
-            ) : null}
-          </div>
-        )}
-
-        {notice ? (
-          <p role="alert" className="m-0 shrink-0 border-t border-line px-4 py-3 text-sm">
-            {notice}
-          </p>
-        ) : null}
-        {refused ? null : chat && !canSend ? (
-          <p
-            className="m-0 shrink-0 border-t border-line px-4 py-4 text-sm text-fg-muted"
-            data-testid="chat-closed"
+    <ChatPanel label="Chat" testId="chat-thread" worker={worker}>
+      <PanelBar
+        title={title}
+        detail={detail}
+        onBack={onBack}
+        backLabel="Back to chats"
+        hideBackOnDesktop={!worker}
+      >
+        {chat && chat.kind !== "direct" ? (
+          <button
+            type="button"
+            onClick={() => onPeople(true)}
+            aria-label="People in this group"
+            data-testid="chat-open-people"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
           >
-            {paused
-              ? "You can read your chats. Sending is paused until the subscription is paid."
-              : chat.closed === "no_manager"
-                ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
+            <Users strokeWidth={1.75} className="size-5" aria-hidden />
+          </button>
+        ) : null}
+      </PanelBar>
+
+      {refused ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PanelNote alert>{refused}</PanelNote>
+          <UnsentMessages outbox={outbox} only={id} />
+        </div>
+      ) : (
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scroller}
+            onScroll={onScroll}
+            tabIndex={0}
+            role="log"
+            aria-label="Messages"
+            data-testid="chat-messages"
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-2 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset"
+          >
+            <div ref={top} className="h-px shrink-0" />
+            {hasOlder ? (
+              <button
+                type="button"
+                onClick={() => void loadOlder()}
+                disabled={loadingOlder}
+                className="mx-auto min-h-11 shrink-0 px-4 text-sm text-fg-muted"
+              >
+                {loadingOlder ? "Reading earlier messages…" : "Earlier messages"}
+              </button>
+            ) : null}
+            <div className="mt-auto flex flex-col">
+              {data === null ? (
+                <p className="m-0 py-6 text-center text-sm text-fg-muted">
+                  {!online && worker
+                    ? "This chat isn't saved on this phone yet. It opens once you have a network."
+                    : unreachable
+                      ? "Can't read this chat yet. It tries again by itself."
+                      : "Reading…"}
+                </p>
+              ) : messages.length === 0 && going.length === 0 ? (
+                <p className="m-0 py-6 text-center text-[15px] text-fg-muted">
+                  {canSend ? "No messages yet. Write the first one." : "No messages yet."}
+                </p>
+              ) : null}
+              {items.map((item) =>
+                item.type === "day" ? (
+                  <div
+                    key={item.key}
+                    className="mt-4 mb-1 self-center type-caption font-medium text-fg-muted"
+                  >
+                    {item.label}
+                  </div>
+                ) : (
+                  <div key={item.key} className="flex flex-col">
+                    <MessageRow
+                      message={item.message}
+                      first={item.first}
+                      showName={chat?.kind !== "direct"}
+                      onOptions={canSend ? openOptions : undefined}
+                    />
+                    {options?.id === item.message.id && item.message.removedAt === null ? (
+                      <MessageOptions
+                        {...options}
+                        hasFile={!!item.message.file}
+                        onEdit={() => {
+                          setOptions(undefined);
+                          setNotice(null);
+                          setEditing(item.message);
+                          setDraft(item.message.body ?? "");
+                        }}
+                        onRemove={() => {
+                          if (options.removing) void removeMessage(item.message.id);
+                          else setOptions({ ...options, removing: true });
+                        }}
+                        onClose={() => setOptions(undefined)}
+                      />
+                    ) : null}
+                  </div>
+                ),
+              )}
+              {going.map((message, i) => (
+                <OutgoingRow
+                  key={message.key}
+                  message={message}
+                  first={i === 0 && newest?.mine !== true}
+                  last={i === going.length - 1}
+                  onRetry={() => outbox.retry(id, message.key)}
+                  onDiscard={() => outbox.discard(id, message.key)}
+                />
+              ))}
+              {going.length === 0 && newest?.mine && newest.removedAt === null && chat ? (
+                <StatusLine>
+                  {sentLine(chat.kind, chat.people, userId, newest.seq, peopleIn(chat))}
+                </StatusLine>
+              ) : null}
+            </div>
+          </div>
+          {away !== null ? (
+            <Button
+              variant="outline"
+              className="absolute right-3 bottom-3 h-11 rounded-full shadow-[var(--shadow-card)]"
+              onClick={toBottom}
+              data-testid="chat-to-newest"
+            >
+              {fresh > 0 ? `${unreadLabel(fresh)} new` : <span className="sr-only">Newest</span>}
+              <ArrowDown strokeWidth={1.75} className="size-4" aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+      )}
+
+      {notice ? (
+        <p role="alert" className="m-0 shrink-0 border-t border-line px-4 py-3 text-sm">
+          {notice}
+        </p>
+      ) : null}
+      {refused ? null : chat && !canSend ? (
+        <p
+          className="m-0 shrink-0 border-t border-line px-4 py-4 text-sm text-fg-muted"
+          data-testid="chat-closed"
+        >
+          {paused
+            ? "You can read your chats. Sending is paused until the subscription is paid."
+            : chat.closed === "no_manager"
+              ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
+              : chat.closed === "leaders"
+                ? "Only managers and supervisors write in this group."
                 : "You can read this chat, but not send in it now."}
-          </p>
-        ) : (
-          <ChatComposer
-            draft={draft}
-            onDraft={changeDraft}
-            onSend={(text, files) => void submit(text, files)}
-            loadSpace={manager ? loadSpace : undefined}
-            editing={editing !== null}
-            onCancelEdit={stopEditing}
-            busy={saving}
-          />
-        )}
-      </ChatPanel>
-    </FilesContext>
+        </p>
+      ) : (
+        <ChatComposer
+          draft={draft}
+          onDraft={changeDraft}
+          onSend={(text, files) => void submit(text, files)}
+          loadSpace={manager ? loadSpace : undefined}
+          editing={editing !== null}
+          onCancelEdit={stopEditing}
+          busy={saving}
+        />
+      )}
+    </ChatPanel>
   );
 }
 
