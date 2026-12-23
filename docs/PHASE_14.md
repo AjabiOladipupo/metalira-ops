@@ -872,7 +872,8 @@ stay the brief's round (mostly working out who works today, once for each compan
 About half a second of each is the time the test gives the signal itself. What that means for a real database: docs/OPERATIONS.md "How many people one
 database carries".
 
-**Known and accepted:** someone who opens chat in the same few milliseconds as a message is saved can miss its signal. The channel reads everything once it
+**Known and accepted:** a removal, or an edit, can take up to 2 minutes to reach an open screen at worst: when its signal is held back by the day's limits or the
+10-second pace, the screen's own 2-minute reading brings it. Someone who opens chat in the same few milliseconds as a message is saved can miss its signal. The channel reads everything once it
 has joined, and again every 2 minutes.
 
 ## Risks

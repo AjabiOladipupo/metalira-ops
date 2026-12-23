@@ -332,6 +332,18 @@ describe("a message to 1,000 people (slice 14.7)", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("a page hidden and shown again still hears the next one", async () => {
+    const run = vi.fn();
+    const crowd = spread(run, () => 0);
+    crowd.ask();
+    crowd.stop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(run).not.toHaveBeenCalled();
+    crowd.ask();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("only for the groups the app fills", () => {
     expect(["team", "site", "department", "project"].every((k) => isCrowd(k as never))).toBe(true);
     expect([isCrowd("direct"), isCrowd("group"), isCrowd(undefined)]).toEqual([

@@ -72,7 +72,7 @@ as $$
   ),
   -- The newest published rota of each site and week, read once.
   published as materialized (
-    select x ->> 'a' as assignment_id
+    select w.site_id, w.week_start, x ->> 'a' as assignment_id
     from (select distinct g.site_id, g.week_start from given g) w
     cross join lateral (
       select rp.snapshot
@@ -85,7 +85,8 @@ as $$
   )
   select distinct g.worker_id, g.shift_date
   from given g
-  where g.id::text in (select p.assignment_id from published p)
+  where (g.site_id, g.week_start, g.id::text) in (
+    select p.site_id, p.week_start, p.assignment_id from published p)
 $$;
 
 create or replace function private.phone_alert_claim_briefs(

@@ -121,7 +121,11 @@ export function spread(run: () => void, random: () => number = Math.random) {
       );
     },
     done,
-    stop: () => clearTimeout(timer),
+    /** The page goes out of sight, and may come back: the next signal must ask again. */
+    stop() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
   };
 }
 
