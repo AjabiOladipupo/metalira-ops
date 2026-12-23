@@ -70,6 +70,9 @@ company's published ones.
    note not yet sent waits on the worker's phone, not encrypted, as a message does. Photos lose their place and camera
    details before they are kept; a Word, Excel or PDF
    file keeps its author's name, and pictures inside it may keep where they were taken (people are told in Help). Files aren't scanned for viruses, and people are told so.
+   **Replies, names and reactions (14.4b, 23 Dec 2026):** we keep which message another answers, whom a message names
+   and what each person reacted with, as long as the message. Everyone in the chat sees them; in a group over 100
+   people only managers see who reacted.
 11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
    For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
    belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days. We also keep, only for the

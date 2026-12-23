@@ -13,7 +13,8 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { CHAT_LIMITS } from "@/lib/chat";
-import type { ChatFileSpace, ChatMessage } from "@/lib/chat-types";
+import { quoteOf, stillNamed, withReaction, EVERYONE } from "@/lib/chat-extras";
+import type { ChatFileSpace, ChatMessage, ChatReactionKind } from "@/lib/chat-types";
 import {
   canStillEdit,
   CHAT_PAGE,
@@ -30,16 +31,23 @@ import {
 
 import { chatCall, type ChatMe } from "./chat-client";
 import { ChatComposer } from "./chat-composer";
+import { everyoneChoice, ReactionChoice } from "./chat-extras";
 import { ChatMembers } from "./chat-members";
 import { UnsentMessages } from "./chat-unsent";
 import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
 import { ChatPanel, PanelBar, PanelNote, personDetail } from "./chat-parts";
 import { isRefusal, readThread, type ReadWhat, type ThreadMemory } from "./chat-read";
-import type { ChatSession } from "./chat-session";
+import { NOTHING_BESIDE, type ChatSession, type DraftBeside } from "./chat-session";
+import { cn } from "@/lib/utils";
+
 import { usePaced, useChatSignals, useIsOnline, useRetries } from "./use-chat-signals";
 
 /** How long before one's own newest message is checked again for who has read it. */
 const READERS_EVERY_MS = 30_000;
+/** Older messages read back to reach one that was quoted: 10 pages of 100. */
+const MOST_BACK = 10;
+const BACK_PAGE = 100;
+const MARKED_MS = 2_000;
 const NOBODY = { isManager: false, jobTitle: null };
 
 export function ChatThread({
@@ -88,9 +96,12 @@ export function ChatThread({
   const [unreachable, setUnreachable] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => drafts.get(id) ?? "");
+  const [beside, setBeside] = useState(() => session.besides.get(id) ?? NOTHING_BESIDE);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [saving, setSaving] = useState(false);
   const [options, setOptions] = useState<{ id: string; canEdit: boolean; removing: boolean }>();
+  /** The quoted message being gone to, then marked for a moment. */
+  const [goal, setGoal] = useState<{ seq: number } | null>(null);
   /** The newest message seen before scrolling up, or null at the bottom. */
   const [away, setAway] = useState<number | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -231,6 +242,9 @@ export function ChatThread({
               editedAt: null,
               removedAt: null,
               ...(sent.urgent ? { urgent: true } : {}),
+              reply: saved.reply,
+              mentions: saved.mentions,
+              everyone: saved.everyone,
             },
           ]),
         };
@@ -355,6 +369,91 @@ export function ChatThread({
     if (element) element.scrollTop = element.scrollHeight;
   }
 
+  /** Goes to a message that was quoted, reading older ones back until it is there. */
+  const goTo = useCallback(
+    async (seq: number) => {
+      const has = () => now.current?.messages.some((m) => m.seq === seq) === true;
+      stick.current = false;
+      setNotice(null);
+      if (!has()) {
+        const begun = now.current;
+        let older: ChatMessage[] = [];
+        setLoadingOlder(true);
+        for (let i = 0; i < MOST_BACK; i += 1) {
+          const first = older[0]?.seq ?? begun?.messages[0]?.seq;
+          if (first === undefined || first <= seq) break;
+          const page = await call<ChatMessage[]>("messages", {
+            conversationId: id,
+            beforeSeq: first,
+            limit: BACK_PAGE,
+          });
+          if (!alive.current) return;
+          if (!page.ok) {
+            setLoadingOlder(false);
+            return setNotice(page.message || "Can't reach that message without a network.");
+          }
+          if (page.data.length === 0) break;
+          older = [...page.data, ...older];
+        }
+        setLoadingOlder(false);
+        const latest = now.current;
+        // Only when they run on to what is on screen.
+        if (latest && latest.messages[0]?.seq === begun?.messages[0]?.seq) {
+          keep({ ...latest, messages: mergeMessages(latest.messages, older) }, held.current);
+        }
+        if (!has()) return setNotice("That message is too far back to show from here.");
+      }
+      setAway((before) => before ?? now.current?.messages.at(-1)?.seq ?? 0);
+      setGoal({ seq });
+    },
+    [call, id, keep],
+  );
+  useLayoutEffect(() => {
+    if (!goal) return;
+    const row = scroller.current?.querySelector<HTMLElement>(`[data-seq="${goal.seq}"]`);
+    row?.scrollIntoView({ block: "center" });
+    // The keyboard and a screen reader go there too.
+    row?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setGoal(null), MARKED_MS);
+    return () => clearTimeout(timer);
+  }, [goal]);
+
+  const changeBeside = useCallback(
+    (next: DraftBeside) => {
+      setBeside(next);
+      session.besides.set(id, next);
+    },
+    [id, session],
+  );
+
+  const answer = useCallback(
+    (message: ChatMessage) => {
+      setOptions(undefined);
+      setEditing((before) => {
+        if (before) setDraft(drafts.get(id) ?? "");
+        return null;
+      });
+      changeBeside({ ...(session.besides.get(id) ?? NOTHING_BESIDE), replyTo: message.seq });
+    },
+    [changeBeside, drafts, id, session],
+  );
+
+  async function react(message: ChatMessage, kind: ChatReactionKind | null) {
+    setOptions(undefined);
+    setNotice(null);
+    const show = (reactions: ChatMessage["reactions"]) => {
+      const current = now.current;
+      if (!current) return;
+      const messages = current.messages.map((m) => (m.id === message.id ? { ...m, reactions } : m));
+      keep({ ...current, messages }, held.current);
+    };
+    show(withReaction(message.reactions, kind));
+    const result = await call("react", { messageId: message.id, kind });
+    if (result.ok || !alive.current) return;
+    show(message.reactions);
+    setNotice(result.message || "Your reaction didn't go. It needs a network.");
+  }
+
   function changeDraft(text: string) {
     setDraft(text);
     if (editing) return;
@@ -365,15 +464,22 @@ export function ChatThread({
   function stopEditing() {
     setEditing(null);
     setDraft(drafts.get(id) ?? "");
+    setBeside(session.besides.get(id) ?? NOTHING_BESIDE);
   }
 
   async function submit(text: string, files: readonly OutgoingFile[], urgent: boolean) {
     setNotice(null);
+    const mentions = stillNamed(text, beside.chosen)
+      .map((c) => c.userId)
+      .slice(0, mostNames);
+    const everyone = beside.everyone && text.includes(`@${EVERYONE}`);
     if (!editing) {
       stick.current = true;
       setAway(null);
       // A voice note leaves what is written in the box.
-      if (text || files[0]?.kind !== "voice") changeDraft("");
+      const voice = !text && files[0]?.kind === "voice";
+      if (!voice) changeDraft("");
+      changeBeside(voice ? { ...beside, replyTo: null } : NOTHING_BESIDE);
       const parts = files.length === 0 ? [undefined] : files;
       // One message a file; the words go with the first, and so does Urgent: one alert is enough.
       for (const [i, file] of parts.entries()) {
@@ -385,12 +491,19 @@ export function ChatThread({
           afterSeq: newestSeq,
           at: new Date().toISOString(),
           ...(urgent && i === 0 ? { urgent } : {}),
+          // The answer is the first of them too.
+          ...(i === 0 ? { replyTo: beside.replyTo ?? undefined, mentions, everyone } : {}),
         });
       }
       return;
     }
     setSaving(true);
-    const result = await call("edit", { messageId: editing.id, body: text });
+    const result = await call("edit", {
+      messageId: editing.id,
+      body: text,
+      mentions,
+      everyone,
+    });
     if (!alive.current) return;
     setSaving(false);
     if (!result.ok) return setNotice(result.message);
@@ -432,6 +545,8 @@ export function ChatThread({
           : `${peopleIn(chat)} people`;
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
+  // Where only managers write, the others answer with a reaction.
+  const canReact = canSend || (chat?.closed === "leaders" && !paused);
 
   if (showPeople && chat) {
     return (
@@ -456,6 +571,16 @@ export function ChatThread({
   }
 
   const manager = chat?.people.find((p) => p.userId === userId)?.isManager === true;
+  const mostNames = manager ? CHAT_LIMITS.mentionsAMessage : CHAT_LIMITS.workerMentionsAMessage;
+  const names =
+    !chat || chat.kind === "direct"
+      ? []
+      : [
+          ...(manager ? [everyoneChoice(peopleIn(chat))] : []),
+          ...chat.people
+            .filter((p) => p.userId !== userId && p.active)
+            .map((p) => ({ userId: p.userId, name: p.name, detail: personDetail(p) })),
+        ];
 
   return (
     <ChatPanel label="Chat" testId="chat-thread" worker={worker}>
@@ -534,15 +659,28 @@ export function ChatThread({
                       message={item.message}
                       first={item.first}
                       showName={chat?.kind !== "direct"}
-                      onOptions={canSend ? openOptions : undefined}
+                      me={userId}
+                      marked={goal?.seq === item.message.seq}
+                      onOptions={canReact ? openOptions : undefined}
+                      onReply={canSend ? answer : undefined}
+                      onQuote={goTo}
                     />
                     {options?.id === item.message.id && item.message.removedAt === null ? (
                       <MessageOptions
                         {...options}
+                        mine={item.message.mine && canSend}
+                        reacted={item.message.reactions?.find((r) => r.mine)?.kind ?? null}
+                        onReact={(kind) => void react(item.message, kind)}
+                        onReply={canSend ? () => answer(item.message) : undefined}
                         hasFile={!!item.message.file}
                         onEdit={() => {
                           setOptions(undefined);
                           setNotice(null);
+                          setBeside({
+                            replyTo: null,
+                            chosen: item.message.mentions ?? [],
+                            everyone: item.message.everyone === true,
+                          });
                           setEditing(item.message);
                           setDraft(item.message.body ?? "");
                         }}
@@ -560,6 +698,7 @@ export function ChatThread({
                 <OutgoingRow
                   key={message.key}
                   message={message}
+                  quote={message.replyTo ? quoteOf(messages, message.replyTo) : null}
                   first={i === 0 && newest?.mine !== true}
                   last={i === going.length - 1}
                   onRetry={() => outbox.retry(id, message.key)}
@@ -612,6 +751,11 @@ export function ChatThread({
           onSend={(text, files, urgent) => void submit(text, files, urgent)}
           loadSpace={manager ? loadSpace : undefined}
           canUrgent={canUrgent}
+          quote={beside.replyTo === null ? null : quoteOf(messages, beside.replyTo)}
+          beside={beside}
+          onBeside={editing ? setBeside : changeBeside}
+          names={names}
+          mostNames={mostNames}
           editing={editing !== null}
           onCancelEdit={stopEditing}
           busy={saving}
@@ -622,6 +766,10 @@ export function ChatThread({
 }
 
 function MessageOptions({
+  mine,
+  reacted,
+  onReact,
+  onReply,
   canEdit,
   removing,
   hasFile,
@@ -629,6 +777,11 @@ function MessageOptions({
   onRemove,
   onClose,
 }: {
+  /** One's own, which can be changed and removed. */
+  mine: boolean;
+  reacted: ChatReactionKind | null;
+  onReact: (kind: ChatReactionKind | null) => void;
+  onReply?: () => void;
   canEdit: boolean;
   hasFile: boolean;
   removing: boolean;
@@ -639,9 +792,18 @@ function MessageOptions({
   return (
     <div
       role="group"
-      aria-label="Your message"
-      className="flex flex-wrap items-center justify-end gap-2 self-end py-2"
+      aria-label={mine ? "Your message" : "This message"}
+      data-testid="chat-options-menu"
+      className={cn(
+        "flex flex-wrap items-center gap-2 py-2",
+        mine ? "justify-end self-end" : "self-start",
+      )}
     >
+      {removing ? null : (
+        <span className={cn("flex basis-full", mine && "justify-end")}>
+          <ReactionChoice mine={reacted} onReact={onReact} />
+        </span>
+      )}
       {removing ? (
         <span className="basis-full text-right text-sm">
           Remove this message? Everyone sees “Message removed” in its place.
@@ -651,14 +813,21 @@ function MessageOptions({
       <Button variant="outline" className="h-11" onClick={onClose}>
         Cancel
       </Button>
+      {onReply && !removing ? (
+        <Button variant="outline" className="h-11" onClick={onReply} data-testid="chat-reply">
+          Reply
+        </Button>
+      ) : null}
       {canEdit && !removing ? (
         <Button variant="outline" className="h-11" onClick={onEdit}>
           Edit
         </Button>
       ) : null}
-      <Button variant={removing ? "default" : "outline"} className="h-11" onClick={onRemove}>
-        Remove
-      </Button>
+      {mine ? (
+        <Button variant={removing ? "default" : "outline"} className="h-11" onClick={onRemove}>
+          Remove
+        </Button>
+      ) : null}
     </div>
   );
 }

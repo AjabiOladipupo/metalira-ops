@@ -6,6 +6,7 @@ import type {
   ChatMessage,
   ChatSummary,
 } from "./chat-types";
+import { sameExtras } from "./chat-extras";
 import { chatFileLabel } from "./chat-files";
 import { addDays, formatDate, LAGOS_TIME_ZONE, todayIn } from "./dates";
 
@@ -133,7 +134,8 @@ export function mergeMessages(
     const had = byId.get(next.id);
     if (had && isNewer(had, next)) continue;
     if (had && had.body === next.body && had.editedAt === next.editedAt) {
-      if (had.removedAt === next.removedAt && had.senderName === next.senderName) continue;
+      const same = had.removedAt === next.removedAt && had.senderName === next.senderName;
+      if (same && sameExtras(had, next)) continue;
     }
     byId.set(next.id, next);
     changed = true;
@@ -185,6 +187,11 @@ export interface Outgoing {
   kept?: boolean;
   /** Slice 14.5: from the manager app only, so the phone's own store never holds one. */
   urgent?: boolean;
+  /** Slice 14.4b: the number of the message it answers. Its words aren't kept here. */
+  replyTo?: number;
+  /** The people it names, by id, and everyone in the chat. */
+  mentions?: readonly string[];
+  everyone?: boolean;
   /** The newest message on screen when it was written. */
   afterSeq: number;
   at: string;
