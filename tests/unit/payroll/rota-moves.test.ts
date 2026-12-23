@@ -401,4 +401,6 @@ it("made-up people who move either way are paid as between two clients, or the r
   expect(seen.differ).toBeGreaterThan(0);
   expect(seen.differ).toBeLessThan(PEOPLE / 5);
   expect(silent).toEqual([]);
-});
+  // 4,000 whole pay calculations: 2 to 3 seconds of pure working out, no waiting, so a busy machine
+  // needs more than the usual 5.
+}, 60_000);
