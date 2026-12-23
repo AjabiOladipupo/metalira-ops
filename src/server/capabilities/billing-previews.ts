@@ -1,3 +1,19 @@
+import {
+  previewApartHand,
+  previewCheckCash,
+  previewLinkHand,
+  previewRecordHand,
+  previewReplaceHand,
+  previewReverseHand,
+  previewUnlinkHand,
+  type apartHandSchema,
+  type checkCashSchema,
+  type linkHandSchema,
+  type recordHandSchema,
+  type replaceHandSchema,
+  type reverseHandSchema,
+  type unlinkHandSchema,
+} from "@/server/business/collections/hand-payments";
 import { formatDate } from "@/lib/dates";
 import { ACCOUNTANT_LINE, formatVatRate } from "@/lib/billing/vat";
 import {
@@ -90,3 +106,19 @@ export const previewReverseAllocationCapability: PreviewFn<typeof reverseAllocat
 ) => previewReverseAllocation(ctx, ctx.data);
 export const previewApplyCreditCapability: PreviewFn<typeof applyCreditSchema> = (ctx) =>
   previewApplyCredit(ctx, ctx.data);
+
+// Payments entered by hand (slice 13.8).
+export const previewApartHandCapability: PreviewFn<typeof apartHandSchema> = (ctx) =>
+  previewApartHand(ctx, ctx.data);
+export const previewCheckCashCapability: PreviewFn<typeof checkCashSchema> = (ctx) =>
+  previewCheckCash(ctx, ctx.data);
+export const previewLinkHandCapability: PreviewFn<typeof linkHandSchema> = (ctx) =>
+  previewLinkHand(ctx, ctx.data);
+export const previewRecordHandCapability: PreviewFn<typeof recordHandSchema> = (ctx) =>
+  previewRecordHand(ctx, ctx.data);
+export const previewReplaceHandCapability: PreviewFn<typeof replaceHandSchema> = (ctx) =>
+  previewReplaceHand(ctx, ctx.data);
+export const previewReverseHandCapability: PreviewFn<typeof reverseHandSchema> = (ctx) =>
+  previewReverseHand(ctx, ctx.data);
+export const previewUnlinkHandCapability: PreviewFn<typeof unlinkHandSchema> = (ctx) =>
+  previewUnlinkHand(ctx, ctx.data);

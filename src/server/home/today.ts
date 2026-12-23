@@ -95,6 +95,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   certificates: "/app/people/certificates",
   payroll_due: "/app/payroll",
   payments_to_match: "/app/collections",
+  hand_payments: "/app/collections",
   overdue: "/app/collections/ageing",
   unbilled: "/app/unbilled",
   worker_invites: "/app/people/invites",
@@ -128,6 +129,7 @@ export function todayPlan(
         if (!hasAnyPack(access, COMPANY_BANK_APPROVERS) || standing.bankApprovalPending) continue;
         break;
       case "payments_to_match":
+      case "hand_payments":
         // Money in lists the waiting credits, with their amounts, only for those who match them.
         if (!hasAnyPack(access, PAYMENT_EDITORS) || !canSeeArea(access, "collections")) continue;
         break;
@@ -391,6 +393,22 @@ async function payrollDueFact(
   };
 }
 
+/** Slice 13.8: the entries on Money in's "Look at these", by the database's own rule. */
+async function handPaymentsFact(supabase: Client, organisationId: string): Promise<number> {
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      const query = supabase
+        .rpc("hand_payments_to_look_at", { p_organisation_id: organisationId })
+        .order("payment_id")
+        .limit(limit);
+      return after ? query.gt("payment_id", after) : query;
+    },
+    (row) => row.payment_id,
+  );
+  if (error) throw new Error(`Could not read the payments entered by hand (${error.code})`);
+  return data.length;
+}
+
 /**
  * Slice 13.6: the credits Money in lists as waiting (its Suggested and Not matched tabs), added up.
  * A credit from a suspected duplicate statement line isn't among them there, nor here.
@@ -549,6 +567,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     certificates,
     payrollDue,
     paymentsToMatch,
+    handPayments,
     overdue,
     unbilled,
     workerInvites,
@@ -574,6 +593,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       ),
     ),
     read("payments_to_match", () => paymentsToMatchFact(supabase, org)),
+    read("hand_payments", () => handPaymentsFact(supabase, org)),
     read("overdue", () => overdueFact(supabase, org, today)),
     read("unbilled", () => unbilledFact(supabase, org, userId, today)),
     read("worker_invites", () => workerInvitesFact(supabase, org, now)),
@@ -592,6 +612,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       certificates,
       payrollDue,
       paymentsToMatch,
+      handPayments,
       overdue,
       unbilled,
       workerInvites,

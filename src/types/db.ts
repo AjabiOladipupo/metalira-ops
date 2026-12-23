@@ -7655,6 +7655,11 @@ isOneToOne: false
               "identity_id": string,"user_id": string
             }[]
                            },
+"hand_payments_to_look_at":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "payment_id": string,"why": string
+            }[]
+                           },
 "id_card_check":
 { Args: { "p_address_key": string,"p_code_hash": string }; Returns: {
               "full_name": string,"job_title": string,"organisation_logo_path": string,"organisation_name": string,"organisation_phone": string,"photo_path": string,"staff_id": string,"state": string,"timezone": string,"valid_until": string

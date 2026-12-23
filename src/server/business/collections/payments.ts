@@ -62,7 +62,7 @@ type Ctx = Pick<MutationContext, "supabase" | "organisationId">;
 // Schemas
 // ---------------------------------------------------------------------------
 
-const reasonText = z
+export const reasonText = z
   .string()
   .trim()
   .max(500, "Say why in up to 500 characters")
@@ -72,16 +72,18 @@ const reasonText = z
     "Leave account numbers out of the reason",
   );
 
-const requiredReason = reasonText.pipe(z.string().min(1, "Say why"));
-const optionalReason = z.optional(reasonText).transform((v) => (v && v.length > 0 ? v : null));
+export const requiredReason = reasonText.pipe(z.string().min(1, "Say why"));
+export const optionalReason = z
+  .optional(reasonText)
+  .transform((v) => (v && v.length > 0 ? v : null));
 
-const optionalUuid = z
+export const optionalUuid = z
   .union([z.uuid(reload), z.literal("")])
   .optional()
   .transform((v) => (v ? v : null));
 
 /** Naira typed by a person (or filled in from a proposal): "417,780.00"; empty is ₦0. */
-const naira = z
+export const naira = z
   .string()
   .optional()
   .transform((v, ctx): Kobo => {
@@ -97,7 +99,7 @@ const naira = z
   });
 
 // Up to MAX_ALLOCATION_ROWS invoice rows, spelled out so the schema's type stays plain.
-const rowShape = {
+export const rowShape = {
   invoice1: optionalUuid,
   amount1: naira,
   wht1: naira,
@@ -120,7 +122,7 @@ const rowShape = {
   vat5: naira,
 };
 
-type RowFields = { [K in keyof typeof rowShape]: z.output<(typeof rowShape)[K]> };
+export type RowFields = { [K in keyof typeof rowShape]: z.output<(typeof rowShape)[K]> };
 
 export interface AllocationInput {
   invoiceId: string;
@@ -129,7 +131,7 @@ export interface AllocationInput {
   vatWithheldKobo: Kobo;
 }
 
-function rowsOf(v: RowFields): AllocationInput[] {
+export function rowsOf(v: RowFields): AllocationInput[] {
   const rows = [
     [v.invoice1, v.amount1, v.wht1, v.vat1],
     [v.invoice2, v.amount2, v.wht2, v.vat2],
@@ -210,7 +212,7 @@ export const applyCreditSchema = z.object({
   reason: optionalReason,
 });
 
-function allocationsJson(rows: readonly AllocationInput[]): Json {
+export function allocationsJson(rows: readonly AllocationInput[]): Json {
   return rows.map((a) => ({
     invoice_id: a.invoiceId,
     amount_kobo: a.amountKobo.toString(),
@@ -404,7 +406,7 @@ export async function matchStatementCredits(
 }
 
 /** After a person's decision: store fresh proposals; never fails the decision. */
-async function afterDecision(ctx: Ctx, paymentIds: readonly string[]) {
+export async function afterDecision(ctx: Ctx, paymentIds: readonly string[]) {
   try {
     if (paymentIds.length > 0) await onPaymentsConfirmed(ctx.organisationId, paymentIds);
     await refreshMatchProposals(ctx.supabase, ctx.organisationId);
@@ -420,7 +422,7 @@ async function afterDecision(ctx: Ctx, paymentIds: readonly string[]) {
 // Previews: the invoice balances before and after
 // ---------------------------------------------------------------------------
 
-async function creditLineOrRefuse(ctx: Ctx, lineId: string) {
+export async function creditLineOrRefuse(ctx: Ctx, lineId: string) {
   const { data, error } = await ctx.supabase
     .from("bank_statement_lines")
     .select("id, direction, status, value_date, amount_kobo::text")

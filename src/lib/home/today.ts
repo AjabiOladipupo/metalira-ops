@@ -24,6 +24,7 @@ export type TodayKey =
   | "certificates"
   | "payroll_due"
   | "payments_to_match"
+  | "hand_payments"
   | "overdue"
   | "unbilled"
   | "worker_invites"
@@ -57,6 +58,8 @@ export interface TodayFacts {
    * invoice suggested, which decides the tab the button opens.
    */
   paymentsToMatch?: { kobo: bigint; count: number; suggested: boolean } | null;
+  /** Slice 13.8: payments entered by hand that want a look (cash to check, or no statement shows them). */
+  handPayments?: number | null;
   overdue?: { kobo: bigint; count: number; oldest: string | null } | null;
   unbilled?: { invoices: number } | null;
   workerInvites?: number | null;
@@ -244,6 +247,7 @@ const TITLES: Record<TodayKey, string> = {
   certificates: "Certificates",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
+  hand_payments: "Payments entered by hand",
   overdue: "Overdue invoices",
   unbilled: "Ready to bill",
   worker_invites: "Worker app invites",
@@ -331,6 +335,13 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
       },
     }),
   );
+  add("hand_payments", facts.handPayments, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "payment")} entered by hand ${c === 1 ? "isn't" : "aren't"} on a bank statement, or ${
+      c === 1 ? "is" : "are"
+    } cash to check.`,
+    action: { label: "Look at them", href: "/app/collections?tab=hand" },
+  }));
   add(
     "overdue",
     facts.overdue,

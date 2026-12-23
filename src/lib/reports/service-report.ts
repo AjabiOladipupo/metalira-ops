@@ -1,4 +1,5 @@
 import { addDays, firstOfNextMonth } from "@/lib/dates";
+import type { HandMethod } from "@/lib/billing/hand-payments";
 import type { Kobo } from "@/lib/money";
 import type { RoundCounts } from "@/lib/patrols/rounds";
 
@@ -168,6 +169,8 @@ export function reportInvoiceFromBalance(
 export interface ReportPayment {
   valueDate: string;
   amountKobo: Kobo;
+  /** Slice 13.8: recorded by hand, not on a bank statement yet. */
+  byHand?: HandMethod;
 }
 
 export interface ServiceReportInput {
@@ -634,7 +637,16 @@ export function serviceReportView(
       intro: "Bank transfers received from you, by the date the bank shows.",
       columns: ["Date received", "Amount"],
       numeric: [false, true],
-      rows: report.payments.rows.map((r) => [fmt.date(r.valueDate), fmt.naira(r.amountKobo)]),
+      rows: report.payments.rows.map((r) => [
+        `${fmt.date(r.valueDate)}${
+          r.byHand === "cash"
+            ? " (cash)"
+            : r.byHand
+              ? ` (${r.byHand === "cheque" ? "cheque" : "transfer"}, not on our bank statement yet)`
+              : ""
+        }`,
+        fmt.naira(r.amountKobo),
+      ]),
       total:
         report.payments.rows.length > 0 ? ["Total", fmt.naira(report.payments.totalKobo)] : null,
       empty: "No payments were received from you this month.",

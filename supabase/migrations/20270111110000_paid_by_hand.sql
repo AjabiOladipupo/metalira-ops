@@ -1013,6 +1013,87 @@ begin
 end;
 $$;
 
+-- Whether this person may check cash that p_entered_by entered: anyone but them, or they themselves while
+-- nobody else in the company confirms payments.
+create function private.hand_may_check(p_organisation_id uuid, p_entered_by uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_entered_by is distinct from p_user_id or not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id <> p_user_id
+      and m.packs::text[] && array['owner', 'finance']
+  )
+$$;
+revoke all on function private.hand_may_check(uuid, uuid, uuid) from public, anon, authenticated;
+
+-- The entries that want a look, for one person: cash nobody checked (theirs to check), and a transfer or
+-- cheque no statement shows, 7 days after the day typed or as soon as a statement for that day is in.
+-- The one rule behind Home, the morning email and Money in's list.
+create function private.hand_to_look_at(p_organisation_id uuid, p_user_id uuid)
+returns table (payment_id uuid, why text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x.id, x.why
+  from (
+    select p.id,
+      case
+        when p.method = 'cash' then case
+          when private.hand_may_check(p.organisation_id, p.confirmed_by, p_user_id) and not exists (
+            select 1 from public.hand_payment_events e
+            where e.payment_id = p.id and e.kind = 'checked'
+          ) then 'cash' end
+        when exists (
+          select 1 from public.bank_statement_imports i
+          where i.organisation_id = p.organisation_id
+            and i.period_from <= p.value_date and i.period_to > p.value_date
+        ) then 'statement'
+        when p.value_date <= private.org_today(p.organisation_id) - 7 then 'days'
+      end as why
+    from public.payments p
+    where p.organisation_id = p_organisation_id and p.source = 'hand'
+      and private.hand_open(p.organisation_id, p.id)
+      and not private.section_off(p.organisation_id, 'billing')
+  ) x
+  where x.why is not null
+$$;
+revoke all on function private.hand_to_look_at(uuid, uuid) from public, anon, authenticated;
+
+create function private.hand_payments_to_look_at(p_organisation_id uuid)
+returns table (payment_id uuid, why text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select l.payment_id, l.why
+  from private.hand_to_look_at(
+    p_organisation_id, private.require_payment_editor(p_organisation_id)
+  ) l;
+end;
+$$;
+create function public.hand_payments_to_look_at(p_organisation_id uuid)
+returns table (payment_id uuid, why text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.hand_payments_to_look_at(p_organisation_id)
+$$;
+revoke all on function private.hand_payments_to_look_at(uuid) from public, anon, authenticated;
+revoke all on function public.hand_payments_to_look_at(uuid) from public, anon, authenticated;
+grant execute on function private.hand_payments_to_look_at(uuid) to authenticated;
+grant execute on function public.hand_payments_to_look_at(uuid) to authenticated;
+
 -- "Cash checked": someone other than the person who entered it saw the cash. An owner may check their own
 -- entry while nobody else in the company could.
 create function private.check_hand_cash(p_organisation_id uuid, p_payment_id uuid)
@@ -1037,11 +1118,7 @@ begin
     ) then
     raise exception 'That cash isn''t waiting for a check. Reload the page.' using errcode = 'MLHE5';
   end if;
-  if v_payment.confirmed_by = v_uid and exists (
-    select 1 from public.memberships m
-    where m.organisation_id = p_organisation_id and m.user_id <> v_uid
-      and m.packs::text[] && array['owner', 'finance']
-  ) then
+  if not private.hand_may_check(p_organisation_id, v_payment.confirmed_by, v_uid) then
     raise exception 'Someone else checks the cash you entered: an owner, a super admin or Finance.'
       using errcode = 'MLHEA';
   end if;
@@ -1165,5 +1242,19 @@ begin
   end loop;
 end;
 $grants$;
+
+-- The morning email's count of the same list. The server asks for it only for a person who matches payments.
+do $patch$
+begin
+  perform private.patch_once(
+    'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])'::regprocedure,
+    '  if ''tasks'' = any (v_keys) then', '  if ''hand_payments'' = any (v_keys) then -- 13.8
+    select count(*)::integer into v_n from private.hand_to_look_at(p_organisation_id, p_user_id);
+    v_out := v_out || jsonb_build_object(''hand_payments'', v_n);
+  end if;
+
+  if ''tasks'' = any (v_keys) then');
+end;
+$patch$;
 
 drop function private.patch_once(regprocedure, text, text);

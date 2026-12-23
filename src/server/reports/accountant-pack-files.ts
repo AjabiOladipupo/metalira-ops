@@ -1,3 +1,4 @@
+import type { HandMethod } from "@/lib/billing/hand-payments";
 import { koboToMajorString, toKobo, type Kobo } from "@/lib/money";
 import {
   REMITTANCE_KIND_LABELS,
@@ -122,6 +123,11 @@ export interface PackPayment {
   amountKobo: Kobo;
   /** "Matched automatically" or "Confirmed by a person". */
   confirmation: "auto" | "person";
+  /**
+   * Slice 13.8: how it was paid, when a person entered it and no bank statement shows it yet. Its
+   * amount and VAT stay out of the bank's columns and have their own.
+   */
+  byHand?: HandMethod;
 }
 
 /** One allocation row (a reversal is negative), dated by its payment's value date. */
@@ -138,6 +144,8 @@ export interface PackAllocation {
    * settled less its VAT withheld, never below 0; 0 for credit applied. A reversal is negative.
    */
   vatCollectedKobo: Kobo;
+  /** Of a payment entered by hand that no bank statement shows (slice 13.8). */
+  byHand?: boolean;
 }
 
 export interface PackReceipt {
@@ -446,7 +454,24 @@ export function salesByMonthFile(
 // Money in
 // ---------------------------------------------------------------------------------------------
 
-export const PAYMENT_COLUMNS = ["Value date", "Client", "Amount", "How it was matched"] as const;
+export const PAYMENT_COLUMNS = [
+  "Value date",
+  "Client",
+  "Amount",
+  "How it was matched",
+  "Entered by hand, not on a statement",
+] as const;
+
+const HAND_PAID: Record<HandMethod, string> = {
+  transfer: "Entered by hand: bank transfer",
+  cheque: "Entered by hand: cheque",
+  cash: "Entered by hand: cash",
+};
+
+const banked = <T extends { byHand?: unknown }>(rows: readonly T[]) =>
+  rows.filter((r) => !r.byHand);
+const handed = <T extends { byHand?: unknown }>(rows: readonly T[]) =>
+  rows.filter((r) => Boolean(r.byHand));
 
 export function paymentsFile(rows: readonly PackPayment[]): PackFile {
   const sorted = [...rows].sort(
@@ -459,10 +484,21 @@ export function paymentsFile(rows: readonly PackPayment[]): PackFile {
       ...sorted.map((r) => [
         r.valueDate,
         r.clientName,
-        naira(r.amountKobo),
-        r.confirmation === "auto" ? "Matched automatically" : "Confirmed by a person",
+        naira(r.byHand ? 0n : r.amountKobo),
+        r.byHand
+          ? HAND_PAID[r.byHand]
+          : r.confirmation === "auto"
+            ? "Matched automatically"
+            : "Confirmed by a person",
+        naira(r.byHand ? r.amountKobo : 0n),
       ]),
-      ["Total", "", naira(sumKobo(rows, (r) => r.amountKobo)), ""],
+      [
+        "Total",
+        "",
+        naira(sumKobo(banked(rows), (r) => r.amountKobo)),
+        "",
+        naira(sumKobo(handed(rows), (r) => r.amountKobo)),
+      ],
     ]),
   };
 }
@@ -520,6 +556,7 @@ export const COLLECTIONS_COLUMNS = [
   "Paid to invoices",
   "WHT deducted",
   "VAT withheld",
+  "Entered by hand, not on a statement",
 ] as const;
 
 export function collectionsByMonthFile(
@@ -549,16 +586,17 @@ export function collectionsByMonthFile(
     alloc: readonly PackAllocation[],
   ) => [
     ...label,
-    String(pay.length),
-    naira(sumKobo(pay, (r) => r.amountKobo)),
+    String(banked(pay).length),
+    naira(sumKobo(banked(pay), (r) => r.amountKobo)),
     naira(
       sumKobo(
-        alloc.filter((a) => a.fromPayment),
+        banked(alloc).filter((a) => a.fromPayment),
         (r) => r.amountKobo,
       ),
     ),
     naira(sumKobo(alloc, (r) => r.whtKobo)),
     naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
+    naira(sumKobo(handed(pay), (r) => r.amountKobo)),
   ];
   return {
     name: "collections-by-month-and-client.csv",
@@ -582,6 +620,8 @@ export const VAT_COLUMNS = [
   "VAT collected (cash basis)",
   "VAT withheld by clients",
   "Cash paid to invoices",
+  "VAT on payments entered by hand, not on a statement",
+  "Payments entered by hand, not on a statement",
 ] as const;
 
 export function vatByMonthFile(
@@ -604,14 +644,16 @@ export function vatByMonthFile(
       naira(vat),
       naira(cnVat),
       naira(vat + cnVat),
-      naira(sumKobo(alloc, (r) => r.vatCollectedKobo)),
+      naira(sumKobo(banked(alloc), (r) => r.vatCollectedKobo)),
       naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
       naira(
         sumKobo(
-          alloc.filter((a) => a.fromPayment),
+          banked(alloc).filter((a) => a.fromPayment),
           (r) => r.amountKobo,
         ),
       ),
+      naira(sumKobo(handed(alloc), (r) => r.vatCollectedKobo)),
+      naira(sumKobo(handed(alloc), (r) => r.amountKobo)),
     ];
   };
   return {
@@ -818,6 +860,11 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT collected on a cash basis, VAT your clients withheld and the cash paid to invoices.",
     "- VAT collected (cash basis), from your accountant's answer of 4 Dec 2026 (proportional, never VAT first): for each payment, the VAT in what it settled is (cash + WHT deducted + VAT withheld) x the invoice's VAT / the invoice's gross total, rounded to the kobo per payment (half a kobo rounds away from zero, so a reversed payment takes back exactly what it counted). VAT collected is that less the VAT the client withheld on the same payment, never below 0. So a client that withholds all the VAT shows 0 here (what it withheld is in VAT withheld by clients), and a client that usually withholds but paid gross shows the VAT as collected. Client credit applied to an invoice is not new cash and counts no VAT collected.",
     "- Confirmed by your accountant (4 Dec 2026): these figures treat the WHT a client deducts as consideration received with the payment, so it counts as payment received (cash-basis VAT = (net cash + WHT deducted) x the VAT fraction), and work VAT collected per payment as above. A client that withholds VAT but pays in full has the full VAT counted as collected.",
+    ...(input.payments?.some((p) => p.byHand)
+      ? [
+          "- Payments entered by hand: a person recorded that the client paid and no bank statement shows it yet (cash may never be on one). They have their own columns in payments.csv, collections-by-month-and-client.csv and vat-by-month.csv, dated the day typed, and are never in Amount, Cash received, VAT collected or Cash paid to invoices. Once a bank statement shows the payment it moves to those columns, in the month of the bank's value date. WHT and VAT withheld include what was recorded with them. Paid on invoices.csv includes them.",
+        ]
+      : []),
     "- No account numbers, NIN, BVN, RSA PIN, phone numbers or email addresses are in this pack.",
   ];
   if (input.leftOut.length > 0) {

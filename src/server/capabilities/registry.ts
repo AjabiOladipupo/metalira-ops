@@ -462,7 +462,23 @@ import {
   previewMarkPaidOutsideCapability,
   previewReverseAllocationCapability,
   previewReversePayoutMatchCapability,
+  previewApartHandCapability,
+  previewCheckCashCapability,
+  previewLinkHandCapability,
+  previewRecordHandCapability,
+  previewReplaceHandCapability,
+  previewReverseHandCapability,
+  previewUnlinkHandCapability,
 } from "./billing-previews";
+import {
+  apartHandSpec,
+  checkCashSpec,
+  linkHandSpec,
+  recordHandSpec,
+  replaceHandSpec,
+  reverseHandSpec,
+  unlinkHandSpec,
+} from "@/server/business/collections/hand-payments";
 import { holidayYearSchema } from "@/server/people/leave-setup-schemas";
 import { loadBalances, loadLeaveRequests, loadLeaveSummary } from "@/server/people/leave-data";
 import {
@@ -1046,6 +1062,9 @@ const PAYOUT_MATCH_NOTE =
 
 const PAYMENT_NOTE =
   "Confirming that a bank credit paid an invoice, changing or reversing an allocation, keeping money as credit and applying credit are the owner's or Finance's decisions on the screen; the server confirms only exact matches; Lira never confirms payments or moves balances (docs/PHASE_6.md decision 29).";
+
+const HAND_NOTE =
+  "Saying a client paid before the bank statement shows it, reversing that, checking cash and saying which bank credit is the same money are the owner's or Finance's own word, given on the screen (slice 13.8); never through Lira, and the database refuses a Lira card (MLHE0).";
 
 const CREDIT_NOTE_NOTE =
   "Crediting an invoice, refunding client credit and recording or voiding a client's WHT credit note change what a client owes or holds: the owner's or Finance's decision on the screen, with a reason; Lira never credits invoices or moves balances (docs/PHASE_6.md decision 29).";
@@ -3017,6 +3036,93 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewApplyCreditCapability,
     agent: false,
     agentNote: PAYMENT_NOTE,
+  },
+  {
+    name: "payments.record_by_hand",
+    description:
+      "Marks invoices paid by hand (date, amount, method) before a bank statement shows the payment.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordHandSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "recordHandPaymentAction"),
+    preview: previewRecordHandCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
+  },
+  {
+    name: "payments.reverse_by_hand",
+    description: "Reverses a payment entered by hand, with a reason: the invoices owe it again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(reverseHandSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "reverseHandPaymentAction"),
+    preview: previewReverseHandCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
+  },
+  {
+    name: "payments.check_cash",
+    description: "Says that cash entered by hand was checked by someone else.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(checkCashSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "checkHandCashAction"),
+    preview: previewCheckCashCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
+  },
+  {
+    name: "payments.link_by_hand",
+    description: "Says a bank credit is the payment entered by hand, so the money counts once.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(linkHandSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "linkHandPaymentsAction"),
+    preview: previewLinkHandCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
+  },
+  {
+    name: "payments.unlink_by_hand",
+    description:
+      "Takes away the link between a bank credit and a payment entered by hand, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(unlinkHandSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "unlinkHandPaymentsAction"),
+    preview: previewUnlinkHandCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
+  },
+  {
+    name: "payments.replace_by_hand",
+    description:
+      "Reverses a payment entered by hand and records the bank credit's own figures instead.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(replaceHandSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "replaceHandPaymentsAction"),
+    preview: previewReplaceHandCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
+  },
+  {
+    name: "payments.apart_by_hand",
+    description: "Says a bank credit and a payment entered by hand are different payments.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(apartHandSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "tellHandPaymentsApartAction"),
+    preview: previewApartHandCapability,
+    agent: false,
+    agentNote: HAND_NOTE,
   },
 
   // -------------------------------------------------------------------------

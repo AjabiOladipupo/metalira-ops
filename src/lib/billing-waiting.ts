@@ -19,6 +19,7 @@ export const WAITING_ITEMS = [
   "vat_proofs",
   "receipt_emails",
   "bank_verification",
+  "hand_payments",
 ] as const;
 
 export type WaitingItemId = (typeof WAITING_ITEMS)[number];
@@ -93,6 +94,10 @@ const TEXT: Record<WaitingItemId, readonly [one: string, many: string]> = {
   receipt_emails: [
     "receipt not emailed yet. It won't be emailed later either",
     "receipts not emailed yet. They won't be emailed later either",
+  ],
+  hand_payments: [
+    "payment entered by hand that no bank statement shows yet",
+    "payments entered by hand that no bank statement shows yet",
   ],
   bank_verification: [
     "bank account verification waiting or on hold",
