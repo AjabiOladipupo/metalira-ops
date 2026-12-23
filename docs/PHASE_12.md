@@ -1172,6 +1172,11 @@ A reversal doesn't: it takes back what a run paid, and who may approve one is as
   Going ahead is on the activity log: `no_approver` on `attendance.set`, and `worker_rotation.no_approver_known`.
 - **Speed:** with 1,500 people, 300 on leave, who can approve takes 0.3 s. The list is worked out once a question, not once for each person
   who might approve; a test counts it.
+- **Speed without statistics** (`slice/rotation-check-plan`, migration `20270111120000_rotation_check_plan.sql`): for a company the database
+  has no statistics for, the checks could read every shift the company has for each person, or pair everyone with everyone. The two
+  functions now find rows by the person's own index and join by hash, so the time no longer depends on statistics. Answers are the same.
+  **A later migration looking up one person's rows in `rotation_change_authors` or `rotations_known` keeps `is not distinct from` on the
+  company; `=` brings the slow plan back.** A test counts the shift rows read.
 
 **Rule 2.** 12.7's guard on shifts now covers every client site, whatever the role, for a record linked to the login now or in the past.
 - Refused with one sentence: "You can't change your own shifts at a client's site. An admin, another operations manager or your line manager
