@@ -12,7 +12,7 @@ export interface Playing {
   at: number;
 }
 
-export type PlayProblem = "no_answer" | "gone" | "format";
+export type PlayProblem = "no_answer" | "gone" | "too_much" | "format";
 export const SPEEDS = [1, 1.5, 2] as const;
 
 /** A moment of silence, to start the element from the tap itself. */

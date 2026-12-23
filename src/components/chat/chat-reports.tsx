@@ -246,7 +246,7 @@ function OneReport({
                 )}
               </span>
               {m.fileGone ? (
-                <span className="text-fg-muted">It had a file, deleted before the report.</span>
+                <span className="text-fg-muted">It had a file, which is deleted now.</span>
               ) : m.file ? (
                 <span className="w-fit max-w-full rounded-lg bg-surface p-2 text-foreground">
                   <MessageFile

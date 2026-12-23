@@ -193,6 +193,13 @@ export const CC_DX: RefusalEntries = {
     "",
     "Delete this one, then send it without @everyone.",
   ],
+  MLCHW: [
+    "You or your company have sent as many words in team chat today as fit in a day.",
+    "",
+    "Try again tomorrow. Phone anyone you need to reach now.",
+  ],
+  MLCHX: ["Team chat can be switched 20 times a day.", "", "Leave it as it is until tomorrow."],
+  MLCHV: ["You can change 300 reactions a day.", "", "Try again tomorrow. Messages still work."],
   MLCHT: ["That message was removed, so you can't react to it.", "", "Open the chat again."],
   MLCHS: ["You can change 30 reactions a minute.", "", "Wait a minute, then try again."],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],

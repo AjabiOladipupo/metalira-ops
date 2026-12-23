@@ -38,6 +38,7 @@ Common to every activity below: the controller is the customer company; storage 
 | Lira (managers and crew supervisors) | Answering questions, drafting cards | Workers, managers | Names, work details, pay figures for payroll roles; never personal numbers, contact details, photos or locations | OpenRouter and the model provider it routes to (zero retention requested) | Yes: [OWNER: countries] under [LAWYER: safeguard; SCCs pending] | Questions not stored; usage rows 400 days; cards 1 day | Legitimate interests |
 | Client and invoicing records | Invoices, collections, receipts | Client contacts | Name, role, email, phone | Customer's users; Resend (invoice emails) | Ireland; Resend region | [LAWYER and accountant] | Contract |
 | Data exports and requests | Answering access requests, company export | Workers, all | Everything the export covers | The person who builds it | Ireland | Export records kept; files not stored | Legal obligation |
+| Team chat: open or not | Sending live signals only to open screens | Workers, managers | Login, when it last read its chat list (to 5 minutes) | Nobody | Ireland | 1 day | Legitimate interests [LAWYER] |
 | Error monitoring | Finding faults | Users | Error reports with personal data scrubbed | Sentry | [OWNER: Sentry region] | [OWNER: Sentry's retention] | Legitimate interests |
 | Security and audit | Security, accountability | Users | Sign-in attempts (hashed keys), audit log | Owners, admins (audit log) | Ireland | [LAWYER] | Legitimate interests; legal obligation |
 

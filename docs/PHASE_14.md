@@ -759,7 +759,7 @@ could read them. No screen, help page or notice may say or suggest otherwise.
   23 Dec 2026, as the coordinator passed it on: "Yes to both", this and who a worker can't block.) That link holds the person's logins, and is kept as long as the log: for the lawyer.
 
 **Files in a report** (14.4a). The report keeps the file as long as it is kept itself, whatever happens to the message: `private.chat_file_held` tells
-the hourly job to leave it. Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
+the hourly job to leave it (14.7: files of the messages around it go sooner, below). Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
 sender removed is still there for 7 days; reported later, the report says there was one. A message a handler removed reads "Removed by your company", so
 nobody thinks its writer took it back; it says nothing of a report. A quoted answer (14.4b) is copied as its own words only, in reports and downloads.
 
@@ -791,6 +791,91 @@ let go of what they hold.
 4. The reporter isn't told what was decided, only that someone looked.
 5. Someone whose employment ended can't download their messages, because they can't sign in. A question for the lawyer.
 
+## 14.7 review fixes
+
+23 Dec 2026, on `slice/14-7-fixes`, migration `20270110100000_chat_review_fixes.sql`. The whole phase was reviewed for security: 1 High, 3 Medium, 4 Low.
+
+- **H1, live signals fill the shared database.** Each signal is a row of `realtime.messages`, kept 3 days: 408 bytes with
+  its indexes (100,000 measured on the local stack, 23 Dec 2026). Before, one login could cause in a day: about 1 million rows, 410 MB, with reactions; as
+  many by adding people one by one to a large group; and with ordinary messages alone (1,000 in groups of 100) 100,000 rows, 41 MB, more in a larger group.
+  Now one login causes at most 10,000 a day over all its chats and companies (4 MB), one company at most 15,000, the app's own group job among them, and everyone together 30,000: 12 MB
+  a day, 37 MB over the 3 days kept, and inside the free plan's 2 million Realtime messages a month even if somebody receives every one
+  (`private.chat_may_tell`, one line of SQL to raise: docs/OPERATIONS.md). Past that nothing is lost but speed: an open screen reads by itself every 2
+  minutes, the menu's number too. A reaction, an edit or a removal tells a chat at most once in 10 seconds a person; removals are paced apart, so taking a
+  message back never waits for the edit before it. The last change shows at that same reading.
+  A person changes 300 reactions a day.
+- **M1, a block and small groups.** Two people with a block between them can't put each other in a group they make or run, with the words for anyone
+  they can't message, so it says nothing of the block. Groups they share, and the app's own, stay.
+  **Accepted:** a manager who isn't part of it can still put both in one group, or add one to a group the other is in.
+- **M2, the brief's switch:** 20 changes an hour; a press that changes nothing isn't counted or logged.
+- **M3, files opened:** 300 MB a login a day, by the size of what is opened, small photos too. Files in a report aren't counted.
+- **L1, files in a report.** The reported message's file stays as long as the report. Those around it go 30 days after it is closed, or 90 days after it was
+  made if it stays open. What reports keep has 100 MB of its own beside a company's 100 MB: past it, the files around go, the oldest reports' first,
+  never the reported one, and what is still over counts to the company's 100 MB again. In a trial all of it counts.
+- **L2, leavers.** An empty chat of two people who both left goes 12 months after its last message; blocks, and readings of the notice, once someone has left and used
+  no chat for 12 months.
+- **L3, the notice** says that a closing or held company's messages can be kept longer, and names super admins. It stays version 0.4: chat was off for
+  every company, so nobody had read it.
+- **L4, trials:** every company in its trial together keeps at most 100 MB of chat files.
+- **When 200 people are online** (the free plan's most), the next one's live channel is refused. Their open chat then reads every 15 seconds and
+  tries the channel again, up to every 30 seconds.
+
+The admin portal shows today's figures and warns at 80%, for everyone and for the busiest company.
+
+**When a company's 15,000 signals run out:** at this plan's own figures (20 messages a person a day, 10 people in a chat) with 75 staff using chat; or with 15 messages to
+a group of 1,000. Raise the numbers with the plan before a company that size joins.
+
+**Second look at a35318e** (23 Dec 2026; M1 to M3 and L2 to L4 confirmed), all fixed:
+
+- **What messages store** had no company limit: ten logins could fill the 500 MB database in about three days. Now 1 MB a login and 10 MB a company a day, every version of an edited
+  message counted, with about 500 bytes for each message's own row. The admin portal shows the real size of the database and warns at 80%.
+- **Reports can't be used to fill the store:** what they keep past their room counts again (L1 above).
+- **Urgent** checks its limits before anything is stored.
+- **Losing access** always tells that person's open screens, whatever the day's count: taken out of a group, chat switched off, employment ended. So the owner's switch has its own
+  limit: 20 changes a day.
+- The note of when a person last reacted, edited or removed in a chat goes after a day.
+
+**Accepted:** three logins in two companies can use up everyone's 30,000 signals for a day: chat then shows new messages within 2 minutes instead of at once, for everyone, until midnight UTC. Phone alerts
+are unaffected.
+
+## 14.7 load test
+
+23 Dec 2026, on `slice/14-7-signoff`, migration `20270110125000_chat_speed.sql`. Who may read or do what doesn't change. `scripts/load/team-chat.mjs`
+fills the LOCAL database (it refuses any other) with one company of 1,000 people and 50 of 40, 1.15 million messages over a year, and a group of
+1,000 with answers, names, reactions and files. Measured on a shared 4-core machine: compare before with after; it isn't Supabase's speed.
+
+**What was slow, and what changed**
+
+- **The morning brief's alerts** took 6 to 10 seconds for each 100 people, so at this size the job could never finish. Now 0.4 s: each site's rota is read
+  once (`private.brief_shift_days`), and devices are looked up once a company (`private.phone_alert_claim_briefs`).
+- **Every chat read** spent more time planning than reading. `chat_company_state`, `chat_people`, `chat_names` and `chat_group_places` now keep their
+  plans. The list went from 18 to about 11 ms, 100 messages of the group of 1,000 from 38 to 19 (a manager, who sees who reacted, 124 to about 65).
+- **Live signals go only to people whose app is open.** `private.chat_people_here` holds when each login last read its chat list, to the nearest 5
+  minutes, for a day. Open screens read it every 2 minutes, so 10 minutes without means closed. It is shown to nobody: no function returns it, no export holds it.
+  Whoever opens chat reads everything, with or without a row. Someone taken out of a chat, or who lost chat, is told whatever it says.
+- **Fewer reads for a message to a big group.** The open chat reads the new message alone; in a group of over 100 people, its people come with the
+  2-minute reading. For groups the app fills, the list and the menu's number are read a random moment later, at most once in 10 seconds, so they can be 15
+  seconds late (accepted by the coordinator, 23 Dec 2026).
+
+**Jobs at a year's volume.** Every minute, groups: up to 0.3 s for 20 companies after an hourly ask. Alerts for a message to 1,000: under 0.1 s for each 100 people. The brief's
+alerts: 0.4 s a round, 6 s for the last 2,232 of them. Hourly files: 3 ms with nothing due. Nightly 12 months: 0.1 s for an ordinary night, 3.8 s for 50,000 messages at once. Over 200 ms
+stay the brief's round (mostly working out who works today, once for each company in each round) and the daily tidying of phone alerts (0.2 s); both are left as they are.
+
+**One message to the group of 1,000, 20 a minute, one in five open screens looking at it**
+
+| Chat open | Database processor a message, before and after | Until those looking had it, middle and slowest 5%, before and after |
+|---|---|---|
+| 100 | 3.4 s, 0.75 s | 1.1 and 2.7 s; 0.6 and 1.0 s |
+| 300 | 9.7 s, 1.9 s | 4.8 and 5.9 s; 0.5 and 1.0 s |
+| 960 | 31.2 s, 6.0 s | 51 and 67 s; 0.6 to 0.8 and 1.0 to 4.9 s (two runs) |
+
+About half a second of each is the time the test gives the signal itself. What that means for a real database: docs/OPERATIONS.md "How many people one
+database carries".
+
+**Known and accepted:** a removal, or an edit, can take up to 2 minutes to reach an open screen at worst: when its signal is held back by the day's limits or the
+10-second pace, the screen's own 2-minute reading brings it. Someone who opens chat in the same few milliseconds as a message is saved can miss its signal. The channel reads everything once it
+has joined, and again every 2 minutes.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text
@@ -808,6 +893,19 @@ let go of what they hold.
 2. A person removed from a chat, or whose employment ended, can read nothing new from that moment, tested with their screen still open.
 3. Someone from another company can never see that a chat exists.
 4. A message written with no signal is sent once, not twice, when the phone reconnects.
+
+**Where each stands (23 Dec 2026, local tests only: nothing here has run on real phones or on Supabase's live service at size)**
+
+1. 24 messages between a manager's browser and the phone app took 0.24 to 0.87 s from pressing send. With 300 people looking on and 20 messages a minute to 1,000,
+   about 1 s in the load test. **Not proven:** a real phone on mobile data. For a group the app fills, the list (not the open chat) can be 15 seconds late.
+2. Taken out, chat switched off and employment ended are each tested with the chat open in a browser: the words go by themselves within 10 seconds, and any new read is
+   refused at once (`tests/e2e/team-chat.spec.ts`, `team-chat-safety.spec.ts`; `tests/rls/team-chat*.test.ts`). **Not proven:** a phone asleep at that moment, which closes it when it wakes.
+3. Another company's chat, message, file, signal and report give the same refusal as one that isn't there (`tests/rls/team-chat*.test.ts`, `chat-files.test.ts`).
+4. Tested with the network cut, the app closed and opened, and the same message sent twice (`tests/e2e/team-chat-offline.spec.ts`). **Not proven:** iPhones, which may clear
+   what an app keeps, and weak signal rather than none.
+
+**Still to do before the first live customer:** two real phones, an Android and an iPhone, on slow mobile data: send, receive, alerts with the app closed, a message
+written with no network, and being taken out with the chat open. And the lawyer's words for the notice.
 
 Sources: [Realtime pricing](https://supabase.com/docs/guides/realtime/pricing),
 [how messages are counted](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages),
