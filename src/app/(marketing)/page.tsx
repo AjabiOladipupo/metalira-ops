@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
-import { ClockInPhone } from "@/components/marketing/clock-in-phone";
-import { MarketingEffects } from "@/components/marketing/effects";
+import { LiraAvatar } from "@/components/lira-avatar";
 import { FrameSidebar, FrameTopBar } from "@/components/marketing/landing/app-frame";
+import { InvoicePaper, PayslipPaper } from "@/components/marketing/landing/documents";
+import { Glyph } from "@/components/marketing/landing/glyph";
 import { NigeriaMap } from "@/components/marketing/landing/nigeria-map";
+import { OneShift } from "@/components/marketing/landing/one-shift";
+import { ORGANISATION_PICTURES } from "@/components/marketing/landing/organisation-pictures";
+import { Organisations } from "@/components/marketing/landing/organisations";
+import { PhoneHome, PhoneSaved } from "@/components/marketing/landing/phones";
 import { ProductTabs, type ProductTab } from "@/components/marketing/landing/product-tabs";
 import {
   AttendanceScreen,
@@ -12,21 +18,14 @@ import {
   PayrollScreen,
   ProfitScreen,
   RotaScreen,
+  SiteBars,
   TimesheetsScreen,
 } from "@/components/marketing/landing/screens";
+import { StaffList } from "@/components/marketing/landing/staff-list";
 import { LIRA } from "@/components/marketing/lira";
-import { LiraStaticCards } from "@/components/marketing/lira-demo";
 import { LiraShowcase } from "@/components/marketing/lira-showcase";
-import {
-  Container,
-  CtaLink,
-  DotList,
-  Section,
-  SectionHeading,
-  StatusChip,
-} from "@/components/marketing/primitives";
+import { Container, CtaLink } from "@/components/marketing/primitives";
 import { StickyStart } from "@/components/marketing/sticky-start";
-import { WeekStrip } from "@/components/marketing/week-strip";
 
 export const metadata: Metadata = {
   title: { absolute: "Metalira Ops · Your people, pay and business in one place" },
@@ -37,29 +36,13 @@ export const metadata: Metadata = {
 
 /** The product picture's tabs, and the item of the app's menu each one lights. */
 const SCREENS: readonly ProductTab[] = [
-  { id: "home", label: "Home", section: "home" },
   { id: "rota", label: "Rota", section: "rota" },
   { id: "clock-in", label: "Clock-in", section: "rota" },
   { id: "timesheets", label: "Timesheets", section: "rota" },
   { id: "payroll", label: "Payroll", section: "pay" },
   { id: "invoices", label: "Invoices", section: "billing" },
   { id: "profit", label: "Profit by site", section: "money" },
-];
-
-const WORKFORCE = [
-  "Staff records with departments, line managers and certificates",
-  "Leave, probation and employment dates in one place",
-  "Rotas for your own branches or for client sites",
-  "Clock-in with location and selfie, even offline",
-  "Payroll with 2026 PAYE, pension, NSITF and ITF, plus bank files",
-];
-
-const BUSINESS = [
-  "Clients, sites and contracts with rate cards",
-  "Projects split into phases, sub-jobs, KPIs and review calls",
-  "Invoices drafted from approved hours, with 7.5% VAT",
-  "Clients pay by transfer into your business bank account",
-  "Payments matched from your bank statement, receipts sent automatically",
+  { id: "home", label: "Home", section: "home" },
 ];
 
 /**
@@ -94,72 +77,25 @@ const ORGANISATIONS = [
   },
 ];
 
-const REVENUE = [
-  "Labour cost as a share of billed revenue",
-  "Margin per site, client and project",
-  "Work done but not yet invoiced",
-  "Cash collected against next payroll",
-];
-
-const PROMISES = [
+/** What a careful owner asks first. The numbers are an order to read in, not steps. */
+const TRUST = [
   {
-    title: "Works on cheap phones",
-    body: "Clock-ins save on the phone and send when the network returns.",
+    title: "Your money stays yours",
+    body: "Clients pay into your own business bank account. Payroll is a bank file you upload to your own bank. Metalira never holds or moves your money.",
   },
   {
-    title: "You keep the money",
-    body: "Clients pay into your own business bank account. Payroll is a bank file you upload to your own bank. Metalira never holds your money.",
+    title: "Two people approve pay",
+    body: "Whoever prepares a pay run can't approve it. Changes to bank details need a second person too, and every step is on record.",
   },
   {
-    title: "Proof, not promises",
-    body: "Upload PAYE and pension receipts so you can show what was paid.",
+    title: "It works without network",
+    body: "A clock-in saves on the worker's phone and sends when the network returns, with the time it really happened.",
   },
   {
-    title: "Your data, exportable",
-    body: "Download everything at any time. Personal data is encrypted and masked.",
+    title: "Your data is yours",
+    body: "Download everything at any time. NIN, BVN and bank account numbers are encrypted, and masked for anyone who doesn't need them.",
   },
-];
-
-const STEPS = [
-  {
-    title: "Add your organisation",
-    body: "Name, logo, TIN and address. Add your business bank account if you send invoices.",
-  },
-  {
-    title: "Import your people",
-    body: "Fill our template with staff, departments and line managers. Upload it once.",
-  },
-  {
-    title: "Clock in and approve",
-    body: "Staff clock in on their phones; line managers approve hours and leave.",
-  },
-  {
-    title: "Pay, and get paid",
-    body: "Run payroll to a bank file. If you bill clients, send invoices from approved hours and match payments from your bank statement.",
-  },
-];
-
-/** Slice 3.0: what a services business, freelancer or sole proprietor uses. */
-const FREELANCERS = [
-  "Clients, contracts and dated rate cards",
-  "Invoices with 7.5% VAT and the WHT each client deducts",
-  "Payments matched from your bank statement",
-  "Turn on staff, rotas and payroll when you hire",
-];
-
-const PILOT = [
-  "Workforce Ops, Business Ops and the Revenue Layer",
-  "The worker app for every person on your list",
-  "Guided setup with your own data",
-];
-
-/** What the worker app does on the phone (slice LP.1), beside the clock-in demo. */
-const WORKER_APP = [
-  "Clock in at a branch or site with location and a selfie",
-  "No data? The clock-in waits on the phone and sends later",
-  "Shifts, leave, payslips and messages in one place",
-  "Sign in with a company code, staff ID and PIN, no email needed",
-];
+] as const;
 
 /** Short answers, each grounded in what the product does today (docs/PRODUCT.md). */
 const FAQ = [
@@ -197,21 +133,34 @@ const FAQ = [
   },
 ] as const;
 
+const arrowLink =
+  "group inline-flex min-h-11 items-center gap-2 text-[15px] font-medium text-foreground no-underline hover:text-signal";
+
+function ArrowLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} className={arrowLink}>
+      {children}
+      <Glyph
+        name="arrow"
+        className="text-signal transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
+      />
+    </Link>
+  );
+}
+
 /**
- * Public landing page, built to docs/design/prototype/Landing.dc.html and redesigned in slice
- * LP.1 (owner, 16 Dec 2026): glass, shaded 3D figures, the cursor glow, the Lira showcase, the
- * week strip, the clock-in phone and the FAQ. Every heading and line of copy is server-rendered.
+ * Public landing page. Slice LP.4 (owner, 23 Dec 2026: less "AI made", as a site he likes, in our
+ * own colours): the real product, large and straight, under the headline; Nigeria drawn in the
+ * dots of the brand mark; and a different layout for each section, with lines and space instead
+ * of cards. Every heading and line of copy is server-rendered.
  */
 export default function LandingPage() {
   return (
     <>
       <section aria-labelledby="hero-title" className="relative isolate overflow-x-clip">
-        <Container className="relative pt-10 pb-24 sm:pt-16 lg:pt-20 lg:pb-16">
-          <div className="hero-map" aria-hidden="true">
-            <NigeriaMap />
-          </div>
+        <Container className="relative pt-10 pb-8 sm:pt-16 lg:pt-20 lg:pb-16">
           <div className="relative flex max-w-[640px] flex-col gap-6">
-            <h1 id="hero-title" className="m-0 type-hero">
+            <h1 id="hero-title" className="type-hero m-0">
               Your people, pay and business <span className="text-signal">in one place.</span>
             </h1>
             <p className="m-0 max-w-[540px] text-[17px] leading-[1.55] text-pretty text-fg-muted sm:text-[19px]">
@@ -226,25 +175,31 @@ export default function LandingPage() {
                 How it works
               </CtaLink>
             </div>
-            <p className="m-0 max-w-[150px] text-sm text-fg-muted sm:max-w-none">
+            <p className="m-0 text-sm text-fg-muted">
               Free during the pilot. Import your staff from a spreadsheet.
             </p>
           </div>
+          <div className="hero-map" aria-hidden="true">
+            <NigeriaMap />
+          </div>
         </Container>
-        <div id="product" className="mx-auto w-full max-w-[1200px] scroll-mt-28 pb-16 sm:px-4 lg:px-6 lg:pb-28">
+        <div
+          id="product"
+          className="mx-auto w-full max-w-[1200px] scroll-mt-28 pb-16 sm:px-4 lg:px-6 lg:pb-28"
+        >
           <ProductTabs
             label="Screens of Metalira Ops"
             tabs={SCREENS}
             sidebar={<FrameSidebar />}
             topBar={<FrameTopBar />}
             screens={[
-              <HomeScreen key="home" />,
               <RotaScreen key="rota" />,
               <AttendanceScreen key="clock-in" />,
               <TimesheetsScreen key="timesheets" />,
               <PayrollScreen key="payroll" />,
               <InvoicesScreen key="invoices" />,
               <ProfitScreen key="profit" />,
+              <HomeScreen key="home" />,
             ]}
           />
           <p className="m-0 mt-5 px-4 text-[13px] text-fg-muted sm:px-0 lg:text-right">
@@ -253,209 +208,258 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <Section id="what" tone="surface" aria-labelledby="product-title">
-        <SectionHeading
-          id="product-title"
-          eyebrow="Product"
-          title="People and pay first. Clients and invoices when you bill."
-          intro="Use either tool alone. Use both and every hour worked is tied to a client, an invoice and a payment."
-        />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <article data-tilt className="glass flex flex-col gap-3.5 rounded-xl p-6">
-            <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Workforce Ops</h3>
-            <DotList items={WORKFORCE} />
-          </article>
-          <article data-tilt className="glass flex flex-col gap-3.5 rounded-xl p-6">
-            <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Business Ops</h3>
-            <DotList items={BUSINESS} />
-          </article>
-          <article
-            data-tilt
-            className="shadow-float flex flex-col gap-3.5 rounded-xl bg-foreground p-6 text-background md:col-span-2 xl:col-span-1"
+      <section aria-labelledby="what-title" className="border-t border-line">
+        <Container className="pt-16 pb-14 lg:pt-28 lg:pb-0">
+          <h2 id="what-title" className="type-section m-0 max-w-[760px]">
+            People and pay first.{" "}
+            <span className="text-signal">Clients and invoices when you bill.</span>
+          </h2>
+          <div className="mt-10 grid gap-14 lg:mt-16 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-line">
+            <div className="flex flex-col lg:pr-12">
+              <h3 className="m-0 font-display text-[24px] font-medium">People and pay</h3>
+              <p className="m-0 mt-3 text-[17px] leading-[1.6] text-fg-muted">
+                One record for each person: job, leave, rota, clock-ins and certificates. Payroll
+                reads from it, works out 2026 PAYE, pension, NSITF and ITF, and gives you a bank
+                file and a payslip for everyone.
+              </p>
+              <ArrowLink href="/for/hr">For HR</ArrowLink>
+              <div className="mt-8 lg:mt-auto lg:pt-10">
+                <PayslipPaper />
+              </div>
+            </div>
+            <div className="flex flex-col lg:pl-12">
+              <h3 className="m-0 font-display text-[24px] font-medium">Clients and invoices</h3>
+              <p className="m-0 mt-3 text-[17px] leading-[1.6] text-fg-muted">
+                Contracts keep their rates by date, so approved hours turn into an invoice with 7.5%
+                VAT. Clients pay into your own bank account, and payments are matched from your bank
+                statement.
+              </p>
+              <ArrowLink href="/for/finance">For finance</ArrowLink>
+              <div className="mt-8 lg:mt-auto lg:pt-10">
+                <InvoicePaper />
+              </div>
+            </div>
+          </div>
+        </Container>
+        <div className="border-y border-line">
+          <Container className="grid items-center gap-8 py-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20 lg:py-20">
+            <div>
+              <h3 className="m-0 font-display text-[24px] font-medium">What each site earns</h3>
+              <p className="m-0 mt-3 text-[17px] leading-[1.6] text-fg-muted">
+                Use both and every hour is tied to a person, a client and a payment. You see what is
+                left at each site after pay and costs, and which one is losing money.
+              </p>
+              <ArrowLink href="/for/owners">For owners</ArrowLink>
+            </div>
+            <div>
+              <p className="sr-only">
+                A chart of what four sites have left over in October 2026. Three make money and Tin
+                Can Yard is losing money.
+              </p>
+              <div inert className="site-bars">
+                <SiteBars />
+              </div>
+            </div>
+          </Container>
+        </div>
+      </section>
+
+      <section id="organisations" aria-labelledby="organisations-title" className="scroll-mt-24">
+        <Container className="py-16 lg:py-28">
+          <h2 id="organisations-title" className="type-section m-0 mb-10 max-w-[720px] lg:mb-14">
+            Built for the way <span className="text-signal">your people work</span>
+          </h2>
+          <Organisations items={ORGANISATIONS} pictures={ORGANISATION_PICTURES} />
+        </Container>
+      </section>
+
+      <section
+        id="freelancers"
+        aria-labelledby="freelancers-title"
+        className="border-t border-line"
+      >
+        <Container className="flex flex-col gap-x-14 gap-y-2 py-9 lg:flex-row lg:items-center">
+          <h2
+            id="freelancers-title"
+            className="m-0 shrink-0 font-display text-[21px] leading-snug font-medium lg:max-w-[270px]"
           >
-            <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Revenue Layer</h3>
-            <p className="m-0 text-[15px] leading-[1.55] opacity-80">
-              What you see when you use both tools.
+            Also open to freelancers and sole proprietors
+          </h2>
+          <p className="m-0 max-w-[600px] text-[16px] leading-[1.55] text-fg-muted">
+            Say it is just you when you set up, and you start with clients, contracts, invoices and
+            payments only. Turn on staff, rotas and payroll when you hire.
+          </p>
+          <span className="shrink-0 lg:ml-auto">
+            <ArrowLink href="/for/freelancers">For freelancers</ArrowLink>
+          </span>
+        </Container>
+      </section>
+
+      <section
+        id="how-it-works"
+        aria-labelledby="how-title"
+        className="scroll-mt-24 border-t border-line"
+      >
+        <Container className="py-16 lg:py-28">
+          <h2 id="how-title" className="type-section m-0 mb-4 max-w-[760px]">
+            From the rota to payday, <span className="text-signal">one record</span>
+          </h2>
+          <OneShift />
+          <p className="m-0 mt-12 max-w-[720px] text-[17px] leading-[1.6] text-fg-muted lg:mt-20">
+            <b className="font-semibold text-foreground">Setting up takes an afternoon.</b> Add your
+            organisation, fill our spreadsheet with your staff, departments and line managers, and
+            publish the first rota.
+          </p>
+        </Container>
+      </section>
+
+      <section
+        id="worker-app"
+        aria-labelledby="worker-title"
+        className="scroll-mt-24 overflow-x-clip bg-surface"
+      >
+        <Container className="grid items-center gap-12 pt-16 lg:grid-cols-[290px_minmax(0,1fr)_290px] lg:gap-14 lg:pt-24">
+          <PhoneHome className="worker-phone max-lg:hidden" />
+          <div className="flex flex-col items-start gap-5 lg:items-center lg:text-center">
+            <h2 id="worker-title" className="type-section m-0">
+              Clock in from a cheap phone, <span className="text-signal">even with no data</span>
+            </h2>
+            <p className="m-0 max-w-[480px] text-[17px] leading-[1.6] text-fg-muted">
+              It opens in the phone&apos;s browser, so there is nothing to download from an app
+              store. Workers sign in with a company code, a staff ID and a PIN. Shifts, leave,
+              payslips and messages are in the same place.
             </p>
-            <DotList items={REVENUE} hollow />
-          </article>
-        </div>
-        <ul className="m-0 grid list-none gap-6 p-0 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
-          {PROMISES.map((promise) => (
-            <li key={promise.title} className="flex flex-col gap-1.5">
-              <span className="text-base font-semibold">{promise.title}</span>
-              <span className="text-[15px] leading-normal text-fg-muted">{promise.body}</span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section id="organisations" aria-labelledby="organisations-title">
-        <SectionHeading
-          id="organisations-title"
-          eyebrow="Any organisation"
-          title="Built for the way your people work"
-          intro="In an office, on a shop floor, in a factory or at a client's site, everyone sits in the same record."
-        />
-        <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-          {ORGANISATIONS.map((organisation) => (
-            <li
-              key={organisation.title}
-              data-tilt
-              className="glass flex flex-col gap-2.5 rounded-xl p-[22px]"
-            >
-              <h3 className="m-0 text-[17px] font-semibold">{organisation.title}</h3>
-              <p className="m-0 text-[15px] leading-normal text-fg-muted">{organisation.body}</p>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section id="week" aria-labelledby="week-title" className="pt-0 lg:pt-0">
-        <SectionHeading
-          id="week-title"
-          eyebrow="How a week runs"
-          title="From the rota to payday, one record"
-          intro="Each step uses what the one before it recorded. Nobody types the same hours twice."
-        />
-        <WeekStrip />
-      </Section>
-
-      <Section id="worker-app" tone="surface" aria-labelledby="worker-title">
-        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-16">
-          <div className="flex flex-col gap-6">
-            <SectionHeading
-              id="worker-title"
-              eyebrow="The worker app"
-              title="Clock in from a cheap phone, even with no data"
-              intro="Workers open the app at the branch, factory or site, tap Clock in and get on with the day. Their line manager sees it on the timesheet."
-            />
-            <DotList items={WORKER_APP} className="text-base" />
-            <CtaLink href="/for/workers" variant="outline" className="self-start">
-              For workers
-            </CtaLink>
+            <ArrowLink href="/for/workers">For workers</ArrowLink>
           </div>
-          <ClockInPhone />
-        </div>
-      </Section>
-
-      <Section id="freelancers" aria-labelledby="freelancers-title">
-        <div
-          data-tilt
-          className="glass grid items-start gap-8 rounded-xl p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-12 lg:p-10"
-        >
-          <div className="flex flex-col gap-5">
-            <SectionHeading
-              id="freelancers-title"
-              eyebrow="Working on your own"
-              title="Also open to freelancers and sole proprietors"
-              intro="Tell us it is just you when you set up, and Metalira Ops starts with Business Ops only: no rotas, staff or payroll until you hire."
-            />
-            <CtaLink href="/for/freelancers" variant="outline" className="self-start">
-              For freelancers
-            </CtaLink>
-          </div>
-          <DotList items={FREELANCERS} className="text-base" />
-        </div>
-      </Section>
-
-      <Section id="how-it-works" aria-labelledby="how-title" className="pt-0 lg:pt-0">
-        <SectionHeading id="how-title" eyebrow="How it works" title="Running in an afternoon" />
-        <ol className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map((step, i) => (
-            <li
-              key={step.title}
-              data-tilt
-              className="glass flex flex-col gap-2.5 rounded-xl p-[22px]"
-            >
-              <span aria-hidden="true" className="type-kpi">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <span className="text-[17px] font-semibold">{step.title}</span>
-              <span className="text-[15px] leading-normal text-fg-muted">{step.body}</span>
-            </li>
-          ))}
-        </ol>
-      </Section>
+          <PhoneSaved className="worker-phone mx-auto lg:mx-0" />
+        </Container>
+      </section>
 
       <section
         id="lira"
         aria-labelledby="lira-title"
-        className="relative isolate scroll-mt-20 overflow-x-clip bg-surface"
+        className="dark lira-band scroll-mt-20 text-foreground"
       >
-        <div aria-hidden="true" className="dot-field absolute inset-0 -z-10" />
-        <Container className="flex flex-col gap-8 py-14 lg:gap-10 lg:py-[72px]">
-          <div className="flex max-w-[720px] flex-col gap-4">
-            <StatusChip>{LIRA.status}</StatusChip>
-            <h2 id="lira-title" className="m-0 type-mkt-h3 lg:type-mkt-h2">
-              {LIRA.title}
-            </h2>
-            <p className="m-0 text-[17px] leading-[1.55] text-fg-muted">{LIRA.intro}</p>
-          </div>
-          <LiraShowcase />
-          <LiraStaticCards />
-          <div className="flex flex-col gap-3.5 border-t border-line pt-6">
+        <Container className="py-16 lg:py-28">
+          <LiraShowcase avatar={<LiraAvatar size={40} className="size-full" />}>
+            <div className="flex flex-col items-start gap-4">
+              <h2 id="lira-title" className="type-hero m-0">
+                Meet <span className="text-signal">Lira</span>
+              </h2>
+              <p className="m-0 max-w-[520px] text-[17px] leading-[1.6] text-fg-muted">
+                {LIRA.intro}
+              </p>
+              <span className="flex items-center gap-2.5 text-[15px] font-medium">
+                <span aria-hidden="true" className="h-2.5 w-7 rounded-full bg-signal" />
+                {LIRA.status}
+              </span>
+            </div>
+          </LiraShowcase>
+          <div className="mt-14 border-t border-line pt-8 lg:mt-20">
             <h3 className="m-0 text-[17px] font-semibold">{LIRA.safetyTitle}</h3>
-            <DotList items={LIRA.safety} className="grid gap-x-8 sm:grid-cols-2" />
+            <ul className="m-0 mt-5 grid list-none gap-x-10 gap-y-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {LIRA.safety.map((line) => (
+                <li key={line} className="text-[15px] leading-normal text-fg-muted">
+                  {line}
+                </li>
+              ))}
+            </ul>
           </div>
         </Container>
       </section>
 
-      <Section id="pilot" aria-labelledby="pilot-title">
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-12">
-          <div className="flex flex-col gap-6">
-            <SectionHeading
-              id="pilot-title"
-              eyebrow="Pilot"
-              title="Pay for the people who worked"
-              intro="Pricing follows the number of people who clocked in, had a timesheet or were paid that month. Free during the pilot."
-            />
-            <CtaLink href="/sign-up" className="self-start">
-              Start setup
-            </CtaLink>
+      <section aria-labelledby="trust-title">
+        <Container className="grid gap-10 py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20 lg:py-28">
+          <div>
+            <h2 id="trust-title" className="type-section m-0 lg:sticky lg:top-32">
+              Your money and your data <span className="text-signal">stay with you</span>
+            </h2>
           </div>
-          <div data-tilt className="glass flex flex-col gap-4 rounded-xl p-6">
-            <span className="type-label text-fg-muted">During the pilot</span>
-            <DotList items={PILOT} />
-          </div>
-        </div>
-      </Section>
-
-      <Section id="faq" tone="surface" aria-labelledby="faq-title">
-        <SectionHeading id="faq-title" eyebrow="Questions" title="Before you set up" />
-        <div className="grid gap-3 lg:grid-cols-2">
-          {FAQ.map((item) => (
-            <details key={item.q} className="group glass self-start rounded-xl">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-3 text-[17px] font-semibold [&::-webkit-details-marker]:hidden">
-                {item.q}
+          <ol className="m-0 list-none p-0">
+            {TRUST.map((item, i) => (
+              <li
+                key={item.title}
+                className="grid grid-cols-[44px_minmax(0,1fr)] border-t border-line py-7 last:pb-0 lg:grid-cols-[84px_minmax(0,1fr)] lg:py-10"
+              >
                 <span
                   aria-hidden="true"
-                  className="relative size-4 shrink-0 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none"
+                  className="pt-1 font-display text-[17px] font-medium text-signal tabular-nums"
                 >
-                  <span className="absolute inset-x-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-current" />
-                  <span className="absolute inset-y-0 left-1/2 w-[1.5px] -translate-x-1/2 bg-current" />
+                  {String(i + 1).padStart(2, "0")}
                 </span>
-              </summary>
-              <p className="m-0 px-5 pb-5 text-[15px] leading-normal text-fg-muted">{item.a}</p>
-            </details>
-          ))}
-        </div>
-      </Section>
+                <div>
+                  <h3 className="m-0 font-display text-[22px] leading-snug font-medium lg:text-[26px]">
+                    {item.title}
+                  </h3>
+                  <p className="m-0 mt-2.5 max-w-[500px] text-[17px] leading-[1.6] text-fg-muted">
+                    {item.body}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Container>
+      </section>
 
-      <Section
-        aria-labelledby="final-cta"
-        className="lg:flex-row lg:items-center lg:justify-between"
+      <section
+        id="pilot"
+        aria-labelledby="pilot-title"
+        className="scroll-mt-24 border-t border-line"
       >
-        <h2 id="final-cta" className="m-0 max-w-[640px] type-mkt-h3 lg:type-mkt-h2">
-          Bring last month&apos;s staff list. Leave with your first payroll.
-        </h2>
-        <CtaLink href="/sign-up" className="self-start lg:self-auto">
-          Set up your organisation
-        </CtaLink>
-      </Section>
+        <Container className="flex flex-col items-start gap-6 pt-16 pb-14 sm:items-center sm:text-center lg:pt-28 lg:pb-20">
+          <h2 id="pilot-title" className="type-section m-0 max-w-[760px]">
+            Pay for the people <span className="text-signal">who worked</span>
+          </h2>
+          <p className="m-0 max-w-[620px] text-[17px] leading-[1.6] text-fg-muted lg:text-[19px]">
+            Pricing follows the number of people who clocked in, had a timesheet or were paid that
+            month. Free during the pilot. That covers every part of the product, the worker app for
+            everyone on your list, and guided setup with your own data.
+          </p>
+        </Container>
+      </section>
 
-      <StickyStart />
-      <MarketingEffects />
+      <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24">
+        <Container className="pb-16 lg:pb-28">
+          <h2
+            id="faq-title"
+            className="mx-auto mt-0 mb-5 max-w-[820px] font-display text-[24px] font-medium"
+          >
+            Before you set up
+          </h2>
+          <div className="mx-auto max-w-[820px] border-t border-line">
+            {FAQ.map((item) => (
+              <details key={item.q} className="group border-b border-line">
+                <summary className="flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-6 py-3 text-[17px] font-medium hover:text-signal [&::-webkit-details-marker]:hidden">
+                  {item.q}
+                  <Glyph
+                    name="down"
+                    className="size-5 text-fg-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+                <p className="m-0 max-w-[700px] pb-6 text-[16px] leading-[1.6] text-fg-muted">
+                  {item.a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      <section
+        aria-labelledby="final-cta"
+        className="relative overflow-hidden border-t border-line"
+      >
+        <Container className="flex flex-col items-start gap-9 pt-20 sm:max-lg:pb-14 lg:py-36">
+          <h2 id="final-cta" className="type-hero m-0 max-w-[600px]">
+            Bring last month&apos;s staff list.{" "}
+            <span className="text-signal">Leave with your first payroll.</span>
+          </h2>
+          <CtaLink href="/sign-up">Set up your organisation</CtaLink>
+        </Container>
+        {/* Its spacer, on phones, is the room between the button and the sheet. */}
+        <StickyStart />
+        <StaffList />
+      </section>
     </>
   );
 }

@@ -245,13 +245,15 @@ const required = POSTS.flatMap((p) => p.cells).filter((c) => c !== null).length;
 const open = POSTS.flatMap((p) => p.cells).filter(uncovered).length;
 
 function RotaCell({ cell }: { cell: Cell }) {
-  const chip = "flex min-h-9 w-full items-center rounded-[4px] px-2 text-[12px] font-medium";
+  const chip = "flex min-h-9 w-full items-center rounded-[4px] px-2 text-[12px] font-medium whitespace-nowrap";
   if (cell === null) return <span className="block py-2 text-[12px] text-fg-muted">Not staffed</span>;
   return (
     <span className="flex flex-col gap-1">
       {typeof cell === "object" ? (
-        <span className={cn(chip, "justify-between gap-1 border border-line text-fg-muted")}>
-          <span className="truncate line-through">{cell.away}</span>
+        <span
+          className={cn(chip, "justify-between gap-1 border border-line px-1.5 text-fg-muted")}
+        >
+          <span className="truncate text-[11px] line-through">{cell.away}</span>
           <span className="shrink-0 text-[10px] font-semibold text-foreground">On leave</span>
         </span>
       ) : null}
@@ -279,14 +281,15 @@ export function RotaScreen() {
     >
       <SectionTabs items={["Rota", "Live attendance", "Timesheets"]} current="Rota" />
       <div className="flex flex-wrap items-center gap-2">
-        <Btn className="gap-3">
+        <Btn className="gap-3 max-@2xl:gap-1.5 max-@2xl:px-3">
           Yaba office <Glyph name="down" className="size-3.5" />
         </Btn>
         <Btn className="w-9 px-0">‹</Btn>
         <Btn className="w-9 px-0">›</Btn>
-        <span className="flex-1" />
-        <Btn className="hidden @2xl:inline-flex">Copy last week</Btn>
-        <Btn primary>Publish rota</Btn>
+        <Btn className="ml-auto hidden @2xl:inline-flex">Copy last week</Btn>
+        <Btn primary className="max-@2xl:ml-auto max-@2xl:px-3">
+          Publish rota
+        </Btn>
       </div>
       <div className="flex flex-col gap-1">
         <span className={label}>Yaba office · Office</span>
@@ -299,7 +302,7 @@ export function RotaScreen() {
         Published · version 2 · 20 Nov 16:40
         <span className="text-fg-muted">· Changes for 2 workers not published yet</span>
       </span>
-      <div className="hidden overflow-hidden rounded-xl border border-line @2xl:block">
+      <div className="hidden overflow-hidden rounded-xl border border-line @min-[46rem]:block">
         <table className="w-full table-fixed border-collapse text-left">
           <thead>
             <tr className="bg-surface align-top">
@@ -345,7 +348,7 @@ export function RotaScreen() {
         </table>
       </div>
       {/* One day at a time on a phone, as the app does. */}
-      <div className="flex flex-col gap-2.5 @2xl:hidden">
+      <div className="flex flex-col gap-2.5 @min-[46rem]:hidden">
         <div className="grid grid-cols-7 gap-1">
           {DAYS.map((day, i) => {
             const c = dayCounts(i);

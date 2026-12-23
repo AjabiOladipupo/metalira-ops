@@ -58,7 +58,7 @@ export function SiteFooter() {
               data-testid="footer-column"
               className="flex flex-col gap-2"
             >
-              <h2 className="m-0 type-label text-fg-muted">{column.title}</h2>
+              <h2 className="m-0 mb-1 text-[15px] font-semibold">{column.title}</h2>
               <ul className="m-0 flex list-none flex-col p-0">
                 {column.links.map((link) => (
                   <li key={link.href}>

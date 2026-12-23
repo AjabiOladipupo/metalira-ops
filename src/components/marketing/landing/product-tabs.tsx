@@ -57,7 +57,7 @@ export function ProductTabs({
       <div
         role="tablist"
         aria-label={label}
-        className="tab-row relative mb-4 flex gap-1 overflow-x-auto px-4 sm:mb-5 sm:px-0 lg:justify-between"
+        className="tab-row relative mb-4 flex gap-1 overflow-x-auto px-4 sm:mb-5 sm:px-0 lg:gap-3"
         onKeyDown={(event) => {
           const next = nextTab(event.key, index, tabs.length);
           if (next === null) return;

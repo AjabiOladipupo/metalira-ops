@@ -36,6 +36,21 @@ export function NigeriaMap({ className }: { className?: string }) {
         <mask id="map-mask" maskUnits="userSpaceOnUse" x="-900" y="-200" width="1900" height="900">
           <rect x="-900" y="-200" width="1900" height="900" fill="url(#map-fade)" />
         </mask>
+        <radialGradient id="pin-fade">
+          <stop offset="0.35" stopColor="#fff" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
+        <mask id="pin-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="390">
+          {CLOCK_INS.map(({ city, at: [lon, lat] }) => (
+            <circle
+              key={city}
+              cx={at(columnOf(lon))}
+              cy={at(rowOf(lat))}
+              r="68"
+              fill="url(#pin-fade)"
+            />
+          ))}
+        </mask>
       </defs>
       {/* The page's grid carries on past the border: the country is where its dots are filled. */}
       <rect
@@ -48,8 +63,10 @@ export function NigeriaMap({ className }: { className?: string }) {
         className="map-field"
       />
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeDasharray={`0 ${PITCH}`}>
-        <path d={line(land)} strokeWidth="7.2" />
-        <path d={line(river)} strokeWidth="3" opacity="0.45" />
+        {/* Grey for most of the country and ink near the clock-ins, so the headline leads. */}
+        <path d={line(land)} strokeWidth="6.4" className="map-land" />
+        <path d={line(land)} strokeWidth="6.4" mask="url(#pin-mask)" />
+        <path d={line(river)} strokeWidth="2.6" opacity="0.3" />
       </g>
       {CLOCK_INS.map(({ city, at: [lon, lat], time, side }, i) => {
         const text = `${city} ${time}`;

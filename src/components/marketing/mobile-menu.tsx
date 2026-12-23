@@ -62,9 +62,9 @@ export function MobileMenu({
         id={panelId}
         aria-label="Menu"
         hidden={!open}
-        className="absolute inset-x-0 top-full z-40 border-b border-line bg-background"
+        className="absolute inset-x-[-1px] top-[calc(100%+8px)] z-40 max-h-[calc(100dvh-96px)] overflow-y-auto rounded-xl border border-line bg-background shadow-[0_24px_48px_-24px_rgb(0_0_0/0.35)]"
       >
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-4 lg:px-6">
+        <div className="flex flex-col gap-4 p-4">
           <ul className="m-0 flex list-none flex-col p-0">
             {SECTION_LINKS.map((link) => (
               <li key={link.href}>
@@ -75,7 +75,7 @@ export function MobileMenu({
             ))}
           </ul>
           <div className="flex flex-col gap-1 border-t border-line pt-4">
-            <span className="px-2 type-label text-fg-muted">Who it is for</span>
+            <span className="px-2 text-sm text-fg-muted">Who it is for</span>
             <ul className="m-0 flex list-none flex-col p-0">
               {roles.map((role) => (
                 <li key={role.href}>
