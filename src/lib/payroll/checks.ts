@@ -832,16 +832,34 @@ export function totalsChange(before: RunTotals, after: RunTotals): Record<TotalK
   return out;
 }
 
-/** Who is paid in one run and not the other, by worker id (counts out). */
+/**
+ * Who is paid in one run and not the other, by worker id (counts out). `paidOutside`: how many of
+ * those no longer paid are still here but paid outside Metalira (slice 12.8); said only when there are.
+ */
 export function headcountChange(
   beforeIds: Iterable<string>,
   afterIds: Iterable<string>,
-): { before: number; after: number; joined: number; left: number; inBoth: number } {
+  paidOutside = 0,
+): {
+  before: number;
+  after: number;
+  joined: number;
+  left: number;
+  inBoth: number;
+  paidOutside?: number;
+} {
   const b = new Set(beforeIds);
   const a = new Set(afterIds);
   let inBoth = 0;
   for (const id of a) if (b.has(id)) inBoth += 1;
-  return { before: b.size, after: a.size, joined: a.size - inBoth, left: b.size - inBoth, inBoth };
+  return {
+    before: b.size,
+    after: a.size,
+    joined: a.size - inBoth,
+    left: b.size - inBoth - paidOutside,
+    inBoth,
+    ...(paidOutside > 0 ? { paidOutside } : {}),
+  };
 }
 
 /** A count in each run. */

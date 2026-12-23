@@ -69,6 +69,10 @@ export const stopWorkerRotationSchema = z.object({
   lastDay: z.iso.date("Choose the last day"),
 });
 
+/** Slice 12.8 (security check M1): said on one's own page, and when the database refuses. */
+export const OWN_ROTATION =
+  "This is your own rotation. It can decide your pay, so someone else must set or stop it.";
+
 const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   MLRT1: { message: "A rotation that has started is never changed. Set a new one from a date." },
   MLRT2: { message: "A rotation starts from tomorrow at the earliest.", field: "effectiveFrom" },
@@ -96,6 +100,7 @@ export function fromRotationDbError(
   if (error.code === "42501") {
     throw new MutationError("forbidden", "Your role can't change rotations.");
   }
+  if (error.code === "MLPOW") throw new MutationError("forbidden", OWN_ROTATION);
   const known = overrides[error.code] ?? DB_REFUSALS[error.code];
   if (known) {
     throw new MutationError(

@@ -968,6 +968,45 @@ a draft pay run without help, and their sticking points are written down. Use th
 
 **Reviews:** phase-wide money and security check of wave 1. **Size:** small. **Needs:** 12.0 to 12.7, and 12.9.
 
+##### What 12.8b built
+
+Branch `slice/12-8b-wave-1-fixes`, migration `20270110140000_wave_one_signoff.sql`: the fixes from the money and security check of the
+whole wave. A company that uses none of this gets the same payslips to the kobo.
+
+**A worked example.** Musa earns ₦200,000 a month. He wasn't paid here from 20 September to 19 October, then was brought back, and a
+missed-worker run paid that cycle: ₦200,000 on 20 working days. On 2 November his unpaid leave from 5 to 9 October is approved.
+
+- Before: nothing came off, and nothing said so. Had the regular run paid him, ₦50,000 (5 of 20 days) would have come off the next run.
+- Now: the next run takes ₦50,000 back, the same payslip to the kobo as for someone the regular run paid.
+
+**What changed**
+- **Late unpaid or part-paid leave** is taken back from the run that paid the person the cycle, whichever kind: regular, missed-worker or
+  final pay (`private.pay_run_paid_cycle`, the same runs as `private.cycle_approved_at`). Once only: not on a later run, and not when either
+  run is reversed and made again. Its days with no shift can be answered on the run, as for a regular run. The tax year is that run's own
+  pay date.
+- **Someone who has left** after a final-pay run is named on the next run ("leave correction waiting"), as after a regular run.
+- **Refunds stay as they were.** Leave a missed-worker or final-pay payslip itself took stays frozen (MLTA5): correct it with a correction
+  run. Leave a regular run took back is refunded when cancelled, wherever the cycle was paid.
+- **One's own rotation:** nobody sets, stops or removes their own (MLPOW). Since 12.10 it can decide which unpaid leave days come off. Their
+  own page says someone else must. Rota > Rotations only books shifts, so it is unchanged.
+- **The warning before an undo** that nobody could approve looks at each pay cycle on its own, so one that is blocked already no longer hides
+  another.
+- **The activity log:** admins no longer read who is on their usual days instead of the rota. Two more events (`company.sections_changed`,
+  `company.words_changed`) are written only by their own change.
+- **The worker's pay estimate** says a cycle that is, or has a day, marked settled outside isn't paid here.
+- **Lira's comparison of two runs** lists people now paid outside apart (`paidOutside`), never as having left.
+
+- **From the bulk timesheet review:** a note on `private.timesheet_asker_mark`, and a test that holds the text of the helpers it must follow.
+
+**How it was checked:** `tests/rls/late-leave-off-cycle.test.ts` compares two people through the real engine, one paid by the regular run and
+one by a missed-worker run. What the next run reads about late leave was compared before and after for every company in the test database:
+only companies with a missed-worker or final-pay run and late leave differ.
+
+**Good to know**
+- A company whose only owner is linked to an employee record, with no admin or operations manager, can't put that owner on a rotation.
+- A missed-worker or final-pay run already approved is looked at too: late unpaid leave of its cycle, up to 400 days back, comes off the
+  next run. If the leave has no working days in it, the next run records it at ₦0, as after a regular run.
+
 ### 12.9 Time and attendance by group (added by the owner, 21 Dec 2026)
 
 **Customer sees:** time and attendance switched on or off for a department, a staff category (12.3), an office or one person, from a

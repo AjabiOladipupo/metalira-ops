@@ -1756,8 +1756,10 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     }
     for (const r of out.rates) usedRates.add(r);
     const total = -out.lines.reduce((n, l) => n + l.amountKobo, 0n);
-    const arrearsYear =
-      input.arrearsPayYears?.get(leave.periodStart) ?? Number(leave.periodEnd.slice(0, 4));
+    // Slice 12.8: the run that paid them, when it wasn't that period's regular run.
+    const arrearsYear = leave.payDate
+      ? Number(leave.payDate.slice(0, 4))
+      : (input.arrearsPayYears?.get(leave.periodStart) ?? Number(leave.periodEnd.slice(0, 4)));
     if (input.preTaxArrearsYear != null && arrearsYear === input.preTaxArrearsYear) {
       // Same tax year: the leave deduction's own lines (basic, housing, transport with their
       // bases), so taxable pay and the pension base come down this month; a later refund pays
