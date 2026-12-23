@@ -315,6 +315,44 @@ export const QY_SX: RefusalEntries = {
     "",
     "Decide or withdraw some first.",
   ],
+  MLSD0: ["Staff documents are handled on screen, not through Lira.", "", "Do it on screen."],
+  MLSD1: [
+    "Documents on a person's file are kept as history: nothing is edited or deleted.",
+    "",
+    "Correct a wrong one with Something is wrong, on the person's page.",
+  ],
+  MLSD2: [
+    "That document isn't there for you to open or change.",
+    "",
+    "It may have just been moved, replaced or made stricter. Reload the page.",
+  ],
+  MLSD3: [
+    "That type of document or that person can't be used here.",
+    "",
+    "Choose one from the list again. An archived type can be brought back in Settings, Document types.",
+  ],
+  MLSD4: ["The file didn't arrive as it was sent.", "", "Choose the file and add it again."],
+  MLSD5: [
+    "The dates don't fit, or this type needs an expiry date.",
+    "",
+    "Check them against the document.",
+  ],
+  MLSD6: [
+    "That is the most the app takes for now: 20 documents a day and 100 current for one person, 40 types, or 60 files opened in an hour.",
+    "",
+    "Try again later, or archive a type you don't use.",
+  ],
+  MLSD7: [
+    "Nobody adds to, checks or corrects their own file.",
+    "Another owner, super admin or HR person.",
+    "Ask one of them.",
+  ],
+  MLSD8: [
+    "This opens files already on record to more people.",
+    "",
+    "Check how many, then confirm.",
+  ],
+  MLSD9: ["Your company hasn't asked you for this document.", "HR.", "Ask HR to ask for it."],
   MLSI1: [
     "You raised this correction, so someone else must approve or reject it.",
     "An owner, HR or admin other than you.",

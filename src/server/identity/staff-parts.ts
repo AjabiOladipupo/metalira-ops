@@ -56,7 +56,7 @@ export const setStaffPartSchema = z.object({
   on: z.boolean(),
 });
 
-/** Settings > App and features > Staff file: one part on or off. Audited company.staff_part_changed. */
+/** Settings > App and features > Personal files: one part on or off. Audited company.staff_part_changed. */
 export const setStaffPartSpec: MutationSpec<
   typeof setStaffPartSchema,
   { part: StaffPartId; on: boolean; changed: boolean }

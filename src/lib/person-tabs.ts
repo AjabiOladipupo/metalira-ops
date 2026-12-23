@@ -40,6 +40,7 @@ export const PERSON_SECTIONS = {
   "manager-clock-in": "time",
   rotation: "time",
   leave: "time",
+  documents: "documents",
   certificates: "documents",
   "id-card": "documents",
   "hr-file": "more",

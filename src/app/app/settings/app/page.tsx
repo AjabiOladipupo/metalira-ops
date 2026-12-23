@@ -100,8 +100,8 @@ async function AppSettings() {
 
       {/* Phase 12 wave 2: each part is off until the company turns it on. */}
       <Section
-        id="staff-file"
-        title="Staff file"
+        id="personal-files"
+        title="Personal files"
         description="What you keep about each person besides their record. Off until you turn it on."
       >
         <StaffPartsForm

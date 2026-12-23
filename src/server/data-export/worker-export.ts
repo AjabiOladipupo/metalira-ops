@@ -258,6 +258,7 @@ export function workerExportFileName(staffId: string, isoDate: string): string {
 
 const FILE_FOLDERS: Record<string, string> = {
   certificate: "certificates",
+  staff_document: "documents",
   set_off_agreement: "agreements",
   relief_proof: "tax-relief-proofs",
   payslip: "payslips",
@@ -362,7 +363,10 @@ export async function writeWorkerExport(
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)
-          : undefined,
+          : table.name === "worker_documents"
+            ? // Slice 2.1: put on them by mistake and taken off again. It is somebody else's.
+              (row) => row.status !== "withdrawn"
+            : undefined,
       shouldStop,
       off: plan.off,
     });

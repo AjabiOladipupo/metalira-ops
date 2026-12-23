@@ -8,7 +8,7 @@ import { READY_STAFF_PARTS, type StaffPartId, type StaffParts } from "@/lib/staf
 import { setStaffPartAction } from "@/server/identity/staff-parts-actions";
 
 /**
- * Settings > App and features > Staff file (slice 2.1): each part on or off, one at a time. Off until an
+ * Settings > App and features > Personal files (slice 2.1): each part on or off, one at a time. Off until an
  * owner or an admin turns it on. Turning one off asks first.
  */
 export function StaffPartsForm({

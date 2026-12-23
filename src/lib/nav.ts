@@ -13,6 +13,7 @@ import {
 import { hiddenInSimple, type AppMode } from "@/lib/app-mode";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
+import type { StaffPartId } from "@/lib/staff-parts";
 import { plainSay, type Say } from "@/lib/words";
 
 /**
@@ -444,6 +445,16 @@ export const MY_PAY_NAV_ITEM: NavItem = {
   empty: "No payslips yet.",
 };
 
+/** Slice 2.1: one's own papers, while the company has Documents on. */
+export const MY_DOCUMENTS_NAV_ITEM: NavItem = {
+  label: "My documents",
+  href: "/app/my-documents",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Your papers on file, and what your company asks you for.",
+  empty: "Nothing on file yet.",
+};
+
 /** Slice 12.9: what someone who doesn't clock in still sees of My time and My hours. */
 export interface MyNavAttendance {
   clock: boolean;
@@ -454,12 +465,14 @@ export interface MyNavAttendance {
 export function myNavItems(
   modules: Modules = ALL_MODULES_ON,
   attendance: MyNavAttendance = { clock: true, hours: true },
+  documents = false,
 ): NavItem[] {
   return [
     ...(attendance.clock ? [MY_TIME_NAV_ITEM] : []),
     ...(attendance.hours ? [MY_HOURS_NAV_ITEM] : []),
     MY_LEAVE_NAV_ITEM,
     MY_PAY_NAV_ITEM,
+    ...(documents ? [MY_DOCUMENTS_NAV_ITEM] : []),
   ].filter((item) => item.module === undefined || modules[item.module]);
 }
 
@@ -473,10 +486,11 @@ export function withMyTime(
   linked: boolean,
   modules: Modules = ALL_MODULES_ON,
   attendance?: MyNavAttendance,
+  documents = false,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
-  const mine: NavGroup = { label: "Me", items: myNavItems(modules, attendance) };
+  const mine: NavGroup = { label: "Me", items: myNavItems(modules, attendance, documents) };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
 }
@@ -756,6 +770,8 @@ export const EXTRA_PAGES: readonly {
    * page is its nav item's area (`/app/people/approvals` is People).
    */
   areas?: readonly GateArea[];
+  /** The part of the staff file the page is, which the company turns on for itself (slice 2.1). */
+  part?: StaffPartId;
 }[] = [
   { href: "/app/setup", roles: ["owner", "super_admin", "admin"], areas: ["settings"] },
   // Slice 14.6: chat messages people reported. The database leaves out any about the person looking.
@@ -885,6 +901,14 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
     module: "people",
     areas: ["people"],
+  },
+  // Slice 2.1: the kinds of paper a company keeps. Off until the company turns Documents on.
+  {
+    href: "/app/settings/document-types",
+    roles: ["owner", "super_admin", "hr"],
+    module: "people",
+    areas: ["people"],
+    part: "documents",
   },
   // Slice ID.1: ID cards on or off (owner, super admin); admins and HR see the switch and counts.
   {
@@ -1069,6 +1093,13 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
     areas: ["people"],
   },
+  // Slice 2.1: whose papers are missing, running out or waiting for a check.
+  {
+    href: "/app/people/documents",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+    part: "documents",
+  },
   // Slice ID.1: make ID cards for many people, and the notice to show or print.
   {
     href: "/app/people/id-cards",
@@ -1126,6 +1157,8 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/my-hours", roles: MANAGERS, module: "shifts", areas: [] },
   { href: "/app/my-leave", roles: MANAGERS, areas: [] },
   { href: "/app/my-pay", roles: MANAGERS, areas: [] },
+  // Slice 2.1: a linked login's own papers, as the worker app has them.
+  { href: "/app/my-documents", roles: MANAGERS, areas: [], part: "documents" },
   // Slice 8.1: My tasks, a manager's own project tasks (any manager role: a line manager on a
   // project gets tasks too). Projects area: a role that hides Projects has no project tasks.
   { href: "/app/my-tasks", roles: MANAGERS, areas: ["projects"] },
@@ -1166,6 +1199,14 @@ function extraPage(pathname: string) {
   return EXTRA_PAGES.filter((p) => pageMatches(p.href, pathname)).sort(
     (a, b) => segments(b.href).length - segments(a.href).length,
   )[0];
+}
+
+/**
+ * Slice 2.1: the part of the staff file a page belongs to, which the company turns on for itself; null
+ * for every other page. RouteGate shows "This part is switched off" while it is off.
+ */
+export function staffPartForHref(pathname: string): StaffPartId | null {
+  return extraPage(pathname)?.part ?? null;
 }
 
 /** The packs whose sidebar item opens `area` (CR.4), for the custom role form. */

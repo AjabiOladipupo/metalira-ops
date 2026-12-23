@@ -211,7 +211,7 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
       if (summary.files > EXPORT_FILE_COUNT_CAP || summary.sizeBytes > EXPORT_FILE_BYTES_CAP) {
         throw new MutationError(
           "invalid",
-          `The company's files come to ${summary.files} files and ${formatBytes(summary.sizeBytes)}, more than one export carries (${EXPORT_FILE_COUNT_CAP} files, ${formatBytes(EXPORT_FILE_BYTES_CAP)}). Export the data without files, and ask Metalira support for the files.`,
+          `The company's files come to ${summary.files} files and ${formatBytes(summary.sizeBytes)}, more than one export carries (${EXPORT_FILE_COUNT_CAP} files, ${formatBytes(EXPORT_FILE_BYTES_CAP)}). Download the data without files, then the files in parts.`,
         );
       }
     }
@@ -232,21 +232,7 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
     if (orgError || !org)
       throw new Error(`Could not read the company (${orgError?.code ?? "none"})`);
 
-    const objects: StorageObject[] = [];
-    if (data.withFiles) {
-      let after: { bucket: string; name: string } | null = null;
-      for (;;) {
-        const page: Awaited<ReturnType<typeof listPage>> = await listPage(
-          supabase,
-          exportId,
-          after,
-        );
-        objects.push(...page);
-        if (page.length < 1000 || objects.length > EXPORT_FILE_COUNT_CAP) break;
-        const last = page[page.length - 1]!;
-        after = { bucket: last.bucket, name: last.name };
-      }
-    }
+    const objects = data.withFiles ? await loadExportObjects(supabase, exportId) : [];
     return {
       leftOut: [
         ...hiddenAreaLines(access, APP_AREAS),
@@ -254,6 +240,7 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
           ? []
           : [
               "Incident reports that name you, and their photos: the app never shows a report to the person it names.",
+              "Your own staff documents, and files taken off a person's record as a mistake: an owner's export has them.",
             ]),
       ],
       off,
@@ -276,6 +263,22 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
     },
   }),
 };
+
+/** Every file this export may carry, a page at a time. */
+export async function loadExportObjects(
+  supabase: SupabaseClient<Database>,
+  exportId: string,
+): Promise<StorageObject[]> {
+  const objects: StorageObject[] = [];
+  let after: { bucket: string; name: string } | null = null;
+  for (;;) {
+    const page: StorageObject[] = await listPage(supabase, exportId, after);
+    objects.push(...page);
+    if (page.length < 1000 || objects.length > EXPORT_FILE_COUNT_CAP) return objects;
+    const last = page[page.length - 1]!;
+    after = { bucket: last.bucket, name: last.name };
+  }
+}
 
 async function listPage(
   supabase: SupabaseClient<Database>,
