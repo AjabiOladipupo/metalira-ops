@@ -47,6 +47,8 @@ function ReportForm({
     <form
       className="flex w-full max-w-xl flex-col gap-3"
       data-testid="chat-report-form"
+      // Changes in the fields bubble here: what was wrong is being put right.
+      onChange={() => setError(null)}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;

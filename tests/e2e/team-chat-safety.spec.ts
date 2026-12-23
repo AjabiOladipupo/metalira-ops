@@ -140,6 +140,7 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
   await form.getByRole("button", { name: "Send report" }).click();
   await expect(form.getByRole("alert")).toHaveText("Choose what is wrong.");
   await form.getByLabel("What is wrong?").selectOption("bullying");
+  await expect(form.getByRole("alert")).toHaveCount(0);
   await form.getByLabel(/Anything to add/).fill("Every morning");
   await form.getByRole("button", { name: "Send report" }).click();
   await expect(seen(phone, "chat-reported")).toContainText("You reported this", NAV);
@@ -184,6 +185,9 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
 
   // He blocks the sender: neither writes, and the sender's side says no more than that.
   await seen(phone, "chat-open-people").click();
+  // A mute holds in a chat of two, whoever is quoted.
+  await expect(seen(phone, "chat-mute")).toBeVisible(NAV);
+  await expect(phone.getByText("You still get an alert")).toHaveCount(0);
   await seen(phone, "chat-block").getByRole("button", { name: "Block this person" }).click();
   await seen(phone, "chat-block").getByRole("button", { name: "Block", exact: true }).click();
   await expect(

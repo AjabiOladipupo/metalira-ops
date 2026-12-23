@@ -172,16 +172,18 @@ export function ChatMembers({
             variant="outline"
             className="h-11 w-full"
             aria-pressed={chat.muted === true}
-            aria-describedby={muteNote}
+            aria-describedby={chat.kind === "direct" ? undefined : muteNote}
             disabled={busy}
             onClick={() => void mute()}
             data-testid="chat-mute"
           >
             {chat.muted ? "Unmute" : "Mute"} this {chat.kind === "direct" ? "chat" : "group"}
           </Button>
-          <p id={muteNote} className="m-0 pt-2 text-sm text-fg-muted">
-            You still get an alert when someone names or quotes you.
-          </p>
+          {chat.kind === "direct" ? null : (
+            <p id={muteNote} className="m-0 pt-2 text-sm text-fg-muted">
+              You still get an alert when someone names or quotes you.
+            </p>
+          )}
         </div>
         {chat.canManage ? (
           <div className="px-4 pt-3">
