@@ -20,6 +20,7 @@ export type TodayKey =
   | "company_bank"
   | "timesheets"
   | "leave"
+  | "chat_reports"
   | "certificates"
   | "payroll_due"
   | "overdue"
@@ -47,6 +48,7 @@ export interface TodayFacts {
   companyBank?: number | null;
   timesheets?: { days: number; lastPeriodDays: number; href: string } | null;
   leave?: number | null;
+  chatReports?: number | null;
   certificates?: number | null;
   payrollDue?: PayrollDueFact | null;
   overdue?: { kobo: bigint; count: number; oldest: string | null } | null;
@@ -232,6 +234,7 @@ const TITLES: Record<TodayKey, string> = {
   company_bank: "Company bank account",
   timesheets: "Timesheets",
   leave: "Leave",
+  chat_reports: "Chat reports",
   certificates: "Certificates",
   payroll_due: "Payroll due",
   overdue: "Overdue invoices",
@@ -296,6 +299,11 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
     figure: n(c),
     sentence: `${plural(c, "leave request")} for you to decide.`,
     action: { label: "Decide leave", href: "/app/leave" },
+  }));
+  add("chat_reports", facts.chatReports, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "chat message")} reported, waiting for you to look.`,
+    action: { label: "See reports", href: "/app/chat/reports" },
   }));
   add("certificates", facts.certificates, count, (c) => ({
     figure: n(c),

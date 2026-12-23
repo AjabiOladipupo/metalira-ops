@@ -107,7 +107,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "",
       "Team chat",
       "- Chats, and the photos, files and voice notes in them, aren't in this export: they are private",
-      "  to the people in them.",
+      "  to the people in them. Nor are chat reports, blocks and who read the chat notice.",
       "",
       "Morning brief",
       "- Whether someone reads theirs isn't in this export. Stopping or starting one is in the",
@@ -133,6 +133,16 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "  profile picture and photos they added to their own incident reports.",
       "- Not here: whether they stopped their morning brief, and the last day they opened one. The",
       "  app keeps both for them alone.",
+    );
+    lines.push(
+      "",
+      "Team chat",
+      "- The messages they wrote aren't here. Whoever makes this copy must never read them. They",
+      "  download their own: open Chat, then Download the messages you wrote. Someone who can no",
+      "  longer sign in: ask an adviser how to give them theirs (confirm with an adviser).",
+      "- Also not here, whether or not there are any: reports they made or that are about them, whom",
+      "  they blocked or who blocked them, and when they read the chat notice. If they ask for those,",
+      "  ask an adviser first (confirm with an adviser).",
     );
     if (info.phoneAlerts) lines.push("", "Phone alerts", `- ${info.phoneAlerts}`);
     if (info.withheldIncidents > 0) {

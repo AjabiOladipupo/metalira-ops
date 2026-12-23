@@ -18,11 +18,7 @@ export const FK_KP: RefusalEntries = {
     "",
     "Messages still work. Remove files you sent and no longer need, or ask Metalira for more space. The space comes back 7 days after a file is removed.",
   ],
-  MLFI5: [
-    "Files can't be sent just now.",
-    "",
-    "Messages still work. Try the file again later.",
-  ],
+  MLFI5: ["Files can't be sent just now.", "", "Messages still work. Try the file again later."],
   MLFI6: ["That file isn't there any more.", "", "Choose it again and send it."],
   MLFI7: ["A file in a chat is kept as it was.", "", "Send a new one, or remove the message."],
   MLFI8: [

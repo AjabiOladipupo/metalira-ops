@@ -225,7 +225,10 @@ test.describe("certificates and licences", () => {
     await signInViaUi(page, owner.email, owner.password);
     await expect(page).toHaveURL(/\/app/, NAV);
 
+    // It opens on this month, which 5 days from now is only in until the month's last days.
     await page.goto("/app/people/certificates");
+    await page.getByRole("link", { name: "Next 90 days" }).click();
+    await expect(page).toHaveURL(/window=90/, NAV);
     const list = page.getByTestId("expiring-certificates");
     await expect(list).toBeVisible(NAV);
     const row = list.getByRole("listitem").filter({ hasText: "Yusuf Bello" });

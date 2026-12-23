@@ -70,6 +70,7 @@ export function readExtras(value: unknown): ChatExtras {
     ];
   });
   return {
+    ...(row.by_company === true ? { byCompany: true } : {}),
     ...(reply ? { reply } : {}),
     ...(mentions.length > 0 ? { mentions } : {}),
     ...(row.everyone === true ? { everyone: true } : {}),
@@ -77,8 +78,8 @@ export function readExtras(value: unknown): ChatExtras {
   };
 }
 
-const said = ({ reply, mentions, everyone, reactions }: ChatExtras) =>
-  JSON.stringify([reply ?? null, mentions ?? [], everyone ?? false, reactions ?? []]);
+const said = ({ byCompany, reply, mentions, everyone, reactions }: ChatExtras) =>
+  JSON.stringify([byCompany, reply ?? null, mentions ?? [], everyone ?? false, reactions ?? []]);
 /** Whether two copies of a message say the same beside its words. */
 export const sameExtras = (a: ChatExtras, b: ChatExtras) => said(a) === said(b);
 

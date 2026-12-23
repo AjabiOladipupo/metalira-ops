@@ -26,6 +26,7 @@ export const MessageRow = memo(function MessageRow({
   me,
   marked = false,
   onOptions,
+  reported,
   onReply,
   onQuote,
 }: {
@@ -36,14 +37,17 @@ export const MessageRow = memo(function MessageRow({
   me: string;
   /** For a moment after its quote was pressed. */
   marked?: boolean;
+  /** One's own: change or remove. Someone else's: also report. */
   onOptions?: (message: ChatMessage) => void;
   onReply?: (message: ChatMessage) => void;
   onQuote?: (seq: number) => void;
+  /** This person reported it: whether someone has looked. */
+  reported?: "waiting" | "looked";
 }) {
   const removed = message.removedAt !== null;
   const swipe = useSwipe(removed || !onReply ? undefined : () => onReply(message));
   const options =
-    !removed && onOptions ? (
+    onOptions && !(removed && message.mine) ? (
       <button
         type="button"
         onClick={() => onOptions(message)}
@@ -108,7 +112,11 @@ export const MessageRow = memo(function MessageRow({
             </>
           ) : null}
           {removed ? (
-            "Message removed"
+            message.byCompany ? (
+              "Removed by your company"
+            ) : (
+              "Message removed"
+            )
           ) : message.body === null ? null : (
             <bdi className={message.file ? CAPTION : undefined}>
               <MessageWords message={message} me={me} />
@@ -128,6 +136,13 @@ export const MessageRow = memo(function MessageRow({
       </div>
       {!removed && message.reactions?.length ? (
         <Reactions reactions={message.reactions} mine={message.mine} />
+      ) : null}
+      {reported ? (
+        <span className="px-1 pt-0.5 type-caption text-fg-muted" data-testid="chat-reported">
+          {reported === "looked"
+            ? "Someone has looked at your report."
+            : "You reported this. Only owners and HR can see that."}
+        </span>
       ) : null}
     </div>
   );

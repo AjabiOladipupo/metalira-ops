@@ -161,6 +161,27 @@ export const CC_DX: RefusalEntries = {
     "A manager or supervisor in the group.",
     "Message them on their own, or write in another chat.",
   ],
+  MLCHK: [
+    "You can't block HR, anyone you report to or anyone who reports to you.",
+    "",
+    "If they bother you, report the message.",
+  ],
+  MLCHL: [
+    "You've reported this already, or reported 10 messages today.",
+    "",
+    "Someone looks at each report. Talk to HR if it can't wait.",
+  ],
+  MLCHM: ["That report isn't there for you, or it is closed.", "", "Go back to the reports."],
+  MLCHN: [
+    "Someone else closes a report you made.",
+    "Another owner, super admin or HR person.",
+    "Ask one of them to look at it.",
+  ],
+  MLCHU: [
+    "This email address belongs to an owner, super admin or HR person, or would after the change.",
+    "An owner.",
+    "Ask an owner to change it.",
+  ],
   MLCHP: [
     "You can't answer that message any more.",
     "",

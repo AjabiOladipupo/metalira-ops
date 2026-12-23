@@ -35,6 +35,9 @@ const stateSchema = z.object({
   can_send: z.boolean(),
   can_make_groups: z.boolean(),
   state: z.string(),
+  // Slice 14.6. Not there between a deploy and its migration.
+  notice_read: z.string().nullish(),
+  left_group: z.boolean().default(false),
 });
 
 /** What the person can do in team chat now. Never refuses for a switch. */
@@ -49,6 +52,8 @@ export async function loadChatState(ctx: ChatContext): Promise<ChatState> {
     canSend: row.can_send,
     canMakeGroups: row.can_make_groups,
     state: row.state,
+    noticeRead: row.notice_read ?? null,
+    leftGroup: row.left_group,
   };
 }
 
@@ -129,6 +134,10 @@ const conversationSchema = z
     // Slice 14.3. Not there between a deploy and its migration.
     people_count: z.number().optional(),
     muted: z.boolean().default(false),
+    // Slice 14.6.
+    blocked: z.boolean().default(false),
+    can_block: z.boolean().default(false),
+    my_reports: z.array(z.object({ message_id: z.string(), closed: z.boolean() })).default([]),
     people: z.array(
       z
         .object({
@@ -167,6 +176,9 @@ const conversationSchema = z
     people: c.people,
     peopleCount: c.people_count ?? c.people.length,
     muted: c.muted,
+    blocked: c.blocked,
+    canBlock: c.can_block,
+    myReports: c.my_reports.map((r) => ({ messageId: r.message_id, closed: r.closed })),
   }));
 
 /** One chat: its people by name, how far each has read, and what the person can do in it. */

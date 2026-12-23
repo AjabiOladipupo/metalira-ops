@@ -491,6 +491,7 @@ describe("todayPlan", () => {
       [
         "bank_changes",
         "certificates",
+        "chat_reports",
         "company_bank",
         "leave",
         "manager_invites",
@@ -529,6 +530,7 @@ describe("todayPlan", () => {
     expect(hr).toContain("payroll_due");
     expect(hr).toContain("bank_changes");
     expect(hr).toContain("certificates");
+    expect(hr).toContain("chat_reports");
     expect(hr).not.toContain("pay_runs");
     expect(hr).not.toContain("company_bank");
     expect(hr).not.toContain("overdue");

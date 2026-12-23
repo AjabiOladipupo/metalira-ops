@@ -1,4 +1,5 @@
 import { runChatFileSweep } from "@/server/chat/file-storage";
+import { emailReportsUntold } from "@/server/chat/report-email";
 import { cronRoute } from "@/server/ops/cron-runs";
 import { isCronRequest } from "@/server/people/imports/sweep";
 
@@ -13,7 +14,11 @@ async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return new Response(null, { status: 404 });
   }
-  return Response.json(await runChatFileSweep());
+  // Slice 14.6: here because it runs often. Its failure doesn't stop the files, nor theirs it.
+  const [files, reports] = await Promise.allSettled([runChatFileSweep(), emailReportsUntold()]);
+  if (files.status === "rejected") throw files.reason;
+  if (reports.status === "rejected") throw reports.reason;
+  return Response.json({ ...files.value, ...reports.value });
 }
 
 /** Slice AP.4: the run is recorded for the admin portal's system health page. */

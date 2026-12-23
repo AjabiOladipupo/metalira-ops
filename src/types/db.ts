@@ -7001,6 +7001,11 @@ isOneToOne: false
               "biggest": number,"groups": number,"kind": string,"over_limit": number,"people": number
             }[]
                            },
+"chat_left_groups":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "conversation_id": string,"left_at": string,"title": string,"writers": Json
+            }[]
+                           },
 "chat_list":
 { Args: { "p_before_at"?: string,"p_before_id"?: string,"p_limit"?: number,"p_organisation_id": string }; Returns: {
               "active_at": string,"conversation_id": string,"kind": string,"last_body": string,"last_file": Json,"last_removed": boolean,"last_sender_id": string,"last_sender_name": string,"last_seq": number,"muted": boolean,"other_user_id": string,"title": string,"unread": number
@@ -7014,8 +7019,16 @@ isOneToOne: false
               "body": string,"created_at": string,"edited_at": string,"extras": Json,"file": Json,"id": string,"mine": boolean,"removed_at": string,"sender_name": string,"sender_user_id": string,"seq": number
             }[]
                            },
+"chat_my_messages":
+{ Args: { "p_after_at"?: string,"p_after_id"?: string,"p_limit"?: number,"p_organisation_id": string }; Returns: {
+              "body": string,"by_company": boolean,"chat": string,"created_at": string,"edited_at": string,"file": string,"id": string,"removed_at": string
+            }[]
+                           },
 "chat_react":
 { Args: { "p_kind"?: string,"p_message_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
+"chat_read_notice":
+{ Args: { "p_organisation_id": string,"p_version": string }; Returns: boolean
                            },
 "chat_remove_member":
 { Args: { "p_conversation_id": string,"p_organisation_id": string,"p_user_id": string }; Returns: boolean
@@ -7023,11 +7036,42 @@ isOneToOne: false
 "chat_remove_message":
 { Args: { "p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
+"chat_report":
+{ Args: { "p_around"?: boolean,"p_message_id": string,"p_note"?: string,"p_organisation_id": string,"p_reason": string }; Returns: string
+                           },
+"chat_report_act":
+{ Args: { "p_action": string,"p_message_id"?: string,"p_note"?: string,"p_organisation_id": string,"p_report_id": string }; Returns: boolean
+                           },
+"chat_report_check":
+{ Args: { "p_message_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
+"chat_report_files":
+{ Args: { "p_file_ids": (string)[],"p_organisation_id": string,"p_report_id": string }; Returns: {
+              "id": string,"key": string,"small_key": string
+            }[]
+                           },
+"chat_report_left":
+{ Args: { "p_about": string,"p_around"?: boolean,"p_conversation_id": string,"p_note"?: string,"p_organisation_id": string,"p_reason": string }; Returns: string
+                           },
+"chat_report_open":
+{ Args: { "p_organisation_id": string,"p_report_id": string }; Returns: Json
+                           },
+"chat_reports_list":
+{ Args: { "p_closed"?: boolean,"p_limit"?: number,"p_organisation_id": string }; Returns: {
+              "about_name": string,"chat_kind": string,"closed_at": string,"created_at": string,"id": string,"opened": boolean,"reason": string
+            }[]
+                           },
+"chat_reports_waiting":
+{ Args: { "p_organisation_id": string }; Returns: number
+                           },
 "chat_send":
 { Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_everyone"?: boolean,"p_mentions"?: (string)[],"p_organisation_id": string,"p_reply_to"?: number,"p_with_file"?: boolean }; Returns: Json
                            },
 "chat_send_urgent":
 { Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_everyone"?: boolean,"p_mentions"?: (string)[],"p_organisation_id": string,"p_reply_to"?: number,"p_with_file"?: boolean }; Returns: Json
+                           },
+"chat_set_blocked":
+{ Args: { "p_blocked": boolean,"p_conversation_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_set_muted":
 { Args: { "p_conversation_id": string,"p_muted": boolean,"p_organisation_id": string }; Returns: boolean
@@ -7089,6 +7133,16 @@ isOneToOne: false
       } },
 "claim_billing_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_id": string,"p_kind": string,"p_organisation_id": string,"p_platform_cap": number }; Returns: Json
+                           },
+"claim_chat_report_catch_up":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "organisation_id": string,"user_id": string
+            }[]
+                           },
+"claim_chat_report_email":
+{ Args: { "p_report_id": string }; Returns: {
+              "organisation_id": string,"user_id": string
+            }[]
                            },
 "claim_company_closure_notice":
 { Args: { "p_closure_id": string,"p_kind": string }; Returns: boolean

@@ -713,6 +713,84 @@ Android phone may say the site was updated in the background when an alert for t
 get through still counts as one of the person's 3 that day: giving it back could ring them more often than the limit says. When a push service
 doesn't answer, the alert counts as sent (ML.2): it may have arrived, and one missed is better than two.
 
+## 14.6 design and what it built
+
+23 Dec 2026, on `slice/14-6-safety`, migration `20270109120000_chat_safety.sql`. All its tables are in the `private` schema: only its functions read
+and write them.
+
+**In plain words: messages are encrypted on their way and where they are stored. They are not end-to-end encrypted.** Metalira Ops stores them and
+could read them. No screen, help page or notice may say or suggest otherwise.
+
+**Reporting**
+
+- Anyone in a chat can report someone else's message they can read, for as long as it is kept, one removed since included. A reason from a short
+  list, words if they like. One report for each message and person, 10 a day.
+- **Added back, or chat switched off, hides nothing.** Someone can report from every stay that ended in the last 7 days, in that chat again or not.
+  **Accepted limit:** in a group the app made, a stay ends when the app's job ends it, which can be after the person stopped belonging. What was
+  sent in between can still be copied into their report; none of its words reach them.
+  When an owner switches chat off, or to managers only, people still employed can report what they could read until then, for 7 days.
+- **The report keeps its own copy:** the words, and each version before an edit or removal. Editing, removing or the 12 months change nothing in it.
+  Only the reported message is copied, unless the reporter ticks to add up to 5 either side that they can read; the form says these can be other
+  people's. Of those, the copy holds only what anyone in the chat sees now: no earlier versions, no removed words.
+- **Someone taken out of a group** can report one person who wrote there, for 7 days. The report copies that person's words among the last 20
+  messages they could read. What others wrote is there only as "another person wrote here", unless they tick to add it. They are never shown the
+  words again. Without this, someone who bullies and then removes a person would also remove their way to complain. Once a person for each time out.
+- **Who sees reports:** owners, super admins and HR who show People, at `/app/chat/reports`, with chat on or off. Never the person it is about: not the
+  report, its number or its email, whatever their role. Two logins are one person when they hold or held one employee record, or share an address: a confirmed
+  login's, or the employee record's (`private.chat_same_person`). That is decided once, when the report is made, and saved
+  with it (`private.chat_report_people`): an address changed later opens nothing and hides nothing. An owner's login
+  never counts as the person reported by an address alone, so nobody hides a report from an owner by putting their address on a record. Once a login
+  holds an employee's record (a phone login, or a manager's by a clock-in link), only an owner changes its address to or from the confirmed address of
+  an owner, super admin or HR login (MLCHU, always-on trigger on `workers`). **Limits:** an owner with a second phone login on a record no other login of
+  theirs holds could read a report about that login's messages; a super admin or HR login isn't matched when its own address was changed before the
+  report, or when it joins after it, unless it takes the same employee record. A login that takes that record later is refused the report, but still
+  sees its older rows in the activity log: those links are fixed when a row is written. When nobody else could look,
+  the reporter is told so before sending, and the report waits.
+- **What they do:** open it (each opening is recorded), write notes, remove a reported message for everyone, one at a time, close it with a note. Nobody closes a report they
+  made while someone else can. **Nobody removes a message they reported themselves, even when nobody else could.** Before removing, the screen says
+  that the person may guess who reported, and one to one that they will know. The record says who removed it, not its writer. Each step is a row in `chat_report_events` that nobody edits.
+- **The reporter** sees "You reported this", then "Someone has looked at your report". The person it is about is told nothing.
+- **Told of a new one:** a row on Home, and one email with no name, words or reason, at most 5 reports a company a day and 2 from one
+  person. Those nobody was told of go in one email a company a day, sent by the hourly job.
+- **The activity log:** opening, acting on and closing a report are logged, never which one. **Making one writes no row** (owner, 23 Dec 2026, as the
+  coordinator passed it on: "Yes, leave it out of the activity log"), because an owner reported on could see who did it. The insert-only
+  `chat_reports` row is the record. **The person a report is about doesn't see its rows in the log**, nor in a company export they make: a "report
+  opened" that matches none they can see would tell them. Everyone else who reads the log does. (`private.chat_report_log`, `audit_log_select`; owner,
+  23 Dec 2026, as the coordinator passed it on: "Yes to both", this and who a worker can't block.) That link holds the person's logins, and is kept as long as the log: for the lawyer.
+
+**Files in a report** (14.4a). The report keeps the file as long as it is kept itself, whatever happens to the message: `private.chat_file_held` tells
+the hourly job to leave it. Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
+sender removed is still there for 7 days; reported later, the report says there was one. A message a handler removed reads "Removed by your company", so
+nobody thinks its writer took it back; it says nothing of a report. A quoted answer (14.4b) is copied as its own words only, in reports and downloads.
+
+**Blocking,** one to one only. Neither can write, with the same words as any chat whose two people can't message now, and we don't tell the person
+blocked, though they see that they can't write: their list, picker and read marks are as before. Nobody blocks HR, and HR blocks nobody. A worker
+can't block an owner, super admin or ops manager (owner, 23 Dec 2026: "Yes to both"). Nor can it be done between someone and the person
+they report to; a block ends by itself if the other becomes one's boss. Groups are untouched.
+
+**Kept 12 months.** A daily job (01:40 UTC) deletes messages, the words before, ended stays and read marks older than that, and a report 12 months after it
+is closed. 2,000 rows a transaction, for 5 minutes at most; what is left goes the next night. A company on hold or closing is left alone. An open
+report is kept however old. A file goes with its message at the next hourly run, and its record the night after. The guards allow a deletion only once a row's time is up, whoever asks.
+
+**One's own messages.** Each person downloads what they wrote, as a CSV, from the foot of the chat list, with a file by its name. The copy of a person's data that HR or an
+owner makes leaves chat out and says so: putting it in would let them read private chats (decision 3).
+
+**The notice** (version 0.4, a draft): the reading is kept in the database with its version and time. It is never called consent. Everyone reads the
+new version once.
+
+**Closing screens.** Switching chat off, or losing it (employment, a login), tells that person's open screens at once; they read again, are refused, and
+let go of what they hold.
+
+**A group's name** takes no hidden or direction characters and has something to see (`private.chat_name_ok`, the app's rule too).
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong; the lawyer confirms 1 to 3):
+
+1. A report goes 12 months after it is closed.
+2. Owners and HR see who reported.
+3. 7 days to report after leaving a group.
+4. The reporter isn't told what was decided, only that someone looked.
+5. Someone whose employment ended can't download their messages, because they can't sign in. A question for the lawyer.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text

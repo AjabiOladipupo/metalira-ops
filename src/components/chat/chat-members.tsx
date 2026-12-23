@@ -50,6 +50,20 @@ export function ChatMembers({
     else onChanged();
   }
 
+  async function block() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const result = await chatCall<unknown>(base, me, "block", {
+      conversationId: chat.id,
+      blocked: !chat.blocked,
+    });
+    setBusy(false);
+    setAsking(null);
+    if (result.ok) onChanged();
+    else setError(result.message);
+  }
+
   async function mute() {
     if (busy) return;
     setBusy(true);
@@ -140,8 +154,8 @@ export function ChatMembers({
   return (
     <>
       <PanelBar
-        title="People"
-        detail={`${count} in ${chat.title ?? "this chat"}`}
+        title={chat.kind === "direct" ? "This chat" : "People"}
+        detail={chat.kind === "direct" ? undefined : `${count} in ${chat.title ?? "this chat"}`}
         onBack={onBack}
         backLabel="Back to the chat"
       />
@@ -158,16 +172,18 @@ export function ChatMembers({
             variant="outline"
             className="h-11 w-full"
             aria-pressed={chat.muted === true}
-            aria-describedby={muteNote}
+            aria-describedby={chat.kind === "direct" ? undefined : muteNote}
             disabled={busy}
             onClick={() => void mute()}
             data-testid="chat-mute"
           >
-            {chat.muted ? "Unmute this group" : "Mute this group"}
+            {chat.muted ? "Unmute" : "Mute"} this {chat.kind === "direct" ? "chat" : "group"}
           </Button>
-          <p id={muteNote} className="m-0 pt-2 text-sm text-fg-muted">
-            You still get an alert when someone names or quotes you.
-          </p>
+          {chat.kind === "direct" ? null : (
+            <p id={muteNote} className="m-0 pt-2 text-sm text-fg-muted">
+              You still get an alert when someone names or quotes you.
+            </p>
+          )}
         </div>
         {chat.canManage ? (
           <div className="px-4 pt-3">
@@ -177,6 +193,31 @@ export function ChatMembers({
           </div>
         ) : null}
         <ul className="m-0 list-none divide-y divide-line p-0">{chat.people.map(row)}</ul>
+        {chat.kind === "direct" && (chat.blocked || chat.canBlock) ? (
+          <div className="border-t border-line pt-3 pb-6" data-testid="chat-block">
+            {asking === "block" ? (
+              confirm(
+                "Block this person? Neither of you can write in this chat. We don't tell them, but they'll see that they can't write. Groups you share stay as they are.",
+                "Block",
+                () => void block(),
+              )
+            ) : (
+              <div className="flex flex-col items-start gap-2 px-4">
+                <Button
+                  variant="outline"
+                  className="h-11"
+                  disabled={busy}
+                  onClick={() => (chat.blocked ? void block() : setAsking("block"))}
+                >
+                  {chat.blocked ? "Unblock this person" : "Block this person"}
+                </Button>
+                <p className="m-0 text-sm text-fg-muted">
+                  To report what they wrote, press the three dots beside the message.
+                </p>
+              </div>
+            )}
+          </div>
+        ) : null}
         {chat.kind === "group" ? (
           <div className="border-t border-line pt-3 pb-6">
             {chat.lastManager ? (

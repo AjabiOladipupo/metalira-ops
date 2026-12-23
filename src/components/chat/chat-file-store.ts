@@ -154,9 +154,12 @@ async function fetchBlob(url: string): Promise<Blob | null> {
   }
 }
 
-export const chatFileStore = (base: string, me: ChatMe) =>
+/** With a report's id: the files in that report, for someone who may read it (slice 14.6). */
+export const chatFileStore = (base: string, me: ChatMe, reportId?: string) =>
   new ChatFileStore(async (fileIds, small) => {
-    const result = await chatCall<ChatFileLinks>(base, me, "files", { fileIds, small });
+    const result = await (reportId
+      ? chatCall<ChatFileLinks>(base, me, "report-files", { reportId, fileIds, small })
+      : chatCall<ChatFileLinks>(base, me, "files", { fileIds, small }));
     if (result.ok) return result.data;
     // Chat, or this company, is closed to the person now: nothing of it opens.
     return result.code.startsWith("ML") ? {} : null;

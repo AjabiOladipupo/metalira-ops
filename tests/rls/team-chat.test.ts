@@ -285,6 +285,7 @@ describe("the switch", () => {
       can_send: false,
       can_make_groups: false,
       state: "off",
+      left_group: false,
     });
   });
 
@@ -596,7 +597,7 @@ describe("only the people in a chat read it", () => {
       "chat_files_swept",
       "chat_files_to_sweep",
     ]);
-    // What a signed-in person may call in private: the wrappers' twins and the two policy helpers.
+    // What a signed-in person may call in private: the wrappers' twins and the policy helpers.
     const { rows: open } = await db.query<{ name: string }>(
       `select p.proname as name from pg_proc p where p.pronamespace = 'private'::regnamespace
          and (p.proname like 'chat\\_%' or p.proname like '%my\\_chat%')
@@ -608,6 +609,7 @@ describe("only the people in a chat read it", () => {
       "my_chat_ids",
       "my_chat_ids_whole",
       "my_chat_org_ids",
+      "my_chat_report_log_ids",
     ]);
   });
 

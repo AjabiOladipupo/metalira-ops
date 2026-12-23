@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { BriefRow } from "@/components/brief/brief-row";
 import { ChatApp, ListSkeleton } from "@/components/chat/chat-app";
+import { ReportAfterOff } from "@/components/chat/chat-report";
 import { ChatClosed } from "@/components/chat/chat-closed";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,19 @@ async function Brief() {
 
 async function Chats() {
   const chat = await managerPageChat();
-  if (!chat?.state.canRead) return <ChatClosed state={chat?.state ?? null} />;
+  if (!chat?.state.canRead) {
+    return (
+      <div className="flex flex-col gap-4">
+        <ChatClosed state={chat?.state ?? null} />
+        {chat?.state.leftGroup ? (
+          <ReportAfterOff
+            base="/app/chat"
+            me={{ organisationId: chat.ctx.organisationId, userId: chat.ctx.userId }}
+          />
+        ) : null}
+      </div>
+    );
+  }
   const { organisationId, userId } = chat.ctx;
   return (
     <ChatApp

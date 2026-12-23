@@ -758,6 +758,8 @@ export const EXTRA_PAGES: readonly {
   areas?: readonly GateArea[];
 }[] = [
   { href: "/app/setup", roles: ["owner", "super_admin", "admin"], areas: ["settings"] },
+  // Slice 14.6: chat messages people reported. The database leaves out any about the person looking.
+  { href: "/app/chat/reports", roles: ["owner", "super_admin", "hr"], areas: ["people"] },
   // Slice 12.0: the first setup's two billing steps go with Clients and billing.
   {
     href: "/app/setup/invoices",

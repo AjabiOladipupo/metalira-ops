@@ -33,6 +33,7 @@ import { chatCall, type ChatMe } from "./chat-client";
 import { ChatComposer } from "./chat-composer";
 import { everyoneChoice, ReactionChoice } from "./chat-extras";
 import { ChatMembers } from "./chat-members";
+import { ReportMessage } from "./chat-report";
 import { UnsentMessages } from "./chat-unsent";
 import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
 import { ChatPanel, PanelBar, PanelNote, personDetail } from "./chat-parts";
@@ -99,7 +100,12 @@ export function ChatThread({
   const [beside, setBeside] = useState(() => session.besides.get(id) ?? NOTHING_BESIDE);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [saving, setSaving] = useState(false);
-  const [options, setOptions] = useState<{ id: string; canEdit: boolean; removing: boolean }>();
+  const [options, setOptions] = useState<{
+    id: string;
+    canEdit: boolean;
+    removing: boolean;
+    reporting?: boolean;
+  }>();
   /** The quoted message being gone to, then marked for a moment. */
   const [goal, setGoal] = useState<{ seq: number } | null>(null);
   /** The newest message seen before scrolling up, or null at the bottom. */
@@ -543,10 +549,23 @@ export function ChatThread({
         : chat.kind === "direct"
           ? personDetail(chat.people.find((p) => p.userId !== userId) ?? NOBODY)
           : `${peopleIn(chat)} people`;
+  const reports = useMemo(
+    () =>
+      new Map(
+        chat?.myReports?.map((r) => [
+          r.messageId,
+          r.closed ? ("looked" as const) : ("waiting" as const),
+        ]),
+      ),
+    [chat],
+  );
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
   // Where only managers write, the others answer with a reaction.
   const canReact = canSend || (chat?.closed === "leaders" && !paused);
+  // Reading is enough to report, one removed since included. Once for each message.
+  const canReport = (message: ChatMessage) =>
+    savedAt === null && !message.mine && !reports.has(message.id);
 
   if (showPeople && chat) {
     return (
@@ -591,11 +610,11 @@ export function ChatThread({
         backLabel="Back to chats"
         hideBackOnDesktop={!worker}
       >
-        {chat && chat.kind !== "direct" ? (
+        {chat ? (
           <button
             type="button"
             onClick={() => onPeople(true)}
-            aria-label="People in this group"
+            aria-label={chat.kind === "direct" ? "About this chat" : "People in this group"}
             data-testid="chat-open-people"
             className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
           >
@@ -661,17 +680,42 @@ export function ChatThread({
                       showName={chat?.kind !== "direct"}
                       me={userId}
                       marked={goal?.seq === item.message.seq}
-                      onOptions={canReact ? openOptions : undefined}
+                      onOptions={
+                        (canReact && item.message.removedAt === null) || canReport(item.message)
+                          ? openOptions
+                          : undefined
+                      }
+                      reported={reports.get(item.message.id)}
                       onReply={canSend ? answer : undefined}
                       onQuote={goTo}
                     />
-                    {options?.id === item.message.id && item.message.removedAt === null ? (
+                    {options?.id === item.message.id &&
+                    canReport(item.message) &&
+                    (options.reporting || !canReact || item.message.removedAt !== null) ? (
+                      <ReportMessage
+                        base={base}
+                        me={me}
+                        message={item.message}
+                        onDone={() => {
+                          setOptions(undefined);
+                          refresh();
+                        }}
+                        onClose={() => setOptions(undefined)}
+                      />
+                    ) : options?.id === item.message.id &&
+                      canReact &&
+                      item.message.removedAt === null ? (
                       <MessageOptions
                         {...options}
                         mine={item.message.mine && canSend}
                         reacted={item.message.reactions?.find((r) => r.mine)?.kind ?? null}
                         onReact={(kind) => void react(item.message, kind)}
                         onReply={canSend ? () => answer(item.message) : undefined}
+                        onReport={
+                          canReport(item.message)
+                            ? () => setOptions({ ...options, reporting: true })
+                            : undefined
+                        }
                         hasFile={!!item.message.file}
                         onEdit={() => {
                           setOptions(undefined);
@@ -740,9 +784,11 @@ export function ChatThread({
             ? "You can read your chats. Sending is paused until the subscription is paid."
             : chat.closed === "no_manager"
               ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
-              : chat.closed === "leaders"
-                ? "Only managers and supervisors write in this group."
-                : "You can read this chat, but not send in it now."}
+              : chat.blocked
+                ? "You blocked this person, so neither of you can write here. Unblock them to write."
+                : chat.closed === "leaders"
+                  ? "Only managers and supervisors write in this group."
+                  : "You can read this chat, but not send in it now."}
         </p>
       ) : (
         <ChatComposer
@@ -770,6 +816,7 @@ function MessageOptions({
   reacted,
   onReact,
   onReply,
+  onReport,
   canEdit,
   removing,
   hasFile,
@@ -782,6 +829,7 @@ function MessageOptions({
   reacted: ChatReactionKind | null;
   onReact: (kind: ChatReactionKind | null) => void;
   onReply?: () => void;
+  onReport?: () => void;
   canEdit: boolean;
   hasFile: boolean;
   removing: boolean;
@@ -816,6 +864,16 @@ function MessageOptions({
       {onReply && !removing ? (
         <Button variant="outline" className="h-11" onClick={onReply} data-testid="chat-reply">
           Reply
+        </Button>
+      ) : null}
+      {onReport ? (
+        <Button
+          variant="outline"
+          className="h-11"
+          onClick={onReport}
+          data-testid="chat-report-open"
+        >
+          Report
         </Button>
       ) : null}
       {canEdit && !removing ? (

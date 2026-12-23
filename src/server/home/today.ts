@@ -88,6 +88,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   company_bank: "/app/settings/bank-account",
   timesheets: "/app/timesheets",
   leave: "/app/leave",
+  chat_reports: "/app/chat/reports",
   certificates: "/app/people/certificates",
   payroll_due: "/app/payroll",
   overdue: "/app/collections/ageing",
@@ -407,6 +408,15 @@ async function unbilledFact(
   return { invoices: queue.invoiceCount };
 }
 
+/** Slice 14.6. The database leaves out any report that is about this person. */
+async function chatReportsFact(supabase: Client, organisationId: string): Promise<number> {
+  const { data, error } = await supabase.rpc("chat_reports_waiting", {
+    p_organisation_id: organisationId,
+  });
+  if (error) throw new Error(`Could not count the chat reports (${error.code})`);
+  return data;
+}
+
 async function tasksFact(supabase: Client, organisationId: string, today: string): Promise<number> {
   const tasks = await loadMyTasks(supabase, organisationId);
   return taskCounts(tasks, today).overdue;
@@ -499,6 +509,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     workerInvites,
     managerInvites,
     overdueTasks,
+    chatReports,
   ] = await Promise.all([
     read("pay_runs", () => countPayRunsWaiting(supabase, org, userId)),
     read("bank_changes", () => countPendingRequests(supabase, org, userId, "bank_detail_change")),
@@ -522,6 +533,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("worker_invites", () => workerInvitesFact(supabase, org, now)),
     read("manager_invites", () => managerInvitesFact(supabase, org, now)),
     read("tasks", () => tasksFact(supabase, org, today)),
+    read("chat_reports", () => chatReportsFact(supabase, org)),
   ]);
 
   return buildToday(
@@ -538,6 +550,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       workerInvites,
       managerInvites,
       overdueTasks,
+      chatReports,
     },
     input.say,
   );

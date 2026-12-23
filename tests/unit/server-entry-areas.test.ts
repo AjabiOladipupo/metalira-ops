@@ -90,6 +90,9 @@ const AREA_FREE: Record<string, string> = {
   // the database checks the caller is in the chat, or may message the person, on every call.
   "src/app/app/chat/api/[op]/route.ts POST": "team chat",
   "src/app/m/(app)/chat/api/[op]/route.ts POST": "team chat",
+  // Slice 14.6: the signed-in person's own messages and nobody else's, from their session alone.
+  "src/app/app/chat/my-messages/route.ts GET": "one's own chat messages",
+  "src/app/m/(app)/chat/my-messages/route.ts GET": "one's own chat messages",
   // Slice 14.5: a person's own phone alerts, on their own devices.
   "src/app/app/alerts/api/[op]/route.ts POST": "the person's own",
   "src/app/m/(app)/alerts/api/[op]/route.ts POST": "the person's own",
