@@ -8,6 +8,7 @@ import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { formatDayCount } from "@/lib/leave/days";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { emailAppUrl } from "@/server/email/config";
+import { membersHidingArea } from "@/server/identity/area-members";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { LeaveRequestEmail, leaveRequestSubject } from "@/server/email/templates/leave-request";
@@ -88,7 +89,7 @@ async function loadFacts(
 }
 
 /** The logins to email for a step, the worker's own login never among them. */
-async function recipients(
+export async function leaveRecipients(
   admin: Admin,
   organisationId: string,
   facts: RequestFacts,
@@ -109,8 +110,12 @@ async function recipients(
     ]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
+  // A role that hides Leave decides only its own team's, so it isn't told about anyone else's.
+  const hiding = await membersHidingArea(admin, organisationId, "leave");
   const byRole = (...roles: string[]) =>
-    members.filter((m) => m.packs.some((p) => roles.includes(p))).map((m) => m.user_id);
+    members
+      .filter((m) => !hiding.has(m.user_id) && m.packs.some((p) => roles.includes(p)))
+      .map((m) => m.user_id);
   let users: string[];
   let named = false;
   if (step === "line_manager") {
@@ -206,7 +211,7 @@ export async function notifyLeaveDeciders(
     }
 
     const addresses: string[] = [];
-    const deciders = await recipients(admin, organisationId, facts, step);
+    const deciders = await leaveRecipients(admin, organisationId, facts, step);
     // Slice 11.14: the line manager's step-1 email is replaced by the morning email for a manager
     // who has it on and gets its leave row. HR's step 2 is the second approval and stays
     // immediate, and so does the worker-supervisor's inbox notice above. A request whose leave

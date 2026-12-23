@@ -452,6 +452,7 @@ async function Profile({
           self={staffIdViewer.ownWorkerIds.includes(worker.id)}
           supabase={ctx.supabase}
           organisationId={ctx.organisationId}
+          leaveShown={canSeeArea(access, "leave")}
         />
       ) : null}
 
@@ -782,9 +783,11 @@ function HrFileSection({
   self,
   supabase,
   organisationId,
+  leaveShown,
 }: {
   supabase: PeoplePageContext["supabase"];
   organisationId: string;
+  leaveShown: boolean;
   worker: WorkerProfile;
   queries: QueryView[];
   today: string;
@@ -820,6 +823,7 @@ function HrFileSection({
             organisationId={organisationId}
             workerId={worker.id}
             today={today}
+            leaveShown={leaveShown}
           />
         </Suspense>
       </div>

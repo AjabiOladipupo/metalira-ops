@@ -632,7 +632,8 @@ A person's quiet hours and alert choice are for the alert to check. Link to `/ap
   an office one only fills for one's own team; what a tab remembers as read is by person and goes on signing out; stopping from a tab on
   another company is refused by 13.15's check, already in place; the chats don't wait for Lira's line; the switch, Help and the data
   copies say what the activity log shows. A read that passes its 5 seconds is left to finish by itself: the shared loaders take no stop signal.
-- **Left, no names in it:** the morning email's leave count for a role with Leave hidden can be higher than My team's list.
+- The morning email's leave count for a role with Leave hidden, higher than My team's list at first, is put right with the rest of that rule in
+  docs/ROLES.md "Roles that hide Leave".
 
 **For the lawyer** (added to `docs/legal/README.md`): the last day a person opened their brief, and that Lira's name is on something no AI wrote.
 
