@@ -654,10 +654,17 @@ owner's words for both.
 - **Whose brief is ready** is one rule, `private.briefs_ready_on`, for one company and day, that only the app's own functions may ask. ML.1's
   `morning_briefs_ready` is dropped: it named each person once, at the brief's time, and would have missed someone whose shift starts in the
   evening. The job asks who is due now and hasn't been told today.
-- **Never twice.** The claim and the note that they were told are one statement. An answer that never came, or a gateway's that gave up, counts as sent. Only
-  someone every device of whose was clearly refused is asked for again, at the next run.
-- **Fair, and it stops.** One person from each company in turn, 100 at a time, for 48 seconds at most. A push service that fails to answer 10 times
-  in a run isn't asked again in that run, so it can't take the others' time.
+- **Never twice.** The claim and the note that they were told are one statement. A send that was asked and never answered, or a gateway's that gave
+  up, counts as sent; one that never reached the push service (no address, refused, not connected in time) didn't. Only someone nothing
+  reached is asked for again, at the next run. The exception is Urgent: with no answer it is sent once more at the end of the run,
+  under the same tag, so at worst the phone rings twice.
+- **Fair, and it stops.** First the companies where the fewest have been told today, one person from each in turn, 100 at a time, for 48 seconds
+  at most; no send begins in the last second. A push service that doesn't answer or connect 10 times in a run isn't asked again in that run, so it can't
+  take the others' time. A device whose key nothing can be encrypted for is refused when it is saved, and deleted if one is found.
+- **Turning off.** Someone with a device that has alerts on can always turn it off, also when they have neither Chat nor a brief any more.
+
+**Follow-up.** The claim is one statement over all companies, so an error or a timeout in one company's data stops that run's alerts for all of
+them. The job's record shows the run as failed. It can wait until there are many customers.
 
 **Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
 

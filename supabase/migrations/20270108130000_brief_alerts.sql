@@ -12,17 +12,17 @@
 -- shift (or the start of a manager's own hours). Asked every 30 minutes; whoever isn't inside their
 -- hours yet is found again next time. It says that the brief is ready, never what is in it.
 
-create or replace function private.platform_job_names()
-returns text[]
-language sql
-immutable
-set search_path = ''
-as $$
-  select array[
-    'import-uploads', 'contract-documents', 'punch-photos', 'timesheets', 'leave-year',
-    'company-closures', 'query-reminders', 'subscriptions', 'bank-detail-changes', 'billing',
-    'brief-alerts' -- ML.2
-  ]
+-- The job, for its record on the system health page (AP.4). The list is patched, so a sibling's stays.
+do $$
+declare
+  v_def text := pg_get_functiondef('private.platform_job_names()'::regprocedure);
+  v_old text := '''billing''';
+begin
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception 'private.platform_job_names is not the definition expected';
+  end if;
+  execute replace(v_def, v_old, v_old || ', ''brief-alerts''');
+end;
 $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -177,8 +177,9 @@ as $$ select private.phone_alert_choose(p_organisation_id, p_show_names, p_from,
 drop function public.phone_alert_claim(uuid, uuid[], text, text, integer);
 drop function private.phone_alert_claim(uuid, uuid[], text, text, integer);
 
--- The next people whose brief is ready and who may be alerted now, with their devices: one from each
--- company, then a second from each, so a big company never keeps the others waiting. Claimed in the
+-- The next people whose brief is ready and who may be alerted now, with their devices: first from the
+-- companies where the fewest have been told today, one from each in turn, so neither a big company nor
+-- one early in the list keeps the others waiting, in this call or the next. Claimed in the
 -- same statement as 14.5's: another run gets nobody twice. Called until it returns nothing.
 create function private.phone_alert_claim_briefs(
   p_key_id text, p_people integer, p_at timestamptz default clock_timestamp()
@@ -219,7 +220,12 @@ as $$
   ),
   chosen as (
     select m.org, m.day, m.user_id
-    from (select y.*, row_number() over (partition by y.org order by y.user_id) as turn from may y) m
+    from (
+      select y.*, row_number() over (partition by y.org order by y.user_id) + (
+        select count(*) from private.phone_alert_days x
+        where x.organisation_id = y.org and x.kind = 'morning_brief' and x.day = y.day) as turn
+      from may y
+    ) m
     order by m.turn, m.org
     limit least(greatest(coalesce(p_people, 25), 1), 100)
   ),

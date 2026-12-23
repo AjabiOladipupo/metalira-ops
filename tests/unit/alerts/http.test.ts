@@ -29,7 +29,7 @@ const request = (body: unknown, headers: Record<string, string> = {}) =>
   });
 const device = () => ({
   endpoint: "https://fcm.googleapis.com/fcm/send/secret-address",
-  p256dh: "B".repeat(87),
+  p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
   auth: "a".repeat(22),
   key: alertKey()!.publicKey,
 });
@@ -73,6 +73,9 @@ describe("the alerts route", () => {
       400,
     );
     expect(await ask({ ...good, input: { ...device(), key: "another" } })).toBe(400);
+    // The right shape, but no key at all.
+    expect(await ask({ ...good, input: { ...device(), p256dh: "A".repeat(87) } })).toBe(400);
+    expect(await ask({ ...good, input: { ...device(), p256dh: "B".repeat(87) } })).toBe(400);
     hoisted.me = null;
     expect(await ask(good)).toBe(401);
     expect(hoisted.rpc).not.toHaveBeenCalled();

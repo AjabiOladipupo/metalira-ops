@@ -2,8 +2,12 @@ import { randomBytes } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const hoisted = vi.hoisted(() => ({ rpc: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ rpc: vi.fn(), post: vi.fn() }));
 vi.mock("@/server/supabase/admin", () => ({ createAdminSupabase: () => ({ rpc: hoisted.rpc }) }));
+vi.mock("@/server/alerts/post", () => ({
+  postOnce: async (url: string, init: { headers: Record<string, string>; body: Buffer }) =>
+    hoisted.post(url, init) as Promise<number | string>,
+}));
 vi.mock("@sentry/nextjs", () => ({ suppressTracing: (work: () => unknown) => work() }));
 
 import { sendBriefAlerts, sendChatAlerts } from "@/server/alerts/send";
@@ -40,17 +44,19 @@ function claims(...turns: unknown[][]) {
 const calls = (name: string) => hoisted.rpc.mock.calls.filter(([n]) => n === name);
 const result = () => calls("phone_alert_result").map(([, args]) => args as unknown);
 
-const fetcher = vi.fn<typeof fetch>();
+type Post = (
+  url: string,
+  init: { headers: Record<string, string>; body: Buffer },
+) => Promise<number | string>;
+const poster = hoisted.post as unknown as ReturnType<typeof vi.fn<Post>>;
 
 beforeEach(() => {
   hoisted.rpc.mockReset();
-  fetcher.mockReset().mockResolvedValue(new Response(null, { status: 201 }));
-  vi.stubGlobal("fetch", fetcher);
+  poster.mockReset().mockResolvedValue(201);
   vi.stubEnv("PHONE_ALERTS_PRIVATE_KEY", randomBytes(32).toString("base64url"));
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://ops.example");
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -64,17 +70,16 @@ describe("sending phone alerts", () => {
       expect(await sendBriefAlerts()).toBe(0);
     }
     expect(hoisted.rpc).not.toHaveBeenCalled();
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(poster).not.toHaveBeenCalled();
   });
 
   it("goes encrypted, signed and never redirected, until nobody is left", async () => {
     claims([device(1), device(2)], [device(3)]);
     await sendChatAlerts("m", { wait: 0 });
-    expect(fetcher).toHaveBeenCalledTimes(3);
-    const [url, init] = fetcher.mock.calls[0]!;
+    expect(poster).toHaveBeenCalledTimes(3);
+    const [url, init] = poster.mock.calls[0]!;
     expect(url).toBe("https://fcm.googleapis.com/fcm/send/1");
-    expect(init).toMatchObject({ method: "POST", redirect: "manual" });
-    const headers = init!.headers as Record<string, string>;
+    const { headers, body } = init!;
     expect(headers).toMatchObject({
       "content-encoding": "aes128gcm",
       ttl: "1800",
@@ -82,7 +87,7 @@ describe("sending phone alerts", () => {
     });
     expect(headers.authorization).toMatch(/^vapid t=.+, k=.+$/);
     expect(headers.topic).toMatch(/^[\w-]{32}$/);
-    expect(Buffer.from(init!.body as Uint8Array).toString("latin1")).not.toContain("Ngozi");
+    expect(body.toString("latin1")).not.toContain("Ngozi");
     expect(result()).toEqual([]);
   });
 
@@ -92,7 +97,7 @@ describe("sending phone alerts", () => {
       device(2, 2, "https://evil.example/x"),
     ]);
     await sendChatAlerts("m", { wait: 0 });
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(poster).not.toHaveBeenCalled();
     expect(result()).toEqual([{ p_gone: ["d1", "d2"], p_failed: [], p_message_id: "m" }]);
   });
 
@@ -100,9 +105,8 @@ describe("sending phone alerts", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     claims([device(1), device(2), device(3, 1), device(4), device(5)]);
     const answers = [410, 503, 201, 302, 429];
-    fetcher.mockImplementation(async (url) => {
-      const status = answers[Number(String(url).split("/").pop()) - 1]!;
-      return new Response(null, { status });
+    poster.mockImplementation(async (url) => {
+      return answers[Number(url.split("/").pop()) - 1]!;
     });
     await sendChatAlerts("m", { wait: 0 });
     expect(result()).toEqual([{ p_gone: ["d1"], p_message_id: "m", p_failed: ["u2", "u4", "u5"] }]);
@@ -114,7 +118,7 @@ describe("sending phone alerts", () => {
       vi.spyOn(console, how).mockImplementation((...args) => void said.push(args.join(" ")));
     }
     claims([device(1)]);
-    fetcher.mockRejectedValue(new Error("https://fcm.googleapis.com/fcm/send/1 refused"));
+    poster.mockRejectedValue(new Error("https://fcm.googleapis.com/fcm/send/1 refused"));
     await sendChatAlerts("m", { wait: 0 });
     hoisted.rpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "Ngozi Eze" } });
     await sendChatAlerts("m", { wait: 0 });
@@ -136,11 +140,11 @@ describe("sending phone alerts", () => {
     });
     return waiting;
   }
-  const sentTo = () => fetcher.mock.calls.map(([url]) => String(url).split("/").pop()!);
+  const sentTo = () => poster.mock.calls.map(([url]) => String(url).split("/").pop()!);
 
   it("everyone in a group of 300 is told, once each", async () => {
     for (const urgent of [false, true]) {
-      fetcher.mockClear();
+      poster.mockClear();
       group(300, urgent);
       await sendChatAlerts("m", { wait: 0 });
       expect(sentTo()).toHaveLength(300);
@@ -151,7 +155,7 @@ describe("sending phone alerts", () => {
   it("a push service that is down gets one try for each person, and they are given back once", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const waiting = group(250);
-    fetcher.mockImplementation(async () => new Response(null, { status: 503 }));
+    poster.mockImplementation(async () => 503);
     await sendChatAlerts("m", { wait: 0 });
     expect(sentTo()).toHaveLength(250);
     expect(new Set(sentTo()).size).toBe(250);
@@ -163,12 +167,12 @@ describe("sending phone alerts", () => {
   it("stops when the time is up, gives back whoever it didn't reach, and says so in numbers", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const waiting = group(300);
-    fetcher.mockImplementation(async () => {
+    poster.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
-      return new Response(null, { status: 201 });
+      return 201;
     });
     const begun = Date.now();
-    await sendChatAlerts("m", { wait: 0, stopAfter: 60 });
+    await sendChatAlerts("m", { wait: 0, stopAfter: 1_060 });
     expect(Date.now() - begun).toBeLessThan(1_000);
     const reached = 300 - waiting.length;
     expect(reached).toBeGreaterThan(0);
@@ -181,7 +185,7 @@ describe("sending phone alerts", () => {
   it("a claim that fails half-way still gives back whoever wasn't reached", async () => {
     for (const how of ["error", "warn"] as const)
       vi.spyOn(console, how).mockImplementation(() => {});
-    fetcher.mockImplementation(async () => new Response(null, { status: 503 }));
+    poster.mockImplementation(async () => 503);
     let turn = 0;
     hoisted.rpc.mockImplementation(async (name: string) => {
       if (name === "phone_alert_result") return { error: null };
@@ -194,16 +198,53 @@ describe("sending phone alerts", () => {
     expect(result()).toEqual([{ p_gone: [], p_failed: ["u1"], p_message_id: "m" }]);
   });
 
-  it("no answer counts as sent: it may have arrived, so nobody is told twice", async () => {
+  it("no answer counts as sent, as it may have arrived; one never asked doesn't", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    claims([device(1), device(2), device(3)]);
-    fetcher.mockImplementation(async (url) => {
+    claims([device(1), device(2), device(3), device(4)]);
+    poster.mockImplementation(async (url) => {
       const n = String(url).split("/").pop();
-      if (n === "1") throw new DOMException("The operation timed out.", "TimeoutError");
-      return new Response(null, { status: n === "2" ? 504 : 503 });
+      return n === "1" ? "silent" : n === "2" ? 504 : n === "3" ? 503 : "unreached";
     });
     await sendChatAlerts("m", { wait: 0 });
-    expect(result()).toEqual([{ p_gone: [], p_failed: ["u3"], p_message_id: "m" }]);
+    expect(result()).toEqual([{ p_gone: [], p_failed: ["u3", "u4"], p_message_id: "m" }]);
+  });
+
+  it("a device whose key only looks like one is deleted, and stops nobody else's alert", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bad = Array.from({ length: 30 }, (_, i) => ({
+      ...device(i + 1),
+      p256dh: "A".repeat(87),
+    }));
+    claims([...bad, device(99)]);
+    await sendChatAlerts("m", { wait: 0 });
+    expect(poster.mock.calls.map(([url]) => url)).toEqual([
+      "https://fcm.googleapis.com/fcm/send/99",
+    ]);
+    const [given] = result() as { p_gone: string[]; p_failed: string[] }[];
+    expect(given!.p_gone).toHaveLength(30);
+    expect(given!.p_failed).toEqual([]);
+  });
+
+  it("something urgent with no answer rings once more, at the end and with the same tag", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const urgent = (n: number) => ({ ...device(n), urgent: true });
+    claims([urgent(1), urgent(2)], [urgent(3)]);
+    poster.mockImplementation(async (url) => (url.endsWith("/1") ? "silent" : 201));
+    await sendChatAlerts("m", { wait: 0 });
+    expect(sentTo()).toEqual(["1", "2", "3", "1"]);
+    const topics = poster.mock.calls
+      .filter(([url]) => url.endsWith("/1"))
+      .map(([, init]) => init.headers.topic);
+    expect(topics[0]).toBe(topics[1]);
+    expect(result()).toEqual([]);
+  });
+
+  it("begins no send with under a second left", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    claims([device(1)]);
+    await sendChatAlerts("m", { wait: 0, stopAfter: 900 });
+    expect(poster).not.toHaveBeenCalled();
+    expect(calls("phone_alert_claim_chat")).toEqual([]);
   });
 
   it("a push service that stopped answering isn't waited for again; the others go on", async () => {
@@ -211,15 +252,15 @@ describe("sending phone alerts", () => {
     const apple = (n: number) => device(n, n, `https://web.push.apple.com/${n}`);
     const google = Array.from({ length: 40 }, (_, i) => device(i + 1_000));
     claims([...Array.from({ length: 100 }, (_, i) => apple(i + 1)), ...google]);
-    fetcher.mockImplementation(async (url) => {
+    poster.mockImplementation(async (url) => {
       if (String(url).includes("apple")) {
         await new Promise((resolve) => setTimeout(resolve, 10));
-        throw new Error("no answer");
+        return "silent";
       }
-      return new Response(null, { status: 201 });
+      return 201;
     });
     await sendChatAlerts("m", { wait: 0 });
-    const asked = fetcher.mock.calls.map(([url]) => new URL(String(url)).host);
+    const asked = poster.mock.calls.map(([url]) => new URL(String(url)).host);
     expect(asked.filter((h) => h === "fcm.googleapis.com")).toHaveLength(40);
     // The 25 already on their way when it went quiet, and the few begun before the tenth.
     expect(asked.filter((h) => h === "web.push.apple.com").length).toBeLessThan(40);
@@ -244,9 +285,7 @@ describe("brief alerts (slice ML.2)", () => {
   it("give back whoever nothing reached, each in their own company", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     claims([brief(1, 1, "a"), brief(2, 1, "b"), brief(3, 2, "b")]);
-    fetcher.mockImplementation(
-      async (url) => new Response(null, { status: String(url).endsWith("/1") ? 201 : 503 }),
-    );
+    poster.mockImplementation(async (url) => (url.endsWith("/1") ? 201 : 503));
     expect(await sendBriefAlerts()).toBe(1);
     expect(result()).toEqual([{ p_gone: [], p_failed: ["u1", "u2"], p_failed_in: ["b", "b"] }]);
   });
@@ -259,13 +298,13 @@ describe("brief alerts (slice ML.2)", () => {
         ? { error: null }
         : { data: [brief((n += 1), n, "a")], error: null },
     );
-    fetcher.mockImplementation(async () => {
+    poster.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      return new Response(null, { status: 201 });
+      return 201;
     });
     const begun = Date.now();
-    await sendBriefAlerts({ stopAfter: 80 });
-    expect(Date.now() - begun).toBeLessThan(1_000);
+    await sendBriefAlerts({ stopAfter: 1_080 });
+    expect(Date.now() - begun).toBeLessThan(2_000);
     hoisted.rpc.mockResolvedValue({ data: null, error: { code: "57014", message: "Ngozi Eze" } });
     await expect(sendBriefAlerts()).rejects.toThrow("Could not claim brief alerts (57014)");
   });

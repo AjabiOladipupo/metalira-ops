@@ -11,6 +11,7 @@ import { refusalText } from "@/lib/refusals";
 import { chatContext, type ChatContext } from "@/server/chat/context";
 
 import { alertKey, type AlertKey } from "./keys";
+import { pushKeysOk } from "./web-push";
 
 /**
  * Slice 14.5: a person's own phone alerts, `POST /app/alerts/api/<op>` and `/m/alerts/api/<op>`. A
@@ -107,6 +108,8 @@ async function run(op: Op, input: unknown, ctx: ChatContext, key: AlertKey, app:
   }
   if (op === "save") {
     const device = INPUTS.save.parse(input);
+    // The right shape and no key: nothing could ever be encrypted for it (ML.2).
+    if (!pushKeysOk(device)) throw new Refused(refusalText("MLAL1")!);
     // Made with another key, before it was changed: nothing could be sent to it.
     if (device.key !== key.publicKey)
       throw new Refused("Open this page again, then turn alerts on.");

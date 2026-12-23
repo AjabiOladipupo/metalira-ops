@@ -255,15 +255,15 @@ async function MyPhoneAlerts() {
         <h2 id="phone-alerts-title" className="m-0 type-h2">
           Phone alerts
         </h2>
-        <p className="m-0 max-w-2xl text-sm text-fg-muted">
-          Know when {page.about} while the app is closed, on a phone or a computer.
-        </p>
+        <p className="m-0 max-w-2xl text-sm text-fg-muted">{page.about}</p>
       </div>
       <PhoneAlerts
         app="app"
         me={{ organisationId, userId }}
         publicKey={page.key.publicKey}
         initial={alerts}
+        chat={page.chat}
+        brief={page.brief}
       />
     </section>
   );

@@ -11,7 +11,8 @@ import { configuredAppOrigin } from "@/server/identity/origin";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { alertKey, type AlertKey } from "./keys";
-import { encryptPush, vapidHeader } from "./web-push";
+import { postOnce, type Answer } from "./post";
+import { encryptPush, pushKeysOk, vapidHeader } from "./web-push";
 
 /**
  * Slice 14.5: sends phone alerts. Runs after the answer has gone (`after()`), so a message is never
@@ -36,7 +37,9 @@ const KEEP_SECONDS = 30 * 60;
 /** Every alert is this long before it is encrypted, so its size says nothing. */
 const PAD_TO = 700;
 
-/** After this many answers that never came from one push service, it isn't asked again in this run. */
+/** No send begins with less left: it would be cut off, and count as no answer. */
+const LEAST_MS = 1_000;
+/** After this many times one push service didn't answer or connect, it isn't asked again in this run. */
 const SILENT_MOST = 10;
 
 interface Target {
@@ -52,9 +55,10 @@ interface Target {
 
 /**
  * `unclear`: the push service was asked and didn't say, so the alert may have arrived. It counts as
- * sent and is never sent again: one missed is better than two.
+ * sent and is never sent again: one missed is better than two. Something urgent is the exception, once
+ * (runTurns). `unreached`: it was never asked, so nothing can have arrived; as `failed`.
  */
-type Outcome = "sent" | "gone" | "failed" | "unclear";
+type Outcome = "sent" | "gone" | "failed" | "unreached" | "unclear";
 
 /**
  * The browser tests' own push service on this machine, only in the test build
@@ -72,40 +76,36 @@ async function sendOne(
   contact: string,
   timeoutMs: number,
 ): Promise<Outcome> {
-  if (!pushAddressOk(target.endpoint)) return "gone";
+  // A device nothing can be encrypted for is as good as gone.
+  if (!pushAddressOk(target.endpoint) || !pushKeysOk(target)) return "gone";
+  let answer: Answer;
   try {
     const body = encryptPush(JSON.stringify(target.alert), target, PAD_TO);
+    const headers = {
+      authorization: vapidHeader(key, target.endpoint, contact),
+      "content-encoding": "aes128gcm",
+      "content-type": "application/octet-stream",
+      ttl: String(KEEP_SECONDS),
+      urgency: target.alert.urgent ? "high" : "normal",
+      // While a phone is off, a chat's newer alert takes the older one's place.
+      topic: createHash("sha256")
+        .update(`${target.deviceId}:${target.alert.tag}`)
+        .digest("base64url")
+        .slice(0, 32),
+    };
     // Out of traces: a span would hold the address.
-    const response = await suppressTracing(() =>
-      fetch(sendTo(target.endpoint), {
-        method: "POST",
-        headers: {
-          authorization: vapidHeader(key, target.endpoint, contact),
-          "content-encoding": "aes128gcm",
-          "content-type": "application/octet-stream",
-          ttl: String(KEEP_SECONDS),
-          urgency: target.alert.urgent ? "high" : "normal",
-          // While a phone is off, a chat's newer alert takes the older one's place.
-          topic: createHash("sha256")
-            .update(`${target.deviceId}:${target.alert.tag}`)
-            .digest("base64url")
-            .slice(0, 32),
-        },
-        body: new Uint8Array(body),
-        cache: "no-store",
-        // Never followed: only the four push services are ever asked (push-hosts.ts).
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
-      }),
+    answer = await suppressTracing(() =>
+      postOnce(sendTo(target.endpoint), { headers, body, timeoutMs }),
     );
-    void response.body?.cancel().catch(() => {});
-    if (response.status >= 200 && response.status < 300) return "sent";
-    if (response.status === 404 || response.status === 410) return "gone";
-    // A gateway that gave up says nothing about what became of it.
-    return response.status === 502 || response.status === 504 ? "unclear" : "failed";
   } catch {
-    return "unclear";
+    // Before anything was sent.
+    return "failed";
   }
+  if (typeof answer === "string") return answer === "silent" ? "unclear" : "unreached";
+  if (answer >= 200 && answer < 300) return "sent";
+  if (answer === 404 || answer === 410) return "gone";
+  // A gateway that gave up says nothing about what became of it.
+  return answer === 502 || answer === 504 ? "unclear" : "failed";
 }
 
 /**
@@ -128,11 +128,12 @@ async function sendAll(
       for (let next = queue.shift(); next; next = queue.shift()) {
         const left = until - Date.now();
         const host = new URL(next.endpoint).host;
-        const skip = left <= 0 || (silent.get(host) ?? 0) >= SILENT_MOST;
+        const skip = left < LEAST_MS || (silent.get(host) ?? 0) >= SILENT_MOST;
         const outcome = skip
           ? "failed"
           : await sendOne(next, key, contact, Math.min(left, SEND_TIMEOUT_MS));
-        if (outcome === "unclear") silent.set(host, (silent.get(host) ?? 0) + 1);
+        if (outcome === "unclear" || outcome === "unreached")
+          silent.set(host, (silent.get(host) ?? 0) + 1);
         outcomes.set(next, outcome);
       }
     }),
@@ -172,10 +173,11 @@ async function runTurns(
   const reached = new Set<string>();
   const missed = new Map<string, Target>();
   const silent = new Map<string, number>();
+  const unanswered: Target[] = [];
   let [all, failed, unclear] = [0, 0, 0];
   let finished = false;
   try {
-    while (Date.now() < until) {
+    while (until - Date.now() >= LEAST_MS) {
       const targets = await claim(admin, key);
       if (targets.length === 0) {
         finished = true;
@@ -184,20 +186,26 @@ async function runTurns(
       all += targets.length;
       for (const [target, outcome] of await sendAll(targets, key, contact, until, silent)) {
         if (outcome === "gone") gone.push(target.deviceId);
-        else if (outcome === "failed") {
+        else if (outcome === "failed" || outcome === "unreached") {
           failed += 1;
           missed.set(personOf(target), target);
         } else {
-          if (outcome === "unclear") unclear += 1;
+          if (outcome === "unclear") {
+            unclear += 1;
+            if (target.alert.urgent) unanswered.push(target);
+          }
           reached.add(personOf(target));
         }
       }
     }
+    // Something urgent is worth a second ring: once more, with the same tag, when everyone has had
+    // their first. Whatever comes of it, nobody is given back.
+    if (unanswered.length > 0) await sendAll(unanswered, key, contact, until, new Map());
   } finally {
     // Also when a claim failed: those already claimed are given back all the same.
     if (failed > 0) console.warn(`phone_alerts.${what}_not_sent: ${failed} of ${all}`);
     if (unclear > 0) console.warn(`phone_alerts.${what}_no_answer: ${unclear} of ${all}`);
-    if (!finished && Date.now() >= until) {
+    if (!finished && until - Date.now() < LEAST_MS) {
       console.warn(`phone_alerts.${what}_stopped_early: ${reached.size} people reached`);
     }
     const people = [...missed].filter(([person]) => !reached.has(person)).map(([, t]) => t);
