@@ -371,7 +371,8 @@ Choices made under the owner's delegation (23 Dec 2026):
 
 **Review fixes** (security and money look, 23 Dec 2026; no High or Medium, four Lows on wording, all fixed): a blank WHT box says the usual rate that will be saved
 ("WHT 2% (usual)"); the closed "More" on a contract names the payment terms that will apply; a deposit says "Any VAT is charged on it now"; the Lira points
-add that crew supervisors can ask about their own crew, where that is on.
+add that crew supervisors can ask about their own crew, where that is on. From the pictures: an old link shows the part it names, not only its page, and the
+New invoice menu keeps a margin on a phone.
 
 How to check on the preview (390px and 1440px): a new company that sends invoices and runs payroll, with a client and a person added, shows the three
 checklists; open each. Import a bank statement and look at Home as Finance, then as an operations manager. Open New invoice as Finance. Open a draft contract, then

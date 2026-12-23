@@ -10,6 +10,7 @@ import { AttendanceForm } from "../../_company/attendance-form";
 import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
 import { CompanyTabs } from "../_components/company-tabs";
+import { GoToPart } from "../_components/go-to-part";
 import { Section } from "../_components/section";
 
 export const metadata: Metadata = { title: "Attendance settings" };
@@ -61,6 +62,7 @@ async function AttendanceRules() {
           </p>
         </Section>
       ) : null}
+      <GoToPart />
     </>
   );
 }

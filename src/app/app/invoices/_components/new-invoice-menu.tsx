@@ -24,6 +24,7 @@ export function NewInvoiceMenu({ routes }: { routes: readonly NewInvoiceRoute[] 
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
+        collisionPadding={16}
         aria-label="New invoice"
         className="w-[min(24rem,calc(100vw-2rem))] p-1.5"
       >

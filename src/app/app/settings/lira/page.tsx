@@ -17,6 +17,7 @@ import { LiraForm } from "../../_company/lira-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { RouteGate } from "../../_shell/slots";
 import { CompanyTabs } from "../_components/company-tabs";
+import { GoToPart } from "../_components/go-to-part";
 import { Section } from "../_components/section";
 
 export const metadata: Metadata = { title: "Lira settings" };
@@ -75,6 +76,7 @@ async function LiraSettings() {
           usage={workerLira.usage}
         />
       </Section>
+      <GoToPart />
     </>
   );
 }
