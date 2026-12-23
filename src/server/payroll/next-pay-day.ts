@@ -20,6 +20,8 @@ export async function loadNextPayPeriod(
   today: string,
   startDay: number,
   payDay: number,
+  /** Slice ML.1: a failed read throws, for a caller that says it couldn't check. */
+  strict = false,
 ): Promise<PayPeriod> {
   const periods = payPeriodsAround(today, startDay, payDay);
   const { data, error } = await supabase
@@ -33,6 +35,7 @@ export async function loadNextPayPeriod(
       "period_start",
       periods.map((p) => p.start),
     );
+  if (error && strict) throw new Error(`Could not read the pay day (${error.code})`);
   if (error) console.error(`payroll.next_pay_day_failed: ${error.code}`);
   return pickPayPeriod(
     periods,
@@ -56,6 +59,7 @@ export async function loadHolidaysBefore(
   supabase: Client,
   organisationId: string,
   payDate: string,
+  strict = false, // ML.1, as above
 ): Promise<string[]> {
   const days = Array.from({ length: HOLIDAY_LOOKBACK_DAYS }, (_, i) => addDays(payDate, -i));
   const { data, error } = await supabase
@@ -64,6 +68,7 @@ export async function loadHolidaysBefore(
     .eq("organisation_id", organisationId)
     .is("removed_at", null)
     .in("holiday_date", days);
+  if (error && strict) throw new Error(`Could not read the holidays (${error.code})`);
   if (error) console.error(`payroll.pay_day_holidays_failed: ${error.code}`);
   return (data ?? []).map((h) => h.holiday_date);
 }

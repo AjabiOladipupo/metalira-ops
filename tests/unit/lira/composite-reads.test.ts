@@ -1189,9 +1189,21 @@ describe("coverage.vs_contract (decision 27)", () => {
     const weeks = vi.fn(async () => ({
       weekStart: "2026-11-30",
       sites: [
-        { siteId: "s1", siteName: "Marina Tower", kind: "client" as const, week },
+        {
+          siteId: "s1",
+          siteName: "Marina Tower",
+          kind: "client" as const,
+          scope: "all" as const,
+          week,
+        },
         // Slice HO.2: an office's roster is never coverage against a contract.
-        { siteId: "o1", siteName: "Head office", kind: "office" as const, week },
+        {
+          siteId: "o1",
+          siteName: "Head office",
+          kind: "office" as const,
+          scope: "all" as const,
+          week,
+        },
       ],
     }));
     const out = await coverageVsContract(

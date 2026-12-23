@@ -33,6 +33,7 @@ import {
   loadChatMode,
   loadChatSwitchPreview,
 } from "@/server/chat/settings";
+import { loadCompanyBrief } from "@/server/brief/state";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 import { APP_MODE_SETTERS } from "@/lib/app-mode";
 
@@ -42,6 +43,7 @@ import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { AppModeForm } from "../../_company/app-mode-form";
 import { AlertHoursForm } from "../../_company/alert-hours-form";
+import { BriefForm } from "../../_company/brief-form";
 import { ChatForm } from "../../_company/chat-form";
 import { ChatGroupsForm } from "../../_company/chat-groups-form";
 import { LiraForm } from "../../_company/lira-form";
@@ -99,18 +101,29 @@ async function CompanySettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const approved = legalDocsApproved();
-  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira, projectTools, chatMode] =
-    await Promise.all([
-      loadCollectionRails(supabase, company.id, session.active.access),
-      loadAttendanceSettings(company.id),
-      listOffices(supabase, company.id),
-      clientsPageContext(),
-      loadMonthUsage(supabase, company.id, lagosMonthStart()),
-      loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
-      loadWorkerLiraSettings(supabase, company.id),
-      loadProjectTools(supabase, company.id),
-      loadChatMode(supabase, company.id),
-    ]);
+  const [
+    rails,
+    attendance,
+    offices,
+    ctx,
+    liraUsage,
+    dpa,
+    workerLira,
+    projectTools,
+    chatMode,
+    brief,
+  ] = await Promise.all([
+    loadCollectionRails(supabase, company.id, session.active.access),
+    loadAttendanceSettings(company.id),
+    listOffices(supabase, company.id),
+    clientsPageContext(),
+    loadMonthUsage(supabase, company.id, lagosMonthStart()),
+    loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
+    loadWorkerLiraSettings(supabase, company.id),
+    loadProjectTools(supabase, company.id),
+    loadChatMode(supabase, company.id),
+    loadCompanyBrief(supabase, company.id),
+  ]);
   const ownsChat = isOwner(session.active.access);
   const [mapped, chatPreview, chatSpace, chatGroups, chatGroupsPreview, alertHours] =
     await Promise.all([
@@ -289,6 +302,14 @@ async function CompanySettings() {
           />
         )}
         {alertHours ? <AlertHoursForm {...alertHours} canChange={ownsChat} /> : null}
+      </Section>
+
+      <Section
+        id="morning-brief"
+        title="Morning brief"
+        description="Lira tells each person what their day looks like, on the days they work. The app puts it together from what each person can already see. No AI writes it, and it uses none of your Lira questions."
+      >
+        <BriefForm mode={brief.mode} time={brief.time} canSwitch={ownsChat} />
       </Section>
 
       <Section

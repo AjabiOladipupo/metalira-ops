@@ -26,6 +26,9 @@ const AREA_FREE: Record<string, string> = {
   "src/app/app/switch-company/route.ts POST": "auth",
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
+  // Slice ML.1: the person's own morning brief, in either app; the database takes only their own.
+  "src/server/brief/actions.ts setWorkerBriefAction": "worker app",
+  "src/server/brief/actions.ts markBriefSeenAction": "the person's own mark",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
   "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",
   "src/server/people/id-card-actions.ts removeWorkerIdCardPictureAction": "worker app",
@@ -277,6 +280,7 @@ const AREA_NULL_SPECS: Record<
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
+  "src/server/brief/settings.ts setMyBriefSpec": "own setting", // ML.1
   // Slice ID.1: one's own ID card notice, and taking one's own card picture away.
   "src/server/people/id-cards.ts readIdCardNoticeSpec": "own record",
   "src/server/people/id-cards.ts removeMyIdCardPictureSpec": "own record",

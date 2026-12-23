@@ -1114,6 +1114,8 @@ export const EXTRA_PAGES: readonly {
   // Every manager role and a custom role holding only the Projects pack, no area and no module,
   // so they stay readable whatever is switched off.
   { href: "/app/help", roles: [...MANAGERS, "projects"], areas: [] },
+  // Slice ML.1: the person's own morning brief, every manager role (private.brief_people).
+  { href: "/app/brief", roles: MANAGERS, areas: [] },
   // Slice 14.1: team chat, every manager role as the database has it (private.chat_caller).
   { href: "/app/chat", roles: [...MANAGERS, "projects"], areas: [] },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
