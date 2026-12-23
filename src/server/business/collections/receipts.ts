@@ -11,6 +11,7 @@ import {
   receiptFileName,
   type ReceiptDocumentInput,
 } from "@/lib/billing/receipt-document";
+import { HAND_METHODS } from "@/lib/billing/hand-payments";
 import { lagosToday } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
 import type { ManagerRole } from "@/lib/roles";
@@ -123,8 +124,12 @@ const receiptRow = z.object({
   supplier_tin: z.string().nullable(),
   supplier_address: z.string().nullable(),
   client_legal_name: z.string(),
-  bank_name: z.string(),
-  account_last4: z.string().regex(/^[0-9]{4}$/),
+  bank_name: z.string().nullable(),
+  account_last4: z
+    .string()
+    .regex(/^[0-9]{4}$/)
+    .nullable(),
+  method: z.enum(HAND_METHODS),
 });
 
 const lineRow = z.object({
@@ -136,7 +141,7 @@ const lineRow = z.object({
 });
 
 const RECEIPT_COLUMNS =
-  "id, payment_id, client_id, number, replaces_receipt_id, amount_kobo::text, allocated_kobo::text, credit_kept_kobo::text, value_date, issued_at, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, bank_name, account_last4";
+  "id, payment_id, client_id, number, replaces_receipt_id, amount_kobo::text, allocated_kobo::text, credit_kept_kobo::text, value_date, issued_at, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, bank_name, account_last4, method";
 
 /** A receipt as it prints, read with the secret key, scoped to the company. */
 export interface StoredReceipt {
@@ -239,6 +244,7 @@ export async function loadStoredReceipt(
       receivedFrom: r.client_legal_name,
       bankName: r.bank_name,
       accountLast4: r.account_last4,
+      method: r.method,
       lines: parsed.map((l) => ({
         invoiceNumber: l.invoice_number,
         amountKobo: l.amount_kobo,

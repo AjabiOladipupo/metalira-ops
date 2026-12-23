@@ -42,6 +42,7 @@ import {
 } from "@/server/business/invoicing/invoices";
 import { draftPayload } from "@/lib/billing/drafts";
 import { MutationError, runMutation } from "@/server/identity/mutate";
+import { lagosToday } from "@/lib/dates";
 import type { Database, Json } from "@/types/db";
 
 import { moneyIn } from "./helpers/money-in";
@@ -761,6 +762,149 @@ describe("a deposit paid by transfer (answer 7)", () => {
     });
     expect(paid.paymentId).toBeTruthy();
   });
+
+  it("makes no deposit invoice from a credit that may be money entered by hand (slice 13.8)", async () => {
+    const invoiceId = await runMutation(ctxOf(finance, "finance"), createDepositSpec, newDeposit());
+    const posted = await post(invoiceId.invoiceId);
+    const enter = await finance.client.rpc("record_hand_payment", {
+      p_organisation_id: owner.orgId,
+      p_client_id: seed.coastline.clientId,
+      p_method: "transfer",
+      p_paid_on: lagosToday(),
+      p_allocations: [
+        {
+          invoice_id: invoiceId.invoiceId,
+          amount_kobo: "1234500",
+          wht_kobo: "0",
+          vat_withheld_kobo: "0",
+          owes_kobo: posted.total,
+        },
+      ],
+    });
+    expect(enter.error).toBeNull();
+    const { rows: acct } = await db.query<{ id: string }>(
+      "select id::text from public.organisation_bank_accounts where organisation_id = $1 and status = 'active' limit 1",
+      [owner.orgId],
+    );
+    const line = await statementCredit(
+      owner.orgId,
+      acct[0]!.id,
+      owner.id,
+      "ADVANCE 77",
+      1_234_500n,
+    );
+    const form = {
+      statementLineId: line.id,
+      contractId: seed.coastline.contractId,
+      service: "Facility management, December 2026",
+      serviceType: "services",
+    };
+    const make = () => runMutation(ctxOf(finance, "finance"), depositFromCreditSpec, form);
+    expect(await refusedCode(make)).toMatch(/entered by hand/);
+    // Said to be a different payment, it is an ordinary credit again.
+    const apart = await finance.client.rpc("tell_hand_payments_apart", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+      p_payment_ids: [enter.data!],
+    });
+    expect(apart.error).toBeNull();
+    expect((await make()).invoiceId).toBeTruthy();
+  });
+
+  it("deducts a deposit paid in full by hand, and not once that is reversed (slice 13.8)", async () => {
+    const me = await createTenantUser("dp-hand", "Deposit By Hand Org");
+    const its = await seedGoldenUnbilled(me.orgId, { forPosting: { ownerId: me.id } });
+    await setServices(me.orgId);
+    const ctx = {
+      supabase: me.client,
+      userId: me.id,
+      organisationId: me.orgId,
+      role: "owner" as Role,
+    };
+    const postIt = async (id: string) =>
+      runMutation(ctx, postInvoiceSpec, {
+        invoiceId: id,
+        expectedSha: (await invoice(id)).sha,
+        issueDate: today,
+      });
+    const { invoiceId: deposit } = await runMutation(ctx, createDepositSpec, {
+      ...newDeposit(),
+      contractId: its.coastline.contractId,
+    });
+    await postIt(deposit);
+    await runMutation(ctx, createDraftsSpec, {
+      upTo: "2026-10-31",
+      clientIds: its.coastline.clientId,
+    });
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.invoices where organisation_id = $1 and lifecycle = 'draft'",
+      [me.orgId],
+    );
+    const final = rows[0]!.id;
+    const deduct = async () =>
+      runMutation(ctx, addDeductionSpec, {
+        invoiceId: final,
+        expectedSha: (await invoice(final)).sha,
+        depositInvoiceId: deposit,
+      });
+    // ₦321,156.25 = ₦315,181.25 received and ₦5,975 WHT.
+    const enter = async () => {
+      const { data, error } = await me.client.rpc("record_hand_payment", {
+        p_organisation_id: me.orgId,
+        p_client_id: its.coastline.clientId,
+        p_method: "transfer",
+        p_paid_on: today,
+        p_allocations: [
+          {
+            invoice_id: deposit,
+            amount_kobo: "31518125",
+            wht_kobo: "597500",
+            vat_withheld_kobo: "0",
+            owes_kobo: "32115625",
+          },
+        ],
+      });
+      expect(error).toBeNull();
+      return data!;
+    };
+    expect(await refusedCode(deduct)).toMatch(/Only what the client has paid of deposit/);
+    const first = await enter();
+    await deduct();
+    expect(await invoice(final)).toMatchObject({
+      subtotal: "29875000",
+      vat: "2240625",
+      wht: "597500",
+      total: "32115625",
+    });
+    // Reversed before the final invoice is posted: the deposit isn't paid, so it isn't deducted.
+    const back = await me.client.rpc("reverse_hand_payment", {
+      p_organisation_id: me.orgId,
+      p_payment_id: first,
+      p_reason: "The transfer never came",
+    });
+    expect(back.error).toBeNull();
+    expect(await refusedCode(() => postIt(final))).toBeTruthy();
+    expect((await invoice(final)).lifecycle).toBe("draft");
+
+    const second = await enter();
+    await postIt(final);
+    // The bank shows it: linked, both invoices stay as they were and Received has it once.
+    const { rows: acct } = await db.query<{ id: string }>(
+      "select id::text from public.organisation_bank_accounts where organisation_id = $1",
+      [me.orgId],
+    );
+    const line = await statementCredit(me.orgId, acct[0]!.id, me.id, "DEPOSIT", 31_518_125n);
+    const link = await me.client.rpc("link_hand_payments", {
+      p_organisation_id: me.orgId,
+      p_line_id: line.id,
+      p_payment_ids: [second],
+    });
+    expect(link.error).toBeNull();
+    expect(await moneyIn(me.client, me.orgId)).toMatchObject({
+      owedKobo: 32_115_625n,
+      receivedKobo: 31_518_125n,
+    });
+  }, 120_000);
 
   it("refuses another company's statement credit (security review L3)", async () => {
     const theirs = await statementCredit(

@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { billingOff, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
+import type { HandMethod } from "@/lib/billing/hand-payments";
 import { todayIn } from "@/lib/dates";
 import { vatCollected } from "@/lib/billing/withholding-evidence";
 import { toKobo, type Kobo } from "@/lib/money";
@@ -176,15 +177,29 @@ async function loadMoneyIn(
 ): Promise<{ payments: PackPayment[]; allocations: PackAllocation[] }> {
   const payments = await all("payments", (after, limit) => {
     let q = supabase
-      .from("payments")
-      .select("id, value_date, client_id, amount_kobo::text, confirmation")
+      .from("payment_facts")
+      .select("id, value_date, client_id, amount_kobo::text, confirmation, seen, method")
       .eq("organisation_id", organisationId)
+      // An entry made by hand and reversed never came in (slice 13.8).
+      .eq("reversed", false)
       .gte("value_date", `${year}-01-01`)
       .lte("value_date", `${year}-12-31`);
     if (after) q = q.gt("id", after);
-    return q.order("id").limit(limit);
+    return q.order("id").limit(limit).overrideTypes<
+      {
+        id: string;
+        value_date: string;
+        client_id: string;
+        amount_kobo: string;
+        confirmation: string;
+        seen: boolean;
+        method: HandMethod | null;
+      }[],
+      { merge: false }
+    >();
   });
   const valueDate = new Map(payments.map((p) => [p.id, p.value_date]));
+  const unseen = new Set(payments.filter((p) => !p.seen).map((p) => p.id));
   type AllocationRow = {
     id: string;
     payment_id: string | null;
@@ -253,6 +268,7 @@ async function loadMoneyIn(
       date,
       clientName: clients.get(r.client_id) ?? "",
       fromPayment: r.source === "payment",
+      ...(r.payment_id && unseen.has(r.payment_id) ? { byHand: true } : {}),
       amountKobo: k(r.amount_kobo),
       whtKobo: k(r.wht_kobo),
       vatWithheldKobo: k(r.vat_withheld_kobo),
@@ -273,6 +289,7 @@ async function loadMoneyIn(
       clientName: clients.get(p.client_id) ?? "",
       amountKobo: k(p.amount_kobo),
       confirmation: p.confirmation === "auto" ? "auto" : "person",
+      ...(!p.seen && p.method ? { byHand: p.method } : {}),
     })),
     allocations,
   };

@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { byHandText, HAND_DAYS_BACK } from "@/lib/billing/hand-payments";
 import type { DraftWarning } from "@/lib/billing/drafts";
 import { BankVerificationNote } from "../_components/bank-verification-note";
 import {
@@ -27,11 +28,16 @@ import {
 } from "@/lib/billing/vat";
 import { vatProofRequest } from "@/lib/billing/withholding-evidence";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
-import { formatNaira, type Kobo } from "@/lib/money";
+import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, serviceTypesFor } from "@/lib/rate-cards";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { invoiceOwing, invoiceSendState, postedInvoiceNext } from "@/lib/billing/chain";
+import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
+import {
+  loadInvoiceBalances,
+  type InvoiceBalance,
+} from "@/server/business/collections/payments-data";
 import { canImportStatements } from "@/server/business/collections/statements";
 import { RECEIPT_EDITORS, RECEIPT_READERS } from "@/server/business/collections/receipts";
 import {
@@ -68,6 +74,7 @@ import {
   ResumeRemindersForm,
 } from "../../collections/_components/reminder-forms";
 
+import { MarkPaidForm } from "../../collections/_components/hand-payment-forms";
 import { ReceiptList } from "../../collections/_components/receipt-list";
 import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
@@ -126,6 +133,18 @@ const SEND_KIND: Record<InvoiceSendView["kind"], string> = {
   receipt: "Receipt",
   reminder: "Reminder",
 };
+
+/** What the client is expected to pay now: what is owed, less the tax it still holds back. */
+function markPaidDefaults(b: InvoiceBalance): { amount: string; wht: string; vat: string } {
+  const field = (k: Kobo) => (k > 0n ? koboToMajorString(k) : "");
+  const left = (expected: Kobo, recorded: Kobo) => (expected > recorded ? expected - recorded : 0n);
+  const wht = b.clientDeductsWht === "expected" ? left(b.expectedWhtKobo, b.whtRecordedKobo) : 0n;
+  const vat = b.clientWithholdsVat ? left(b.expectedVatWithheldKobo, b.vatWithheldKobo) : 0n;
+  // Tax held back never makes the amount nothing: a small balance is offered whole.
+  return b.outstandingKobo > wht + vat
+    ? { amount: field(b.outstandingKobo - wht - vat), wht: field(wht), vat: field(vat) }
+    : { amount: field(b.outstandingKobo), wht: "", vat: "" };
+}
 
 interface DocLine {
   key: string;
@@ -394,6 +413,29 @@ async function InvoicePage({
   const canOpenMoneyIn = isPosted
     ? (await canOpenPages("/app/collections"))["/app/collections"]
     : false;
+  // Slice 13.8: "Mark as paid", for the people who confirm payments on Money in.
+  const canMarkPaid =
+    canOpenMoneyIn &&
+    hasAnyPack(access, PAYMENT_EDITORS) &&
+    invoiceOwing(invoice.balance?.outstandingKobo);
+  const otherOpen = canMarkPaid
+    ? (
+        await loadInvoiceBalances(supabase, organisationId, {
+          today,
+          clientId: invoice.clientId,
+          openOnly: true,
+        })
+      )
+        .filter((o) => o.invoiceId !== invoice.id)
+        .map((o) => ({
+          value: o.invoiceId,
+          label: `${o.number} · ${formatNaira(o.outstandingKobo)} due`,
+        }))
+    : [];
+  const handText =
+    invoice.balance && invoice.settlement
+      ? byHandText(invoice.settlement, invoice.balance.byHand, invoice.balance.paidKobo)
+      : null;
   const postedNext = isPosted
     ? postedInvoiceNext({
         // Fails closed: with no balance read there is no panel, never a prompt about an unknown debt.
@@ -422,6 +464,11 @@ async function InvoicePage({
             </span>
             <StatusChip status={status} />
           </p>
+          {handText ? (
+            <p className="m-0 text-sm font-medium" data-testid="by-hand">
+              {handText}.
+            </p>
+          ) : null}
         </div>
       </header>
 
@@ -842,6 +889,29 @@ async function InvoicePage({
                 {formatNaira(invoice.balance.outstandingKobo)}
               </dd>
             </dl>
+            {canMarkPaid && invoice.balance ? (
+              <details className="min-w-0 rounded-lg border border-line" data-testid="mark-paid">
+                <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">
+                  Mark as paid
+                </summary>
+                <div className="flex flex-col gap-3 border-t border-line p-4">
+                  <p className="m-0 text-[13px] text-fg-muted">
+                    For money you were paid that no bank statement shows yet. When the statement is
+                    in, link it on Money in and it is counted once.
+                  </p>
+                  <MarkPaidForm
+                    invoiceId={invoice.id}
+                    number={invoice.number ?? "this invoice"}
+                    defaults={markPaidDefaults(invoice.balance)}
+                    others={otherOpen}
+                    withholdsVat={invoice.balance.clientWithholdsVat}
+                    deductsWht={invoice.balance.clientDeductsWht === "expected"}
+                    today={today}
+                    earliest={addDays(today, -HAND_DAYS_BACK)}
+                  />
+                </div>
+              </details>
+            ) : null}
             {invoice.settlement?.whtVarianceKobo != null ? (
               <p className="m-0 text-[13px] font-medium" data-testid="wht-variance">
                 {whtVarianceText(invoice.settlement.whtVarianceKobo)}.
@@ -854,7 +924,7 @@ async function InvoicePage({
             ) : null}
             {hasAnyPack(access, ["owner", "super_admin", "admin", "finance"]) ? (
               <Link
-                href="/app/collections?tab=matched"
+                href={`/app/collections?tab=${handText ? "hand" : "matched"}`}
                 className="text-[13px] font-semibold text-signal"
               >
                 See payments on Money in

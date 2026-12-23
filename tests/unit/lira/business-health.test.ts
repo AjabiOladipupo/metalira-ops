@@ -6,6 +6,7 @@
  * WHT); the reads are tested with their loaders replaced, so each role and module rule is the
  * registry's own.
  */
+import { NO_HAND } from "@/lib/billing/hand-payments";
 import { describe, expect, it, vi } from "vitest";
 
 import { ageingBuckets } from "@/lib/billing/ageing";
@@ -722,6 +723,7 @@ function greenfieldBalance(): InvoiceBalance {
   };
   return {
     invoiceId: "inv-0414",
+    byHand: NO_HAND,
     clientId: "k-green",
     number: "INV-0414",
     numberValue: 414,

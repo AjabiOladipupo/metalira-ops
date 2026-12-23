@@ -13,19 +13,21 @@ import {
   accountantPackFileName,
   accountantPackFiles,
   bpsPercent,
+  collectionsByMonthFile,
   creditNotesFile,
   invoicesFile,
   packCreditNote,
+  paymentsFile,
   payrollPerWorkerFile,
   remittancesFile,
   salesByMonthFile,
-  vatByMonthFile,
   type AccountantPackInput,
   type PackAllocation,
   type PackCreditNote,
   type PackInvoice,
   type PackPayslip,
   type PackRemittance,
+  vatByMonthFile,
 } from "@/server/reports/accountant-pack-files";
 
 const kobo = (naira: number): Kobo => parseNairaToKobo(String(naira));
@@ -325,6 +327,62 @@ describe("vat-by-month.csv", () => {
       "29700.00",
       "1008437.50",
     ]);
+  });
+});
+
+describe("payments entered by hand (slice 13.8)", () => {
+  const paid = (amountKobo: bigint, byHand?: "transfer" | "cash") => ({
+    valueDate: "2026-11-20",
+    clientName: "Marina",
+    amountKobo,
+    confirmation: "person" as const,
+    ...(byHand ? { byHand } : {}),
+  });
+  const alloc = (amountKobo: bigint, vatCollectedKobo: bigint, byHand = false) => ({
+    date: "2026-11-20",
+    clientName: "Marina",
+    fromPayment: true,
+    amountKobo,
+    whtKobo: 0n,
+    vatWithheldKobo: 0n,
+    vatCollectedKobo,
+    ...(byHand ? { byHand } : {}),
+  });
+  const list = [paid(100_000n), paid(20_000n, "transfer"), paid(3_000n, "cash")];
+  const allocs = [alloc(100_000n, 6_977n), alloc(20_000n, 1_395n, true), alloc(3_000n, 209n, true)];
+
+  it("keeps them out of the bank's columns and gives them their own", () => {
+    const payments = table(paymentsFile(list).content);
+    expect(payments[0]!.at(-1)).toBe("Entered by hand (not on a statement)");
+    expect(payments.at(-1)).toEqual(["Total", "", "1000.00", "", "230.00"]);
+    const months = table(collectionsByMonthFile(list, allocs).content);
+    expect(months.at(-1)).toEqual([
+      "Total",
+      "",
+      "1",
+      "1000.00",
+      "1000.00",
+      "0.00",
+      "0.00",
+      "230.00",
+    ]);
+    const vat = table(vatByMonthFile("2026", [], [], allocs).content);
+    expect(vat.at(-1)).toEqual([
+      "Total",
+      "0.00",
+      "0.00",
+      "0.00",
+      "69.77",
+      "0.00",
+      "1000.00",
+      "16.04",
+      "230.00",
+    ]);
+  });
+
+  it("changes no column for a company that has none", () => {
+    expect(table(paymentsFile([paid(1n)]).content)[0]).toHaveLength(4);
+    expect(table(vatByMonthFile("2026", [], [], [alloc(1n, 0n)]).content)[0]).toHaveLength(7);
   });
 });
 

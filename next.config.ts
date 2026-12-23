@@ -21,6 +21,9 @@ const SERVICE_WORKER_HEADERS = [
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // The build checks the types of the app only. The test files are checked by `pnpm typecheck` in CI:
+  // checking them here too took the build past Node's 4 GB (23 Dec 2026).
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   // Slice 9.0 (security review M1): no X-Powered-By header.
   poweredByHeader: false,
   // Never print Server Function arguments in dev logs: Lira questions, PINs and bank details.

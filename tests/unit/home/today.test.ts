@@ -226,7 +226,7 @@ describe("payroll due", () => {
     const row = buildToday({ noRates: fact }).rows[0]!;
     expect(row).toMatchObject({ key: "no_rates", figure: "12", title: "No rate agreed yet" });
     expect(row.sentence).toBe(
-      "12 days of work for 1 client can't be invoiced until rates are agreed. The oldest is 34 days old, waiting too long.",
+      "12 days of work for 1 client can't be invoiced until rates are agreed. The oldest is 34 days old.",
     );
     expect(row.sentence).not.toContain("₦");
     expect(buildToday({ noRates: { ...fact, days: 0 } }).rows).toEqual([]);
@@ -534,6 +534,7 @@ describe("todayPlan", () => {
         "no_rates",
         "overdue",
         "pay_runs",
+        "hand_payments",
         "payments_to_match",
         "payroll_due",
         "tasks",
@@ -556,6 +557,7 @@ describe("todayPlan", () => {
         "no_rates",
         "overdue",
         "pay_runs",
+        "hand_payments",
         "payments_to_match",
         "payroll_due",
         "tasks",
@@ -604,6 +606,7 @@ describe("todayPlan", () => {
       liraEnabled: false,
     });
     expect([...todayPlan(access, on, standing)].sort()).toEqual([
+      "hand_payments",
       "no_rates",
       "overdue",
       "payments_to_match",
@@ -614,13 +617,16 @@ describe("todayPlan", () => {
   it("shows payments to match only to those who match them on Money in (slice 13.6)", () => {
     for (const role of ["owner", "super_admin", "finance"] as const) {
       expect(plan(role), role).toContain("payments_to_match");
+      expect(plan(role), role).toContain("hand_payments");
     }
     // Admins and operations managers open Money in, where the lines are held back from them.
     for (const role of ["admin", "ops_manager", "hr", "line_manager"] as const) {
       expect(plan(role), role).not.toContain("payments_to_match");
+      expect(plan(role), role).not.toContain("hand_payments");
     }
     const billingOff = accessFromRole("owner", undefined, BILLING_AREAS);
     expect(todayPlan(billingOff, on, standing).has("payments_to_match")).toBe(false);
+    expect(todayPlan(billingOff, on, standing).has("hand_payments")).toBe(false);
   });
 
   it("hides the Collections row from a role that hides Collections", () => {

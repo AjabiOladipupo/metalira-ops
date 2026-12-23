@@ -464,6 +464,22 @@ Answer the owner received from the company's accountant on 11 Dec 2026 to the Ph
 
 1. **VAT on stage payments (project milestones).** VAT is due per stage billed: each stage (milestone) invoice charges VAT on that stage's amount, and the tax point is as for any other supply (see "Rate and tax point" above). **Matches** slice 8.5 (checked in slice 8.8, no change): an approved milestone is one VAT-able line on the invoice that bills it (the `invoice_lines` check makes every `milestone` line `vatable`), at the invoice's VAT treatment (the company's registration and the contract's VAT setting, as every other line), with the rate in force on the invoice's issue date. Sign-off alone charges nothing: a stage's VAT is on the invoice that bills it.
 
+## Payments entered by hand (slice 13.8, open questions for the accountant, 23 Dec 2026)
+
+An owner, a super admin or Finance can record that a client paid before the bank statement shows it (docs/PHASE_13.md "What 13.8
+built"). None of these blocks the feature: the accountant pack shows these amounts, and their VAT, in columns of their own.
+**Not answered; the defaults below are the app's, not tax advice.**
+
+1. **VAT before the bank shows the money.** May the VAT on a transfer, a cheque or cash entered by hand count as collected (cash
+   basis) before a bank statement shows it? Default: counted in the month of the date typed, in its own column, never in "VAT collected
+   (cash basis)".
+2. **The month, once the bank shows it.** If the bank's value date falls in another month than the date typed, does the VAT move to
+   the bank's month? Default: yes, the bank's date decides, as for every other payment. **Cash too:** cash received on 28 November and
+   banked on 3 December moves from November to December once it is linked to the lodgement. Should cash stay in the month it was
+   received?
+3. **Cash receipts.** What must a receipt for cash carry, and is there a limit on the cash a company may take from one client that the
+   app should warn about? Default: the receipt says "Received in cash" with the date and names no bank; no limit is checked.
+
 ## Data retention after a company leaves (slice 9.2, gap note 11 Dec 2026; answered 18 Dec 2026, slice DR.1)
 
 **Answer (owner, 18 Dec 2026, as the answer of the company's lawyer and accountant to "Data retention: how long to

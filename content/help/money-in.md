@@ -7,7 +7,7 @@ order: 3
 roles: owner, super_admin, admin, finance
 industries: all
 screens: /app/collections, /app/collections/statements
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.
 
@@ -36,6 +36,18 @@ On [Money in](/app/collections), below the figures:
 - Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.
 
 Recording a payment issues a receipt. If the client deducted withholding tax or VAT, enter it on the payment so the invoice is settled correctly.
+
+## Paid, but not on a statement yet
+
+When a client has paid and your statement doesn't show it yet, open the invoice and choose **Mark as paid**: the date (up to 60 days back), the amount, and whether it was a bank transfer, a cheque or cash. Before you confirm, you see what the client will still owe and whether reminders stop. It only records what you were told; no money moves.
+
+- The invoice reads "Paid, entered by hand, not yet seen on a statement". The money has its own figure, **Entered by hand**, and is not in **Received**.
+- When the statement comes in, Money in asks about a bank credit that may be the same money. **It's the same payment** links the two, so it is counted once. If the bank shows another amount, use the bank's figures instead. If it is another payment, say so and match it as usual.
+- Cash gets a receipt at once. A transfer or cheque gets one when your bank shows it.
+- **Entered by hand** on Money in lists these payments. Some ask for a look: cash someone else should check, a payment no statement has shown after 7 days, one the statement for its day doesn't show, and one entered again after being reversed. Home shows how many.
+- Entered by mistake? Reverse it there with a reason. The invoice owes it again.
+
+An owner, a super admin or Finance does this. If you run the company alone, you can do all of it yourself.
 
 ## Who owes you what
 

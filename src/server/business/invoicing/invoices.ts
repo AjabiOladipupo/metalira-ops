@@ -79,7 +79,7 @@ const moneyShort = (k: Kobo) => formatNaira(k, { whole: k % 100n === 0n });
 
 // FP.5 adds the deposit refusals (MLDP1 to MLDP6); AP.4 (review L7) a feature paused by Metalira
 // support (MLFK1: client emails).
-const PLAIN_CODES = /^(MLIN[0-9A-Z]|MLHO4|MLINB|MLDP[1-7]|MLFK1)$/;
+const PLAIN_CODES = /^(MLHE1|MLIN[0-9A-Z]|MLHO4|MLINB|MLDP[1-7]|MLFK1)$/;
 
 /** Maps a refusal from the invoice functions to a MutationError, never echoing input. */
 export function fromInvoiceDbError(error: Pick<PostgrestError, "code" | "message">): never {

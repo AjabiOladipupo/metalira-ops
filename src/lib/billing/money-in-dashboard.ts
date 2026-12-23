@@ -6,11 +6,14 @@
  *   net of cash, applied credit, WHT recorded, VAT withheld and credit notes) in the Ageing page's
  *   own buckets. A chosen month keeps the invoices issued in it.
  * - Received: confirmed payments in full by the bank's value date (`paymentsInMonth`).
+ *   Money entered by hand that no statement shows is never in it (slice 13.8): it has its own card,
+ *   shown only when there is some.
  * - Not yet billed: Ready to bill's own figure, before VAT. No month narrows it.
  *
  * A figure the reader can't see, or whose rows couldn't all be read, is `hidden` with its reason:
  * never zero, never short.
  */
+import { NO_HAND, type ByHand } from "@/lib/billing/hand-payments";
 import {
   AGEING_BUCKETS,
   AGEING_BUCKET_LABEL,
@@ -85,6 +88,7 @@ export interface BalanceFigures {
   issueDate: string;
   dueDate: string;
   outstandingKobo: Kobo;
+  byHand?: ByHand;
 }
 
 /** The first and last day of a month, for a date filter. */
@@ -125,6 +129,8 @@ export interface MoneyInFigures {
   receivedIn: Month;
   clientName: string | null;
   ageing: Ageing;
+  /** Entered by hand on the invoices counted, not on a statement. */
+  byHand: ByHand;
   received: Received;
   toBill: ToBill;
 }
@@ -140,11 +146,16 @@ export function moneyInFigures(input: {
   /** The company's own day. */
   today: string;
 }): MoneyInFigures {
+  const kept = keepBalances(input.balances, input);
   return {
     month: input.month,
     receivedIn: input.month ?? input.thisMonth,
     clientName: input.clientName,
-    ageing: ageingBuckets(keepBalances(input.balances, input), input.today),
+    ageing: ageingBuckets(kept, input.today),
+    byHand: kept.reduce<ByHand>((sum, b) => {
+      const { transferKobo, cashKobo } = b.byHand ?? NO_HAND;
+      return { transferKobo: sum.transferKobo + transferKobo, cashKobo: sum.cashKobo + cashKobo };
+    }, NO_HAND),
     received: input.received,
     toBill: input.toBill,
   };
@@ -183,7 +194,7 @@ const plural = (n: number, one: string, many = `${one}s`) =>
 export const NOT_SHOWN = "Not shown";
 
 export interface MoneyInCard {
-  id: "owed" | "overdue" | "received" | "to-bill";
+  id: "owed" | "overdue" | "received" | "by-hand" | "to-bill";
   label: string;
   value: string;
   note: string;
@@ -203,6 +214,7 @@ export function moneyInCards(f: MoneyInFigures): MoneyInCard[] {
   const { outstanding, overdue } = f.ageing;
   const issued = f.month ? `issued in ${monthLabel(f.month)}` : "every month";
   const got = receivedNow(f);
+  const byHand = f.byHand.transferKobo + f.byHand.cashKobo;
   return [
     {
       id: "owed",
@@ -224,6 +236,22 @@ export function moneyInCards(f: MoneyInFigures): MoneyInCard[] {
         ? `${monthLabel(f.receivedIn)}, by bank value date · ${plural(got.payments, "payment")}`
         : WHY_RECEIVED[f.received.hidden ?? "incomplete"],
     },
+    ...(byHand > 0n
+      ? [
+          {
+            id: "by-hand" as const,
+            label: "Entered by hand",
+            value: formatNaira(byHand),
+            note: `Not on a bank statement yet, not in Received${
+              f.byHand.cashKobo > 0n
+                ? f.byHand.transferKobo > 0n
+                  ? ` · ${formatNaira(f.byHand.cashKobo)} of it cash`
+                  : " · all of it cash"
+                : ""
+            } · invoices ${f.month ? issued : "of every month"}`,
+          },
+        ]
+      : []),
     {
       id: "to-bill",
       label: "Not yet billed",

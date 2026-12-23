@@ -25,6 +25,7 @@ import { PATROL_SCORERS } from "@/server/workforce/patrol-schedules";
 import { loadSiteRoundTotals } from "@/server/workforce/patrol-rounds-data";
 import { TIMESHEET_READERS } from "@/server/workforce/timesheets";
 import { readAllPages } from "@/server/supabase/read-all";
+import type { HandMethod } from "@/lib/billing/hand-payments";
 import type { Database } from "@/types/db";
 
 import { PAYMENT_READERS, SERVICE_REPORT_MAKERS } from "./access";
@@ -221,19 +222,34 @@ async function loadPayments(
   const { data, error } = await readAllPages(
     (after, limit) => {
       let q = supabase
-        .from("payments")
-        .select("id, value_date, amount_kobo::text")
+        .from("payment_facts")
+        .select("id, value_date, amount_kobo::text, seen, method")
         .eq("organisation_id", organisationId)
+        // An entry made by hand and reversed never came in (slice 13.8).
+        .eq("reversed", false)
         .eq("client_id", clientId)
         .gte("value_date", from)
         .lte("value_date", to);
       if (after) q = q.gt("id", after);
-      return q.order("id").limit(limit);
+      return q.order("id").limit(limit).overrideTypes<
+        {
+          id: string;
+          value_date: string;
+          amount_kobo: string;
+          seen: boolean;
+          method: HandMethod | null;
+        }[],
+        { merge: false }
+      >();
     },
     (r) => r.id,
   );
   if (error) throw new ServiceReportReadError("payments", error.code);
-  return data.map((p) => ({ valueDate: p.value_date, amountKobo: toKobo(p.amount_kobo) }));
+  return data.map((p) => ({
+    valueDate: p.value_date,
+    amountKobo: toKobo(p.amount_kobo),
+    ...(!p.seen && p.method ? { byHand: p.method } : {}),
+  }));
 }
 
 /**

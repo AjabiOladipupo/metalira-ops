@@ -549,3 +549,10 @@ owned by the tables' owner:
 `platform_admin_actions`, `platform_admin_requests`, `platform_company_holds`, `platform_company_labels`, `platform_company_notes`,
 `platform_company_provisions`, `platform_feature_kills`, `platform_owner_invite_issues`, `platform_support_invite_links`,
 `subscription_webhook_events`, `team_invite_sends`.
+
+## Type checking and memory
+
+The website build checks the types of the app without the test files (`tsconfig.build.json`, set in `next.config.ts`): 3.5 GB
+instead of 4.5 GB on 23 Dec 2026, under Node's 4 GB default. `pnpm typecheck` checks everything, tests included, with a 6 GB
+limit, and runs in CI on every push. If the build stops with "JavaScript heap out of memory", measure with
+`node --max-old-space-size=7000 node_modules/typescript/bin/tsc -p tsconfig.build.json --noEmit --incremental false --extendedDiagnostics`.
