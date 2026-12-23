@@ -436,7 +436,12 @@ async function Profile({
       </Suspense>
 
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
-        <RotationSection ctx={ctx} workerId={worker.id} workerActive={worker.status !== "ended"} />
+        <RotationSection
+          ctx={ctx}
+          workerId={worker.id}
+          workerActive={worker.status !== "ended"}
+          self={staffIdViewer.ownWorkerIds.includes(worker.id)}
+        />
       </Suspense>
 
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>

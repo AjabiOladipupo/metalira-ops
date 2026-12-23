@@ -8,6 +8,7 @@
  *   from a date closes the one before; versions never overlap.
  * - Posts: an open post at an active client site; a pattern with days and nights needs a night
  *   post, any other one post (MLRT4, MLRT5).
+ * - Nobody sets, stops or removes their own (MLPOW, 12.8).
  * - rotation_plan_context: the roster editors only, at most 6 weeks, from tomorrow.
  * - payroll_rotation_days: payroll readers only (owner, HR, Finance), each rotation's days in
  *   the cycle.
@@ -444,6 +445,104 @@ describe("worker_rotations (slice L2.19)", () => {
     ]) {
       expect(actions, a).toContain(a);
     }
+  });
+});
+
+describe("one's own rotation (12.8, security check M1)", () => {
+  it("is set and stopped by someone else: it can decide unpaid leave days", async () => {
+    // A company of its own: the ops manager's login is linked to an employee record.
+    const co = await createTenantUser("rotation-own", "Lekki Patrol");
+    const ops = await createTestUser("rotation-own-ops");
+    const made = await insertMembership(admin, {
+      organisation_id: co.orgId,
+      user_id: ops.id,
+      role: "ops_manager",
+    });
+    expect(made.error).toBeNull();
+    const { day } = await livePosts(co.orgId);
+    const person = async (staffId: string) => {
+      const { data, error } = await admin
+        .from("workers")
+        .insert({
+          organisation_id: co.orgId,
+          staff_id: staffId,
+          first_name: "Ngozi",
+          last_name: "Eze",
+          employment_type: "permanent",
+          start_date: "2025-01-06",
+        })
+        .select("id")
+        .single();
+      expect(error).toBeNull();
+      return data!.id;
+    };
+    const [mine, theirs] = [await person("EMP-0201"), await person("EMP-0202")];
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.manager_clock_links (organisation_id, worker_id, membership_id,
+         manager_user_id, status, requested_by, requested_at, expires_at)
+       select m.organisation_id, $1, m.id, m.user_id, 'pending', $4, now(),
+         now() + interval '7 days'
+       from public.memberships m where m.organisation_id = $2 and m.user_id = $3`,
+      [mine, co.orgId, ops.id, co.id],
+    );
+    await db.query(
+      "update public.manager_clock_links set status = 'accepted', accepted_at = now() where worker_id = $1",
+      [mine],
+    );
+    await db.query(
+      "update public.memberships set worker_id = $1 where organisation_id = $2 and user_id = $3",
+      [mine, co.orgId, ops.id],
+    );
+    await db.query("commit");
+    const pat = await admin
+      .from("rotation_patterns")
+      .insert({ organisation_id: co.orgId, name: "5 on, 2 off", cycle: "DDDDDOO" })
+      .select("id")
+      .single();
+    expect(pat.error).toBeNull();
+    const set = (by: Client, workerId: string, from: string) =>
+      by.rpc("set_worker_rotation", {
+        p_organisation_id: co.orgId,
+        p_worker_id: workerId,
+        p_pattern_id: pat.data!.id,
+        p_post_id: day,
+        p_night_post_id: null as unknown as string,
+        p_anchor_date: from,
+        p_effective_from: from,
+      });
+    const stop = (by: Client, workerId: string) =>
+      by.rpc("stop_worker_rotation", {
+        p_organisation_id: co.orgId,
+        p_worker_id: workerId,
+        p_last_day: today,
+      });
+    const held = async () =>
+      (await admin.from("worker_rotations").select("effective_from").eq("worker_id", mine)).data!;
+
+    expect((await set(ops.client, mine, tomorrow)).error?.code).toBe("MLPOW");
+    // Not through the table either.
+    const direct = await ops.client.from("worker_rotations").insert({
+      organisation_id: co.orgId,
+      worker_id: mine,
+      pattern_id: pat.data!.id,
+      post_id: day,
+      anchor_date: tomorrow,
+      effective_from: tomorrow,
+    });
+    expect(direct.error?.code).toBe("MLPOW");
+    expect(await held()).toEqual([]);
+    // For someone else, as before; and the owner sets theirs.
+    expect((await set(ops.client, theirs, tomorrow)).error).toBeNull();
+    expect((await set(co.client, mine, tomorrow)).error).toBeNull();
+    // They can't take it off, stop it, or put another over it.
+    expect((await stop(ops.client, mine)).error?.code).toBe("MLPOW");
+    expect((await set(ops.client, mine, addDays(today, 3))).error?.code).toBe("MLPOW");
+    await ops.client.from("worker_rotations").delete().eq("worker_id", mine);
+    expect(await held()).toEqual([{ effective_from: tomorrow }]);
+    expect((await stop(co.client, mine)).error).toBeNull();
+    expect(await held()).toEqual([]);
   });
 });
 
