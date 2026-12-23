@@ -36,6 +36,7 @@ const PAGE_MODULES = new Set([
   // (src/server/chat/context.ts).
   "src/server/chat/page.ts",
   // Slice ML.1: the morning brief as a page draws it (render only).
+  "src/server/alerts/page.ts",
   "src/server/brief/page.ts",
   // Slice 9.6: whether a worker screen shows worker Lira, and which entry (render only).
   "src/server/lira/worker/status.ts",

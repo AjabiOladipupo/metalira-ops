@@ -7780,11 +7780,6 @@ isOneToOne: false
 "morning_brief_state":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
-"morning_briefs_ready":
-{ Args: { "p_from": string,"p_to": string }; Returns: {
-              "brief_on": string,"is_manager": boolean,"organisation_id": string,"ready_at": string,"user_id": string
-            }[]
-                           },
 "move_project_phase":
 { Args: { "p_organisation_id": string,"p_phase_id": string,"p_up": boolean }; Returns: Json
                            },
@@ -8130,11 +8125,11 @@ isOneToOne: false
             }[]
                            },
 "phone_alert_choose":
-{ Args: { "p_days"?: (number)[],"p_from"?: string,"p_organisation_id": string,"p_show_names": boolean,"p_to"?: string }; Returns: undefined
+{ Args: { "p_brief"?: boolean,"p_days"?: (number)[],"p_from"?: string,"p_organisation_id": string,"p_show_names": boolean,"p_to"?: string }; Returns: undefined
                            },
-"phone_alert_claim":
-{ Args: { "p_key_id": string,"p_kind": string,"p_organisation_id": string,"p_people"?: number,"p_user_ids": (string)[] }; Returns: {
-              "app": string,"auth": string,"company_name": string,"device_id": string,"endpoint": string,"owner_mark": string,"p256dh": string,"user_id": string
+"phone_alert_claim_briefs":
+{ Args: { "p_key_id": string,"p_people"?: number }; Returns: {
+              "app": string,"auth": string,"company_name": string,"device_id": string,"endpoint": string,"organisation_id": string,"owner_mark": string,"p256dh": string,"user_id": string
             }[]
                            },
 "phone_alert_claim_chat":
@@ -8146,7 +8141,7 @@ isOneToOne: false
 { Args: { "p_endpoint"?: string,"p_organisation_id": string }; Returns: number
                            },
 "phone_alert_result":
-{ Args: { "p_failed": (string)[],"p_gone": (string)[],"p_kind"?: string,"p_message_id"?: string,"p_organisation_id"?: string }; Returns: undefined
+{ Args: { "p_failed": (string)[],"p_failed_in"?: (string)[],"p_gone": (string)[],"p_message_id"?: string }; Returns: undefined
                            },
 "phone_alert_save":
 { Args: { "p_app": string,"p_auth": string,"p_endpoint": string,"p_key_id": string,"p_organisation_id": string,"p_p256dh": string }; Returns: string

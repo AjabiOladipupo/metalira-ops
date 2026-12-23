@@ -15,8 +15,7 @@ import { formatDate, lagosToday } from "@/lib/dates";
 import { accountInitials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadAlertsState } from "@/server/alerts/http";
-import { alertKey } from "@/server/alerts/keys";
-import { managerPageChat } from "@/server/chat/page";
+import { managerPageAlerts } from "@/server/alerts/page";
 import { managerPageBrief } from "@/server/brief/page";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
 import { loadDailyEmail } from "@/server/home/email-preference";
@@ -239,14 +238,13 @@ async function Account({
   );
 }
 
-/** Slice 14.5: their own phone alerts, while the server can send any and they have team chat. */
+/** Their own phone alerts (slices 14.5 and ML.2), while there is something to be told about. */
 async function MyPhoneAlerts() {
-  const key = alertKey();
-  const chat = key ? await managerPageChat() : null;
-  if (!key || !chat?.state.canRead) return null;
-  const alerts = await loadAlertsState(chat.ctx, key);
+  const page = await managerPageAlerts();
+  if (!page) return null;
+  const alerts = await loadAlertsState(page.ctx, page.key);
   if (!alerts) return null;
-  const { organisationId, userId } = chat.ctx;
+  const { organisationId, userId } = page.ctx;
   return (
     <section
       id="phone-alerts"
@@ -258,13 +256,13 @@ async function MyPhoneAlerts() {
           Phone alerts
         </h2>
         <p className="m-0 max-w-2xl text-sm text-fg-muted">
-          Know when someone writes to you in Chat while the app is closed, on a phone or a computer.
+          Know when {page.about} while the app is closed, on a phone or a computer.
         </p>
       </div>
       <PhoneAlerts
         app="app"
         me={{ organisationId, userId }}
-        publicKey={key.publicKey}
+        publicKey={page.key.publicKey}
         initial={alerts}
       />
     </section>

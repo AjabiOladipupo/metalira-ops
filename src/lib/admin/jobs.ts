@@ -1,6 +1,7 @@
 /**
- * Slice AP.4: the jobs, daily but for the hourly chat files, (vercel.json crons) whose runs the system health page shows. The
- * same list is private.platform_job_names() (migration 20261213130000_admin_platform), pinned by
+ * Slice AP.4: the jobs (vercel.json crons; daily, but chat-files each hour and brief-alerts every
+ * 30 minutes) whose runs the system health page shows. The same list is
+ * private.platform_job_names() (migration 20261213130000_admin_platform, then restated), pinned by
  * tests/unit/admin/platform.test.ts against vercel.json and by tests/rls/admin-platform.test.ts
  * against the database.
  */
@@ -17,6 +18,7 @@ export const JOB_NAMES = [
   "chat-files",
   "bank-detail-changes",
   "billing",
+  "brief-alerts",
 ] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
@@ -33,4 +35,5 @@ export const JOB_LABELS: Record<JobName, string> = {
   "bank-detail-changes": "Bank detail changes and their emails",
   billing: "Client receipts and payment reminders",
   "chat-files": "Chat files clean-up, each hour",
+  "brief-alerts": "Morning brief alerts (every 30 minutes)",
 };

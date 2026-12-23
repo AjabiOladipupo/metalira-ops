@@ -192,7 +192,7 @@ describe("boundaries", () => {
   it("the database's chat refusals never quote what was typed", () => {
     const sql = [
       "supabase/migrations/20270103100000_team_chat.sql",
-      "supabase/migrations/20270108130000_chat_attachments.sql",
+      "supabase/migrations/20270108140000_chat_attachments.sql",
     ]
       .map((file) => readFileSync(file, "utf8"))
       .join("\n");

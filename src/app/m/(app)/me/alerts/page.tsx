@@ -4,8 +4,7 @@ import { Suspense } from "react";
 import { PhoneAlerts } from "@/components/alerts/phone-alerts";
 import { workerMessages } from "@/lib/messages/worker";
 import { loadAlertsState } from "@/server/alerts/http";
-import { alertKey } from "@/server/alerts/keys";
-import { workerPageChat } from "@/server/chat/page";
+import { workerPageAlerts } from "@/server/alerts/page";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 
 import { WorkerTopBar } from "../../../_components/worker-top-bar";
@@ -13,24 +12,29 @@ import { WorkerTopBar } from "../../../_components/worker-top-bar";
 export const metadata: Metadata = { title: "Phone alerts" };
 
 async function Alerts() {
-  const { organisationId, userId } = await requireWorkerPageSession();
-  const key = alertKey();
-  const chat = key ? await workerPageChat() : null;
-  const alerts = key && chat?.state.canRead ? await loadAlertsState(chat.ctx, key) : null;
-  if (!key || !alerts) {
+  await requireWorkerPageSession();
+  const page = await workerPageAlerts();
+  const alerts = page ? await loadAlertsState(page.ctx, page.key) : null;
+  if (!page || !alerts) {
     return (
       <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]">
         Phone alerts aren&apos;t available to you now.
       </p>
     );
   }
+  const { organisationId, userId } = page.ctx;
   return (
-    <PhoneAlerts
-      app="m"
-      me={{ organisationId, userId }}
-      publicKey={key.publicKey}
-      initial={alerts}
-    />
+    <>
+      <p className="m-0 text-[15px] text-fg-muted">
+        Know when {page.about} while the app is closed.
+      </p>
+      <PhoneAlerts
+        app="m"
+        me={{ organisationId, userId }}
+        publicKey={page.key.publicKey}
+        initial={alerts}
+      />
+    </>
   );
 }
 
@@ -44,9 +48,6 @@ export default function WorkerAlertsPage() {
         </WorkerTopBar>
       </div>
       <div className="flex flex-col gap-4 px-4 pt-2 pb-4">
-        <p className="m-0 text-[15px] text-fg-muted">
-          Know when someone writes to you in Chat while the app is closed.
-        </p>
         <Suspense fallback={<span aria-hidden className="block h-64 w-full rounded bg-surface" />}>
           <Alerts />
         </Suspense>

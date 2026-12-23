@@ -73,7 +73,7 @@ company's published ones.
 11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
    For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
    belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days. We also keep, only for the
-   app's own use and shown to nobody: the hours and days a manager chose and whether names show (until they leave);
+   app's own use and shown to nobody: the hours and days a manager chose, whether names show and whether they want one for their morning brief (until they leave);
    up to which message a person was alerted in each chat (90 days, or until they leave); how often a day they got a
    morning brief alert or an urgent one outside their hours (7 days); and which messages were sent as urgent, by whom
    (as long as the message). A person's copy of their data says whether alerts were on and since when, without the
