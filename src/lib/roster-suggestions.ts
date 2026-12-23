@@ -42,7 +42,12 @@ export interface CandidateWorker {
   mappings: readonly { siteId: string; from: string; to: string | null }[];
   /** Slice 12.9: days this week they don't clock in (absent: none). */
   attendanceOff?: readonly { from: string; to: string }[];
+  /** Slice 12.8d: the viewer's own record, at a client's site: someone else sets their shifts. */
+  own?: boolean;
 }
+
+/** Slice 12.8d: why one's own name is never offered for a client's shift. */
+export const OWN_SHIFT = "This is you: someone else sets your shifts";
 
 /** An assignment the worker already has (any site), for overlaps and the week's hours. */
 export interface BookedShift {
@@ -151,7 +156,9 @@ export function rankCandidates(
 
     const away = leaveOn(spans, worker.id, slot.date, "approved");
     let blocked: string | null = null;
-    if (worker.ended && (worker.endDate === null || worker.endDate < slot.date)) {
+    if (worker.own) {
+      blocked = OWN_SHIFT;
+    } else if (worker.ended && (worker.endDate === null || worker.endDate < slot.date)) {
       blocked = "Has left the company";
     } else if (worker.endDate !== null && worker.endDate < slot.date) {
       blocked = `Leaves on ${formatShortDay(worker.endDate)}`;

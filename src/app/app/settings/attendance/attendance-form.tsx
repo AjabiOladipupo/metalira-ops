@@ -104,6 +104,21 @@ export function AttendanceForm({
               </div>
             ))}
           </dl>
+          {preview.mustTick ? (
+            // Ticking it confirms the check on screen, so it never goes back to checking.
+            <label
+              className="flex items-start gap-2.5 text-sm"
+              onChange={(e) => e.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                name={preview.mustTick.name}
+                required
+                className="mt-0.5 size-[18px] shrink-0 accent-foreground"
+              />
+              <span>{preview.mustTick.label}</span>
+            </label>
+          ) : null}
         </div>
       ) : null}
       <FormAlert message={state && !state.ok ? state.formError : undefined} />

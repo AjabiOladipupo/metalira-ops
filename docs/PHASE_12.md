@@ -1141,6 +1141,65 @@ missed-worker or final-pay runs and no approved leave when it was written, so no
 **Good to know:** payroll can't tell that a hand correction was for a leave. A deduction that doesn't name the payslip it corrects, or cash,
 isn't noticed at all. So after a late unpaid leave, don't take it off by hand as well: the next run does it.
 
+##### Two rules (12.8d)
+
+**Owner (23 Dec 2026): "Yes to both"**, to exactly this:
+1. Whoever changes a worker's rotation, or switches their clocking in on or off, can't approve the pay runs it affects; a rotation change
+   counts only when it actually affected someone's pay in that run; the app warns before saving when nobody could approve.
+2. Managers can't change their own shifts at client sites: add, move or remove, also when sick; an admin, another ops manager or their own
+   line manager does it.
+
+Branch `slice/12-8d-two-rules` (from 12.8c), migration `20270110150000_two_rules.sql`.
+
+**Rule 1.** Two more answers in `private.pay_change_authors`, so approving, releasing, "who can approve" and "whose turn" all follow.
+A reversal doesn't: it takes back what a run paid, and who may approve one is as before.
+- **Compared with** the last approved run that paid that person. Set back to what it was, by anyone, nobody counts. Once a run has been
+  approved with it, it is how things are.
+- **Clocking in** (`attendance_change_authors`): whoever wrote the setting that switched someone the run pays, on any day of its cycle: their
+  own, or their staff category's, department's (or one above it) or office's. For someone no run has paid yet, only settings written since
+  they were added: joining a team that is already off was nobody's switch.
+  Every level that says the answer they have now counts: switched off by department and then by name, both people do. Said again by
+  someone else, the first one still counts.
+- **A rotation** (`rotation_change_authors`) decides two things in pay: which days of leave with no shift are working days (12.10), and which
+  rostered days not worked come off under the rotation clause. On each such day of the run, and of late leave it takes back from an earlier
+  cycle, the rotation now is compared with the one that last run went by. Where it says something else, whoever set the one in force
+  counts, or, with none in force, whoever took it off that day. A rotation changed for someone with no such day counts for nobody.
+- **Days, not naira:** somebody can count although the sum comes out the same, for instance on fully paid leave. Never the other way round.
+- `private.worker_rotation_changes` keeps every end set or brought earlier and every planned rotation taken off, with who did it. Two people
+  each bringing an end earlier each count for their own days. One taken off after a run's approval still counts for that run.
+- **The warning:** when nobody could approve the first run the change can affect, setting or stopping a rotation is refused once (MLRTA) and
+  the form asks for a tick; "Who clocks in" says so at the check, with a tick to save (MLTGB). Someone who doesn't approve payroll isn't asked.
+  Going ahead is on the activity log: `no_approver` on `attendance.set`, and `worker_rotation.no_approver_known`.
+- **Speed:** with 1,500 people, 300 on leave, who can approve takes 0.3 s. The list is worked out once a question, not once for each person
+  who might approve; a test counts it.
+
+**Rule 2.** 12.7's guard on shifts now covers every client site, whatever the role, for a record linked to the login now or in the past.
+- Refused with one sentence: "You can't change your own shifts at a client's site. An admin, another operations manager or your line manager
+  does it."
+- Copying a week, applying rotations and filling gaps (Lira's cards too) leave one's own shift out, say why, and do the rest. The picker
+  doesn't offer one's own name. One's own shift on the rota has no Remove.
+- Approved leave still takes one's shifts off. Publishing a week one is on stays allowed. Moving oneself to an office while booked at a
+  client's site is refused the same way.
+- One's own office shifts are as before: refused only where the rota decides pay (12.7), and for HR and line managers.
+
+**Claude defaults** (under the owner's delegation, 23 Dec 2026)
+1. A move to another department, category or office is not a switch: 12.9 keeps no record of who made it.
+2. An approver isn't told which change bars them, only that they changed the run, as before.
+3. A stop or change made before this went live names nobody as having stopped it.
+4. A rotation is judged by days, not by the final sum, which errs towards counting somebody (money review, 23 Dec 2026).
+
+**Good to know**
+- The warning looks at what is known when saving. Leave approved later can still make a rotation count, so in a small company it is better
+  that someone who doesn't approve payroll sets rotations.
+- One owner and nobody else: they can't change their own client shifts at all, and nobody can approve a run they switched someone on, unless
+  it is set back. Adding an admin, an operations manager or a Finance person solves both.
+- Changing someone's shifts (not their rotation) still doesn't bar anyone from approving.
+
+**How to check** (Vercel preview, fake data)
+1. As the only owner, open Settings > Who clocks in and switch someone off: the check asks for a tick. As HR, it doesn't.
+2. As an operations manager linked to an employee record, open the rota at a client's site: your own name isn't offered, and your shift can't
+   be removed. Another operations manager can do both.
+
 ### 12.9 Time and attendance by group (added by the owner, 21 Dec 2026)
 
 **Customer sees:** time and attendance switched on or off for a department, a staff category (12.3), an office or one person, from a

@@ -216,6 +216,7 @@ describe("who reads and changes a category", () => {
       "create_worker", // stores it
       "private.approve_self_onboarding", // stores it
       "private.attendance_at", // whether they clock in, never what they are paid (12.9)
+      "private.attendance_change_authors", // who switched their clocking in, so can't approve (12.8d)
       "private.cost_entry_write", // a cost's category
       "private.end_employment_with_notice", // the reason someone leaves
       "private.my_reportees", // shows it to the line manager

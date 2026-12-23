@@ -51,6 +51,7 @@ const { ROTATION_CARDS, prepareApplyRotations } = await import("@/server/lira/ro
 
 const FROM = lagosTomorrow();
 let context: ReturnType<typeof planContextJson>;
+let own: string[] = [];
 const assigned: { p_worker_id: string; p_shift_date: string; p_post_id: string }[] = [];
 
 function fakeSupabase() {
@@ -63,10 +64,17 @@ function fakeSupabase() {
       }
       return { data: null, error: { code: "42883" } };
     },
-    from: () => {
+    from: (table: string) => {
       const b: Record<string, unknown> = {};
       b.select = () => b;
       b.eq = () => b;
+      b.in = () => b;
+      // The person's own records (slice 12.8d): their login's, and any they were linked to.
+      b.then = (done: (v: unknown) => unknown) =>
+        done({
+          data: table === "manager_clock_links" ? own.map((worker_id) => ({ worker_id })) : [],
+          error: null,
+        });
       b.maybeSingle = async () => ({ data: { timezone: "Africa/Lagos" }, error: null });
       return b;
     },
@@ -85,6 +93,7 @@ function ctx(): MutationContext {
 beforeEach(() => {
   context = planContextJson({ from: FROM, days: 14 });
   assigned.length = 0;
+  own = [];
   cap.value = null;
 });
 
@@ -129,6 +138,21 @@ describe("the list", () => {
     const out = await prepared();
     const preview = await applyRotationsPreviewOf(ctx(), out.input, out.context);
     expect(preview.pick!.rows[0]!.note).toContain("on approved leave");
+  });
+
+  it("leaves one's own shifts out with the reason, and does the rest (slice 12.8d)", async () => {
+    own = [ROT.bisi];
+    const out = await prepared();
+    expect(out.plans.map((p) => p.shifts.length)).toEqual([0, 10]);
+    const preview = await applyRotationsPreviewOf(ctx(), out.input, out.context);
+    expect(preview.pick!.rows[0]).toMatchObject({ after: "No shifts to add" });
+    expect(preview.pick!.rows[0]!.note).toContain("your own shifts, so someone else adds them");
+    const result = await runApplyRotations({
+      ...ctx(),
+      data: { ...out.input, selected: ["r1", "r2"] },
+    });
+    expect(result.assigned).toBe(10);
+    expect(new Set(assigned.map((a) => a.p_worker_id))).toEqual(new Set([ROT.musa]));
   });
 
   it("refuses a window over 6 weeks", async () => {

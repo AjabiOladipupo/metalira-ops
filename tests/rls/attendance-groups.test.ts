@@ -651,6 +651,7 @@ describe("nobody paid by the day or hour is off, on any route", () => {
       target: dept,
       attendance: "off",
       effectiveFrom: day(2),
+      noApproverKnown: false,
     });
     expect(blocked).toBe(true);
     expect(JSON.stringify(preview)).toContain("Bola Daily");

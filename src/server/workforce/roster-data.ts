@@ -445,6 +445,8 @@ export async function loadRosterCandidates(
   organisationId: string,
   weekStart: string,
   site?: Pick<RosterSite, "id" | "kind"> & { scope?: RosterSite["scope"] },
+  /** Slice 12.8d: the viewer's own records, never offered at a client's site. */
+  ownWorkerIds: readonly string[] = [],
 ): Promise<RosterCandidates> {
   const start = mondayOf(weekStart);
   const end = weekEnd(start);
@@ -551,6 +553,7 @@ export async function loadRosterCandidates(
         endDate: w.end_date,
         ended: w.status === "ended",
         mappings: mappingsByWorker.get(w.id) ?? [],
+        ...(site?.kind === "client" && ownWorkerIds.includes(w.id) ? { own: true } : {}),
         ...(offByWorker.has(w.id) ? { attendanceOff: offByWorker.get(w.id) } : {}),
       }))
       .sort(

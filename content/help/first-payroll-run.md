@@ -43,6 +43,8 @@ Nobody does this on their own record.
 
 Open the run. It shows the totals, what changed since the last released run (who joined, who is no longer on it, whose pay changed), who is left out, and everything HR checked. Then **Approve the run**. If something is wrong, choose **Return to HR** with a reason. The first run, and off-cycle runs, have no earlier run to compare with.
 
+Whoever switched someone's clocking in on or off, or changed a rotation that decides someone's leave days or days off on the run, can't approve it either. Setting it back clears them.
+
 HR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see "An owner needs to confirm your Finance access" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.
 
 ## 3. Pay

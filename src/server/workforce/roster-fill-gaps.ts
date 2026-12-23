@@ -25,6 +25,7 @@ import {
 import type { BookedShift } from "@/lib/roster-suggestions";
 import { loadRequiredShifts } from "@/server/business/activation-data";
 import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
+import { loadOwnWorkerIds } from "@/server/people/own-records";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 
 import { assignShiftSchema, assignShiftSpec, ROSTER_SITE_ROLES } from "./roster";
@@ -112,16 +113,6 @@ export interface GapContext {
   names: ReadonlyMap<string, string>;
 }
 
-async function ownWorkerIds(ctx: ReadCtx): Promise<string[]> {
-  const { data, error } = await ctx.supabase
-    .from("memberships")
-    .select("worker_id")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("user_id", ctx.userId);
-  if (error) throw new Error(`Could not read your own records (${error.code})`);
-  return (data ?? []).flatMap((m) => (m.worker_id ? [m.worker_id] : []));
-}
-
 /** The company's today and the days a card may be for. */
 export async function fillGapsDays(
   ctx: Pick<ReadCtx, "supabase" | "organisationId">,
@@ -151,7 +142,7 @@ export async function loadGapContext(
     loadRosterSettings(ctx.supabase, ctx.organisationId),
     loadRosterSites(ctx.supabase, ctx.organisationId),
     loadRequiredShifts(ctx.supabase, ctx.organisationId, date, date),
-    ownWorkerIds(ctx),
+    loadOwnWorkerIds(ctx.supabase, ctx.organisationId, ctx.userId),
   ]);
   const sites = new Map<string, RosterSite>();
   for (const id of siteIds) {

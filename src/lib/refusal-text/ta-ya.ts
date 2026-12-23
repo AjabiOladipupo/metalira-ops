@@ -131,6 +131,11 @@ export const TA_YA: RefusalEntries = {
     "HR.",
     "Ask HR if that's wrong.",
   ],
+  MLTGB: [
+    "After this, nobody could approve payroll: whoever switches clocking in can't approve the pay it changes.",
+    "Someone who doesn't approve payroll.",
+    "Ask them to change it, or tick that you know.",
+  ],
   MLTM1: [
     "This person is already a member of the company.",
     "",

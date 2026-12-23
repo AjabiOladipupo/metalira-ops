@@ -85,6 +85,10 @@ function fromDbError(error: PostgrestError): never {
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't make this change.");
+    // Slice 12.8d: moving oneself to an office takes one's own client shifts off, which is someone
+    // else's to do.
+    case "MLPOW":
+      throw new MutationError("forbidden", error.message);
     case "P0002":
     case "MLAS2":
       throw new MutationError("invalid", error.message);

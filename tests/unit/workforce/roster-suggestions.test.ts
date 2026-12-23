@@ -139,6 +139,16 @@ describe("rankCandidates", () => {
     expect(ranked[1]!.blocked).toBe("Doesn't clock in that day");
   });
 
+  it("never offers the viewer their own client shift, and says who sets it (slice 12.8d)", () => {
+    const people = [worker("1", "Yusuf", "Bello", { own: true }), worker("2", "Sadiq", "Musa")];
+    const ranked = rankCandidates(slot, people, [], options);
+    expect(ranked.map((s) => [s.name, s.eligible, s.blocked])).toEqual([
+      ["Sadiq Musa", true, null],
+      ["Yusuf Bello", false, "This is you: someone else sets your shifts"],
+    ]);
+    expect(topSuggestion(slot, people.slice(0, 1), [], options)).toBeNull();
+  });
+
   it("counts this week's hours (Monday to Sunday only) and prefers fewer", () => {
     const ranked = rankCandidates(
       slot,

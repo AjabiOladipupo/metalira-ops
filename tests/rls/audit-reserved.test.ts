@@ -41,6 +41,8 @@ const RESERVED = [
   // Slices 12.0 and 12.5.
   ["company.sections_changed", "organisations"],
   ["company.words_changed", "organisations"],
+  // Slice 12.8d.
+  ["worker_rotation.no_approver_known", "workers"],
 ] as const;
 
 let admin: Client;
