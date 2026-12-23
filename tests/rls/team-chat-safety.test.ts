@@ -863,7 +863,7 @@ describe("what a report gives away", () => {
     expect(await setEmail("hr", "nologin", free())).toHaveLength(1);
   });
 
-  it("20,000 log rows about reports are looked up by key", async () => {
+  it("20,000 log rows about reports are read once a statement", async () => {
     await db.query("begin");
     try {
       await db.query(
