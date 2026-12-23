@@ -164,6 +164,8 @@ export interface ShortExplanation {
   expectedWhtKobo: string;
   /** Recorded − expected WHT once paid with WHT recorded; null otherwise. */
   whtVarianceKobo: string | null;
+  /** Of paid, what was entered by hand and is on no bank statement; left out when none (13.8). */
+  paidEnteredByHandKobo?: string;
   reasons: ShortReason[];
 }
 
@@ -203,6 +205,9 @@ export function explainBalance(b: InvoiceBalance, client: string): ShortExplanat
     expectedWhtKobo: b.expectedWhtKobo.toString(),
     whtVarianceKobo:
       b.settlement.whtVarianceKobo === null ? null : b.settlement.whtVarianceKobo.toString(),
+    ...(b.byHand.transferKobo + b.byHand.cashKobo > 0n
+      ? { paidEnteredByHandKobo: (b.byHand.transferKobo + b.byHand.cashKobo).toString() }
+      : {}),
     reasons,
   };
 }

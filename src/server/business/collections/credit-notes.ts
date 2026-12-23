@@ -274,7 +274,7 @@ export function fromCreditDbError(error: Pick<PostgrestError, "code" | "message"
     );
   }
   if (error.code === "P0002") throw new MutationError("invalid", `${error.message} ${reload}.`);
-  if (/^MLCX[1-9A-E]$/.test(error.code) || error.code === "22023") {
+  if (/^(MLCX[1-9A-E]|MLHE9)$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message, {}, { cause: { code: error.code } });
   }
   throw new Error(`Database refused the change (${error.code})`);

@@ -1,4 +1,3 @@
-import { RATE_WAIT_LIMIT_DAYS } from "@/lib/billing/waiting-rates";
 import { plainSay, type Say } from "@/lib/words";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -25,6 +24,7 @@ export type TodayKey =
   | "certificates"
   | "payroll_due"
   | "payments_to_match"
+  | "hand_payments"
   | "overdue"
   | "unbilled"
   | "no_rates"
@@ -59,6 +59,8 @@ export interface TodayFacts {
    * invoice suggested, which decides the tab the button opens.
    */
   paymentsToMatch?: { kobo: bigint; count: number; suggested: boolean } | null;
+  /** Slice 13.8: payments entered by hand that want a look (cash to check, or no statement shows them). */
+  handPayments?: number | null;
   overdue?: { kobo: bigint; count: number; oldest: string | null } | null;
   unbilled?: { invoices: number } | null;
   /** Slice 13.7: worked days whose price isn't agreed, once a month of them has ended. */
@@ -248,6 +250,7 @@ const TITLES: Record<TodayKey, string> = {
   certificates: "Certificates",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
+  hand_payments: "Payments entered by hand",
   overdue: "Overdue invoices",
   unbilled: "Ready to bill",
   no_rates: "No rate agreed yet",
@@ -336,6 +339,13 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
       },
     }),
   );
+  add("hand_payments", facts.handPayments, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "payment")} entered by hand ${c === 1 ? "isn't" : "aren't"} on a bank statement, or ${
+      c === 1 ? "is" : "are"
+    } cash to check.`,
+    action: { label: "Look at them", href: "/app/collections?tab=hand" },
+  }));
   add(
     "overdue",
     facts.overdue,
@@ -364,9 +374,7 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
     (r) => r.days > 0,
     (r) => ({
       figure: n(r.days),
-      sentence: `${plural(r.days, "day")} of work for ${plural(r.clients, "client")} can't be invoiced until rates are agreed. The oldest is ${plural(r.ageDays, "day")} old${
-        r.ageDays > RATE_WAIT_LIMIT_DAYS ? ", waiting too long" : ""
-      }.`,
+      sentence: `${plural(r.days, "day")} of work for ${plural(r.clients, "client")} can't be invoiced until rates are agreed. The oldest is ${plural(r.ageDays, "day")} old.`,
       action: { label: "Agree the rates", href: r.href },
     }),
   );

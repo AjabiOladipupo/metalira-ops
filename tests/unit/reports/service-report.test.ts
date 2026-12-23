@@ -173,6 +173,39 @@ describe("buildServiceReport", () => {
     expect(r.payments!.totalKobo).toBe(1000025n);
   });
 
+  it("adds up money its bank doesn't show apart from what it does (slice 13.8)", () => {
+    const r = buildServiceReport(
+      input({
+        payments: [
+          { valueDate: "2026-11-20", amountKobo: kobo(10000.25) },
+          { valueDate: "2026-11-21", amountKobo: kobo(500), byHand: "transfer" },
+          { valueDate: "2026-11-22", amountKobo: kobo(70), byHand: "cash" },
+        ],
+      }),
+    );
+    expect(r.payments!.totalKobo).toBe(1000025n);
+    expect(r.payments!.byHandKobo).toBe(57000n);
+    const table = serviceReportView(r, { naira: formatNaira, date: formatDate }).tables.find((t) =>
+      t.heading.startsWith("Payments"),
+    )!;
+    expect(table.intro).toContain("our bank statement doesn't show yet");
+    expect(table.rows.map((x) => x[0])).toEqual([
+      expect.not.stringContaining("("),
+      expect.stringContaining("(transfer, not on our bank statement yet)"),
+      expect.stringContaining("(cash)"),
+    ]);
+    expect(table.total).toEqual([
+      "Total on our bank statement. Recorded, not on it yet: ₦570.00",
+      "₦10,000.25",
+    ]);
+    const plain = serviceReportView(buildServiceReport(input()), {
+      naira: formatNaira,
+      date: formatDate,
+    }).tables.find((t) => t.heading.startsWith("Payments"))!;
+    expect(plain.intro).toBe("Bank transfers received from you, by the date the bank shows.");
+    expect(plain.total![0]).toBe("Total");
+  });
+
   it("scores patrols with the done rate over judged rounds", () => {
     const r = buildServiceReport(input());
     expect(r.patrols!.rows[0]).toMatchObject({ done: 110, part: 5, missed: 5, rate: "91.7%" });

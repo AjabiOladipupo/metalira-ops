@@ -23,7 +23,7 @@ import {
 /** The words every screen uses for a day with no agreed price. */
 export const NO_RATE_YET = "No rate agreed yet";
 
-/** Days waiting longer than this are marked as waiting too long. */
+/** Days waiting longer than this are marked on Ready to bill. */
 export const RATE_WAIT_LIMIT_DAYS = 30;
 
 /** The kinds of contract that can start without rates: a job is recorded against its price. */

@@ -11,6 +11,24 @@ import { MutationError, mutate, type MutationSpec } from "@/server/identity/muta
 import { formFields } from "@/server/identity/schemas";
 
 import {
+  apartHandSpec,
+  checkCashSpec,
+  linkHandSpec,
+  owesNow,
+  previewApartHand,
+  previewCheckCash,
+  previewLinkHand,
+  previewRecordHand,
+  previewReplaceHand,
+  previewReverseHand,
+  previewUnlinkHand,
+  recordHandSpec,
+  replaceHandSpec,
+  reverseHandSpec,
+  SameAmountError,
+  unlinkHandSpec,
+} from "./hand-payments";
+import {
   allocatePaymentSpec,
   applyCreditSpec,
   confirmPaymentSpec,
@@ -165,4 +183,128 @@ export async function applyCreditAction(
   if (!result) return state;
   revalidate(String(formData.get("clientId") ?? ""));
   return { ok: true, status: 200, message: "Credit applied." };
+}
+
+// ---------------------------------------------------------------------------
+// Payments entered by hand (slice 13.8)
+// ---------------------------------------------------------------------------
+
+/**
+ * "Mark as paid": the preview also fixes what each invoice owes now (`owes`), so confirming holds to
+ * what the person read, and names the waiting bank credits of the same amount (`alike`) for the tick.
+ */
+export async function recordHandPaymentAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const fields = formFields(formData);
+  if (fields.intent !== "save") {
+    try {
+      const { preview, owes } = await mutate(
+        {
+          schema: recordHandSpec.schema,
+          roles: recordHandSpec.roles,
+          area: recordHandSpec.area,
+          run: async (ctx) => {
+            // The balances first: one that changes while the preview is made refuses the confirm step.
+            const owes = await owesNow(
+              ctx,
+              ctx.data.allocations.map((a) => a.invoiceId),
+            );
+            return { preview: await previewRecordHand(ctx, ctx.data), owes };
+          },
+        },
+        fields,
+      );
+      return { ok: true, status: 200, preview, values: { ...fields, owes } };
+    } catch (error) {
+      const alike = error instanceof SameAmountError ? error.found.join(",") : undefined;
+      return refusal(error, alike ? { ...fields, alike } : fields);
+    }
+  }
+  try {
+    const { cash } = await mutate(recordHandSpec, fields);
+    revalidateInvoices();
+    return {
+      ok: true,
+      status: 200,
+      message: cash
+        ? "Recorded. The receipt is on Money in, under Entered by hand."
+        : "Recorded. Upload your bank statement when it shows the money, and link the two on Money in.",
+    };
+  } catch (error) {
+    return refusal(error, fields);
+  }
+}
+
+function revalidateInvoices() {
+  revalidate();
+  revalidatePath("/app/invoices/[invoiceId]", "page");
+  revalidatePath("/app");
+}
+
+/** Reverse an entry made by hand, with a reason. */
+export async function reverseHandPaymentAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const { state, result } = await twoStep(formData, reverseHandSpec, previewReverseHand);
+  if (!result) return state;
+  revalidateInvoices();
+  return { ok: true, status: 200, message: "Reversed. The invoice owes it again." };
+}
+
+/** Say the cash someone entered was checked. */
+export async function checkHandCashAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const { state, result } = await twoStep(formData, checkCashSpec, previewCheckCash);
+  if (!result) return state;
+  revalidateInvoices();
+  return { ok: true, status: 200, message: "Checked." };
+}
+
+/** The bank credit is the payment entered by hand. */
+export async function linkHandPaymentsAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const { state, result } = await twoStep(formData, linkHandSpec, previewLinkHand);
+  if (!result) return state;
+  revalidateInvoices();
+  return { ok: true, status: 200, message: "Linked. The money is counted once." };
+}
+
+/** Take the link away again, with a reason. */
+export async function unlinkHandPaymentsAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const { state, result } = await twoStep(formData, unlinkHandSpec, previewUnlinkHand);
+  if (!result) return state;
+  revalidateInvoices();
+  return { ok: true, status: 200, message: "Unlinked. The credit waits to be matched." };
+}
+
+/** Use the bank's figures instead of what was entered. */
+export async function replaceHandPaymentsAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const { state, result } = await twoStep(formData, replaceHandSpec, previewReplaceHand);
+  if (!result) return state;
+  revalidateInvoices();
+  return { ok: true, status: 200, message: "Recorded as the bank shows it." };
+}
+
+/** The bank credit is a different payment from the one entered by hand. */
+export async function tellHandPaymentsApartAction(
+  _prev: PaymentFormState,
+  formData: FormData,
+): Promise<PaymentFormState> {
+  const { state, result } = await twoStep(formData, apartHandSpec, previewApartHand);
+  if (!result) return state;
+  revalidateInvoices();
+  return { ok: true, status: 200, message: "Kept apart. Match the credit as usual." };
 }

@@ -34,9 +34,10 @@ export interface PrefilledAllocation {
   vat: string;
 }
 
-const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] items-start gap-3";
+export const GRID =
+  "grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] items-start gap-3";
 
-const valueOf = (state: PaymentFormState, name: string, fallback = "") =>
+export const valueOf = (state: PaymentFormState, name: string, fallback = "") =>
   state?.values?.[name] ?? fallback;
 
 /** One click: the proposal's allocations (with WHT and VAT withheld filled in) and credit kept. */
@@ -85,7 +86,7 @@ export function AcceptMatchForm({
   );
 }
 
-function AllocationRows({
+export function AllocationRows({
   state,
   rows,
   invoices,

@@ -41,6 +41,14 @@ const RESERVED = [
   // Slices 12.0 and 12.5.
   ["company.sections_changed", "organisations"],
   ["company.words_changed", "organisations"],
+  // Slice 13.8.
+  ["billing.payment_confirmed", "payments"],
+  ["billing.hand_payment_recorded", "payments"],
+  ["billing.hand_payment_linked", "payments"],
+  ["billing.hand_payment_unlinked", "payments"],
+  ["billing.hand_payment_different", "payments"],
+  ["billing.hand_payment_checked", "payments"],
+  ["billing.hand_payment_reversed", "payments"],
   // Slice 12.8d.
   ["worker_rotation.no_approver_known", "workers"],
   // Slice 13.7.

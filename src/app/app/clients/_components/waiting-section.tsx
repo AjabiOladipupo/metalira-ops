@@ -2,12 +2,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { canSeeArea, hasAnyPack } from "@/lib/access";
-import {
-  NO_RATE_YET,
-  RATE_WAIT_LIMIT_DAYS,
-  waitingText,
-  type WaitingContract,
-} from "@/lib/billing/waiting-rates";
+import { NO_RATE_YET, waitingText, type WaitingContract } from "@/lib/billing/waiting-rates";
 import { pageSay } from "@/server/identity/company-words";
 import type { ContractDetail } from "@/server/business/contracts-data";
 import {
@@ -59,7 +54,6 @@ export async function WaitingSection({
               {mine
                 ? `${waitingText(mine)}${mine.monthly ? " (calendar days: this client pays by the month)" : ""}.`
                 : "Work starts later, so no days wait yet."}{" "}
-              {mine && mine.ageDays > RATE_WAIT_LIMIT_DAYS ? "That is too long. " : ""}
               <span className="text-fg-muted">
                 {say(
                   "These days are kept off invoices until you agree a price. {Workers} are paid as usual.",

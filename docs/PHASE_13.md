@@ -459,7 +459,7 @@ with no price, so nothing about drafting, posting or crediting an invoice change
 **Screens**
 - **Start a client's rota** (`/app/roster/start`, from the rota): client, site, who, times, days, how many people, first day and how the client pays. One save makes the contract, its posts and its shifts and
   opens the week. The site needs its map circle. A draft contract with nothing on its rate card also has **Start without rates** on its Activate page.
-- **No rate agreed yet:** a section on Ready to bill and on the contract's Rate card tab, in days, never an amount; a row on Home once a calendar month of the work has ended, marked as waiting too long after 30 days.
+- **No rate agreed yet:** a section on Ready to bill and on the contract's Rate card tab, in days, never an amount; a row on Home once a calendar month of the work has ended. Ready to bill marks a wait of more than 30 days.
 - **Agree rates** (`/contracts/[id]/agree`): one or more dated prices for every post. "See what it comes to" prices the days with the billing engine and shows each line, VAT and the total; any change
   needs a new look. Confirming makes no invoice.
 - **Change how the client pays**, **Take these rates back** and **Days that won't be billed** on the Rate card tab. End contract says how many days still wait.
@@ -502,6 +502,88 @@ Owner, super admin or Finance records date, amount and method. The invoice reads
 stop. Money in shows hand-entered payments as a separate total. When the statement arrives the bank line is linked to the entry and never
 counted twice. Entries are append-only; a mistake is reversed with a reason. Never through Lira. Metalira still never holds or moves
 money. **Detailed plan before building. Reviews:** money and security.
+
+**13.8 decisions** (owner, 23 Dec 2026: "Start 13.7 and 13.8", then "No need to ask me, go with your recommendations"; the plan's
+recommended answer to each):
+
+1. No second person before an entry counts. It counts at once and stays on the owner's list until the bank or a second person proves it.
+2. Cash has its receipt at once. A transfer or cheque has one only when the bank shows it, because fake transfer alerts are common.
+3. When the bank shows another amount, the bank's figure wins: ₦512,500 entered and ₦500,000 received leaves ₦12,500 owing.
+4. An entry is dated at most 60 days back.
+5. An unseen transfer or cheque reaches the list after 7 days, or as soon as the statement for its day is in without it.
+
+An owner alone may do everything here, their own cash check included.
+
+#### What 13.8 built
+
+Branch `slice/13-8-paid-by-hand`; migration `20270111110000_paid_by_hand.sql`. A record of what a client paid: no money is held or moved.
+
+- **Mark as paid** on a posted invoice that owes something: method (transfer, cheque, cash), date, amount, WHT and VAT withheld, up to four
+  more invoices of the client, a note. Before confirming it says what each invoice will owe and read, and that reminders stop or go on.
+- **One more kind of payment, not a second sum.** `payments.source` is `statement` or `hand`; the allocations are the same, so balances,
+  ageing, reminders and a deposit's paid part follow. `hand_payment_events` (insert-only) says what became of an entry: linked, unlinked,
+  told apart, cash checked, reversed. `payment_facts` is the view every reader uses; a test refuses code that reads `payments` directly.
+- **Never counted twice.** Example: ₦200,000 by hand on a ₦400,000 invoice leaves ₦200,000, and the bank line for that same ₦200,000 would
+  have matched the rest exactly. While a credit may be an entry's money (same client or same amount, near in date) the exact rule
+  confirms nothing, and a trigger refuses the credit as a payment or a deposit invoice for every writer (MLHE1) until a person says:
+
+  | The person says | What happens |
+  | --- | --- |
+  | It's the same payment | Linked: no second payment, the bank's date counts, a transfer or cheque gets its receipt |
+  | Use the bank's figures instead | The entry is reversed and the credit confirmed, in one step |
+  | It's a different payment | Told apart, on record; the credit is matched as usual |
+
+  The other way round, entering money that the bank or an earlier entry already has (the same amount within 27 days: matched, kept as
+  credit or by hand) asks for the same answer, names the payment found, and keeps it (MLHE2).
+- **Money in:** a card and a tab, "Entered by hand", there once something was entered. **Received** stays bank money. The invoice, the
+  list, the client's page, the service report (a total of its own) and the accountant pack (columns of their own) say so too.
+- **The list to look at** (`hand_payments_to_look_at`): one rule in the database for Money in, Home and the morning email.
+- **Client credit** from a credit note is at most what bank money, linked entries and checked cash really cover (MLHE9).
+- **Who:** owner, super admin and Finance with Money in shown. Never Lira (MLHE0; registry entries `agent: false`). Hidden, and refused,
+  while Clients and billing is off; switching it off counts unseen entries among what still waits.
+
+Choices made under the owner's delegation (23 Dec 2026):
+
+1. Overpayment by hand is refused: client credit can't be undone, so money nobody has seen never becomes credit.
+2. An unseen entry is reversed whole. Once linked it behaves like any payment, and is unlinked before it can be reversed.
+3. Linking is always a person's; nothing links by itself.
+4. Card and POS payments are left out (paid net of fees; already "later").
+5. Cash a client paid is asked about with no end when the amount is the same, and for 45 days otherwise; after that the confirm step
+   names it. A transfer or cheque has no end.
+6. 27 days for "already on record", so a client who pays the same every month isn't asked about last month's payment.
+
+**Review fixes** (security and money reviews of `9efe3a4`, 23 Dec 2026: no High, 4 Medium, 8 Low, all fixed in the same migration):
+
+- **Unchecked cash and unseen money give no credit** (security M1, money M2): credit is at most what is really settled, less the tax the
+  notes kept, beyond what the invoice still comes to. ₦400,000 with ₦240,000 by bank and ₦160,000 unseen, credited ₦200,000: at most
+  ₦40,000. Unlinking asks the same.
+- **Money already confirmed asks too** (money M1), as above; the list says "someone said it is another payment", never that the statement
+  shows none.
+- **Entered again after being reversed** (security M2): on the list at once. A reversal by "Use the bank's figures" doesn't count.
+- **Lows:** `log_audit` refuses `billing.payment_confirmed` and `billing.hand_payment_*`; another person counts for the cash check only if
+  their role shows Money in; `invoice_hand_paid` follows the areas; the service report adds unseen money apart; no end date for cash of
+  the same amount; cash moving month when linked is the accountant's question (docs/RULES_NIGERIA.md "Payments entered by hand").
+
+**Re-check fixes** (reviews of `ebfe29a`, 23 Dec 2026: two Medium, two Low, all fixed):
+
+- **Checked cash that credit rests on isn't taken back** (money; MLHEC): reversing it, or replacing it with a smaller bank figure, is refused when
+  the credit notes would then give more than the money really there.
+- **"Use the bank's figures" stays with the entry's own client** (security; MLMA5), and excuses entering again only when the payment made from
+  that bank credit pays the same invoice.
+- **A credit that looks like another client's** (its suggestion or its narration names one) is linked only after a tick, "I checked: this client paid it"
+  (MLHED). The log and the Matched tab keep the answer.
+- **Lows:** keeping money as credit names what was entered by hand for that client; money of the same amount already on the same invoice asks
+  whatever its date (a cheque that clears a month later).
+
+**How to check on the preview (390px and 1440px):** as Finance, open a posted invoice, choose Mark as paid, read what changes and confirm.
+Open Money in, Entered by hand. Import a statement with that amount: it asks first; link it, and Received goes up once. Enter cash as Finance
+and check it as the owner from Home. Tests: `tests/rls/paid-by-hand.test.ts` (random orders against a model that knows the true money, and two
+connections), `tests/unit/billing/hand-payments.test.ts`, `tests/e2e/paid-by-hand.spec.ts`.
+
+**A later migration that restates `payment_exact_invoice`, `bank_statement_lines_guard`, `issue_receipt`, `billing_waiting_items`,
+`daily_digest_facts` or `log_audit` must keep the "13.8" lines.**
+
+Known gap: one entry can't be linked to two bank credits. Use the bank's figures for the first and match the second as usual.
 
 ## Dashboards: the top filter bar (owner, 22 Dec 2026)
 

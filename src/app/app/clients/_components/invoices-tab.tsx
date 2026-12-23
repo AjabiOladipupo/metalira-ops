@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { Status, type StatusTone } from "@/components/status";
 import { Button } from "@/components/ui/button";
+import { byHandNote } from "@/lib/billing/hand-payments";
 import { settlementLabel, whtVarianceText, type Settlement } from "@/lib/billing/settlement";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -203,6 +204,9 @@ export async function ClientInvoicesTab({
                 <span className="flex items-center gap-3">
                   <span className="tabular-nums">{formatNaira(b.outstandingKobo)} due</span>
                   <Status tone={tone(b.settlement)}>{settlementLabel(b.settlement)}</Status>
+                  {byHandNote(b.byHand) ? (
+                    <span className="block text-xs text-fg-muted">{byHandNote(b.byHand)}</span>
+                  ) : null}
                 </span>
               </li>
             ))}

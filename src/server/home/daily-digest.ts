@@ -371,6 +371,7 @@ export function digestFacts(
       timesheets,
       leave: single("leave"),
       certificates: single("certificates"),
+      handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),
       managerInvites: single("manager_invites"),
       overdueTasks: single("tasks"),
