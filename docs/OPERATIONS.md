@@ -524,6 +524,19 @@ select private.set_chat_signal_limits(10000, 40000, 75000, 8000);
 The last number is the plan's database size in MB, for the warning only (500 now; left out, it stays). "Database" on the same page shows the real size of
 everything the app keeps but files; from 80% it warns there and on the overview.
 
+### How many people one database carries (an estimate)
+
+**An estimate, not measured on Supabase.** From the load test of 23 Dec 2026 on a local machine (docs/PHASE_14.md "14.7 load test"), whose processors are
+stronger than a small Supabase server's.
+
+- A message to a big group costs about 6 ms of database processor for each open screen. If chat may use half of one core, that is about 80 screens a second:
+  a message to 300 open screens every 4 seconds, or to 1,000 every 12.
+- The number of people online at once ends first: 200 on Free, 500 on Pro (Supabase's documentation, 23 Dec 2026; more can be paid for). So Free suits a pilot, and one Pro database
+  plausibly carries about 500 people with chat open.
+- Before promising a company 1,000 people online, run the test on a server of the size it would get, never on production.
+
+Signals go only to people whose app is open, so the caps above last longer the fewer that is.
+
 ## Follow-up: row-level security on older private tables
 
 Found 23 Dec 2026 (docs/ROLES.md "Roles that hide Leave" put Phase 14's four right). These tables in the `private` schema hold a company's

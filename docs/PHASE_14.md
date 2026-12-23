@@ -838,6 +838,39 @@ a group of 1,000. Raise the numbers with the plan before a company that size joi
 **Accepted:** three logins in two companies can use up everyone's 30,000 signals for a day: chat then shows new messages within 2 minutes instead of at once, for everyone, until midnight UTC. Phone alerts
 are unaffected.
 
+## 14.7 load test
+
+23 Dec 2026, on `slice/14-7-signoff`, migration `20270110110000_chat_speed.sql`. Who may read or do what doesn't change. `scripts/load/team-chat.mjs`
+fills the LOCAL database (it refuses any other) with one company of 1,000 people and 50 of 40, 1.15 million messages over a year, and a group of
+1,000 with answers, names, reactions and files. Measured on a shared 4-core machine: compare before with after; it isn't Supabase's speed.
+
+**What was slow, and what changed**
+
+- **The morning brief's alerts** took 6 to 10 seconds for each 100 people, so at this size the job could never finish. Now 0.4 s: each site's rota is read
+  once (`private.brief_shift_days`), and devices are looked up once a company (`private.phone_alert_claim_briefs`).
+- **Every chat read** spent more time planning than reading. `chat_company_state`, `chat_people`, `chat_names` and `chat_group_places` now keep their
+  plans. The list went from 18 to about 11 ms, 100 messages of the group of 1,000 from 38 to 19 (a manager, who sees who reacted, 124 to about 65).
+- **Live signals go only to people whose app is open.** `private.chat_people_here` holds when each login last read its chat list, to the nearest 5
+  minutes, for a day. Open screens read it every 2 minutes, so 10 minutes without means closed. It is shown to nobody: no function returns it, no export holds it.
+  Whoever opens chat reads everything, with or without a row. Someone taken out of a chat, or who lost chat, is told whatever it says.
+- **Fewer reads for a message to a big group.** The open chat reads the new message alone; in a group of over 100 people, its people come with the
+  2-minute reading. For groups the app fills, the list and the menu's number are read a random moment later, at most once in 10 seconds, so they can be 15
+  seconds late (accepted by the coordinator, 23 Dec 2026).
+
+**One message to the group of 1,000, 20 a minute, one in five open screens looking at it**
+
+| Chat open | Database processor a message, before and after | Until those looking had it, middle and slowest 5%, before and after |
+|---|---|---|
+| 100 | 3.4 s, 0.75 s | 1.1 and 2.7 s; 0.6 and 1.0 s |
+| 300 | 9.7 s, 1.9 s | 4.8 and 5.9 s; 0.5 and 1.0 s |
+| 960 | 31.2 s, 6.0 s | 51 and 67 s; 0.6 to 0.8 and 1.0 to 4.9 s (two runs) |
+
+About half a second of each is the time the test gives the signal itself. What that means for a real database: docs/OPERATIONS.md "How many people one
+database carries".
+
+**Known and accepted:** someone who opens chat in the same few milliseconds as a message is saved can miss its signal. The channel reads everything once it
+has joined, and again every 2 minutes.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text

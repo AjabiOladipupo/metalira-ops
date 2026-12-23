@@ -102,6 +102,8 @@ company's published ones.
     messages and of the files it opened, never whose or which, for 7 days; and for a day, in which chat a person last reacted, edited or removed
     something, and when. The notice now names super admins and says a closing or held company's
     messages can be kept longer: confirm both.
+    We also keep when each login last read its chat list, to the nearest 5 minutes, for a day, only to know whether to send a live
+    signal. It is shown to nobody, and isn't in a company's or a person's copy.
 
 ## What the owner must do
 

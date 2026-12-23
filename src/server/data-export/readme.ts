@@ -140,6 +140,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "- The messages they wrote aren't here. Whoever makes this copy must never read them. They",
       "  download their own: open Chat, then Download the messages you wrote. Someone who can no",
       "  longer sign in: ask an adviser how to give them theirs (confirm with an adviser).",
+      "- The app also knows, for a day, when they last had chat open. Nobody is shown that.",
       "- Also not here, whether or not there are any: reports they made or that are about them, whom",
       "  they blocked or who blocked them, and when they read the chat notice. If they ask for those,",
       "  ask an adviser first (confirm with an adviser).",
