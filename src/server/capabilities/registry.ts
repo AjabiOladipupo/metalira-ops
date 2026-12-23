@@ -1123,7 +1123,7 @@ const OPEN_FILE = "Hands out a link to a stored file: the agent never opens or p
 const GO_LIVE =
   "Makes a contract live or ends it, which starts or stops rotas and billing: kept to people for now (the owner may enable it later).";
 const BEFORE_RATES =
-  "Prices work already done, or says it won't be billed: a person enters and confirms it on the contract's page (slice 13.7, owner decision 2 of Phase 13). The database refuses it from a Lira card.";
+  "Prices work already done, or says it won't be billed: a person enters and confirms it on the contract's page (slice 13.7). The database refuses it from a Lira card.";
 const LIVE_CHANGE =
   "Changes a live contract's staffing over several dated rows, which rotas and billing follow: kept to people for now (the owner may enable it later).";
 const OFFICE_POSTS =
@@ -6497,7 +6497,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "unbilled.summary",
     description:
-      "Totals the work not yet billed up to a day by client, with invoices to create and held-out units, and the days with no rate agreed yet (days only, never an amount).",
+      "Totals work not yet billed up to a day by client, with held-out units and the days with no rate agreed yet.",
     kind: "read",
     audience: "manager",
     roles: UNBILLED_READERS,
@@ -6640,7 +6640,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "contracts.start_without_rates",
     description:
-      "Makes a draft contract with no rate card live: its posts and shifts open and its days wait for a price.",
+      "Makes a draft contract with no rate card live; its days wait for a price.",
     kind: "write",
     audience: "manager",
     ...fromSpec(startWithoutRatesSpec),
@@ -6664,7 +6664,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "rate_cards.agree",
     description:
-      "Records the first rates of a contract that started without any, from the dates given; days already worked take the price for their own date.",
+      "Records the first rates of a contract that started without any; each worked day takes the price for its date.",
     kind: "money",
     audience: "manager",
     ...fromSpec(agreeRatesSpec),
@@ -6676,7 +6676,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "contracts.change_pay_way",
     description:
-      "Changes how a client pays (a month, a shift, an hour or a visit) while no rate is agreed, for the contract, its posts and its waiting days.",
+      "Changes how a client pays, by month, shift, hour or visit, while no rate is agreed.",
     kind: "write",
     audience: "manager",
     ...fromSpec(changePayWaySpec),
@@ -6688,7 +6688,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "rate_cards.take_back",
     description:
-      "Takes back rates agreed after the work started, with a reason, while no draft or invoice has used them.",
+      "Takes back rates agreed after the work started, while no draft or invoice has used them.",
     kind: "money",
     audience: "manager",
     ...fromSpec(takeBackRatesSpec),

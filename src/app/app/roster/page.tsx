@@ -93,7 +93,9 @@ async function RosterPage({
                 : say(
                     "No {office} rotas for your team yet. HR adds the posts at your team's {office}.",
                   )
-              : "No posts on the rota yet. Enter a site, the shift times and how many people, and its shifts show here, ready to fill."
+              : say(
+                  "No posts on the rota yet. Enter {a site}, the shift times and how many people, and its shifts show here, ready to fill.",
+                )
           }
           action={
             officeOnly ? (

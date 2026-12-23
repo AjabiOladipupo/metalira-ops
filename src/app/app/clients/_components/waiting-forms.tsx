@@ -6,6 +6,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { MoreFields } from "@/components/more-fields";
 import { Button } from "@/components/ui/button";
+import { useSay } from "@/components/words";
 import { formatDate } from "@/lib/dates";
 import { keepForm } from "@/lib/keep-form";
 import { formatNaira } from "@/lib/money";
@@ -298,6 +299,7 @@ function PreviewCard({
 }: {
   preview: NonNullable<NonNullable<AgreeFormState>["preview"]>;
 }) {
+  const say = useSay();
   const nothing = preview.drafts.length === 0;
   return (
     <section
@@ -371,8 +373,9 @@ function PreviewCard({
           </li>
         ) : null}
         <li>
-          No invoice is made now. The days move to Ready to bill. What staff are paid stays the
-          same.
+          {say(
+            "No invoice is made now. The days move to Ready to bill. What {workers} are paid stays the same.",
+          )}
         </li>
         <li>
           You can take these prices back until a draft or an invoice uses them. After that, a change
@@ -401,6 +404,7 @@ export function PayWayForm({
   current: (typeof WAYS)[number]["value"] | "mixed";
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(changePayWayAction, null);
+  const say = useSay();
   const now = WAYS.find((w) => w.value === current)?.label.toLowerCase() ?? "more than one way";
   return (
     <details className="rounded-xl border border-line" data-testid="pay-way">
@@ -422,7 +426,9 @@ export function PayWayForm({
           placeholder={current === "mixed" ? "Choose one" : undefined}
           options={WAYS}
           error={state && !state.ok ? state.fieldErrors?.payWay : undefined}
-          hint="The days already worked follow it. You can change this until a price is agreed. What staff are paid stays the same."
+          hint={say(
+            "The days already worked follow it. You can change this until a price is agreed. What {workers} are paid stays the same.",
+          )}
         />
         <Said state={state} />
         <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
@@ -491,6 +497,7 @@ export function WriteOffSection({
   /** No price is agreed yet, so more days may be marked. */
   waiting: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(writeOffDaysAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   if (writtenOff.length === 0 && !(canChange && waiting)) return null;
@@ -569,7 +576,7 @@ export function WriteOffSection({
               name="reason"
               required
               maxLength={500}
-              hint="Kept with the contract. Staff are still paid for these days."
+              hint={say("Kept with the contract. {Workers} are still paid for these days.")}
               error={errors?.reason}
             />
             <Said state={state} />

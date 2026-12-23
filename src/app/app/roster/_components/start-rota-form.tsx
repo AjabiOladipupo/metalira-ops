@@ -119,18 +119,18 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
           </div>
           <div className="flex flex-col gap-1.5">
             <SelectField
-              label="Site"
+              label={say("{Site}")}
               name="siteId"
               value={siteId}
               onChange={(e) => setSiteId(e.currentTarget.value)}
-              placeholder={client ? "Choose a site" : "Choose the client first"}
+              placeholder={client ? say("Choose {a site}") : "Choose the client first"}
               disabled={!client}
               options={(client?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
               error={errors?.siteId}
             />
             {client ? (
               <Link href={`/app/clients/${client.id}/sites/new`} className="text-sm">
-                Add a site for {client.name}
+                {say("Add {a site} for")} {client.name}
               </Link>
             ) : null}
           </div>
@@ -292,7 +292,7 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
 
       <p className="m-0 text-sm text-fg-muted">
         {say(
-          "Nothing is published yet: the next page is the week, ready to put {people} on the shifts. The days they work are kept off invoices until you agree the rates.",
+          "Nothing is published yet: the next page is the week, ready to put {workers} on the shifts. The days they work are kept off invoices until you agree the rates.",
         )}
       </p>
       <FormAlert

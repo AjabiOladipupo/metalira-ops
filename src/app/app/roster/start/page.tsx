@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { isNoFixedSite } from "@/lib/no-fixed-site";
+import { pageSay } from "@/server/identity/company-words";
 import { readAllPages } from "@/server/supabase/read-all";
 
 import { clientsPageContext, type ClientsPageContext } from "../../clients/_components/context";
@@ -59,17 +60,20 @@ async function loadStartClients(ctx: ClientsPageContext): Promise<StartClient[]>
 /** Slice 13.7: enter a site, shift times and how many people; rates can be agreed later. */
 async function StartRota() {
   const ctx = await clientsPageContext();
+  const say = await pageSay();
   const clients = await loadStartClients(ctx);
   return (
     <>
       <PageHeader
         back={{ href: "/app/roster", label: "Rota" }}
         title="Start a client's rota"
-        description="Say where, when and how many people. You can agree the rates later: staff are paid as usual meanwhile."
+        description={say(
+          "Say where, when and how many people. You can agree the rates later: {workers} are paid as usual meanwhile.",
+        )}
       />
       {clients.length === 0 ? (
         <EmptyState
-          message="Add the client first, with the site where the work is."
+          message={say("Add the client first, with the {site} where the work is.")}
           action={
             <Button asChild className="h-11 px-5">
               <Link href="/app/clients/new">Add a client</Link>

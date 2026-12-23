@@ -8,6 +8,7 @@ import {
   waitingText,
   type WaitingContract,
 } from "@/lib/billing/waiting-rates";
+import { pageSay } from "@/server/identity/company-words";
 import type { ContractDetail } from "@/server/business/contracts-data";
 import {
   DAY_WRITERS_OFF,
@@ -31,6 +32,7 @@ export async function WaitingSection({
   contract: ContractDetail;
 }) {
   if (!contract.goLiveDate) return null;
+  const say = await pageSay();
   const [state, waiting] = await Promise.all([
     loadRatesWaiting(ctx.supabase, ctx.organisationId, contract.id),
     contract.versions.length === 0
@@ -59,7 +61,9 @@ export async function WaitingSection({
                 : "Work starts later, so no days wait yet."}{" "}
               {mine && mine.ageDays > RATE_WAIT_LIMIT_DAYS ? "That is too long. " : ""}
               <span className="text-fg-muted">
-                These days are kept off invoices until you agree a price. Staff are paid as usual.
+                {say(
+                  "These days are kept off invoices until you agree a price. {Workers} are paid as usual.",
+                )}
               </span>
             </p>
           </div>
