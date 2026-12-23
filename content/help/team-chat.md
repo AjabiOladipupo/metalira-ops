@@ -7,7 +7,7 @@ order: 7
 roles: owner, super_admin, admin, hr, finance, ops_manager, line_manager
 industries: all
 screens: /app/chat
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 Chat is in the menu once an owner turns it on in [Settings](/app/settings), under Company. It can be on for managers only, or for everyone.
 
@@ -18,6 +18,21 @@ Chat is in the menu once an owner turns it on in [Settings](/app/settings), unde
 3. For several people, press **New group**, name it and choose them. Only managers make groups.
 
 You can also type a name in the search box on the chat list.
+
+## Groups the app makes
+
+An owner can turn these on in [Settings](/app/settings), under Company, Team chat. They fill themselves from your records:
+
+- **Teams:** a supervisor and everyone who reports to them.
+- **Places of work:** everyone who works there today.
+- **Departments:** everyone in the department and those under it.
+- **Projects:** the project's manager, its members and everyone working on it.
+
+The people they report to are in them too. When someone moves or leaves, they stop reading the old group at once. In the new one they read what is sent from then on.
+
+You can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.
+
+Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu.
 
 ## Write a message
 

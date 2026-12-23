@@ -32,6 +32,7 @@ import {
   leaveChatSchema,
   listChatsSchema,
   markChatReadSchema,
+  muteChatSchema,
   openChatSchema,
   readMessagesSchema,
   removeMessageSchema,
@@ -253,5 +254,21 @@ export async function markReadAction(
     });
     if (error) throw chatError(error, "mark the chat read");
     return { readSeq };
+  });
+}
+
+/** Slice 14.3: for oneself only. Its messages stop counting as unread in the menu; nobody is told. */
+export async function muteChatAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ muted: boolean }>> {
+  return run("mute", muteChatSchema, input, me, async (ctx, data) => {
+    const { data: muted, error } = await ctx.supabase.rpc("chat_set_muted", {
+      p_organisation_id: ctx.organisationId,
+      p_conversation_id: data.conversationId,
+      p_muted: data.muted,
+    });
+    if (error) throw chatError(error, "mute the chat");
+    return { muted };
   });
 }

@@ -2,19 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
-import { MutationError, mutate } from "@/server/identity/mutate";
+import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
-import { setCompanyChatSpec } from "./settings";
+import { setCompanyChatGroupsSpec, setCompanyChatSpec } from "./settings";
 
 export type SetCompanyChatResult = { ok: true } | { ok: false; message: string };
 
-/** Slice 14.0: the owner's team chat switch, through `mutate()`. The database checks again. */
-export async function setCompanyChatAction(input: unknown): Promise<SetCompanyChatResult> {
+async function save<S extends z.ZodType, T>(
+  spec: MutationSpec<S, T>,
+  input: unknown,
+): Promise<SetCompanyChatResult> {
   try {
-    await mutate(setCompanyChatSpec, input);
+    await mutate(spec, input);
   } catch (error) {
     if (error instanceof MutationError) {
       if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
@@ -32,4 +35,14 @@ export async function setCompanyChatAction(input: unknown): Promise<SetCompanyCh
   revalidatePath("/app", "layout");
   revalidatePath("/m", "layout");
   return { ok: true };
+}
+
+/** Slice 14.0: the owner's team chat switch, through `mutate()`. The database checks again. */
+export async function setCompanyChatAction(input: unknown): Promise<SetCompanyChatResult> {
+  return save(setCompanyChatSpec, input);
+}
+
+/** Slice 14.3: which groups the app makes, and who writes in them. */
+export async function setCompanyChatGroupsAction(input: unknown): Promise<SetCompanyChatResult> {
+  return save(setCompanyChatGroupsSpec, input);
 }

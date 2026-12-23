@@ -14,6 +14,7 @@ vi.mock("@/server/identity/worker-actions", () => ({
 import { acceptInvite } from "@/app/m/invite/[token]/accept-invite";
 import { chatCall, forgetAnswers } from "@/components/chat/chat-client";
 import { ChatPhone } from "@/components/chat/chat-phone";
+import { chatSession } from "@/components/chat/chat-session";
 import type { ChatSummary } from "@/lib/chat-types";
 import type { IdCardFace } from "@/lib/id-cards";
 import { deleteChatPhone, readSavedChats, saveChats } from "@/lib/offline/chat-store";
@@ -91,6 +92,46 @@ describe("chat on the phone", () => {
     expect(await phone.mayStillRead()).toBe(true);
     refused = "closed";
     expect(await phone.mayStillRead()).toBe(false);
+  });
+});
+
+describe("someone taken out of a chat", () => {
+  const ids = async () => (await readSavedChats(me))?.chats.map((c) => c.id);
+  const both = [list[0]!, { id: "d", lastSeq: 1 } as ChatSummary];
+
+  it("a refused message takes that chat off the phone at once, before any list is read", async () => {
+    vi.stubGlobal("window", { addEventListener() {} });
+    vi.stubGlobal("document", { visibilityState: "visible", addEventListener() {} });
+    vi.stubGlobal("navigator", { onLine: true });
+    const session = chatSession("/m/chat", me, (base, who) => new ChatPhone(base, who));
+    try {
+      await session.phone!.saveList(both, CAN, Date.now(), "all");
+      expect(await ids()).toEqual(["c", "d"]);
+      const send = (code: string) => {
+        refused = code;
+        session.outbox.add("c", {
+          key: crypto.randomUUID(),
+          body: "On my way",
+          afterSeq: 1,
+          at: new Date().toISOString(),
+        });
+      };
+      // Too many this minute: still theirs to read.
+      send("MLCH6");
+      await vi.waitFor(() => expect(session.outbox.of("c").at(-1)!.state).toBe("failed"));
+      expect(await ids()).toEqual(["c", "d"]);
+      send("MLCH4");
+      await vi.waitFor(async () => expect(await ids()).toEqual(["d"]));
+    } finally {
+      session.end();
+    }
+  });
+
+  it("the list the server drew takes off what it leaves out", async () => {
+    const phone = new ChatPhone("/m/chat", me);
+    await phone.saveList(both, CAN, Date.now(), "all");
+    phone.keepOnly(["d", "new"]);
+    await vi.waitFor(async () => expect(await ids()).toEqual(["d"]));
   });
 });
 
