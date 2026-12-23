@@ -12,7 +12,7 @@
 -- 5. Who is alerted is decided when the alert is claimed, a moment before it is sent: still in the
 --    chat, chat on for the company and for them, company not held, sign-in still there, not read yet,
 --    not muted (14.3's chat_mutes), within their hours. Who is in a chat now is one rule,
---    private.chat_recipients: 14.3's live signal (private.chat_signal) is restated to use it too. Never what was true when the message was written.
+--    14.3's private.chat_recipients, which the live signal uses too. Never what was true when the message was written.
 -- 6. A sign-in that ended: no foreign key to auth.sessions (that schema is Supabase's). The claim
 --    looks for the session each time, and the daily tidy deletes the rest.
 --
@@ -731,59 +731,6 @@ alter table public.memberships enable always trigger memberships_end_phone_alert
 alter table public.workers enable always trigger workers_end_phone_alerts;
 
 -- ---------------------------------------------------------------------------------------------
--- 3b. Who is in a chat now
--- ---------------------------------------------------------------------------------------------
-
--- The people a message in this chat reaches at this moment: an open stay, chat open to them, and in a
--- group the app made (14.3) a place in it by the records as they are, before any job has run. The
--- one rule for the live signal, for alerts and for how many people an urgent message was sent to.
-create function private.chat_recipients(p_chat public.chat_conversations)
-returns setof public.chat_members
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select s.*
-  from public.chat_members s
-  join private.chat_people(p_chat.organisation_id, array(
-    select x.user_id from public.chat_members x
-    where x.conversation_id = p_chat.id and x.left_at is null
-  )) p on p.user_id = s.user_id
-  where s.conversation_id = p_chat.id and s.left_at is null
-    and (p_chat.source_id is null or s.user_id in (
-      select g.user_id
-      from private.chat_group_places(p_chat.organisation_id, null, p_chat.kind, p_chat.source_id) g
-    ))
-$$;
-
-revoke all on function private.chat_recipients(public.chat_conversations) from public, anon, authenticated;
-
--- 14.3's, with its rule moved into chat_recipients.
-create or replace function private.chat_signal(
-  p_organisation_id uuid, p_conversation_id uuid, p_also uuid[] default '{}'
-)
-returns void
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
-declare
-  v_chat public.chat_conversations;
-begin
-  select v.* into v_chat from public.chat_conversations v where v.id = p_conversation_id;
-  perform realtime.send(
-    jsonb_build_object('conversation_id', p_conversation_id), 'chat', 'chat:' || u.user_id::text, true)
-  from (
-    select r.user_id from private.chat_recipients(v_chat) r
-    union
-    select p.user_id from private.chat_people(p_organisation_id, p_also) p
-  ) u;
-end;
-$$;
-
--- ---------------------------------------------------------------------------------------------
 -- 4. Urgent
 -- ---------------------------------------------------------------------------------------------
 
@@ -820,9 +767,7 @@ begin
   insert into private.chat_urgent (message_id, organisation_id, conversation_id, seq, sender_user_id)
   values ((v_sent ->> 'id')::uuid, p_organisation_id, p_conversation_id, (v_sent ->> 'seq')::bigint, v_uid);
   perform private.chat_audit(p_organisation_id, 'chat.urgent_sent', jsonb_build_object('people', (
-    select count(*) from private.chat_recipients(
-      (select c from public.chat_conversations c where c.id = p_conversation_id)) r
-    where r.user_id <> v_uid
+    select count(*) from private.chat_recipients(p_organisation_id, p_conversation_id) r where r <> v_uid
   )));
   return v_sent;
 end;
@@ -894,10 +839,12 @@ begin
   -- In the chat now, hasn't read it, and wasn't alerted since they last read.
   v_users := array(
     select s.user_id
-    from private.chat_recipients(v_chat) s
+    from public.chat_members s
     left join public.chat_reads r on r.conversation_id = s.conversation_id and r.user_id = s.user_id
     left join private.chat_alerts a on a.conversation_id = s.conversation_id and a.user_id = s.user_id
-    where s.user_id <> v_msg.sender_user_id
+    where s.conversation_id = v_msg.conversation_id and s.left_at is null
+      and s.user_id in (select private.chat_recipients(v_msg.organisation_id, v_msg.conversation_id))
+      and s.user_id <> v_msg.sender_user_id
       and s.from_seq <= v_msg.seq
       and coalesce(r.read_seq, 0) < v_msg.seq
       and coalesce(a.alerted_seq, 0) < v_msg.seq
@@ -969,7 +916,7 @@ begin
     from private.phone_alert_devices_of(v_msg.organisation_id, v_users, p_key_id) d
     left join private.phone_alert_settings t
       on t.organisation_id = v_msg.organisation_id and t.user_id = d.user_id
-    where d.user_id in (select r.user_id from private.chat_recipients(v_chat) r)
+    where d.user_id in (select private.chat_recipients(v_msg.organisation_id, v_msg.conversation_id))
       and not exists (
         select 1 from public.chat_reads r
         where r.conversation_id = v_msg.conversation_id and r.user_id = d.user_id and r.read_seq >= v_msg.seq

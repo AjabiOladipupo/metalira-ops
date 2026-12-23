@@ -60,7 +60,8 @@ company's published ones.
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
    each person has read) and messages not yet sent (7 days once someone else uses the phone). Groups the
-   app makes (14.3) show a person's name to everyone in their team, place of work, department or project; who muted a
+   app makes (14.3) show a person's name, and who supervises, to everyone in their team, place of work,
+   department or project; people in a chat can also read when each of the others joined it; who muted a
    chat is kept and shown to nobody else.
 11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
    For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
