@@ -327,12 +327,7 @@ async function reads() {
   await each("what one can do (chat_state), worker", workers, "select public.chat_state($1)", [
     BIG,
   ]);
-  await each("100 messages of the group of 1,000, worker", workers, PAGE, [
-    BIG,
-    big.id,
-    null,
-    100,
-  ]);
+  await each("100 messages of the group of 1,000, worker", workers, PAGE, [BIG, big.id, null, 100]);
   await each("100 messages of the group of 1,000, manager", managers, PAGE, [
     BIG,
     big.id,
@@ -355,9 +350,12 @@ async function reads() {
     "select * from public.chat_contacts($1, null, null, null, 50)",
     [BIG],
   );
-  await each("the morning brief's state, worker", workers, "select public.morning_brief_state($1)", [
-    BIG,
-  ]);
+  await each(
+    "the morning brief's state, worker",
+    workers,
+    "select public.morning_brief_state($1)",
+    [BIG],
+  );
   await each(
     "what the brief reads: my days",
     workers,
@@ -387,14 +385,27 @@ async function plans(worker, manager, big) {
   for (const text of seen) console.log(text.slice(0, 3000), "\n-----");
 }
 
-/** 1,000 people online, `perMinute` messages in the group of 1,000 and the rest of the company's writing. */
+/**
+ * busy [open 1000] [now|before] [seconds 30] [connections 8] [a minute 20]
+ *
+ * `perMinute` messages in the group of 1,000 while `open` of its people have chat open: one in five looks at
+ * that group, everyone has a list. `before`: every signal read the list, and the open group with its
+ * people, as in 14.1 to 14.6. `now`: the open group reads the new message alone, the list is read at most once
+ * in 10 seconds with some spread. Beside it, 50 other companies write 5 messages a second.
+ */
 async function busy() {
-  const seconds = Number(process.argv[3] ?? 40);
-  const connections = Number(process.argv[4] ?? 20);
-  const perMinute = Number(process.argv[5] ?? 20);
+  const [openCount, mode, seconds, connections, perMinute] = [
+    Number(process.argv[3] ?? 1000),
+    process.argv[4] ?? "now",
+    Number(process.argv[5] ?? 30),
+    Number(process.argv[6] ?? 8),
+    Number(process.argv[7] ?? 20),
+  ];
+  const before = mode === "before";
+  const alone = process.argv[8] === "alone";
   const big = await bigGroup();
   const managers = await itsManagers(big, 100);
-  const all = [...(await people(BIG, "worker", 0)), ...managers];
+  const open = [...managers, ...(await people(BIG, "worker", 0))].slice(0, openCount);
   const others = (
     await db.query(
       `select s.organisation_id::text as org, s.user_id::text as uid, s.conversation_id::text as chat
@@ -406,10 +417,8 @@ async function busy() {
   const pool = await Promise.all(Array.from({ length: connections }, client));
   const free = [...pool];
   const queue = [];
-  const times = {};
+  let times = {};
   const lag = [];
-  const run = (name, uid, sql, params) =>
-    new Promise((resolve) => queue.push({ name, uid, sql, params, asked: performance.now(), resolve })).catch(() => {});
   const pump = () => {
     while (free.length && queue.length) {
       const c = free.pop();
@@ -430,59 +439,139 @@ async function busy() {
         });
     }
   };
-  const put = (...job) => {
-    const done = run(...job);
-    pump();
-    return done;
+  const put = (name, uid, sql, params) =>
+    new Promise((resolve) => {
+      queue.push({ name, uid, sql, params, asked: performance.now(), resolve });
+      pump();
+    });
+  const idle = async () => {
+    while (queue.length || free.length < pool.length) await new Promise((r) => setTimeout(r, 20));
   };
+  // Everyone opens chat first: not part of what is measured, but timed.
+  let begun = performance.now();
+  await Promise.all(open.map((uid) => put("open", uid, LIST, [BIG])));
+  console.log(`${open.length} people opened their list in ${ms(performance.now() - begun)} ms`);
+  times = {};
+  const signals = async () =>
+    (
+      await db
+        .query("select count(*)::int as n from realtime.messages")
+        .catch(() => ({ rows: [{ n: 0 }] }))
+    ).rows[0].n;
+  const signalsBefore = await signals();
+  const cpuBefore = await cpu();
+
   let seq = big.seq;
-  const until = performance.now() + seconds * 1000;
+  let turn = 0;
+  const lists = new Map();
+  begun = performance.now();
+  const until = begun + seconds * 1000;
   const every = (gap, work) => {
+    work();
     const timer = setInterval(() => {
       if (performance.now() < until) work();
       else clearInterval(timer);
     }, gap);
   };
-  let turn = 0;
-  // A message to all: everyone's screen reads its list, and one in five has the group open.
-  every(60_000 / perMinute, async () => {
-    const uid = managers[turn % managers.length];
-    turn += 1;
-    const begun = performance.now();
-    await put("send to 1,000", uid, SEND, [BIG, big.id, randomUUID(), `Message ${turn} to all`]);
-    seq += 1;
-    const after = seq - 1;
-    // Signals reach the phones over about 2 seconds.
-    await Promise.all(
-      all.map(async (reader, i) => {
-        await new Promise((r) => setTimeout(r, Math.random() * 2000));
-        if (i % 5 === 0) {
-          await Promise.all([
-            put("new messages, group open", reader, PAGE, [BIG, big.id, after, 50]),
-            put("the chat, group open", reader, CHAT, [BIG, big.id]),
-          ]);
-          await put("read mark", reader, READ, [BIG, big.id, after + 1]);
-        } else await put("list after a signal", reader, LIST, [BIG]);
-      }),
-    );
-    lag.push(performance.now() - begun);
-  });
-  // 50 other companies: 5 messages a second in chats of two, and what each brings.
-  every(200, async () => {
-    const o = others[Math.floor(Math.random() * others.length)];
-    await put("send, chat of two", o.uid, SEND, [o.org, o.chat, randomUUID(), "On my way"]);
-    await put("list, other companies", o.uid, LIST, [o.org]);
-  });
+  const waiting = [];
+  every(60_000 / perMinute, () =>
+    waiting.push(
+      (async () => {
+        const uid = managers[turn % managers.length];
+        turn += 1;
+        const asked = performance.now();
+        const sent = await put("send to 1,000", uid, SEND, [
+          BIG,
+          big.id,
+          randomUUID(),
+          `Message ${turn} to all`,
+        ]);
+        if (!sent) return;
+        seq += 1;
+        const after = seq - 1;
+        await Promise.all(
+          open.map(async (reader, i) => {
+            const jobs = [];
+            // Signals reach the screens over about a second.
+            await new Promise((r) => setTimeout(r, Math.random() * 1000));
+            if (i % 5 === 0) {
+              jobs.push(
+                (async () => {
+                  await Promise.all([
+                    put("new messages, group open", reader, PAGE, [BIG, big.id, after, 50]),
+                    ...(before ? [put("the chat, group open", reader, CHAT, [BIG, big.id])] : []),
+                  ]);
+                  await put("read mark", reader, READ, [BIG, big.id, after + 1]);
+                  lag.push(performance.now() - asked);
+                })(),
+              );
+            }
+            if (before) jobs.push(put("list after a signal", reader, LIST, [BIG]));
+            else if (!lists.has(reader)) {
+              const wait = Math.max(
+                0,
+                (lists.get(`${reader} last`) ?? -1e9) + 10_000 - performance.now(),
+              );
+              lists.set(reader, true);
+              jobs.push(
+                (async () => {
+                  await new Promise((r) => setTimeout(r, wait + Math.random() * 5_000));
+                  lists.delete(reader);
+                  lists.set(`${reader} last`, performance.now());
+                  await put("list after a signal", reader, LIST, [BIG]);
+                })(),
+              );
+            }
+            await Promise.all(jobs);
+          }),
+        );
+      })(),
+    ),
+  );
+  if (!alone) {
+    every(200, async () => {
+      const o = others[Math.floor(Math.random() * others.length)];
+      await put("send, chat of two", o.uid, SEND, [o.org, o.chat, randomUUID(), "On my way"]);
+      await put("list, other companies", o.uid, LIST, [o.org]);
+    });
+  }
   await new Promise((r) => setTimeout(r, seconds * 1000));
   const left = queue.length;
-  while (queue.length || free.length < pool.length) await new Promise((r) => setTimeout(r, 50));
-  const lasted = (performance.now() - until) / 1000 + seconds;
-  console.log(`${seconds} s, ${connections} connections, ${perMinute} messages a minute to 1,000 people`);
+  await Promise.all(waiting);
+  await idle();
+  const lasted = (performance.now() - begun) / 1000;
+  const used = (await cpu()) - cpuBefore;
+  console.log(
+    `${mode}: ${open.length} open, ${perMinute} messages a minute to 1,000, ${connections} connections, ${seconds} s${alone ? ", nothing else" : ""}`,
+  );
   for (const [name, list] of Object.entries(times)) line(name, list);
-  line("until all 1,000 had it", lag);
+  if (lag.length) line("until those looking at it had it", lag);
   const total = Object.values(times).reduce((n, list) => n + list.length, 0);
-  console.log(`${total} requests, ${Math.round(total / lasted)} a second over ${Math.round(lasted)} s; waiting at ${seconds} s: ${left}`);
+  console.log(
+    `${turn} messages, ${total} requests, ${Math.round(total / lasted)} a second over ${Math.round(lasted)} s; waiting at ${seconds} s: ${left}; signals ${(await signals()) - signalsBefore}`,
+  );
+  console.log(`processor ${ms(used)} ms in all, ${ms(used / turn)} ms a message to the group`);
   await Promise.all(pool.map((c) => c.end()));
+}
+
+/** Processor time the database container has used, in ms; 0 where Docker can't say. */
+async function cpu() {
+  const { execFileSync } = await import("node:child_process");
+  try {
+    const out = execFileSync(
+      "docker",
+      [
+        "exec",
+        process.env.LOAD_DB_CONTAINER ?? "supabase_db_metalira-ops",
+        "cat",
+        "/sys/fs/cgroup/cpuacct/cpuacct.usage",
+      ],
+      { encoding: "utf8" },
+    );
+    return Number(out) / 1e6;
+  } catch {
+    return 0;
+  }
 }
 
 /** A server's own request: the secret key's role. */
@@ -519,19 +608,33 @@ async function jobs() {
   const sent = await ask(db, boss, SEND, [BIG, big.id, randomUUID(), "Alert this"]);
   const message = sent.rows[0].chat_send.id;
   for (let i = 1; i <= 3; i += 1) {
-    await server(`alerts for a message to 1,000, 100 people, ${i}`, "select * from public.phone_alert_claim_chat($1, $2, 100)", [message, KEY]);
+    await server(
+      `alerts for a message to 1,000, 100 people, ${i}`,
+      "select * from public.phone_alert_claim_chat($1, $2, 100)",
+      [message, KEY],
+    );
   }
-  await server("the brief's alerts at 07:30, 100 people", "select * from private.phone_alert_claim_briefs($1, 100, (current_date + time '07:30') at time zone 'Africa/Lagos')", [KEY], 1).catch(async (e) => {
+  await server(
+    "the brief's alerts at 07:30, 100 people",
+    "select * from private.phone_alert_claim_briefs($1, 100, (current_date + time '07:30') at time zone 'Africa/Lagos')",
+    [KEY],
+    1,
+  ).catch(async (e) => {
     await db.query("rollback");
     console.log("as the server:", e.message);
   });
   const morning = "date_trunc('week', now())::date + 2";
   const everyone = "array(select w.id from public.workers w where w.organisation_id = $1)";
   await clock("  of it: published shifts of 900", () =>
-    db.query(`select * from private.brief_shift_days($1, ${everyone}, ${morning} - 14, ${morning} + 14)`, [BIG]),
+    db.query(
+      `select * from private.brief_shift_days($1, ${everyone}, ${morning} - 14, ${morning} + 14)`,
+      [BIG],
+    ),
   );
   await clock("  of it: who works today", () =>
-    db.query(`select * from private.brief_working_days($1, ${everyone}, ${morning}, ${morning})`, [BIG]),
+    db.query(`select * from private.brief_working_days($1, ${everyone}, ${morning}, ${morning})`, [
+      BIG,
+    ]),
   );
   await clock("  of it: whose brief is ready", () =>
     db.query(`select * from private.briefs_ready_on($1, ${morning})`, [BIG]),
@@ -565,7 +668,12 @@ async function jobs() {
     console.log(`  ${told} more people in ${rounds} rounds`);
   });
   await server("hourly: chat files", "select * from public.chat_files_to_sweep(300)", [], 3);
-  await server("hourly: reports nobody was told of", "select * from public.claim_chat_report_catch_up()", [], 3);
+  await server(
+    "hourly: reports nobody was told of",
+    "select * from public.claim_chat_report_catch_up()",
+    [],
+    3,
+  );
   await clock("daily: phone alerts' tidy", () => db.query("select private.phone_alert_tidy()"));
 }
 

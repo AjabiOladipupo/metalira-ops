@@ -1,5 +1,6 @@
 import type { ChatConversation, ChatMessage, ChatResult } from "@/lib/chat-types";
-import { CHAT_PAGE, gapAfter, mergeMessages } from "@/lib/chat-view";
+import { CHAT_LIMITS } from "@/lib/chat";
+import { CHAT_PAGE, gapAfter, mergeMessages, peopleIn } from "@/lib/chat-view";
 
 import { NO_ANSWER } from "./chat-client";
 
@@ -36,14 +37,17 @@ export async function readThread(
 ): Promise<ChatResult<ThreadMemory>> {
   const before = had();
   const checkedAt = Date.now();
-  const open = call<ChatConversation>("open", { conversationId: id });
+  const open = () => call<ChatConversation>("open", { conversationId: id });
   if (before && what.type === "people") {
-    const chat = await open;
+    const chat = await open();
     return chat.ok ? { ok: true, data: { ...(had() ?? before), chat: chat.data } } : chat;
   }
   if (before && what.type === "new" && before.readTo > 0) {
+    // Slice 14.7: in a big group a new message says nothing new of the 1,000 in it. Its people, and whether
+    // one may still write, are read with everything else every 2 minutes; a send is refused at once.
+    const big = peopleIn(before.chat) > CHAT_LIMITS.groupPeople;
     const [chat, page] = await Promise.all([
-      open,
+      big ? { ok: true as const, data: before.chat } : open(),
       call<ChatMessage[]>("messages", {
         conversationId: id,
         afterSeq: before.readTo,
@@ -64,7 +68,7 @@ export async function readThread(
     }
   }
   const [chat, page] = await Promise.all([
-    open,
+    open(),
     call<ChatMessage[]>("messages", { conversationId: id, limit: CHAT_PAGE }),
   ]);
   if (!chat.ok) return chat;

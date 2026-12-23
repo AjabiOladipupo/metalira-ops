@@ -8,6 +8,7 @@ import { sumUnread, unreadLabel } from "@/lib/chat-view";
 
 import { chatCall, type ChatMe } from "./chat-client";
 import { listenToChat } from "./chat-live";
+import { isCrowd, spread } from "./use-chat-signals";
 
 /** The number of unread messages, shared by the menu and the chat screen that reads them. */
 let unread = 0;
@@ -32,8 +33,12 @@ export function endChatUnread() {
 export async function readChatUnread(me: ChatMe): Promise<void> {
   const begun = endings;
   const result = await chatCall<ChatSummary[]>("/app/chat", me, "list", { limit: 100 });
-  if (result.ok && begun === endings) setChatUnread(sumUnread(result.data));
+  if (!result.ok || begun !== endings) return;
+  crowds = new Set(result.data.filter((c) => isCrowd(c.kind)).map((c) => c.id));
+  setChatUnread(sumUnread(result.data));
 }
+/** The groups the app made, as last read (slice 14.7). */
+let crowds = new Set<string>();
 
 export const chatUnreadNow = () => unread;
 
@@ -76,11 +81,18 @@ export function ChatUnreadWatch({ organisationId, userId }: ChatMe) {
     const soon = () => {
       timer ??= setTimeout(() => void read(), Math.max(0, last + PAUSE_MS - Date.now()));
     };
+    const crowd = spread(soon);
     let stop = () => {};
     // After the page itself has had its turn.
     const start = setTimeout(() => {
       soon();
-      stop = listenToChat(userId, { onSignal: soon });
+      stop = listenToChat(userId, {
+        onSignal: (id) => {
+          if (id && crowds.has(id)) return crowd.ask();
+          crowd.done();
+          soon();
+        },
+      });
     }, 1_500);
     const often = setInterval(() => {
       if (document.visibilityState === "visible") soon();
@@ -89,6 +101,7 @@ export function ChatUnreadWatch({ organisationId, userId }: ChatMe) {
       clearInterval(often);
       clearTimeout(start);
       clearTimeout(timer);
+      crowd.stop();
       stop();
     };
   }, [onChat, ended, organisationId, userId]);

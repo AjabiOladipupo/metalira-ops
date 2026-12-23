@@ -152,3 +152,80 @@ as $$
   from (select x.organisation_id, array_agg(x.user_id) as users from claimed x group by 1) c -- 14.7
   cross join lateral private.phone_alert_devices_of(c.organisation_id, c.users, p_key_id) d
 $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. Live signals only to people who have chat open
+-- ---------------------------------------------------------------------------------------------
+
+-- An open screen reads its chat list when it opens, when it comes back in sight and every 2 minutes. Whoever
+-- hasn't for 10 minutes has none: a signal to them is read by nobody, and uses up the day's (14.7's caps).
+-- Shown to nobody, and gone after a day.
+create table private.chat_people_here (
+  organisation_id uuid not null references public.organisations (id),
+  user_id uuid not null,
+  seen_at timestamptz not null default clock_timestamp(),
+  constraint chat_people_here_pkey primary key (organisation_id, user_id)
+);
+create index chat_people_here_seen_idx on private.chat_people_here (seen_at);
+comment on table private.chat_people_here is
+  'Slice 14.7: when each login last read its chat list, to the nearest 5 minutes. Only for whom to send a live signal; shown to nobody, kept a day.';
+revoke all on table private.chat_people_here from public, anon, authenticated, service_role;
+alter table private.chat_people_here enable row level security;
+
+create function private.chat_note_here(p_organisation_id uuid, p_uid uuid)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  insert into private.chat_people_here as h (organisation_id, user_id)
+  values (p_organisation_id, p_uid)
+  on conflict (organisation_id, user_id) do update set seen_at = excluded.seen_at
+    where h.seen_at < excluded.seen_at - interval '5 minutes'
+$$;
+revoke all on function private.chat_note_here(uuid, uuid) from public, anon, authenticated;
+
+-- Of these people, those with chat open. Who may read what is private.chat_recipients', as before.
+create function private.chat_here(p_organisation_id uuid, p_user_ids uuid[])
+returns uuid[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select array(
+    select h.user_id from private.chat_people_here h
+    where h.organisation_id = p_organisation_id and h.user_id = any (p_user_ids)
+      and h.seen_at > clock_timestamp() - interval '10 minutes')
+$$;
+revoke all on function private.chat_here(uuid, uuid[]) from public, anon, authenticated;
+
+-- One line each in 14.4a's list and in 14.7's signals and reactions. Refused if its place isn't there once.
+do $$
+declare
+  v_change record;
+  v_body text;
+begin
+  for v_change in select * from (values
+    ('private.chat_list(uuid, timestamptz, uuid, integer)'::regprocedure,
+     E'  perform private.chat_settle_mine(p_organisation_id, v_uid);',
+     E'  perform private.chat_note_here(p_organisation_id, v_uid); -- 14.7\n'),
+    ('private.chat_signal(uuid, uuid, uuid[])'::regprocedure,
+     E'  if private.chat_may_tell(p_organisation_id, cardinality(v_people)) then',
+     E'  v_people := private.chat_here(p_organisation_id, v_people); -- 14.7: whose app is open\n'),
+    ('private.chat_react(uuid, uuid, text)'::regprocedure,
+     E'    -- In a large chat only the writer is told',
+     E'    v_people := private.chat_here(p_organisation_id, v_people); -- 14.7: whose app is open\n')
+  ) t (fn, before, line) loop
+    v_body := pg_get_functiondef(v_change.fn);
+    if length(v_body) - length(replace(v_body, v_change.before, '')) <> length(v_change.before) then
+      raise exception 'Expected one place to change in %', v_change.fn;
+    end if;
+    execute replace(v_body, v_change.before, v_change.line || v_change.before);
+  end loop;
+end;
+$$;
+
+select cron.schedule('chat-people-here', '50 1 * * *',
+  $$delete from private.chat_people_here where seen_at < now() - interval '1 day'$$);
