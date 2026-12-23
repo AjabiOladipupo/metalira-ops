@@ -12,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { CHAT_FILE_TYPES, CHAT_FILES_BUCKET } from "@/lib/chat-files";
 import { openReport, openReportFiles } from "@/server/chat/reports";
@@ -1064,6 +1064,13 @@ describe("a file in a report, and after 12 months (slice 14.6)", () => {
       throw error;
     }
   }
+  // The tests above sent as many as one person may in a minute.
+  beforeEach(() =>
+    dated([
+      "update public.chat_messages set created_at = created_at - interval '2 minutes' where organisation_id = $1",
+      [org],
+    ]),
+  );
   const report = async (name: keyof typeof who, messageId: string, around = false) => {
     const { data, error } = await who[name].client.rpc("chat_report", {
       p_organisation_id: org,
@@ -1183,7 +1190,7 @@ describe("a file in a report, and after 12 months (slice 14.6)", () => {
     expect(await row(held.key)).toMatchObject({ file_deleted_at: null });
   });
 
-  it("my messages: a file's name, never its words' answer or another's", async () => {
+  it("my messages: a file by its name", async () => {
     const mine = await sendFile("guard", { title: "Mine.txt", words: "Here it is" });
     const { data } = await who.guard.client.rpc("chat_my_messages", { p_organisation_id: org });
     expect(data!.find((m) => m.id === mine.id)).toMatchObject({
