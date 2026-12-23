@@ -38,15 +38,15 @@ export function PreviewCard({
   return (
     <div
       data-testid={testId}
-      className="flex flex-col gap-3 rounded-xl border border-foreground bg-surface p-4"
+      className="@container flex flex-col gap-3 rounded-xl border border-foreground bg-surface p-4"
     >
       <p className="m-0 text-sm font-semibold">{preview.summary}</p>
       {preview.changes.length > 0 ? (
-        <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 text-sm">
+        <dl className="m-0 grid gap-x-6 gap-y-2 text-sm @sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @sm:gap-y-1.5">
           {preview.changes.map((c) => (
-            <div key={c.label} className="contents">
+            <div key={c.label} className="flex min-w-0 flex-col @sm:contents">
               <dt className="min-w-0 break-words text-fg-muted">{c.label}</dt>
-              <dd className="m-0 text-right tabular-nums">
+              <dd className="m-0 min-w-0 break-words tabular-nums @sm:text-right">
                 {c.before !== undefined ? (
                   <span className="text-fg-muted">{c.before} → </span>
                 ) : null}

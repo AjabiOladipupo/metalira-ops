@@ -57,14 +57,21 @@ export async function loadReceived(
   const { data, error } = await readAllPages(
     (after, limit) => {
       let query = supabase
-        .from("payments")
+        .from("payment_facts")
         .select("id, confirmation, amount_kobo::text, value_date")
         .eq("organisation_id", organisationId)
+        .eq("seen", true)
         .gte("value_date", first)
         .lte("value_date", monthSpan(last).to);
       if (options.clientId) query = query.eq("client_id", options.clientId);
       if (after) query = query.gt("id", after);
-      return query.order("id").limit(limit);
+      return query
+        .order("id")
+        .limit(limit)
+        .overrideTypes<
+          { id: string; confirmation: string; amount_kobo: string; value_date: string }[],
+          { merge: false }
+        >();
     },
     (p) => p.id,
   );

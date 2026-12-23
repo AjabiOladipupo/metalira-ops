@@ -1,5 +1,5 @@
 /**
- * Isolation registry for slice 6.5 (payments, allocations, client credit and match proposals).
+ * Isolation registry for slice 6.5 (payments, allocations, client credit and match proposals) and 13.8.
  * Each side already has an imported statement (zzzzzzz_statements.ts) and an invoice with its
  * client (zzzzzzzz_invoices.ts). Here one payment for a credit line, its allocation, a credit
  * entry and a proposal are written as the database owner inside the functions' flags (the
@@ -18,6 +18,8 @@ interface Seeded {
   allocation: string;
   credit: string;
   proposal: string;
+  /** Slice 13.8: an entry made by hand and reversed. */
+  event: string;
 }
 
 const seeded = new Map<string, Seeded>();
@@ -54,6 +56,7 @@ async function seedPayments(orgId: string): Promise<Seeded> {
       allocation: randomUUID(),
       credit: randomUUID(),
       proposal: randomUUID(),
+      event: randomUUID(),
     };
     const owner = await db.query<{ user_id: string }>(
       `select user_id::text from public.memberships where organisation_id = $1 and role = 'owner' limit 1`,
@@ -95,6 +98,19 @@ async function seedPayments(orgId: string): Promise<Seeded> {
          candidates, rule_version)
        values ($1, $2, $3, 'none', 'Isolation seed', '[]'::jsonb, 'exact_v1')`,
       [ids.proposal, orgId, line.id],
+    );
+    await db.query("select set_config('metalira.hand_write', 'on', true)");
+    const byHand = randomUUID();
+    await db.query(
+      `insert into public.payments (id, organisation_id, client_id, source, method, amount_kobo,
+         value_date, confirmation, confirmed_by)
+       values ($1, $2, $3, 'hand', 'cash', 1, $4, 'person', $5)`,
+      [byHand, orgId, invoice.client_id, line.value_date, actor],
+    );
+    await db.query(
+      `insert into public.hand_payment_events (id, organisation_id, payment_id, kind, reason, actor_id)
+       values ($1, $2, $3, 'reversed', 'Isolation seed', $4)`,
+      [ids.event, orgId, byHand, actor],
     );
     await db.query("commit");
     seeded.set(orgId, ids);
@@ -174,6 +190,21 @@ export const tables: TableSpec[] = [
       reason: "Hijack",
       candidates: [],
       rule_version: "exact_v1",
+    }),
+    patch: { reason: "Changed" },
+  },
+  // Slice 13.8.
+  {
+    table: "hand_payment_events",
+    key: "id",
+    tenantColumn: "organisation_id",
+    tenantValue: (side) => side.orgId,
+    rowOf: async ({ side }) => (await seedPayments(side.orgId)).event,
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      payment_id: randomUUID(),
+      kind: "checked",
+      actor_id: victim.id,
     }),
     patch: { reason: "Changed" },
   },

@@ -9,11 +9,14 @@
  *   deducted and the VAT it withheld, and whether the invoice is paid in full or what is still
  *   due ("Part payment of INV-0413; ₦249,350.00 still due"); money kept as the client's credit;
  *   money not yet allocated.
+ * - Slice 13.8: cash entered by hand says "Cash" and the day it was received, and names no bank; a
+ *   cheque says "Cheque paid into GTBank ••••4410".
  * - "Method: Bank transfer to GTBank ••••4410": the account is masked (decision 17). A receipt
  *   never prints the full account number, so nothing here is decrypted.
  *
  * Money stays in kobo (bigint) until formatNaira at the edge.
  */
+import type { HandMethod } from "@/lib/billing/hand-payments";
 import { formatDate } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { formatNaira, type Kobo } from "@/lib/money";
@@ -44,9 +47,12 @@ export interface ReceiptDocumentInput {
     address: string | null;
   };
   receivedFrom: string;
-  bankName: string;
-  /** The account's last 4 digits only. */
-  accountLast4: string;
+  /** Slice 13.8: how the money came. A bank transfer when left out. */
+  method?: HandMethod;
+  /** Null for cash. */
+  bankName: string | null;
+  /** The account's last 4 digits only; null for cash. */
+  accountLast4: string | null;
   lines: ReceiptDocumentLine[];
   /**
    * Slice 6.10: the number of the receipt this one replaces (allocating the payment again, or a
@@ -146,9 +152,15 @@ export function receiptForLine(
   return parts.length > 0 ? parts.join(". ") : "Not yet allocated to an invoice";
 }
 
-/** "Bank transfer to GTBank ••••4410". */
-export function receiptMethod(bankName: string, last4: string): string {
-  return `Bank transfer to ${bankName} ${maskAccount(last4)}`;
+/** "Bank transfer to GTBank ••••4410", "Cheque paid into GTBank ••••4410" or "Cash". */
+export function receiptMethod(
+  bankName: string | null,
+  last4: string | null,
+  method: HandMethod = "transfer",
+): string {
+  if (method === "cash" || bankName === null || last4 === null) return "Cash";
+  const account = `${bankName} ${maskAccount(last4)}`;
+  return method === "cheque" ? `Cheque paid into ${account}` : `Bank transfer to ${account}`;
 }
 
 export function receiptDocumentView(doc: ReceiptDocumentInput): ReceiptDocumentView {
@@ -172,8 +184,8 @@ export function receiptDocumentView(doc: ReceiptDocumentInput): ReceiptDocumentV
     supplierAddress: doc.supplier.address,
     receivedFrom: doc.receivedFrom,
     amount: money(doc.amountKobo),
-    receivedLine: `Received ${formatDate(doc.valueDate)}`,
-    method: receiptMethod(doc.bankName, doc.accountLast4),
+    receivedLine: `Received ${doc.method === "cash" ? "in cash on " : ""}${formatDate(doc.valueDate)}`,
+    method: receiptMethod(doc.bankName, doc.accountLast4, doc.method),
     forLine: receiptForLine(doc),
     rows: doc.lines.map((l) => ({
       label: l.invoiceNumber,

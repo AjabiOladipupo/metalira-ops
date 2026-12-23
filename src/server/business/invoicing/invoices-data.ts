@@ -6,6 +6,7 @@ import { z } from "zod";
 import { SEND_ROWS_WINDOW } from "@/lib/billing/chain";
 import type { ComputedDraft } from "@/lib/billing/drafts";
 import type { VatOffBasis } from "@/lib/billing/vat";
+import { NO_HAND, type ByHand } from "@/lib/billing/hand-payments";
 import { settlementLabel, type Settlement } from "@/lib/billing/settlement";
 import { toKobo, type Kobo } from "@/lib/money";
 import {
@@ -79,6 +80,8 @@ export interface InvoiceListRow {
   outstandingKobo: Kobo;
   /** A posted invoice's settlement, worked out on read; null for drafts. */
   settlement: Settlement | null;
+  /** What of it was entered by hand and not seen on a statement (slice 13.8). */
+  byHand: ByHand;
   createdAt: string;
 }
 
@@ -186,6 +189,7 @@ export async function listInvoices(
       outstandingKobo:
         r.lifecycle === "posted" ? (balance ? balance.outstandingKobo : r.total_kobo) : 0n,
       settlement: balance?.settlement ?? null,
+      byHand: balance?.byHand ?? NO_HAND,
       createdAt: r.created_at,
     };
   });

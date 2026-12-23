@@ -176,6 +176,10 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
     "a hidden area (role), a part the company switched off, and a module Metalira support switched off",
   MLAR2: "supplementary bank files, and a run no one else can approve while Payroll is hidden",
   MLCL1: "closing the company's account, and a client's tax settings",
+  MLHE5:
+    "an entry made by hand, or its receipt or cash check, that isn't open for that any more (slice 13.8)",
+  MLMA1:
+    "a statement credit that isn't waiting, matched or linked to an entry (slices 6.5 and 13.8)",
   MLIN5: "billing settings and the accountant's confirmation kept once, and incident daily limits",
   MLOB1: "company bank account requests, and leaver presets and offboarding records",
   MLOB3: "company bank account holds and email, and the redundancy points",

@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { HAND_METHODS, NO_HAND, type ByHand, type HandMethod } from "@/lib/billing/hand-payments";
 import {
   MATCH_LEVELS,
   type MatchClient,
@@ -92,9 +93,11 @@ export interface InvoiceBalance {
   releasedKobo: Kobo;
   outstandingKobo: Kobo;
   settlement: Settlement;
+  /** Of paidKobo, what a person entered by hand and no bank statement shows (slice 13.8). */
+  byHand: ByHand;
 }
 
-function balanceOf(raw: unknown, today: string): InvoiceBalance {
+function balanceOf(raw: unknown, today: string, byHand: ByHand): InvoiceBalance {
   const r = balanceRow.parse(raw);
   return {
     invoiceId: r.invoice_id,
@@ -115,6 +118,7 @@ function balanceOf(raw: unknown, today: string): InvoiceBalance {
     creditedKobo: r.credited_kobo,
     releasedKobo: r.released_kobo,
     outstandingKobo: r.outstanding_kobo,
+    byHand,
     settlement: settle(
       {
         totalKobo: r.total_kobo,
@@ -138,6 +142,30 @@ function chunks<T>(list: readonly T[]): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += ID_CHUNK) out.push(list.slice(i, i + ID_CHUNK));
   return out;
+}
+
+/** What each invoice was paid by hand and not seen on a statement, for the people who read balances. */
+async function loadByHand(supabase: Client, organisationId: string): Promise<Map<string, ByHand>> {
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase
+        .rpc("invoice_hand_paid", { p_organisation_id: organisationId })
+        .select("invoice_id, transfer_kobo::text, cash_kobo::text");
+      if (after) query = query.gt("invoice_id", after);
+      return query.order("invoice_id").limit(limit);
+    },
+    (r) => r.invoice_id,
+  );
+  // While a release is going out the app can be a moment ahead of its migration: with no such function
+  // there are no entries either. Any other failure is a failure.
+  if (error?.code === "PGRST202") return new Map();
+  if (error) throw new PaymentsReadError("payments entered by hand", error.code);
+  return new Map(
+    data.map((r) => [
+      r.invoice_id,
+      { transferKobo: toKobo(r.transfer_kobo), cashKobo: toKobo(r.cash_kobo) },
+    ]),
+  );
 }
 
 /** Balances of posted invoices: all of them, those of some ids, of one client, or open ones. */
@@ -174,8 +202,10 @@ export async function loadInvoiceBalances(
     (row) => row.invoice_id ?? "",
   );
   if (error) throw new PaymentsReadError("invoice balances", error.code);
+  const byHand =
+    data.length > 0 ? await loadByHand(supabase, organisationId) : new Map<string, ByHand>();
   return data
-    .map((raw) => balanceOf(raw, options.today))
+    .map((raw) => balanceOf(raw, options.today, byHand.get(raw.invoice_id ?? "") ?? NO_HAND))
     .sort((a, b) => a.numberValue - b.numberValue || compareKeys(a.invoiceId, b.invoiceId));
 }
 
@@ -516,9 +546,23 @@ function allocationsOf(rows: unknown[]): AllocationView[] {
 export interface PaymentView {
   id: string;
   clientId: string;
-  statementLineId: string;
+  /** The bank line it is on: its own, or the one an entry made by hand was linked to. */
+  statementLineId: string | null;
   amountKobo: Kobo;
+  /** The bank's date once a statement shows it, else the date typed. */
   valueDate: string;
+  /** Slice 13.8: `hand` was entered by a person before any statement showed it. */
+  source: "statement" | "hand";
+  method: HandMethod | null;
+  /** The date recorded with the payment. */
+  paidOn: string;
+  /** On a bank statement. */
+  seen: boolean;
+  /** An entry made by hand that was reversed: its money never came. */
+  reversed: boolean;
+  cashChecked: boolean;
+  /** Said when it was linked to a credit that looked like another client's. */
+  linkNote: string | null;
   confirmation: "auto" | "person";
   ruleVersion: string | null;
   confirmedBy: string | null;
@@ -533,7 +577,14 @@ export interface PaymentView {
 const paymentRow = z.object({
   id: z.uuid(),
   client_id: z.uuid(),
-  statement_line_id: z.uuid(),
+  statement_line_id: z.uuid().nullable(),
+  source: z.enum(["statement", "hand"]),
+  method: z.enum(HAND_METHODS).nullable(),
+  paid_on: z.string(),
+  seen: z.boolean(),
+  reversed: z.boolean(),
+  cash_checked: z.boolean(),
+  link_note: z.string().nullable(),
   amount_kobo: kobo,
   value_date: z.string(),
   confirmation: z.enum(["auto", "person"]),
@@ -543,7 +594,12 @@ const paymentRow = z.object({
   created_at: z.string(),
 });
 
-/** Payments (newest first) with their allocations and credit kept. Owner, admin and Finance. */
+/**
+ * Payments (newest first) with their allocations and credit kept. Owner, admin and Finance. Those on a
+ * bank statement unless `kind` says otherwise (slice 13.8): `open` is money entered by hand that no
+ * statement shows and nobody reversed, `reversed` what was
+ * entered by hand and taken back.
+ */
 export async function loadPayments(
   supabase: Client,
   organisationId: string,
@@ -553,6 +609,7 @@ export async function loadPayments(
     limit?: number;
     /** Only payments the bank dates in this span, both days included (slice 13.11). */
     valued?: { from: string; to: string } | null;
+    kind?: "seen" | "open" | "reversed";
   } = {},
 ): Promise<PaymentView[]> {
   if (options.paymentIds && options.paymentIds.length === 0) return [];
@@ -565,11 +622,15 @@ export async function loadPayments(
     return parts.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   let query = supabase
-    .from("payments")
+    .from("payment_facts")
     .select(
-      "id, client_id, statement_line_id, amount_kobo::text, value_date, confirmation, rule_version, confirmed_by, reason, created_at",
+      "id, client_id, statement_line_id, source, method, paid_on, seen, reversed, cash_checked, link_note, amount_kobo::text, value_date, confirmation, rule_version, confirmed_by, reason, created_at",
     )
     .eq("organisation_id", organisationId);
+  const kind = options.kind ?? "seen";
+  if (kind === "seen") query = query.eq("seen", true);
+  if (kind === "reversed") query = query.eq("reversed", true);
+  if (kind === "open") query = query.eq("seen", false).eq("reversed", false);
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.paymentIds) query = query.in("id", [...options.paymentIds]);
   if (options.valued) {
@@ -614,6 +675,13 @@ export async function loadPayments(
       statementLineId: p.statement_line_id,
       amountKobo: p.amount_kobo,
       valueDate: p.value_date,
+      source: p.source,
+      method: p.method,
+      paidOn: p.paid_on,
+      seen: p.seen,
+      reversed: p.reversed,
+      cashChecked: p.cash_checked,
+      linkNote: p.link_note,
       confirmation: p.confirmation,
       ruleVersion: p.rule_version,
       confirmedBy: p.confirmed_by,
@@ -621,7 +689,7 @@ export async function loadPayments(
       createdAt: p.created_at,
       allocations: own,
       creditKeptKobo: credit,
-      unallocatedKobo: p.amount_kobo - allocated - credit,
+      unallocatedKobo: p.reversed ? 0n : p.amount_kobo - allocated - credit,
     };
   });
 }
@@ -750,6 +818,12 @@ export interface MonthIn {
   paymentsKobo: string;
 }
 
+/** Money entered by hand that no bank statement shows and nobody reversed (slice 13.8). */
+export interface EnteredByHand {
+  payments: number;
+  kobo: string;
+}
+
 /**
  * What came in during one month (docs/LIRA.md stage 2 decision 40, L2.3): confirmed payments by
  * the value date on the bank statement, the same rows and the same sum as `paymentsKobo` below,
@@ -768,6 +842,14 @@ export function paymentsInMonth(
     paymentsKobo: inMonth.reduce((s, p) => s + toKobo(p.amount_kobo), 0n).toString(),
   };
 }
+
+const paymentTotal = z.object({
+  statement_line_id: z.uuid().nullable(),
+  seen: z.boolean(),
+  confirmation: z.string(),
+  amount_kobo: z.string(),
+  value_date: z.string(),
+});
 
 export async function loadPaymentsSummary(
   supabase: Client,
@@ -793,13 +875,14 @@ export async function loadPaymentsSummary(
     readAllPages(
       (after, limit) => {
         let query = supabase
-          .from("payments")
-          .select("id, statement_line_id, confirmation, amount_kobo::text, value_date")
-          .eq("organisation_id", organisationId);
+          .from("payment_facts")
+          .select("id, statement_line_id, seen, confirmation, amount_kobo::text, value_date")
+          .eq("organisation_id", organisationId)
+          .eq("reversed", false);
         if (after) query = query.gt("id", after);
         return query.order("id").limit(limit);
       },
-      (p) => p.id,
+      (p) => p.id ?? "",
     ),
   ]);
   if (proposals.error) throw new PaymentsReadError("match proposals", proposals.error.code);
@@ -812,7 +895,11 @@ export async function loadPaymentsSummary(
   const sum = (list: readonly InvoiceBalance[]) =>
     list.reduce((s, b) => s + b.outstandingKobo, 0n).toString();
   // The newest proposal of each credit still waiting (no payment for its line yet).
-  const confirmed = new Set((payments.data ?? []).map((p) => p.statement_line_id));
+  // Only money a statement shows is "came in"; what was entered by hand is said apart (slice 13.8).
+  const facts = payments.data.map((p) => paymentTotal.parse(p));
+  const seen = facts.filter((p) => p.seen);
+  const byHand = facts.filter((p) => !p.seen);
+  const confirmed = new Set(seen.map((p) => p.statement_line_id));
   const latest = new Map<string, string>();
   for (const p of proposals.data ?? []) {
     if (confirmed.has(p.statement_line_id) || latest.has(p.statement_line_id)) continue;
@@ -825,12 +912,20 @@ export async function loadPaymentsSummary(
     overdueKobo: sum(overdue),
     paidInvoices: balances.filter((b) => b.settlement.status === "paid").length,
     whtVariances: balances.filter((b) => b.settlement.whtVarianceKobo !== null).length,
-    paymentsConfirmed: (payments.data ?? []).length,
-    paymentsConfirmedAutomatically: (payments.data ?? []).filter((p) => p.confirmation === "auto")
-      .length,
-    paymentsKobo: (payments.data ?? []).reduce((s, p) => s + toKobo(p.amount_kobo), 0n).toString(),
+    paymentsConfirmed: seen.length,
+    paymentsConfirmedAutomatically: seen.filter((p) => p.confirmation === "auto").length,
+    paymentsKobo: seen.reduce((s, p) => s + toKobo(p.amount_kobo), 0n).toString(),
+    /** Left out when there is none, so nothing is said about it. */
+    ...(byHand.length > 0
+      ? {
+          enteredByHandNotOnStatement: {
+            payments: byHand.length,
+            kobo: byHand.reduce((s, p) => s + toKobo(p.amount_kobo), 0n).toString(),
+          } satisfies EnteredByHand,
+        }
+      : {}),
     /** What came in during `month`, by bank value date (decision 40). */
-    cameIn: paymentsInMonth(payments.data ?? [], month),
+    cameIn: paymentsInMonth(seen, month),
     /** Credits waiting, by the level of their newest proposal (an ignored line may still count). */
     waitingByLevel: Object.fromEntries(
       MATCH_LEVELS.map((l) => [l, [...latest.values()].filter((v) => v === l).length]),

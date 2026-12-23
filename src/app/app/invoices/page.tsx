@@ -1,3 +1,4 @@
+import { byHandNote } from "@/lib/billing/hand-payments";
 import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -331,6 +332,11 @@ async function InvoicesPage({
                     </td>
                     <td className="px-4 py-2.5 align-top">
                       <StatusChip status={invoiceStatus(r, today)} />
+                      {byHandNote(r.byHand) ? (
+                        <span className="block text-xs text-fg-muted" data-testid="invoice-by-hand">
+                          {byHandNote(r.byHand)}
+                        </span>
+                      ) : null}
                     </td>
                   </tr>
                 ))}

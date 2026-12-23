@@ -21,6 +21,7 @@ import {
 } from "@/lib/billing/money-in-dashboard";
 import { MATCH_LEVEL_LABEL } from "@/lib/billing/matching";
 import { reverseAllocationExplainer } from "@/lib/corrections/payments";
+import { entryText } from "@/lib/billing/hand-payments";
 import { whtVarianceText } from "@/lib/billing/settlement";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
@@ -46,6 +47,7 @@ import {
   loadReceiptsForPayments,
   type ReceiptView,
 } from "@/server/business/collections/receipts-data";
+import { loadHandEntries } from "@/server/business/collections/hand-payments-data";
 import { loadStatementAccounts } from "@/server/business/collections/statements-data";
 import { ageingFromBalances } from "@/server/business/collections/ageing-data";
 import { organisationToday } from "@/server/business/contracts-data";
@@ -73,17 +75,20 @@ import {
 import { ReceiptList } from "./_components/receipt-list";
 import { DepositFromCreditForm } from "../invoices/_components/deposit-forms";
 import { IgnoreLineForm } from "./statements/_components/line-forms";
+import { creditQuestion, CreditQuestionPanel, HandEntriesTab } from "./_components/hand-entries";
+import { UnlinkHandForm } from "./_components/hand-payment-forms";
 import { AgeingTiles } from "./_components/ageing-tiles";
 
 export const metadata: Metadata = { title: "Money in" };
 
 const PATH = "/app/collections";
-const TABS = ["suggested", "matched", "unmatched"] as const;
+const TABS = ["suggested", "matched", "unmatched", "hand"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   suggested: "Suggested",
   matched: "Matched",
   unmatched: "Not matched",
+  hand: "Entered by hand",
 };
 
 type Accounts = Map<string, { bankName: string; last4: string }>;
@@ -162,12 +167,24 @@ function DecideActions({
   proposal,
   invoiceOptions,
   clientOptions,
+  held,
 }: {
   line: CreditLineView;
   proposal: StoredProposal | undefined;
   invoiceOptions: InvoiceOption[];
   clientOptions: InvoiceOption[];
+  /** Slice 13.8: it may be money entered by hand, so nothing but Ignore until that is answered. */
+  held: boolean;
 }) {
+  const ignore = (
+    <details className="text-sm">
+      <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
+      <div className="mt-2">
+        <IgnoreLineForm lineId={line.id} />
+      </div>
+    </details>
+  );
+  if (held) return ignore;
   return (
     <div className="flex flex-col gap-2">
       {proposal?.allocations ? (
@@ -203,12 +220,7 @@ function DecideActions({
           />
         </div>
       </details>
-      <details className="text-sm">
-        <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
-        <div className="mt-2">
-          <IgnoreLineForm lineId={line.id} />
-        </div>
-      </details>
+      {ignore}
     </div>
   );
 }
@@ -320,6 +332,29 @@ function PaymentRow({
       ) : null}
       {payment.creditKeptKobo > 0n ? (
         <p className="m-0 text-sm">{formatNaira(payment.creditKeptKobo)} kept as credit.</p>
+      ) : null}
+      {payment.source === "hand" ? (
+        <div className="flex flex-col gap-2 text-sm" data-testid="linked-by-hand">
+          <p className="m-0">
+            {entryText({
+              method: payment.method ?? "transfer",
+              amountKobo: payment.amountKobo,
+              paidOn: payment.paidOn,
+            })}
+            , entered by hand and linked to this bank credit. It is counted once.
+            {payment.linkNote ? ` ${payment.linkNote}.` : ""}
+          </p>
+          {payment.statementLineId ? (
+            <details>
+              <summary className="cursor-pointer font-medium text-signal">
+                Not the same payment: undo the link
+              </summary>
+              <div className="mt-2">
+                <UnlinkHandForm lineId={payment.statementLineId} />
+              </div>
+            </details>
+          ) : null}
+        </div>
       ) : null}
       <p className="m-0 text-xs text-fg-muted" data-testid="confirmed-by">
         {payment.confirmation === "auto"
@@ -450,7 +485,7 @@ async function CollectionsPage({
     );
   }
 
-  const [waiting, clients, payments, accounts] = await Promise.all([
+  const [waiting, clients, payments, accounts, hand] = await Promise.all([
     loadWaitingCredits(supabase, organisationId),
     loadMatchClients(supabase, organisationId),
     loadPayments(supabase, organisationId, {
@@ -459,8 +494,16 @@ async function CollectionsPage({
       valued: month ? monthSpan(month) : null,
     }),
     loadAccountLabels(supabase, organisationId),
+    loadHandEntries(supabase, organisationId),
   ]);
-  const actorIds = [...new Set(payments.flatMap((p) => (p.confirmedBy ? [p.confirmedBy] : [])))];
+  const actorIds = [
+    ...new Set(
+      [...payments, ...hand.open, ...hand.reversed].flatMap((p) => [
+        ...(p.confirmedBy ? [p.confirmedBy] : []),
+        ...(p.reversed ? p.allocations.flatMap((a) => (a.actorId ? [a.actorId] : [])) : []),
+      ]),
+    ),
+  ];
   const [proposals, paidLines, profiles, receipts] = await Promise.all([
     loadLatestProposals(
       supabase,
@@ -470,7 +513,7 @@ async function CollectionsPage({
     loadLinesById(
       supabase,
       organisationId,
-      payments.map((p) => p.statementLineId),
+      payments.flatMap((p) => (p.statementLineId ? [p.statementLineId] : [])),
     ),
     actorIds.length > 0
       ? supabase.from("profiles").select("user_id, full_name").in("user_id", actorIds)
@@ -478,7 +521,7 @@ async function CollectionsPage({
     loadReceiptsForPayments(
       supabase,
       organisationId,
-      payments.map((p) => p.id),
+      [...payments, ...hand.open].map((p) => p.id),
     ),
   ]);
   const people = new Map<string, string>();
@@ -519,7 +562,28 @@ async function CollectionsPage({
     suggested: suggested.length,
     matched: payments.length,
     unmatched: unmatched.length,
+    hand: hand.open.length,
   };
+  // Slice 13.8: the tab is there once something was entered by hand.
+  const usesHand = hand.open.length + hand.reversed.length > 0 || tab === "hand";
+  const asked = (line: CreditLineView, p: StoredProposal | undefined) => {
+    const question = creditQuestion(line, p, hand, balances);
+    return question ? (
+      <CreditQuestionPanel
+        line={line}
+        question={question}
+        balances={balances}
+        clientName={clientName}
+        invoiceOptions={invoiceOptions}
+      />
+    ) : null;
+  };
+  /**
+   * The credit may be an entry's money: the database refuses it until the person says which it is, so
+   * only Ignore is offered beside the question.
+   */
+  const held = (line: CreditLineView, p: StoredProposal | undefined) =>
+    creditQuestion(line, p, hand, balances)?.likely ?? false;
   const nothingOutstanding =
     balancesList.every((b) => b.outstandingKobo === 0n) && waiting.length === 0;
 
@@ -531,7 +595,7 @@ async function CollectionsPage({
         {inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number
         is recorded for you; the rest wait in Suggested for you to decide.
       </p>
-      {nothingOutstanding && payments.length === 0 && !filtered ? (
+      {nothingOutstanding && payments.length === 0 && !filtered && !usesHand ? (
         <EmptyState
           illustration={<Illustration name="all-collected" size="empty" decorative />}
           message="Nothing is outstanding. Import a bank statement to match new payments."
@@ -545,7 +609,7 @@ async function CollectionsPage({
       ) : (
         <>
           <nav aria-label="Money in" className="flex flex-wrap gap-2">
-            {TABS.map((t) => (
+            {TABS.filter((t) => t !== "hand" || usesHand).map((t) => (
               <Link
                 key={t}
                 href={href({ tab: t })}
@@ -562,11 +626,13 @@ async function CollectionsPage({
           </nav>
           {filtered ? (
             <p className="m-0 type-caption text-fg-muted" data-testid="tabs-narrowed">
-              {tab === "matched"
-                ? `Payments${client ? ` from ${client.name}` : ""}${
-                    month ? ` dated ${monthLabel(month)} by the bank` : ""
-                  }.`
-                : "Every credit waiting for you is listed: the filters change the figures above and Matched only."}
+              {tab === "hand"
+                ? `Entries${client ? ` for ${client.name}` : " for every client"}, of every month.`
+                : tab === "matched"
+                  ? `Payments${client ? ` from ${client.name}` : ""}${
+                      month ? ` dated ${monthLabel(month)} by the bank` : ""
+                    }.`
+                  : "Every credit waiting for you is listed: the filters change the figures above and Matched only."}
             </p>
           ) : null}
           {tab === "matched" && payments.length === MATCHED_SHOWN ? (
@@ -612,17 +678,30 @@ async function CollectionsPage({
                       <p className="m-0 text-sm" data-testid="suggested-reason">
                         {p.reason}
                       </p>
+                      {asked(line, p)}
                       <DecideActions
                         line={line}
                         proposal={p}
                         invoiceOptions={invoiceOptions}
                         clientOptions={clientOptions}
+                        held={held(line, p)}
                       />
                     </li>
                   );
                 })}
               </ul>
             )
+          ) : null}
+
+          {tab === "hand" ? (
+            <HandEntriesTab
+              hand={hand}
+              balances={balances}
+              clientName={clientName}
+              person={person}
+              receipts={receipts}
+              clientId={client?.id ?? null}
+            />
           ) : null}
 
           {tab === "matched" ? (
@@ -643,7 +722,7 @@ async function CollectionsPage({
                   <PaymentRow
                     key={payment.id}
                     payment={payment}
-                    line={paidLines.get(payment.statementLineId)}
+                    line={paidLines.get(payment.statementLineId ?? "")}
                     accounts={accounts}
                     balances={balances}
                     clientName={clientName.get(payment.clientId) ?? "Client"}
@@ -679,13 +758,15 @@ async function CollectionsPage({
                         <Status tone="pending">Not matched</Status>
                         <span>{p?.reason ?? "Not checked yet. Reload the page in a moment."}</span>
                       </p>
+                      {asked(line, p)}
                       <DecideActions
                         line={line}
                         proposal={p}
                         invoiceOptions={invoiceOptions}
                         clientOptions={clientOptions}
+                        held={held(line, p)}
                       />
-                      {depositContracts.length > 0 ? (
+                      {depositContracts.length > 0 && !held(line, p) ? (
                         <details className="text-sm">
                           <summary className="cursor-pointer font-medium text-signal">
                             Make a deposit invoice

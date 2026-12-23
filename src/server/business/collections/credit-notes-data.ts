@@ -621,7 +621,7 @@ export async function loadWhtTracker(
     Promise.all(
       Array.from({ length: Math.ceil(paymentIds.length / 100) }, (_, i) =>
         supabase
-          .from("payments")
+          .from("payment_facts")
           .select("id, value_date")
           .eq("organisation_id", organisationId)
           .in("id", paymentIds.slice(i * 100, i * 100 + 100)),
@@ -838,7 +838,7 @@ export async function loadInvoiceWhtBasis(
           .in("allocation_id", ids)
       : Promise.resolve({ data: [], error: null }),
     supabase
-      .from("payments")
+      .from("payment_facts")
       .select("id, value_date")
       .eq("organisation_id", organisationId)
       .in(

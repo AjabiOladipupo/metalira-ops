@@ -3,6 +3,7 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { entryText } from "@/lib/billing/hand-payments";
 import { proposeCredits, type MatchProposal } from "@/lib/billing/matching";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { settle, settlementLabel, whtVarianceText } from "@/lib/billing/settlement";
@@ -62,7 +63,7 @@ type Ctx = Pick<MutationContext, "supabase" | "organisationId">;
 // Schemas
 // ---------------------------------------------------------------------------
 
-const reasonText = z
+export const reasonText = z
   .string()
   .trim()
   .max(500, "Say why in up to 500 characters")
@@ -72,16 +73,18 @@ const reasonText = z
     "Leave account numbers out of the reason",
   );
 
-const requiredReason = reasonText.pipe(z.string().min(1, "Say why"));
-const optionalReason = z.optional(reasonText).transform((v) => (v && v.length > 0 ? v : null));
+export const requiredReason = reasonText.pipe(z.string().min(1, "Say why"));
+export const optionalReason = z
+  .optional(reasonText)
+  .transform((v) => (v && v.length > 0 ? v : null));
 
-const optionalUuid = z
+export const optionalUuid = z
   .union([z.uuid(reload), z.literal("")])
   .optional()
   .transform((v) => (v ? v : null));
 
 /** Naira typed by a person (or filled in from a proposal): "417,780.00"; empty is ₦0. */
-const naira = z
+export const naira = z
   .string()
   .optional()
   .transform((v, ctx): Kobo => {
@@ -97,7 +100,7 @@ const naira = z
   });
 
 // Up to MAX_ALLOCATION_ROWS invoice rows, spelled out so the schema's type stays plain.
-const rowShape = {
+export const rowShape = {
   invoice1: optionalUuid,
   amount1: naira,
   wht1: naira,
@@ -120,7 +123,7 @@ const rowShape = {
   vat5: naira,
 };
 
-type RowFields = { [K in keyof typeof rowShape]: z.output<(typeof rowShape)[K]> };
+export type RowFields = { [K in keyof typeof rowShape]: z.output<(typeof rowShape)[K]> };
 
 export interface AllocationInput {
   invoiceId: string;
@@ -129,7 +132,7 @@ export interface AllocationInput {
   vatWithheldKobo: Kobo;
 }
 
-function rowsOf(v: RowFields): AllocationInput[] {
+export function rowsOf(v: RowFields): AllocationInput[] {
   const rows = [
     [v.invoice1, v.amount1, v.wht1, v.vat1],
     [v.invoice2, v.amount2, v.wht2, v.vat2],
@@ -210,7 +213,7 @@ export const applyCreditSchema = z.object({
   reason: optionalReason,
 });
 
-function allocationsJson(rows: readonly AllocationInput[]): Json {
+export function allocationsJson(rows: readonly AllocationInput[]): Json {
   return rows.map((a) => ({
     invoice_id: a.invoiceId,
     amount_kobo: a.amountKobo.toString(),
@@ -238,6 +241,8 @@ export function fromPaymentDbError(error: Pick<PostgrestError, "code" | "message
   // withheld covers (slice AC.1).
   if (
     /^MLMA[1-9A-D]$/.test(error.code) ||
+    // Slice 13.8: payments entered by hand.
+    /^MLHE[0-9ACD]$/.test(error.code) ||
     error.code === "MLCXB" ||
     error.code === "MLCXD" ||
     error.code === "MLCXE" ||
@@ -402,7 +407,7 @@ export async function matchStatementCredits(
 }
 
 /** After a person's decision: store fresh proposals; never fails the decision. */
-async function afterDecision(ctx: Ctx, paymentIds: readonly string[]) {
+export async function afterDecision(ctx: Ctx, paymentIds: readonly string[]) {
   try {
     if (paymentIds.length > 0) await onPaymentsConfirmed(ctx.organisationId, paymentIds);
     await refreshMatchProposals(ctx.supabase, ctx.organisationId);
@@ -418,7 +423,7 @@ async function afterDecision(ctx: Ctx, paymentIds: readonly string[]) {
 // Previews: the invoice balances before and after
 // ---------------------------------------------------------------------------
 
-async function creditLineOrRefuse(ctx: Ctx, lineId: string) {
+export async function creditLineOrRefuse(ctx: Ctx, lineId: string) {
   const { data, error } = await ctx.supabase
     .from("bank_statement_lines")
     .select("id, direction, status, value_date, amount_kobo::text")
@@ -480,6 +485,35 @@ export function balanceChanges(
   });
 }
 
+const BY_HAND = "Entered by hand";
+
+/**
+ * Slice 13.8: what was entered by hand for these clients that no bank credit is linked to, in words.
+ * Named before cash of another amount is passed by (`cash`), and before money is kept as the client's
+ * credit while an invoice reads paid by money nobody has seen (`any`). The database stops a credit that
+ * may be the same money; this only tells.
+ */
+async function enteredByHand(
+  ctx: Ctx,
+  clientIds: readonly string[],
+  which: "cash" | "any",
+): Promise<string | null> {
+  const lists = await Promise.all(
+    [...new Set(clientIds)].map((clientId) =>
+      loadPayments(ctx.supabase, ctx.organisationId, { clientId, kind: "open" }),
+    ),
+  );
+  const entries = lists.flat().filter((p) => which === "any" || p.method === "cash");
+  if (entries.length === 0) return null;
+  const shown = entries
+    .slice(0, 3)
+    .map((p) =>
+      entryText({ method: p.method ?? "transfer", amountKobo: p.amountKobo, paidOn: p.paidOn }),
+    );
+  const more = entries.length > 3 ? ` and ${entries.length - 3} more` : "";
+  return `${shown.join(", ")}${more}, not on a bank statement. If this is that money, stop and settle that entry on Money in first`;
+}
+
 export async function previewConfirmPayment(
   ctx: Ctx,
   data: z.output<typeof confirmPaymentSchema>,
@@ -509,11 +543,17 @@ export async function previewConfirmPayment(
       after: `${formatNaira(data.creditKeptKobo)} kept`,
     });
   }
+  const byHand = await enteredByHand(
+    ctx,
+    [...(data.clientId ? [data.clientId] : []), ...[...balances.values()].map((b) => b.clientId)],
+    data.creditKeptKobo > 0n ? "any" : "cash",
+  );
+  if (byHand) changes.push({ label: BY_HAND, before: "", after: byHand });
   return {
     summary: `Records the ${formatNaira(line.amountKobo)} credit of ${formatDate(line.valueDate)} as a payment${
       data.allocations.length
         ? ` for ${changes
-            .filter((c) => c.label !== "Client credit")
+            .filter((c) => c.label !== "Client credit" && c.label !== BY_HAND)
             .map((c) => c.label)
             .join(", ")}`
         : ""
@@ -531,6 +571,7 @@ export async function previewKeepAsCredit(
     data.clientId,
   );
   const before = credit ?? 0n;
+  const byHand = await enteredByHand(ctx, [data.clientId], "any");
   return {
     summary: `Keeps the ${formatNaira(line.amountKobo)} credit of ${formatDate(line.valueDate)} as the client's credit.`,
     changes: [
@@ -539,6 +580,7 @@ export async function previewKeepAsCredit(
         before: formatNaira(before),
         after: formatNaira(before + line.amountKobo),
       },
+      ...(byHand ? [{ label: BY_HAND, after: byHand }] : []),
     ],
   };
 }
@@ -575,6 +617,8 @@ export async function previewAllocatePayment(
   );
   if (data.creditKeptKobo > 0n) {
     changes.push({ label: "Client credit", after: `${formatNaira(data.creditKeptKobo)} kept` });
+    const byHand = await enteredByHand(ctx, [payment.clientId], "any");
+    if (byHand) changes.push({ label: BY_HAND, after: byHand });
   }
   return {
     summary: `Allocates ${formatNaira(allocated + data.creditKeptKobo)} of the payment's ${formatNaira(payment.unallocatedKobo)} left to allocate.`,

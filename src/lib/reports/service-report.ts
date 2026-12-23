@@ -1,4 +1,5 @@
 import { addDays, firstOfNextMonth } from "@/lib/dates";
+import type { HandMethod } from "@/lib/billing/hand-payments";
 import type { Kobo } from "@/lib/money";
 import type { RoundCounts } from "@/lib/patrols/rounds";
 
@@ -168,6 +169,8 @@ export function reportInvoiceFromBalance(
 export interface ReportPayment {
   valueDate: string;
   amountKobo: Kobo;
+  /** Slice 13.8: recorded by hand, not on a bank statement yet. */
+  byHand?: HandMethod;
 }
 
 export interface ServiceReportInput {
@@ -239,7 +242,8 @@ export interface ServiceReport {
     releasedKobo: Kobo;
     outstandingKobo: Kobo;
   } | null;
-  payments: { rows: ReportPayment[]; totalKobo: Kobo } | null;
+  /** `totalKobo` is what the bank shows; `byHandKobo` what was recorded and it doesn't show yet (13.8). */
+  payments: { rows: ReportPayment[]; totalKobo: Kobo; byHandKobo: Kobo } | null;
   notes: string[];
 }
 
@@ -424,7 +428,14 @@ export function buildServiceReport(input: ServiceReportInput): ServiceReport {
   const payments = input.payments
     ? {
         rows: [...input.payments].sort((a, b) => a.valueDate.localeCompare(b.valueDate)),
-        totalKobo: sumKobo(input.payments, (r) => r.amountKobo),
+        totalKobo: sumKobo(
+          input.payments.filter((r) => !r.byHand),
+          (r) => r.amountKobo,
+        ),
+        byHandKobo: sumKobo(
+          input.payments.filter((r) => r.byHand),
+          (r) => r.amountKobo,
+        ),
       }
     : null;
 
@@ -631,12 +642,31 @@ export function serviceReportView(
   if (report.payments) {
     tables.push({
       heading: "Payments received this month",
-      intro: "Bank transfers received from you, by the date the bank shows.",
+      intro:
+        report.payments.byHandKobo > 0n
+          ? "Payments our bank shows from you, by the bank's date, and payments we recorded that our bank statement doesn't show yet, by the day we were told you paid. The two are added up apart."
+          : "Bank transfers received from you, by the date the bank shows.",
       columns: ["Date received", "Amount"],
       numeric: [false, true],
-      rows: report.payments.rows.map((r) => [fmt.date(r.valueDate), fmt.naira(r.amountKobo)]),
+      rows: report.payments.rows.map((r) => [
+        `${fmt.date(r.valueDate)}${
+          r.byHand === "cash"
+            ? " (cash)"
+            : r.byHand
+              ? ` (${r.byHand === "cheque" ? "cheque" : "transfer"}, not on our bank statement yet)`
+              : ""
+        }`,
+        fmt.naira(r.amountKobo),
+      ]),
       total:
-        report.payments.rows.length > 0 ? ["Total", fmt.naira(report.payments.totalKobo)] : null,
+        report.payments.rows.length > 0
+          ? [
+              report.payments.byHandKobo > 0n
+                ? `Total on our bank statement. Recorded, not on it yet: ${fmt.naira(report.payments.byHandKobo)}`
+                : "Total",
+              fmt.naira(report.payments.totalKobo),
+            ]
+          : null,
       empty: "No payments were received from you this month.",
     });
   }

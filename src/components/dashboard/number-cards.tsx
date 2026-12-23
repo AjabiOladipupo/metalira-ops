@@ -2,7 +2,8 @@ import { KpiTile } from "@/components/kpi-tile";
 import { cn } from "@/lib/utils";
 
 /**
- * A dashboard's number cards (slice 13.4): up to four, the first one filled with ink because it is
+ * A dashboard's number cards (slice 13.4): up to four (five on Money in
+ * when payments were entered by hand), the first one filled with ink because it is
  * the answer. On a phone the first and the last take the whole width and the two between them share
  * a row. Cards hold the exact figure, so a set that is a sum can be checked by eye.
  */
@@ -20,7 +21,10 @@ export function NumberCards({ cards, label }: { cards: readonly NumberCard[]; la
     <ul
       aria-label={label}
       data-testid="number-cards"
-      className="m-0 grid min-w-0 list-none grid-cols-2 gap-3 p-0 xl:grid-cols-4"
+      className={cn(
+        "m-0 grid min-w-0 list-none grid-cols-2 gap-3 p-0",
+        cards.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4",
+      )}
     >
       {cards.map((c, i) => (
         <li
