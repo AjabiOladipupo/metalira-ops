@@ -700,11 +700,12 @@ describe("Lira's allowance", () => {
       (await org.client.rpc("set_company_lira", { p_organisation_id: org.orgId, p_enabled: true }))
         .error,
     ).toBeNull();
-    // 100 questions earlier this month (spread so the per-day caps don't decide).
+    // 100 questions earlier this month, by other people, so nobody's own cap for a day decides: on
+    // the 1st all of them are from today.
     await db.query(
       `insert into public.lira_usage (organisation_id, user_id, status, created_at)
-       select $1, $2, 'answered', greatest(date_trunc('month', now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos', now() - interval '40 days') + interval '1 minute' from generate_series(1, 100)`,
-      [org.orgId, org.id],
+       select $1, case when n % 2 = 0 then $2::uuid else $3::uuid end, 'answered', greatest(date_trunc('month', now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos', now() - interval '40 days') + interval '1 minute' from generate_series(1, 100) n`,
+      [org.orgId, finance.id, hr.id],
     );
     const ask = () =>
       org.client.rpc("lira_begin_question", {
