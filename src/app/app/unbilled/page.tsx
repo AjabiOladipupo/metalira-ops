@@ -1,4 +1,4 @@
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -16,7 +16,10 @@ import { organisationToday } from "@/server/business/contracts-data";
 import { BILLING_FREQUENCY_LABELS } from "@/server/business/contract-schemas";
 import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import { loadUnbilledQueue, UNBILLED_READERS } from "@/server/business/invoicing/unbilled";
+import { canEditContracts } from "@/server/business/contracts";
+import { loadWaitingForRates } from "@/server/business/rates-waiting";
 import { getActiveCompany } from "@/server/identity/company-data";
+import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { MILESTONE_BILLING_STOPPERS } from "@/server/projects/reviews";
 
@@ -24,6 +27,7 @@ import { canOpenPages } from "../_shell/can-open";
 import { BusinessChain } from "../_shell/business-chain";
 import { RouteGate } from "../_shell/slots";
 import { UnbilledBoard, type BoardClient } from "./_components/unbilled-board";
+import { WaitingRates } from "./_components/waiting-rates";
 
 export const metadata: Metadata = { title: "Ready to bill" };
 
@@ -78,6 +82,7 @@ async function UnbilledPage({
   searchParams: PageProps<"/app/unbilled">["searchParams"];
 }) {
   const query = await searchParams;
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active || !hasAnyPack(session.active.access, UNBILLED_READERS)) {
     redirect(NO_ACCESS_PATH);
@@ -103,7 +108,19 @@ async function UnbilledPage({
 
   const opens = await canOpenPages("/app/timesheets", "/app/invoices");
 
-  const clients: BoardClient[] = queue.clients.map((client) => {
+  // Slice 13.7: work whose price isn't agreed has its own section, up to today whatever the period
+  // chosen, and never a card at ₦0.
+  const waitingRates = await loadWaitingForRates(supabase, organisationId);
+  const mayAgree =
+    canEditContracts(session.active.access) && canSeeArea(session.active.access, "clients");
+  const priced = queue.clients
+    .map((c) => ({
+      ...c,
+      contracts: c.contracts.filter((k) => k.ratesAgreed || k.drafts.length > 0),
+    }))
+    .filter((c) => c.contracts.length > 0);
+
+  const clients: BoardClient[] = priced.map((client) => {
     const first = client.contracts[0];
     const sites = [...new Set(client.contracts.flatMap((c) => c.siteNames))];
     const siteText =
@@ -153,6 +170,8 @@ async function UnbilledPage({
       ),
       notes: client.contracts.flatMap((contract) => {
         const href = `/app/clients/${client.clientId}/contracts/${contract.id}?tab=rates`;
+        // Its days are in "No rate agreed yet" below.
+        if (!contract.ratesAgreed) return [];
         return [
           ...contract.heldOut.map((g) => ({
             key: `${contract.id}:${g.reason}:${g.label}:${g.unit}`,
@@ -181,6 +200,7 @@ async function UnbilledPage({
     <div className="flex flex-col gap-5">
       <BusinessChain current="ready" known={{ toDraft: queue.invoiceCount }} />
       <BillingTabs tabs={tabs} current="/app/unbilled" />
+      <WaitingRates rows={waitingRates} mayAgree={mayAgree} say={say} />
       <UnbilledBoard
         upTo={upTo}
         upToLabel={billToToday ? "today" : formatDate(upTo)}

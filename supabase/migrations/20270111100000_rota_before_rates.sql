@@ -9,7 +9,8 @@
 -- 2. Two narrow openings in the rate card guards, for agreeing and for taking back. Each needs a
 --    transaction-local setting only its own function sets AND the contract's state read again under lock.
 -- 3. billing_write_offs: days with no agreed price that won't be billed, with a reason. Insert-only.
--- 4. The functions. None through Lira.
+-- 4. The functions. None through Lira. How the client pays may still change while no rate is agreed and
+--    no work was invoiced: the contract's type, its posts' unit and its waiting Work Units, together.
 -- 5. Reads leave written-off days out. Existing functions change by named lines only, marked "13.7".
 --
 -- Refusals: MLNR1 rates are already entered     MLNR2 this kind of contract needs its price first
@@ -18,7 +19,7 @@
 --   MLNR7 days changed since they were shown    MLNR8 an invoice has used these rates
 --   MLNR9 write-off dates refused               MLNRA write-offs are kept as written
 --   MLNRB a written-off day can't be invoiced   MLNRC this write-off can't be undone
---   MLNRD never through Lira
+--   MLNRD never through Lira                    MLNRE how the client pays can't change here
 
 create function private.patch_once(p_function regprocedure, p_line text, p_new text)
 returns void
@@ -102,7 +103,7 @@ begin
     and v_contract.status in ('active', 'ended')
     and not exists (
       select 1 from public.rate_cards r
-      where r.contract_id = p_contract_id and r.created_at < now()
+      where r.contract_id = p_contract_id and r.created_at is distinct from now()
     )
     and not exists (
       select 1 from public.invoice_lines l
@@ -147,6 +148,93 @@ revoke all on function private.rates_taking_back(uuid, uuid) from public, anon, 
 -- The guard runs as whoever writes; the secret key's writes are refused by it, not by this.
 grant execute on function private.rates_taking_back(uuid, uuid) to service_role;
 
+-- True only while change_client_pay_way rewrites how one contract is charged: its own setting, and the
+-- contract locked and read again: no rate is agreed and none of its work is, or was, on an invoice.
+create function private.pay_way_changing(p_organisation_id uuid, p_contract_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_contract_id is null
+    or coalesce(current_setting('metalira.pay_way_changing', true), '') <> p_contract_id::text then
+    return false;
+  end if;
+  perform 1 from public.contracts c
+  where c.organisation_id = p_organisation_id and c.id = p_contract_id
+  for update;
+  return private.contract_waits_for_rates(p_contract_id)
+    and not private.contract_work_invoiced(p_organisation_id, p_contract_id);
+end;
+$$;
+revoke all on function private.pay_way_changing(uuid, uuid) from public, anon;
+-- The guards run as whoever writes: without the setting it says no before reading anything.
+grant execute on function private.pay_way_changing(uuid, uuid) to authenticated, service_role;
+
+-- Whether any of the contract's own work (a Work Unit, or days charged by the month) was ever on an
+-- invoice, a discarded draft included. Rebilled costs and project stages have their own prices.
+create function private.contract_work_invoiced(p_organisation_id uuid, p_contract_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.invoice_line_sources s
+    where s.organisation_id = p_organisation_id and s.contract_id = p_contract_id
+      and s.kind in ('work_unit', 'fixed_period')
+  )
+$$;
+revoke all on function private.contract_work_invoiced(uuid, uuid) from public, anon, authenticated;
+
+select private.patch_once('private.contracts_before_write()'::regprocedure,
+  '    new.name, new.type, new.start_date, new.billing_frequency,',
+  '    new.name,
+    case when private.pay_way_changing(old.organisation_id, old.id) then old.type else new.type end, -- 13.7
+    new.start_date, new.billing_frequency,');
+select private.patch_once('private.posts_guard()'::regprocedure,
+  '    new.role, new.band, new.unit, new.opened_on, new.created_at, new.created_by',
+  '    new.role, new.band,
+    case when private.pay_way_changing(old.organisation_id, old.contract_id) then old.unit else new.unit end, -- 13.7
+    new.opened_on, new.created_at, new.created_by');
+-- Only the unit, the contract's type and whether it bills; an approval that waited for the change takes
+-- the contract as it is now.
+select private.patch_once('private.work_units_guard()'::regprocedure,
+  '    new.created_at := now();
+    new.cancelled_at := null;',
+  '    if new.kind = ''shift_post'' then -- 13.7
+      declare
+        v_way record;
+      begin
+        -- Waits for a change under way; the read after it sees what was saved.
+        perform 1 from public.contracts c
+        where c.organisation_id = new.organisation_id and c.id = new.contract_id and c.started_without_rates
+        for share;
+        if found then
+          select c.type, p.unit into strict v_way
+          from public.contracts c
+          join public.posts p on p.organisation_id = c.organisation_id and p.id = new.post_id
+          where c.organisation_id = new.organisation_id and c.id = new.contract_id;
+          new.contract_type := v_way.type;
+          new.billable := private.work_unit_billable(v_way.type);
+          new.unit := v_way.unit;
+        end if;
+      end;
+    end if;
+    new.created_at := now();
+    new.cancelled_at := null;');
+select private.patch_once('private.work_units_guard()'::regprocedure,
+  '  if old.kind = ''job'' then',
+  '  if old.kind = ''shift_post'' and old.status = ''approved'' -- 13.7
+    and (to_jsonb(new) - array[''unit'', ''contract_type'', ''billable''])
+      is not distinct from (to_jsonb(old) - array[''unit'', ''contract_type'', ''billable''])
+    and private.pay_way_changing(old.organisation_id, old.contract_id) then
+    return new;
+  end if;
+  if old.kind = ''job'' then');
 select private.patch_once('private.rate_cards_guard()'::regprocedure,
   '  if v_status = ''ended'' then',
   '  if tg_op = ''DELETE'' and private.rates_taking_back(v_org, v_contract) then -- 13.7
@@ -534,9 +622,7 @@ begin
     raise exception 'Your role can''t see what waits for a price.' using errcode = '42501';
   end if;
   perform private.assert_section_on(p_organisation_id, 'billing');
-  if not private.has_role(p_organisation_id, array['owner', 'admin', 'finance', 'ops_manager'])
-    or (private.member_area_hidden(p_organisation_id, private.session_uid(), 'clients')
-      and private.member_area_hidden(p_organisation_id, private.session_uid(), 'unbilled')) then
+  if private.member_area_hidden(p_organisation_id, private.session_uid(), 'unbilled') then
     perform private.assert_area_visible(p_organisation_id, 'clients');
   end if;
   select c.* into v_contract from public.contracts c
@@ -547,6 +633,8 @@ begin
   select jsonb_build_object(
     'started_without_rates', v_contract.started_without_rates,
     'waiting', private.contract_waits_for_rates(p_contract_id),
+    'type', v_contract.type,
+    'work_invoiced', private.contract_work_invoiced(p_organisation_id, p_contract_id),
     'invoiced', exists (
       select 1 from public.invoice_lines l
       join public.rate_cards r on r.organisation_id = l.organisation_id and r.id = l.rate_card_id
@@ -589,81 +677,12 @@ begin
     ), '') || '|' || coalesce((
       select string_agg(r.id::text, ',' order by r.id)
       from public.rate_cards r where r.contract_id = p_contract_id
-    ), '') || '|' || coalesce(v_contract.end_date::text, '')
+    ), '') || '|' || v_contract.type || '|' || coalesce(v_contract.end_date::text, '')
       || '|' || private.org_today(p_organisation_id)::text)
   ) into v_result;
   return v_result;
 end;
 $$;
-
--- What the contract's worked days come to before VAT, up to today, at its rate cards: for the log.
--- The billing engine prices every draft; this is its sum by calendar month.
-create function private.waiting_work_total(p_organisation_id uuid, p_contract_id uuid)
-returns bigint
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  with c as (
-    select c.*, least(c.end_date, private.org_today(p_organisation_id)) as last_day
-    from public.contracts c
-    where c.organisation_id = p_organisation_id and c.id = p_contract_id
-  ),
-  worked as (
-    select l.unit, l.rate_kobo, l.ot_rate_kobo,
-      sum(u.quantity_minutes) as minutes,
-      count(*) filter (where u.quantity_minutes > 0) as days,
-      sum(u.ot_minutes) as ot
-    from c
-    join public.work_units u on u.organisation_id = c.organisation_id and u.contract_id = c.id
-      and u.status = 'approved' and u.billable and u.work_date <= c.last_day
-    join public.posts p on p.organisation_id = u.organisation_id and p.id = u.post_id
-    join public.rate_cards r on r.contract_id = c.id and r.effective_from <= u.work_date
-      and (r.effective_to is null or r.effective_to >= u.work_date)
-    join public.rate_card_lines l on l.rate_card_id = r.id and l.unit = u.unit
-      and private.rate_key_part(l.role) = private.rate_key_part(p.role)
-      and private.rate_key_part(l.band) = private.rate_key_part(p.band)
-    where c.type <> 'fixed_monthly' and not exists (
-      select 1 from private.standing_write_offs(p_organisation_id, p_contract_id) w
-      where (w.post_id is null or w.post_id = u.post_id) and w.days @> u.work_date
-    )
-    group by l.id, l.unit, l.rate_kobo, l.ot_rate_kobo, u.site_id, date_trunc('month', u.work_date)
-  ),
-  monthly as (
-    select l.rate_kobo, lower(d.piece) as first_day, upper(d.piece) - 1 as last_day,
-      extract(day from (date_trunc('month', lower(d.piece)) + interval '1 month - 1 day'))::integer as dim
-    from c
-    join public.rate_cards r on r.contract_id = c.id
-    join public.rate_card_lines l on l.rate_card_id = r.id and l.unit = 'month'
-    cross join lateral generate_series(
-      date_trunc('month', c.go_live_date), date_trunc('month', c.last_day), interval '1 month'
-    ) as m(first)
-    cross join lateral unnest(
-      datemultirange(
-        daterange(m.first::date, (m.first + interval '1 month')::date)
-        * daterange(greatest(c.go_live_date, r.effective_from), least(c.last_day, r.effective_to), '[]')
-      ) - coalesce((
-        select range_agg(w.days) from private.standing_write_offs(p_organisation_id, p_contract_id) w
-        where w.post_id is null
-      ), '{}'::datemultirange)
-    ) as d(piece)
-    where c.type = 'fixed_monthly' and greatest(c.go_live_date, r.effective_from) <= c.last_day
-  )
-  select (coalesce((
-    select sum(
-      case when w.unit = 'hour' then private.billing_div_half_up(w.minutes::numeric * w.rate_kobo, 60)
-        else w.days * w.rate_kobo end
-      + coalesce(private.billing_div_half_up(w.ot::numeric * w.ot_rate_kobo, 60), 0)
-    ) from worked w
-  ), 0) + coalesce((
-    select sum(
-      private.billing_div_half_up(m.rate_kobo::numeric * extract(day from m.last_day)::integer, m.dim)
-      - private.billing_div_half_up(m.rate_kobo::numeric * (extract(day from m.first_day)::integer - 1), m.dim)
-    ) from monthly m
-  ), 0))::bigint
-$$;
-revoke all on function private.waiting_work_total(uuid, uuid) from public, anon, authenticated;
 
 create function private.agree_contract_rates(
   p_organisation_id uuid,
@@ -693,7 +712,6 @@ declare
   v_missing text;
   v_gap record;
   v_written integer := 0;
-  v_total bigint;
 begin
   v_uid := private.require_rate_waiting_role(p_organisation_id, array['owner', 'admin', 'ops_manager'],
     'Your role can''t change rates on this contract.', 'clients');
@@ -761,13 +779,11 @@ begin
       select 1 from jsonb_array_elements(v_version -> 'lines') l
       where not case v_contract.type
         when 'fixed_monthly' then l.value ->> 'unit' = 'month'
-        when 'per_visit' then l.value ->> 'unit' = 'visit'
         else l.value ->> 'unit' in ('shift', 'hour', 'visit') end is true
     ) then
       raise exception 'Give the price the way this contract is charged: %.', case v_contract.type
         when 'fixed_monthly' then 'an amount a month'
-        when 'per_visit' then 'per visit'
-        else 'per shift or per hour' end
+        else 'per shift, hour or visit' end
         using errcode = 'MLNR4';
     end if;
     if v_contract.type <> 'fixed_monthly' then
@@ -792,7 +808,7 @@ begin
             and l.value ->> 'unit' = p.unit
         );
       if v_missing is not null then
-        raise exception 'No price for % from %. Price every post together, or mark its days "Won''t be billed" first.',
+        raise exception 'No price for % from %. Price every post, or close the post and mark its days "Won''t be billed".',
           v_missing, to_char(v_from, 'FMDD Mon YYYY') using errcode = 'MLNR5';
       end if;
     end if;
@@ -803,19 +819,17 @@ begin
   end loop;
   perform set_config('metalira.rates_agreeing', '', true);
 
-  v_total := private.waiting_work_total(p_organisation_id, p_contract_id);
+  -- Counts and dates only: the audit log is read by roles that don't see billing.
   perform private.log_audit_impl(
     p_organisation_id, 'contract.rates_agreed', 'contracts', p_contract_id, null,
     jsonb_build_object(
       'client_id', v_contract.client_id, 'reference', v_contract.reference, 'versions', v_count,
-      'from', v_first, 'worked_up_to', v_today, 'worked_total_kobo_before_vat', v_total::text,
-      'write_offs', v_written
+      'from', v_first, 'worked_up_to', v_today, 'write_offs', v_written
     ),
     null
   );
   return jsonb_build_object(
-    'contract_id', p_contract_id, 'versions', v_count, 'worked_total_kobo', v_total::text,
-    'write_offs', v_written
+    'contract_id', p_contract_id, 'versions', v_count, 'write_offs', v_written
   );
 end;
 $$;
@@ -850,6 +864,49 @@ as $$
 $$;
 revoke all on function private.unsettled_days(uuid, uuid, date, date) from public, anon, authenticated;
 
+-- Each post (or the monthly amount) with a day from p_from to p_to that no agreed price covers: a version
+-- in force whose line has the post's own role, band and unit, or a month line when charged by the month.
+create function private.days_without_price(
+  p_organisation_id uuid, p_contract_id uuid, p_post_id uuid, p_from date, p_to date
+)
+returns table (post_id uuid, label text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.post_id, t.label
+  from (
+    select p.id as post_id, p.role, p.band, p.unit,
+      p.role || case when private.rate_key_part(p.band) = 'standard' then '' else ' · ' || p.band end
+        || ' (' || p.unit || ')' as label,
+      daterange(p.opened_on, p.closed_on, '[]') * daterange(p_from, p_to, '[]') as days
+    from public.posts p
+    join public.contracts c on c.organisation_id = p.organisation_id and c.id = p.contract_id
+    where p.organisation_id = p_organisation_id and p.contract_id = p_contract_id
+      and c.type <> 'fixed_monthly' and (p_post_id is null or p.id = p_post_id)
+      and (p.closed_on is null or p.closed_on >= p.opened_on)
+    union all
+    select null, null, null, 'month', 'the monthly amount',
+      daterange(c.go_live_date, c.end_date, '[]') * daterange(p_from, p_to, '[]')
+    from public.contracts c
+    where c.organisation_id = p_organisation_id and c.id = p_contract_id and c.type = 'fixed_monthly'
+  ) t
+  where not isempty(datemultirange(t.days) - coalesce((
+    select range_agg(daterange(r.effective_from, r.effective_to, '[]'))
+    from public.rate_cards r
+    where r.contract_id = p_contract_id and exists (
+      select 1 from public.rate_card_lines l
+      where l.rate_card_id = r.id and l.unit = t.unit
+        and (t.post_id is null or (
+          private.rate_key_part(l.role) = private.rate_key_part(t.role)
+          and private.rate_key_part(l.band) = private.rate_key_part(t.band)
+        ))
+    )
+  ), '{}'::datemultirange))
+$$;
+revoke all on function private.days_without_price(uuid, uuid, uuid, date, date) from public, anon, authenticated;
+
 -- One write-off, after every check. Owner, super admin or Finance; days with no agreed price only.
 create function private.insert_write_off(
   p_organisation_id uuid,
@@ -876,6 +933,7 @@ begin
     raise exception 'Only an owner, a super admin or Finance marks days as "Won''t be billed".'
       using errcode = '42501';
   end if;
+  perform private.assert_area_visible(p_organisation_id, 'unbilled');
   select c.* into v_contract from public.contracts c
   where c.organisation_id = p_organisation_id and c.id = p_contract_id
   for update;
@@ -958,6 +1016,7 @@ as $$
 declare
   v_uid uuid;
   v_row public.billing_write_offs%rowtype;
+  v_missing text;
   v_reason text;
   v_id uuid;
 begin
@@ -973,16 +1032,16 @@ begin
   if exists (select 1 from public.billing_write_offs u where u.reverses_id = v_row.id) then
     raise exception 'This was already undone.' using errcode = 'MLNRC';
   end if;
-  -- Once rates are agreed, a day put back needs a price: nothing could price it afterwards.
-  if exists (select 1 from public.rate_cards r where r.contract_id = v_row.contract_id)
-    and not isempty(
-      datemultirange(daterange(v_row.from_date, v_row.to_date, '[]')) - coalesce((
-        select range_agg(daterange(r.effective_from, r.effective_to, '[]'))
-        from public.rate_cards r where r.contract_id = v_row.contract_id
-      ), '{}'::datemultirange)
-    ) then
-    raise exception 'The agreed prices start after these days, so they would have none. Take back the rates first.'
-      using errcode = 'MLNRC';
+  -- Once rates are agreed, a day put back needs its own post's price: nothing could give it one afterwards.
+  if exists (select 1 from public.rate_cards r where r.contract_id = v_row.contract_id) then
+    select string_agg(distinct u.label, ', ') into v_missing
+    from private.days_without_price(
+      p_organisation_id, v_row.contract_id, v_row.post_id, v_row.from_date, v_row.to_date
+    ) u;
+    if v_missing is not null then
+      raise exception 'No agreed price covers these days for %, so they would never be billed. Take back the rates and agree them again with that price, or leave the days as they are and add a line by hand to a draft invoice.',
+        v_missing using errcode = 'MLNRC';
+    end if;
   end if;
   v_reason := private.cost_plain_text(p_reason, 3, 500,
     'Give the reason in 3 to 500 characters of plain text, without web addresses or personal numbers.');
@@ -1002,6 +1061,81 @@ begin
 end;
 $$;
 
+-- How the client pays, changed while no rate is agreed: "I don't know yet" is never a dead end. The
+-- contract's type, its posts' unit and its approved Work Units change together; nothing else does, and
+-- workers' pay reads none of the three.
+create function private.change_client_pay_way(
+  p_organisation_id uuid, p_contract_id uuid, p_type text, p_unit text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_contract public.contracts%rowtype;
+  v_units text;
+  v_posts integer;
+  v_work integer;
+begin
+  perform private.require_rate_waiting_role(p_organisation_id, array['owner', 'admin', 'ops_manager'],
+    'Your role can''t change how this client pays.', 'clients');
+  if not coalesce((p_type = 'manned_post' and p_unit in ('shift', 'hour'))
+    or (p_type = 'per_visit' and p_unit = 'visit')
+    or (p_type = 'fixed_monthly' and p_unit = 'shift'), false) then
+    raise exception 'Choose how the client will pay.' using errcode = 'MLNR2';
+  end if;
+  select c.* into v_contract from public.contracts c
+  where c.organisation_id = p_organisation_id and c.id = p_contract_id
+  for update;
+  if v_contract.id is null then
+    raise exception 'That contract wasn''t found.' using errcode = 'P0002';
+  end if;
+  if not private.contract_waits_for_rates(p_contract_id) then
+    raise exception 'How a client pays changes only while no rate is agreed.' using errcode = 'MLNRE';
+  end if;
+  if private.contract_work_invoiced(p_organisation_id, p_contract_id) then
+    raise exception 'Work on this contract has been on an invoice, so how the client pays is kept.'
+      using errcode = 'MLNRE';
+  end if;
+  select string_agg(distinct p.unit, ',' order by p.unit) into v_units
+  from public.posts p
+  where p.organisation_id = p_organisation_id and p.contract_id = p_contract_id;
+  if v_contract.type = p_type and v_units is not distinct from p_unit then
+    raise exception 'This client already pays that way.' using errcode = 'MLNRE';
+  end if;
+  -- A month is charged whole: days taken off one post would silently count again.
+  if p_type = 'fixed_monthly' and exists (
+    select 1 from private.standing_write_offs(p_organisation_id, p_contract_id) w where w.post_id is not null
+  ) then
+    raise exception 'Some days of one post are marked "Won''t be billed". Put them back first: a monthly amount covers every post.'
+      using errcode = 'MLNRE';
+  end if;
+
+  perform set_config('metalira.pay_way_changing', p_contract_id::text, true);
+  update public.contracts c set type = p_type
+  where c.organisation_id = p_organisation_id and c.id = p_contract_id and c.type <> p_type;
+  update public.posts p set unit = p_unit
+  where p.organisation_id = p_organisation_id and p.contract_id = p_contract_id and p.unit <> p_unit;
+  get diagnostics v_posts = row_count;
+  update public.work_units u
+  set unit = p_unit, contract_type = p_type, billable = private.work_unit_billable(p_type)
+  where u.organisation_id = p_organisation_id and u.contract_id = p_contract_id
+    and u.kind = 'shift_post' and u.status = 'approved'
+    and (u.unit, u.contract_type) is distinct from (p_unit, p_type);
+  get diagnostics v_work = row_count;
+  perform set_config('metalira.pay_way_changing', '', true);
+
+  perform private.log_audit_impl(
+    p_organisation_id, 'contract.pay_way_changed', 'contracts', p_contract_id,
+    jsonb_build_object('type', v_contract.type, 'units', v_units),
+    jsonb_build_object('type', p_type, 'unit', p_unit, 'posts', v_posts, 'days', v_work), null
+  );
+  return jsonb_build_object('contract_id', p_contract_id, 'type', p_type, 'unit', p_unit, 'days', v_work);
+end;
+$$;
+
 create function private.take_back_agreed_rates(p_organisation_id uuid, p_contract_id uuid, p_reason text)
 returns jsonb
 language plpgsql
@@ -1012,7 +1146,6 @@ as $$
 declare
   v_contract public.contracts%rowtype;
   v_reason text;
-  v_total bigint;
   v_versions integer;
   v_card uuid;
 begin
@@ -1034,12 +1167,11 @@ begin
     join public.rate_cards r on r.organisation_id = l.organisation_id and r.id = l.rate_card_id
     where l.organisation_id = p_organisation_id and r.contract_id = p_contract_id
   ) then
-    raise exception 'An invoice has used these rates, so they are kept. Correct a posted invoice with a credit note.'
+    raise exception 'An invoice or a draft has used these rates, so they are kept. If the price was too low, add a line by hand to the draft; if it was too high, post it and credit the difference.'
       using errcode = 'MLNR8';
   end if;
   v_reason := private.cost_plain_text(p_reason, 3, 500,
     'Give the reason in 3 to 500 characters of plain text, without web addresses or personal numbers.');
-  v_total := private.waiting_work_total(p_organisation_id, p_contract_id);
   perform set_config('metalira.rates_taking_back', p_contract_id::text, true);
   -- Oldest first: rate_cards_reopen_previous then finds no version before the one removed.
   for v_card in
@@ -1052,7 +1184,7 @@ begin
   perform private.log_audit_impl(
     p_organisation_id, 'contract.rates_taken_back', 'contracts', p_contract_id,
     jsonb_build_object('client_id', v_contract.client_id, 'reference', v_contract.reference,
-      'versions', v_versions, 'worked_total_kobo_before_vat', v_total::text),
+      'versions', v_versions),
     null, v_reason
   );
   return jsonb_build_object('contract_id', p_contract_id, 'versions', v_versions);
@@ -1106,11 +1238,15 @@ begin
       ) as gone,
       exists (
         select 1 from public.rate_cards r
+        join public.rate_card_lines l on l.rate_card_id = r.id and l.unit = u.unit
+          and private.rate_key_part(l.role) = private.rate_key_part(p.role)
+          and private.rate_key_part(l.band) = private.rate_key_part(p.band)
         where r.contract_id = c.id and r.effective_from <= u.work_date
           and (r.effective_to is null or r.effective_to >= u.work_date)
       ) as priced
     from c
     join public.work_units u on u.organisation_id = p_organisation_id and u.contract_id = c.id
+    join public.posts p on p.organisation_id = u.organisation_id and p.id = u.post_id
     where c.type <> 'fixed_monthly' and u.status = 'approved' and u.billable
       and u.work_date between v_from and v_to
     union all
@@ -1121,6 +1257,7 @@ begin
       ),
       exists (
         select 1 from public.rate_cards r
+        join public.rate_card_lines l on l.rate_card_id = r.id and l.unit = 'month'
         where r.contract_id = c.id and r.effective_from <= d.day::date
           and (r.effective_to is null or r.effective_to >= d.day::date)
       )
@@ -1149,6 +1286,7 @@ begin
     'rates_waiting(uuid, uuid)', 'agree_contract_rates(uuid, uuid, jsonb, text, text)',
     'write_off_unpriced_days(uuid, uuid, uuid, date, date, text)',
     'undo_billing_write_off(uuid, uuid, text)', 'take_back_agreed_rates(uuid, uuid, text)',
+    'change_client_pay_way(uuid, uuid, text, text)',
     'unpriced_days(uuid, date, date)'
   ] loop
     execute 'revoke all on function private.' || v_name || ' from public, anon';
@@ -1181,6 +1319,9 @@ as $$ select private.undo_billing_write_off(p_organisation_id, p_write_off_id, p
 create function public.take_back_agreed_rates(p_organisation_id uuid, p_contract_id uuid, p_reason text)
 returns jsonb language sql volatile security invoker set search_path = ''
 as $$ select private.take_back_agreed_rates(p_organisation_id, p_contract_id, p_reason) $$;
+create function public.change_client_pay_way(p_organisation_id uuid, p_contract_id uuid, p_type text, p_unit text)
+returns jsonb language sql volatile security invoker set search_path = ''
+as $$ select private.change_client_pay_way(p_organisation_id, p_contract_id, p_type, p_unit) $$;
 create function public.unpriced_days(p_organisation_id uuid, p_from date, p_to date)
 returns table (
   month date, client_id uuid, contract_id uuid, site_id uuid, waiting_days integer, written_off_days integer
@@ -1196,6 +1337,7 @@ begin
     'rates_waiting(uuid, uuid)', 'agree_contract_rates(uuid, uuid, jsonb, text, text)',
     'write_off_unpriced_days(uuid, uuid, date, date, text, uuid)',
     'undo_billing_write_off(uuid, uuid, text)', 'take_back_agreed_rates(uuid, uuid, text)',
+    'change_client_pay_way(uuid, uuid, text, text)',
     'unpriced_days(uuid, date, date)'
   ] loop
     execute 'revoke all on function public.' || v_name || ' from public, anon';
@@ -1282,7 +1424,7 @@ select private.patch_once('public.log_audit(uuid, text, text, uuid, jsonb, jsonb
   '  -- 12.7, and 12.9''s own; 12.0''s and 12.5''s (12.8, L2)',
   '  or p_action in ( -- 13.7
     ''contract.started_without_rates'', ''contract.rates_agreed'', ''contract.rates_taken_back'',
-    ''billing.days_written_off'', ''billing.days_write_off_undone''
+    ''contract.pay_way_changed'', ''billing.days_written_off'', ''billing.days_write_off_undone''
   )
   -- 12.7, and 12.9''s own; 12.0''s and 12.5''s (12.8, L2)');
 

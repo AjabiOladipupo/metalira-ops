@@ -169,6 +169,19 @@ export type PartRef =
        * as a partial site total does.
        */
       partial: boolean;
+    }
+  | {
+      /**
+       * Slice 13.7: worked days with no agreed price, or that won't be billed. Never an amount.
+       * `calendar`: a contract charged by the month, counted in calendar days.
+       */
+      kind: "unpriced";
+      key: string;
+      waitingDays: number;
+      writtenOffDays: number;
+      calendar: boolean;
+      /** The days are counted on another part; this one only marks the site. */
+      mark: boolean;
     };
 
 export interface MarginPart {
@@ -510,6 +523,67 @@ export function overheadParts(
   return parts;
 }
 
+/** Slice 13.7: days with no agreed price (or that won't be billed) on one contract in a month. */
+export interface UnpricedDaysInput {
+  month: Month;
+  clientId: string;
+  contractId: string;
+  /** Null: charged by the month, for the whole contract; `siteIds` are then its sites. */
+  siteId: string | null;
+  siteIds: readonly string[];
+  waitingDays: number;
+  writtenOffDays: number;
+}
+
+/**
+ * Parts that carry no amount and make the billed figure of their site, client and contract read "No
+ * rate agreed yet" instead of ₦0.00 and a loss. A contract charged by the month marks each of its
+ * sites, and its days count once.
+ */
+export function unpricedParts(rows: readonly UnpricedDaysInput[]): MarginPart[] {
+  return rows.flatMap((r) => {
+    const part = (siteId: string | null, mark: boolean): MarginPart => ({
+      month: r.month,
+      measure: "revenue",
+      siteId,
+      contractId: r.contractId,
+      clientId: r.clientId,
+      amountKobo: 0n,
+      estimate: false,
+      ref: {
+        kind: "unpriced",
+        key: `u|${r.month}|${r.contractId}|${siteId ?? "-"}`,
+        waitingDays: r.waitingDays,
+        writtenOffDays: r.writtenOffDays,
+        calendar: r.siteId === null,
+        mark,
+      },
+    });
+    if (r.siteId !== null) return [part(r.siteId, false)];
+    const [first, ...rest] = r.siteIds;
+    return [part(first ?? null, false), ...rest.map((id) => part(id, true))];
+  });
+}
+
+/** How many days have no agreed price, at how many sites, and how many won't be billed. */
+export function unpricedDaysOf(parts: readonly MarginPart[]): {
+  waitingDays: number;
+  sites: number;
+  writtenOffDays: number;
+} {
+  let waitingDays = 0;
+  let writtenOffDays = 0;
+  const sites = new Set<string>();
+  for (const { ref, siteId } of parts) {
+    if (ref.kind !== "unpriced") continue;
+    if (ref.waitingDays > 0 && siteId) sites.add(siteId);
+    if (ref.mark) continue;
+    waitingDays += ref.waitingDays;
+    writtenOffDays += ref.writtenOffDays;
+  }
+  return { waitingDays, sites: sites.size, writtenOffDays };
+}
+
 // ---------------------------------------------------------------------------
 // Contract and client of each part
 // ---------------------------------------------------------------------------
@@ -561,6 +635,8 @@ export interface Figure {
   estimate: boolean;
   /** True when it holds approved days only and the reader can't see if more wait (pay-state.ts). */
   approvedOnly?: boolean;
+  /** Slice 13.7: not shown because some of its days have no agreed price yet ("No rate agreed yet"). */
+  noRate?: boolean;
   /** How many lines are behind it. */
   lines: number;
 }
@@ -586,8 +662,19 @@ export function keyOf(part: MarginPart, view: MarginView): string {
   }
 }
 
-function figureOf(parts: readonly MarginPart[], hidden: boolean): Figure {
+function figureOf(all: readonly MarginPart[], hidden: boolean, oneRow: boolean): Figure {
+  const parts = all.filter((p) => p.ref.kind !== "unpriced");
   const estimate = parts.some((p) => p.estimate);
+  // Slice 13.7: a site, client or contract with a day no price covers has no billed figure yet. The
+  // whole company's keeps its sum; its page says how many days are left out.
+  if (
+    oneRow &&
+    !hidden &&
+    all.some((p) => p.ref.kind === "unpriced" && p.ref.waitingDays > 0) &&
+    parts.every((p) => p.amountKobo !== null)
+  ) {
+    return { kobo: null, estimate, lines: parts.length, noRate: true };
+  }
   if (hidden || parts.some((p) => p.amountKobo === null)) {
     return { kobo: null, estimate, lines: parts.length };
   }
@@ -600,6 +687,9 @@ function figureOf(parts: readonly MarginPart[], hidden: boolean): Figure {
 
 function minus(a: Figure, ...bs: Figure[]): Figure {
   const estimate = a.estimate || bs.some((b) => b.estimate);
+  if (a.noRate && bs.every((b) => b.kobo !== null)) {
+    return { kobo: null, estimate, lines: 0, noRate: true };
+  }
   if (a.kobo === null || bs.some((b) => b.kobo === null)) return { kobo: null, estimate, lines: 0 };
   return {
     kobo: bs.reduce((acc, b) => acc - (b.kobo ?? 0n), a.kobo),
@@ -608,11 +698,15 @@ function minus(a: Figure, ...bs: Figure[]): Figure {
   };
 }
 
-/** The figures and the three margins of a set of parts. */
+/**
+ * The figures and the three margins of a set of parts. `oneRow`: they are one site's, client's or
+ * contract's, not a whole month's, so a day with no agreed price leaves no billed figure (13.7).
+ */
 export function marginRow(
   key: string,
   parts: readonly MarginPart[],
   hidden: ReadonlySet<Measure> = new Set(),
+  oneRow = false,
 ): MarginRow {
   const figures = Object.fromEntries(
     MARGIN_MEASURES.map((m) => [
@@ -620,6 +714,7 @@ export function marginRow(
       figureOf(
         parts.filter((p) => p.measure === m),
         hidden.has(m),
+        oneRow,
       ),
     ]),
   ) as Record<Measure, Figure>;
@@ -647,7 +742,7 @@ export function summarise(
   }
   return [...groups.entries()]
     .sort(([a], [b]) => (a === NONE ? 1 : b === NONE ? -1 : a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, list]) => marginRow(key, list, hidden));
+    .map(([key, list]) => marginRow(key, list, hidden, view !== "month"));
 }
 
 /** The parts behind one row of a view in one month (or every month for the month view). */
@@ -681,7 +776,7 @@ export function sitePnl(
   month: Month,
   hidden: ReadonlySet<Measure> = new Set(),
 ): SitePnl {
-  const row = marginRow(siteId, partsFor(parts, "site", siteId, month), hidden);
+  const row = marginRow(siteId, partsFor(parts, "site", siteId, month), hidden, true);
   return {
     siteId,
     month,

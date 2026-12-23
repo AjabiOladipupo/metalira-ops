@@ -418,7 +418,7 @@ function Detail({
 }
 
 const figure = (f: Figure, text: (f: Figure) => string = figureText) => {
-  if (f.kobo === null) return NOT_SHOWN.toLowerCase();
+  if (f.kobo === null) return f.noRate ? figureText(f).toLowerCase() : NOT_SHOWN.toLowerCase();
   if (noWagesYet(f)) return text(f).toLowerCase();
   return `${text(f)}${f.estimate ? " (estimate)" : ""}`;
 };

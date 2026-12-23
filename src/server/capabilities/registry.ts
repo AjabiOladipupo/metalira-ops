@@ -6486,7 +6486,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "unbilled.summary",
     description:
-      "Totals the work not yet billed up to a day by client, with invoices to create and held-out units.",
+      "Totals the work not yet billed up to a day by client, with invoices to create and held-out units, and the days with no rate agreed yet (days only, never an amount).",
     kind: "read",
     audience: "manager",
     roles: UNBILLED_READERS,

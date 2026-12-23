@@ -8,6 +8,7 @@ import {
   NONE,
   marginRow,
   summarise,
+  unpricedDaysOf,
   type Figure,
   type MarginPart,
   type MarginRow,
@@ -110,6 +111,8 @@ export interface Overview {
   losingSites: string[];
   /** Sites whose result is not shown although the role sees every kind of figure. */
   unknownSites: number;
+  /** Slice 13.7: days with no agreed price in what is shown, their sites, and days that won't be billed. */
+  unpriced: { waitingDays: number; sites: number; writtenOffDays: number };
   /** What a filter leaves out for want of a site or client; null with no filter or nothing. */
   leftOut: MoneyRow | null;
   /** The same for each month of the trend that leaves something out. */
@@ -135,9 +138,11 @@ export function buildOverview(input: {
   const at = (m: Month) => parts.filter((p) => p.month === m);
   const monthParts = at(month);
   const marked = (row: MarginRow, m: Month) => markPay(row, pay.get(m));
-  const total = marked(marginRow(month, monthParts, hidden), month);
+  // With a filter the total is one site's or one client's.
+  const oneRow = filter.siteId !== null || filter.clientId !== null;
+  const total = marked(marginRow(month, monthParts, hidden, oneRow), month);
   const rows = summarise(monthParts, view, hidden).map((r) => marked(r, month));
-  const trend = months.map((m) => marked(marginRow(m, at(m), hidden), m));
+  const trend = months.map((m) => marked(marginRow(m, at(m), hidden, oneRow), m));
   const sites = summarise(monthParts, "site", hidden).filter((r) => r.key !== NONE);
   const left = notTied(input.parts, filter);
   const leftOutOf = (m: Month, key: string) => {
@@ -155,7 +160,11 @@ export function buildOverview(input: {
       .filter((r) => r.trueMargin.kobo !== null && r.trueMargin.kobo < 0n)
       .sort((a, b) => ((a.trueMargin.kobo ?? 0n) < (b.trueMargin.kobo ?? 0n) ? -1 : 1))
       .map((r) => r.key),
-    unknownSites: hidden.size > 0 ? 0 : sites.filter((r) => r.trueMargin.kobo === null).length,
+    unknownSites:
+      hidden.size > 0
+        ? 0
+        : sites.filter((r) => r.trueMargin.kobo === null && !r.trueMargin.noRate).length,
+    unpriced: unpricedDaysOf(monthParts),
     leftOut: leftOutOf(month, NONE),
     trendLeftOut: months.flatMap((m) => leftOutOf(m, m) ?? []),
     pay: pay.get(month),
@@ -228,7 +237,7 @@ export function overviewSentence(input: {
   const where = siteName ? ` at ${siteName}` : clientName ? ` from ${clientName}` : "";
   const when = `${where} in ${monthLabel(overview.month)}`;
   const money = [total.billed, total.wages, total.other];
-  if (hidden.size === 0 && money.every((f) => f.lines === 0)) {
+  if (hidden.size === 0 && money.every((f) => f.lines === 0) && !total.billed.noRate) {
     return `Nothing billed, paid or spent${when} yet.`;
   }
   const result = (kobo: Kobo) =>
@@ -247,7 +256,13 @@ export function overviewSentence(input: {
         ? ", counting approved days only"
         : "";
   const why = payReason(overview.pay) ?? "Some pay isn't released yet.";
-  if (total.leftOver.kobo !== null) {
+  const { waitingDays, sites: waitingSites } = overview.unpriced;
+  const days = `${waitingDays.toLocaleString("en-NG")} ${waitingDays === 1 ? "day" : "days"}`;
+  if (total.billed.noRate) {
+    out.push(
+      `No rate agreed yet for ${days}${when}, so what is billed and left over can't be worked out.`,
+    );
+  } else if (total.leftOver.kobo !== null) {
     out.push(
       `${estimate(total.leftOver)} ${result(total.leftOver.kobo)}${when}${basis(total.leftOver)}.`,
     );
@@ -265,6 +280,11 @@ export function overviewSentence(input: {
     );
   } else {
     out.push(`What is left over${when} isn't shown: your role doesn't see invoices.`);
+  }
+  if (waitingDays > 0 && !total.billed.noRate && total.billed.kobo !== null) {
+    out.push(
+      `${days}${waitingSites > 0 ? ` at ${waitingSites} ${say(waitingSites === 1 ? "{site}" : "{sites}")}` : ""} ${waitingDays === 1 ? "has" : "have"} no rate agreed yet, so this isn't final.`,
+    );
   }
   if (!siteName) {
     const n = overview.losingSites.length;

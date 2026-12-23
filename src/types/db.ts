@@ -6981,6 +6981,9 @@ isOneToOne: false
 "certificate_readable_workers":
 { Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: string[]
                            },
+"change_client_pay_way":
+{ Args: { "p_contract_id": string,"p_organisation_id": string,"p_type": string,"p_unit": string }; Returns: Json
+                           },
 "change_member_role":
 { Args: { "p_custom_role_id"?: string,"p_membership_id": string,"p_organisation_id": string,"p_role": Database["public"]['Enums']["membership_role"] }; Returns: {
               "member_email": string,"member_name": string,"member_user_id": string,"new_role": Database["public"]['Enums']["membership_role"],"old_role": Database["public"]['Enums']["membership_role"]

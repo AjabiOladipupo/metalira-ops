@@ -18,7 +18,9 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { previewAgreedRates, waitingForRates } from "@/lib/billing/waiting-rates";
+import { accessFromRole } from "@/lib/access";
 import { addDays, lagosToday } from "@/lib/dates";
+import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { loadUnbilledQueue, parseUnbilledInputs } from "@/server/business/invoicing/unbilled";
 import {
@@ -26,7 +28,9 @@ import {
   loadAgreedPreview,
   loadRatesWaiting,
   loadWaitingForRates,
+  previewAgreeSpec,
 } from "@/server/business/rates-waiting";
+import { logCostSpec, seedCostCategoriesSpec } from "@/server/revenue/costs";
 import { runMutation } from "@/server/identity/mutate";
 import type { Json } from "@/types/db";
 
@@ -85,7 +89,14 @@ function rota(overrides: Record<string, unknown> = {}): Json {
     unit: "shift",
     start_date: today,
     posts: [
-      { role: "Guard", band: "", days: [1, 2, 3, 4, 5, 6, 7], start: "06:00", end: "18:00", count: 2 },
+      {
+        role: "Guard",
+        band: "",
+        days: [1, 2, 3, 4, 5, 6, 7],
+        start: "06:00",
+        end: "18:00",
+        count: 2,
+      },
     ],
     ...overrides,
   } as Json;
@@ -113,10 +124,10 @@ async function started(overrides: Record<string, unknown> = {}): Promise<Setup> 
   expect(error).toBeNull();
   const contractId = (data as { contract_id: string }).contract_id;
   await inReplica(async () => {
-    await db.query(
-      "update public.contracts set start_date = $2, go_live_date = $2 where id = $1",
-      [contractId, FROM],
-    );
+    await db.query("update public.contracts set start_date = $2, go_live_date = $2 where id = $1", [
+      contractId,
+      FROM,
+    ]);
     await db.query("update public.posts set opened_on = $2 where contract_id = $1", [
       contractId,
       FROM,
@@ -226,7 +237,13 @@ async function agree(
   });
 }
 
-function writeOff(contractId: string, from: string, to: string, by = finance.client, post?: string) {
+function writeOff(
+  contractId: string,
+  from: string,
+  to: string,
+  by = finance.client,
+  post?: string,
+) {
   return by.rpc("write_off_unpriced_days", {
     p_organisation_id: owner.orgId,
     p_contract_id: contractId,
@@ -443,12 +460,11 @@ describe("agreeing", () => {
       totalKobo: 85_140_000n,
       gap: null,
     });
-    const saved = await runMutation(ctxOf(ops, "ops_manager"), agreeRatesSpec, {
+    await runMutation(ctxOf(ops, "ops_manager"), agreeRatesSpec, {
       contractId: s.contractId,
       versions: JSON.stringify(versions),
       expected: shown.digest,
     });
-    expect(saved.workedTotalKobo).toBe("79200000");
 
     const twin = await pricedUpFront("manned_post", TWO_PRICES);
     await work(twin, "2026-10-01", "2026-10-31", { perDay: 2 });
@@ -456,16 +472,14 @@ describe("agreeing", () => {
     expect(after).toEqual(await queueOf(twin.contractId));
     expect(after.lines.map((l) => l[3])).toEqual([36_000_000n, 43_200_000n]);
 
-    // The owner's log has the total.
+    // The log has counts and dates, never an amount: roles that don't see billing read it.
     const log = await db.query(
       "select after from public.audit_log where entity_id = $1 and action = 'contract.rates_agreed'",
       [s.contractId],
     );
     expect(log.rows).toHaveLength(1);
-    expect(log.rows[0].after).toMatchObject({
-      worked_total_kobo_before_vat: "79200000",
-      versions: 2,
-    });
+    expect(log.rows[0].after).toMatchObject({ versions: 2, from: FROM });
+    expect(JSON.stringify(log.rows[0].after)).not.toMatch(/kobo|79200000|1200000/);
 
     // Posting still insists on somebody to send it to, then posts what was shown.
     await db.query(
@@ -519,17 +533,13 @@ describe("agreeing", () => {
       (w) => w.contractId === s.contractId,
     );
     expect(waiting).toMatchObject({ monthly: true, oldest: FROM });
-    const { data, error } = await agree(s.contractId, monthly);
+    const { error } = await agree(s.contractId, monthly);
     expect(error).toBeNull();
     const twin = await pricedUpFront("fixed_monthly", monthly);
     const mine = await queueOf(s.contractId);
     expect(mine.gaps).toEqual([]);
     expect(mine.lines.length).toBeGreaterThan(2);
     expect(mine).toEqual(await queueOf(twin.contractId));
-    // The log's sum is the engine's.
-    expect((data as { worked_total_kobo: string }).worked_total_kobo).toBe(
-      mine.subtotal.toString(),
-    );
   });
 
   it("counts hours and overtime as the engine does, with and without an overtime price", async () => {
@@ -539,13 +549,10 @@ describe("agreeing", () => {
       const price = [
         { effective_from: FROM, lines: [line("275001", { unit: "hour", ot_rate_kobo: ot })] },
       ];
-      const { data, error } = await agree(s.contractId, price);
-      expect(error).toBeNull();
+      expect((await agree(s.contractId, price)).error).toBeNull();
       const queue = await queueOf(s.contractId);
-      expect((data as { worked_total_kobo: string }).worked_total_kobo).toBe(
-        queue.subtotal.toString(),
-      );
-      expect(queue.lines).toHaveLength(ot ? 2 : 1);
+      // 9 × 487 minutes at ₦2,750.01 an hour, rounded once; 9 × 37 minutes at ₦1,875.
+      expect(queue.lines.map((l) => l[3])).toEqual(ot ? [20_088_823n, 1_040_625n] : [20_088_823n]);
     }
   });
 
@@ -569,7 +576,10 @@ describe("agreeing", () => {
     expect((await agree(s.contractId, late, { reason: "Free trial" })).error?.code).toBe("42501");
     for (const bad of [
       [{ effective_from: FROM, lines: [...both, line("1", { unit: "month", role: "Office" })] }],
-      [{ effective_from: FROM, lines: both }, { effective_from: FROM, lines: both }],
+      [
+        { effective_from: FROM, lines: both },
+        { effective_from: FROM, lines: both },
+      ],
       [{ effective_from: "2026-09-30", lines: both }],
       [],
     ]) {
@@ -584,7 +594,7 @@ describe("agreeing", () => {
     // The owner settles both in one go, and the days before stay off invoices.
     const done = await agree(s.contractId, late, { by: owner.client, reason: "Free trial" });
     expect(done.error).toBeNull();
-    expect(done.data).toMatchObject({ write_offs: 2, worked_total_kobo: "0" });
+    expect(done.data).toMatchObject({ write_offs: 2 });
     expect(await queueOf(s.contractId)).toMatchObject({ held: 0, lines: [] });
   });
 
@@ -666,21 +676,17 @@ describe("the opening in the rate card guard", () => {
 
     // No setting: the secret key, the database owner and the app's own functions.
     expect(await tryWrite({}, INSERT, [owner.orgId, waiting.contractId, PAST])).toBe("MLRC2");
-    const direct = await admin
-      .from("rate_cards")
-      .insert({
-        organisation_id: owner.orgId,
-        contract_id: waiting.contractId,
-        effective_from: PAST,
-      });
+    const direct = await admin.from("rate_cards").insert({
+      organisation_id: owner.orgId,
+      contract_id: waiting.contractId,
+      effective_from: PAST,
+    });
     expect(direct.error?.code).toBe("MLRC2");
-    const signedIn = await owner.client
-      .from("rate_cards")
-      .insert({
-        organisation_id: owner.orgId,
-        contract_id: waiting.contractId,
-        effective_from: PAST,
-      });
+    const signedIn = await owner.client.from("rate_cards").insert({
+      organisation_id: owner.orgId,
+      contract_id: waiting.contractId,
+      effective_from: PAST,
+    });
     expect(signedIn.error?.code).toBe("42501");
     for (const fn of ["save_draft_rate_card", "add_rate_card_version"] as const) {
       const { error } = await ops.client.rpc(fn, {
@@ -754,12 +760,14 @@ describe("the opening in the rate card guard", () => {
       activate_contract: 5,
       add_post: 1,
       billing_waiting_items: 3,
-      contracts_before_write: 2,
+      contracts_before_write: 3,
       invoice_draft_inputs: 2,
       log_audit: 1,
+      posts_guard: 1,
       rate_card_lines_guard: 1,
       rate_cards_guard: 3,
       unbilled_inputs: 3,
+      work_units_guard: 2,
     });
     // The functions that write money are as they were.
     const money = await db.query(
@@ -790,20 +798,22 @@ describe("the opening in the rate card guard", () => {
     const { rows } = await db.query<{ name: string; def: string }>(
       `select p.proname as name, pg_get_functiondef(p.oid) as def from pg_proc p
        where p.pronamespace = 'private'::regnamespace
-         and pg_get_functiondef(p.oid) ~ 'set_config\\(''metalira\\.(rates_|start_without)'`,
+         and pg_get_functiondef(p.oid) ~ 'set_config\\(''metalira\\.(rates_|start_without|pay_way)'`,
     );
     // Only their own functions set them, and each clears its own.
     expect(rows.map((r) => r.name).sort()).toEqual([
       "agree_contract_rates",
+      "change_client_pay_way",
       "start_contract_without_rates",
       "take_back_agreed_rates",
     ]);
-    for (const r of rows) expect(r.def, r.name).toMatch(/set_config\('metalira\.[a-z_]+', '', true\)/);
+    for (const r of rows)
+      expect(r.def, r.name).toMatch(/set_config\('metalira\.[a-z_]+', '', true\)/);
   });
 });
 
 describe("taking back", () => {
-  it("puts the days back to waiting, keeps the old total in the log, and they can be agreed again", async () => {
+  it("puts the days back to waiting, keeps the reason in the log, and they can be agreed again", async () => {
     const s = await started();
     await work(s, "2026-10-14", "2026-10-17");
     expect((await agree(s.contractId, TWO_PRICES)).error).toBeNull();
@@ -828,7 +838,7 @@ describe("taking back", () => {
     );
     expect(rows[0]).toMatchObject({
       reason: "Wrong price typed",
-      before: { worked_total_kobo_before_vat: "5100000", versions: 2 },
+      before: { versions: 2 },
     });
     expect((await agree(s.contractId, [TWO_PRICES[0]])).error).toBeNull();
     expect((await queueOf(s.contractId)).subtotal).toBe(4_800_000n);
@@ -950,6 +960,453 @@ describe("won't be billed", () => {
   });
 });
 
+/** How the client pays, changed while nothing is agreed. */
+function payWay(contractId: string, type: string, unit: string, by = ops.client) {
+  return by.rpc("change_client_pay_way", {
+    p_organisation_id: owner.orgId,
+    p_contract_id: contractId,
+    p_type: type,
+    p_unit: unit,
+  });
+}
+
+describe("changing how the client pays", () => {
+  it("turns waiting days into the other kind, to the kobo as if it had started that way", async () => {
+    // "I don't know yet" is a month; the client then agrees a price per shift.
+    const s = await started({ type: "fixed_monthly", unit: "shift" });
+    await work(s, "2026-10-01", "2026-10-31", { perDay: 2 });
+    expect((await queueOf(s.contractId)).lines).toEqual([]);
+    const wrong = await agree(s.contractId, TWO_PRICES);
+    expect(wrong.error?.code).toBe("MLNR4");
+    const { data, error } = await payWay(s.contractId, "manned_post", "shift");
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ days: 62 });
+    const stored = await db.query(
+      `select distinct unit, contract_type, billable from public.work_units where contract_id = $1`,
+      [s.contractId],
+    );
+    expect(stored.rows).toEqual([{ unit: "shift", contract_type: "manned_post", billable: true }]);
+    expect((await agree(s.contractId, TWO_PRICES)).error).toBeNull();
+    const twin = await pricedUpFront("manned_post", TWO_PRICES);
+    await work(twin, "2026-10-01", "2026-10-31", { perDay: 2 });
+    const after = await queueOf(s.contractId);
+    expect(after).toEqual(await queueOf(twin.contractId));
+    expect(after).toMatchObject({ subtotal: 79_200_000n, vat: 5_940_000n, total: 85_140_000n });
+
+    // And from a shift to an hour to a month.
+    const back = await started();
+    await work(back, "2026-10-01", "2026-10-31");
+    expect((await payWay(back.contractId, "manned_post", "hour")).error).toBeNull();
+    expect((await payWay(back.contractId, "fixed_monthly", "shift")).error).toBeNull();
+    const month = [{ effective_from: FROM, lines: [line("50000000", { unit: "month" })] }];
+    expect((await agree(back.contractId, month)).error).toBeNull();
+    const monthTwin = await pricedUpFront("fixed_monthly", month);
+    expect(await queueOf(back.contractId)).toEqual(await queueOf(monthTwin.contractId));
+
+    const log = await db.query(
+      "select before, after from public.audit_log where entity_id = $1 and action = 'contract.pay_way_changed'",
+      [s.contractId],
+    );
+    expect(log.rows[0]).toMatchObject({
+      before: { type: "fixed_monthly" },
+      after: { type: "manned_post", unit: "shift", days: 62 },
+    });
+  });
+
+  it("changes nothing of a cancelled day, another contract or another column", async () => {
+    const s = await started({ type: "fixed_monthly", unit: "shift" });
+    const next = await started({ type: "fixed_monthly", unit: "shift" });
+    for (const c of [s, next]) await work(c, "2026-10-01", "2026-10-03");
+    await inReplica(async () => {
+      // Cancelled history, as reopening a day leaves it.
+      await db.query("alter table public.work_units disable trigger work_units_guard");
+      await db.query(
+        `update public.work_units set status = 'cancelled', cancelled_at = now(),
+           cancelled_by_decision_id = gen_random_uuid() where contract_id = $1 and work_date = $2`,
+        [s.contractId, FROM],
+      );
+      await db.query("alter table public.work_units enable trigger work_units_guard");
+    });
+    const rows = async (id: string) =>
+      (
+        await db.query(
+          `select to_jsonb(u) - '{unit,contract_type,billable}'::text[] as rest,
+             u.unit, u.contract_type, u.billable, u.status
+           from public.work_units u where contract_id = $1 order by id`,
+          [id],
+        )
+      ).rows;
+    const [mine, theirs] = [await rows(s.contractId), await rows(next.contractId)];
+    expect((await payWay(s.contractId, "manned_post", "hour")).error).toBeNull();
+    const now = await rows(s.contractId);
+    expect(now.map((r) => r.rest)).toEqual(mine.map((r) => r.rest));
+    expect(now.filter((r) => r.status === "cancelled").map((r) => r.unit)).toEqual(["shift"]);
+    expect(now.filter((r) => r.status === "approved").map((r) => r.unit)).toEqual(["hour", "hour"]);
+    expect(await rows(next.contractId)).toEqual(theirs);
+  });
+
+  it("is refused once a price is agreed, by any other route, role or a bad choice", async () => {
+    const s = await started({ type: "fixed_monthly", unit: "shift" });
+    await work(s, "2026-10-01", "2026-10-02");
+    for (const by of [finance, hr, lineManager, other]) {
+      expect((await payWay(s.contractId, "manned_post", "shift", by.client)).error?.code).toBe(
+        "42501",
+      );
+    }
+    const card = await payWay(s.contractId, "manned_post", "shift").setHeader(
+      "x-metalira-lira-card",
+      "1",
+    );
+    expect(card.error?.code).toBe("MLNRD");
+    expect((await payWay(s.contractId, "per_job", "job")).error?.code).toBe("MLNR2");
+    expect((await payWay(s.contractId, "manned_post", "visit")).error?.code).toBe("MLNR2");
+    expect((await payWay(s.contractId, "fixed_monthly", "shift")).error?.code).toBe("MLNRE");
+    // The guards alone, without the function: the contract, its posts and its days.
+    const tries: [string, string][] = [
+      ["update public.contracts set type = 'manned_post' where id = $1", "MLCO1"],
+      ["update public.posts set unit = 'hour' where contract_id = $1", "MLPO1"],
+      [
+        "update public.work_units set billable = true, contract_type = 'manned_post' where contract_id = $1",
+        "MLTA0",
+      ],
+    ];
+    for (const [sql, code] of tries) {
+      await expect(db.query(sql, [s.contractId]), sql).rejects.toMatchObject({ code });
+    }
+    const ordinary = await pricedUpFront("manned_post", TWO_PRICES);
+    await work(ordinary, "2026-10-01", "2026-10-02");
+    for (const [sql, code] of [
+      ["update public.contracts set type = 'fixed_monthly' where id = $1", "MLCO1"],
+      ["update public.posts set unit = 'hour' where contract_id = $1", "MLPO1"],
+      ["update public.work_units set unit = 'hour' where contract_id = $1", "MLTA0"],
+    ] as const) {
+      await db.query("begin");
+      try {
+        // Its own setting opens nothing on a contract with rates.
+        await db.query("select set_config('metalira.pay_way_changing', $1, true)", [
+          ordinary.contractId,
+        ]);
+        await expect(db.query(sql, [ordinary.contractId]), sql).rejects.toMatchObject({ code });
+      } finally {
+        await db.query("rollback");
+      }
+    }
+    // Even with the setting on, a day's minutes, date and person never change.
+    await db.query("begin");
+    try {
+      await db.query("select set_config('metalira.pay_way_changing', $1, true)", [s.contractId]);
+      await expect(
+        db.query(
+          "update public.work_units set quantity_minutes = 1, unit = 'hour' where contract_id = $1",
+          [s.contractId],
+        ),
+      ).rejects.toMatchObject({ code: "MLTA0" });
+    } finally {
+      await db.query("rollback");
+    }
+    expect((await payWay(ordinary.contractId, "fixed_monthly", "shift")).error?.code).toBe("MLNRE");
+    // Days taken off one post don't fit a monthly amount.
+    const oneOff = await started();
+    expect(
+      (await writeOff(oneOff.contractId, FROM, FROM, finance.client, oneOff.posts[0]!.id)).error,
+    ).toBeNull();
+    expect((await payWay(oneOff.contractId, "fixed_monthly", "shift")).error?.code).toBe("MLNRE");
+  });
+
+  it("gives a day approved while it changes the new kind", async () => {
+    const s = await started({ type: "fixed_monthly", unit: "shift" });
+    const second = await pgClient();
+    try {
+      await db.query("begin");
+      await db.query("select set_config('metalira.pay_way_changing', $1, true)", [s.contractId]);
+      await db.query("update public.contracts set type = 'manned_post' where id = $1", [
+        s.contractId,
+      ]);
+      await db.query("update public.posts set unit = 'hour' where contract_id = $1", [
+        s.contractId,
+      ]);
+      // An approval that read the contract before the change: it waits, then takes the new kind.
+      await second.query("begin");
+      await second.query("alter table public.work_units enable always trigger work_units_guard");
+      await second.query("set local session_replication_role = replica");
+      let done = false;
+      const approval = second
+        .query<{ unit: string; contract_type: string; billable: boolean }>(
+          `insert into public.work_units (
+             organisation_id, contract_id, site_id, post_id, shift_id, timesheet_line_id, worker_id,
+             kind, work_date, unit, quantity_minutes, ot_minutes, contract_type, billable,
+             approved_decision_id
+           ) values ($1, $2, $3, $4, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+             'shift_post', $5, 'shift', 720, 0, 'fixed_monthly', false, gen_random_uuid())
+           returning unit, contract_type, billable`,
+          [owner.orgId, s.contractId, siteId, s.posts[0]!.id, FROM],
+        )
+        .then((r) => {
+          done = true;
+          return r.rows[0];
+        });
+      await db.query("select pg_sleep(0.3)");
+      expect(done).toBe(false);
+      await db.query("commit");
+      expect(await approval).toEqual({
+        unit: "hour",
+        contract_type: "manned_post",
+        billable: true,
+      });
+    } finally {
+      await second.query("rollback");
+      await second.end();
+    }
+  });
+
+  it("leaves what payroll reads the same, as agreeing does", async () => {
+    const s = await started({ type: "fixed_monthly", unit: "shift" });
+    const { data: worker, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: owner.orgId,
+        staff_id: `RF-${randomUUID().slice(0, 6)}`,
+        first_name: "Musa",
+        last_name: "Rota",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+        tax_state: "Lagos",
+      })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const rate = await admin.from("pay_rates").insert({
+      organisation_id: owner.orgId,
+      worker_id: worker!.id,
+      effective_from: "2025-01-06",
+      pay_type: "daily",
+      daily_rate_kobo: 700_000,
+    } as never);
+    expect(rate.error).toBeNull();
+    // An approved day on the contract's own post, with overtime, as an approval leaves it.
+    await inReplica(async () => {
+      const [line, unit, sheet, shift, assignment] = Array.from({ length: 5 }, () => randomUUID());
+      await db.query(
+        `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
+         values ($1, $2, $3, '2026-10-20', '2026-11-19')`,
+        [sheet, owner.orgId, worker!.id],
+      );
+      await db.query(
+        `insert into public.work_units (id, organisation_id, contract_id, site_id, post_id, shift_id,
+           timesheet_line_id, worker_id, kind, work_date, unit, quantity_minutes, ot_minutes,
+           contract_type, billable, approved_decision_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 'shift_post', '2026-10-27', 'shift', 720, 60,
+           'fixed_monthly', false, gen_random_uuid())`,
+        [unit, owner.orgId, s.contractId, siteId, s.posts[0]!.id, shift, line, worker!.id],
+      );
+      await db.query(
+        `insert into public.timesheet_lines (id, organisation_id, timesheet_id, worker_id, work_date,
+           shift_assignment_id, shift_id, post_id, site_id, scheduled_minutes, worked_minutes,
+           ot_minutes, status, work_unit_id)
+         values ($1, $2, $3, $4, '2026-10-27', $5, $6, $7, $8, 720, 720, 60, 'approved', $9)`,
+        [line, owner.orgId, sheet, worker!.id, assignment, shift, s.posts[0]!.id, siteId, unit],
+      );
+    });
+    const inputs = async () => {
+      const { data, error: readError } = await owner.client.rpc("payroll_run_inputs", {
+        p_organisation_id: owner.orgId,
+        p_period_start: "2026-10-20",
+        p_run_id: null as unknown as string,
+        p_worker_ids: [worker!.id],
+      });
+      expect(readError).toBeNull();
+      return data;
+    };
+    const before = await inputs();
+    expect(JSON.stringify(before)).toContain("2026-10-27");
+    expect((await payWay(s.contractId, "manned_post", "shift")).error).toBeNull();
+    expect(await inputs()).toEqual(before);
+    expect((await agree(s.contractId, TWO_PRICES)).error).toBeNull();
+    expect(await inputs()).toEqual(before);
+  });
+});
+
+describe("beside the rest of billing", () => {
+  /** Drafts and posts one contract's October work, and gives back the invoice. */
+  async function invoiced(contractId: string): Promise<{ id: string; total: string }> {
+    await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
+      upTo: "2026-10-31",
+      clientIds: clientId,
+    });
+    const { rows } = await db.query<{ id: string; sha: string; total: string }>(
+      `select id::text, inputs_sha256 as sha, total_kobo::text as total from public.invoices
+       where contract_id = $1 and lifecycle = 'draft'`,
+      [contractId],
+    );
+    expect(rows).toHaveLength(1);
+    await runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
+      invoiceId: rows[0]!.id,
+      expectedSha: rows[0]!.sha,
+      issueDate: today,
+    });
+    return { id: rows[0]!.id, total: rows[0]!.total };
+  }
+
+  it("a rebilled cost invoiced first doesn't block the price, or how the client pays", async () => {
+    const s = await started({ type: "fixed_monthly", unit: "shift" });
+    await work(s, "2026-10-01", "2026-10-05");
+    await runMutation(ctxOf(finance, "finance"), seedCostCategoriesSpec, {});
+    const { data } = await finance.client
+      .from("cost_categories")
+      .select("id, name")
+      .eq("organisation_id", owner.orgId);
+    await runMutation(ctxOf(finance, "finance"), logCostSpec, {
+      categoryId: data!.find((c) => c.name === "Transport")?.id ?? data![0]!.id,
+      amount: "30,000.00",
+      entryDate: "2026-10-14",
+      schedule: "one_off",
+      tagKind: "contract",
+      tagId: s.contractId,
+      rebillable: "on",
+      description: "Radio repair at the gate",
+    });
+    const first = await invoiced(s.contractId);
+    expect(first.total).toBe("3225000");
+    // The days still wait: the cost's invoice holds none of them.
+    expect((await payWay(s.contractId, "manned_post", "shift")).error).toBeNull();
+    expect((await queueOf(s.contractId)).held).toBe(5);
+    expect((await agree(s.contractId, TWO_PRICES)).error).toBeNull();
+    expect((await queueOf(s.contractId)).subtotal).toBe(6_000_000n);
+    expect((await invoiced(s.contractId)).total).toBe("6450000");
+  });
+
+  it("a credited invoice's days are billed again at the same agreed price", async () => {
+    const s = await started();
+    await work(s, "2026-10-15", "2026-10-16");
+    expect((await agree(s.contractId, TWO_PRICES)).error).toBeNull();
+    const posted = await invoiced(s.contractId);
+    expect(posted.total).toBe("2741250");
+    const { rows: lines } = await db.query<{ id: string }>(
+      "select id::text from public.invoice_lines where invoice_id = $1",
+      [posted.id],
+    );
+    await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
+      invoiceId: posted.id,
+      reason: "Billed to the wrong address",
+      ...Object.fromEntries(
+        lines.flatMap((l) => [
+          [`line_${l.id}`, "on"],
+          [`again_${l.id}`, "on"],
+        ]),
+      ),
+      expectedTotal: posted.total,
+      expectedOutstanding: posted.total,
+    });
+    expect((await queueOf(s.contractId)).subtotal).toBe(2_550_000n);
+    expect((await invoiced(s.contractId)).total).toBe(posted.total);
+    const back = await ops.client.rpc("take_back_agreed_rates", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: s.contractId,
+      p_reason: "Typed wrongly",
+    });
+    expect(back.error?.code).toBe("MLNR8");
+  });
+
+  it.each(["weekly", "fortnightly"])("bills a %s contract by its own periods", async (every) => {
+    const price = [
+      { effective_from: FROM, lines: [line("275001", { unit: "hour" })] },
+      { effective_from: "2026-10-16", lines: [line("300007", { unit: "hour" })] },
+    ];
+    const s = await started({ unit: "hour" });
+    const twin = await pricedUpFront("manned_post", price);
+    await inReplica(async () => {
+      await db.query("update public.posts set unit = 'hour' where contract_id = $1", [
+        twin.contractId,
+      ]);
+      await db.query("update public.contracts set billing_frequency = $2 where id = any ($1)", [
+        [s.contractId, twin.contractId],
+        every,
+      ]);
+    });
+    for (const c of [s, twin]) await work(c, "2026-10-03", "2026-10-29", { minutes: 487 });
+    expect((await agree(s.contractId, price)).error).toBeNull();
+    const mine = await queueOf(s.contractId);
+    expect(mine.lines.length).toBeGreaterThan(2);
+    expect(mine).toEqual(await queueOf(twin.contractId));
+  });
+
+  it("a per-visit contract with a shift post can be priced", async () => {
+    const s = await started({ type: "per_visit", unit: "visit" });
+    const added = await ops.client.rpc("add_post", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: s.contractId,
+      p_site_id: siteId,
+      p_post_name: "",
+      p_role: "Supervisor",
+      p_band: "",
+      p_unit: "shift",
+      p_from: addDays(today, 1),
+      p_days: [1],
+      p_start: "08:00",
+      p_end: "16:00",
+      p_count: 1,
+    });
+    expect(added.error).toBeNull();
+    await work(s, "2026-10-01", "2026-10-02");
+    const prices = [
+      {
+        effective_from: FROM,
+        lines: [line("500000", { unit: "visit" }), line("900000", { role: "Supervisor" })],
+      },
+    ];
+    expect((await agree(s.contractId, prices)).error).toBeNull();
+    expect((await queueOf(s.contractId)).subtotal).toBe(1_000_000n);
+  });
+
+  it("days put back need their own post's price, and a missing one is never hidden", async () => {
+    const s = await started({
+      posts: [
+        { role: "Guard", band: "", days: [1, 2, 3], start: "06:00", end: "18:00", count: 1 },
+        { role: "Cleaner", band: "", days: [1, 2, 3], start: "08:00", end: "16:00", count: 1 },
+      ],
+    });
+    const cleaner = s.posts.findIndex((p) => p.role === "Cleaner");
+    await work(s, "2026-10-01", "2026-10-03", { post: cleaner });
+    // The cleaners' post closed on 10 October and its days won't be billed; guards are priced.
+    await inReplica(async () => {
+      await db.query(
+        `update public.posts set status = 'closed', closed_on = '2026-10-10', closed_reason = 'Post closed'
+         where id = $1`,
+        [s.posts[cleaner]!.id],
+      );
+    });
+    const off = await writeOff(
+      s.contractId,
+      FROM,
+      "2026-10-10",
+      finance.client,
+      s.posts[cleaner]!.id,
+    );
+    expect(off.error).toBeNull();
+    expect(
+      (await agree(s.contractId, [{ effective_from: FROM, lines: [line("1200000")] }])).error,
+    ).toBeNull();
+    const undo = await finance.client.rpc("undo_billing_write_off", {
+      p_organisation_id: owner.orgId,
+      p_write_off_id: (off.data as { id: string }).id,
+      p_reason: "They will pay after all",
+    });
+    expect(undo.error?.code).toBe("MLNRC");
+    expect(undo.error!.message).toContain("Cleaner (shift)");
+    // Were one there all the same, the money screens would still count it as waiting.
+    await inReplica(async () => {
+      await db.query("delete from public.billing_write_offs where contract_id = $1", [
+        s.contractId,
+      ]);
+    }).catch(() => undefined);
+    const { rows } = await db.query<{ label: string }>(
+      "select label from private.days_without_price($1, $2, null, '2026-10-01', '2026-10-31')",
+      [owner.orgId, s.contractId],
+    );
+    expect(rows).toEqual([{ label: "Cleaner (shift)" }]);
+  });
+});
+
 describe("who and where", () => {
   it("is refused for other roles, another company, through Lira and with billing off", async () => {
     const s = await started();
@@ -974,9 +1431,10 @@ describe("who and where", () => {
       `select proname as name, pg_get_functiondef(oid) ~ 'require_rate_waiting_role' as ok
        from pg_proc where pronamespace = 'private'::regnamespace and proname in (
          'start_contract_without_rates', 'start_rota_without_rates', 'agree_contract_rates',
-         'take_back_agreed_rates', 'write_off_unpriced_days', 'undo_billing_write_off')`,
+         'take_back_agreed_rates', 'write_off_unpriced_days', 'undo_billing_write_off',
+         'change_client_pay_way')`,
     );
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     for (const r of rows) expect(r.ok, r.name).toBe(true);
     const card = await ops.client
       .rpc("agree_contract_rates", {
@@ -998,6 +1456,106 @@ describe("who and where", () => {
       p_rota: rota(),
     });
     expect(off.error?.code).toBe("MLAR1");
+  });
+
+  it("follows what a custom role shows, and shows no amount to one that hides billing", async () => {
+    const member = async (
+      name: string,
+      packs: ("finance" | "ops_manager" | "admin")[],
+      areas: string[],
+    ) => {
+      const role = await owner.client.rpc("create_custom_role", {
+        p_organisation_id: owner.orgId,
+        p_name: name,
+        p_packs: packs,
+        p_areas: areas,
+      });
+      expect(role.error).toBeNull();
+      const user = await createTestUser(`rbr-${randomUUID().slice(0, 6)}`);
+      const { data: token } = await owner.client.rpc("create_membership_invite", {
+        p_organisation_id: owner.orgId,
+        p_email: user.email,
+        p_role: "custom",
+        p_custom_role_id: role.data!,
+      });
+      expect(
+        (await user.client.rpc("accept_membership_invite", { p_token: token! })).error,
+      ).toBeNull();
+      return user;
+    };
+    const s = await started();
+    await work(s, "2026-10-12", "2026-10-13");
+    // Clients shown, billing hidden: agrees prices, sees days and no amount, writes nothing off.
+    const setter = await member("Rates only", ["ops_manager", "finance"], ["clients", "roster"]);
+    const access = accessFromRole("custom", {
+      role: { id: randomUUID(), name: "Rates only" },
+      packs: ["ops_manager", "finance"],
+      areas: ["clients", "roster"],
+    });
+    const input = {
+      contractId: s.contractId,
+      versions: JSON.stringify([{ from: FROM, lines: [typed("12,000")] }]),
+    };
+    const ctx = { supabase: setter.client, userId: setter.id, organisationId: owner.orgId, access };
+    const view = await runMutation({ ...ctx, role: "ops_manager" }, previewAgreeSpec, input);
+    expect(view.showsMoney).toBe(false);
+    expect(view.drafts[0]!.lines[0]).toMatchObject({ quantity: "2", amountKobo: null });
+    expect(JSON.stringify(view)).not.toMatch(/2400000|1200000|24,000|12,000/);
+    const shown = await runMutation(ctxOf(ops, "ops_manager"), previewAgreeSpec, input);
+    expect(shown).toMatchObject({ showsMoney: true, subtotalKobo: "2400000" });
+    const late = [{ effective_from: "2026-10-11", lines: [line("1200000")] }];
+    const refused = await agree(s.contractId, late, { by: setter.client, reason: "Free trial" });
+    expect(refused.error?.code).toBe("MLAR1");
+    const own = await writeOff(s.contractId, FROM, FROM, setter.client);
+    expect(own.error?.code).toBe("MLAR1");
+    // The log an Admin with billing hidden reads holds no amount.
+    const agreed = await agree(s.contractId, TWO_PRICES, { by: setter.client });
+    expect(agreed.error).toBeNull();
+    expect(JSON.stringify(agreed.data)).not.toMatch(/kobo/);
+    const reader = await member("Office admin", ["admin"], ["people", "settings"]);
+    const { data: log } = await reader.client
+      .from("audit_log")
+      .select("action, before, after")
+      .eq("organisation_id", owner.orgId)
+      .or("action.like.contract.%,action.like.billing.days%");
+    expect((log ?? []).length).toBeGreaterThan(0);
+    expect(JSON.stringify(log)).not.toMatch(/kobo/i);
+    // Clients hidden: nothing here at all.
+    const hidden = await member(
+      "Billing only",
+      ["ops_manager", "finance"],
+      ["unbilled", "invoices"],
+    );
+    for (const code of [
+      (await agree(s.contractId, TWO_PRICES, { by: hidden.client, expected: "x" })).error?.code,
+      (await payWay(s.contractId, "manned_post", "hour", hidden.client)).error?.code,
+    ]) {
+      expect(code).toBe("MLAR1");
+    }
+  });
+
+  it("is refused in a company Metalira support has banned", async () => {
+    const s = await started();
+    const expected = await digestOf(s.contractId);
+    const hold = (sql: string) => db.query(sql, [owner.orgId, owner.id]);
+    await hold(
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by)
+       values ($1, 'ban', 'Test hold', $2)`,
+    );
+    try {
+      for (const call of [
+        agree(s.contractId, TWO_PRICES, { expected }),
+        payWay(s.contractId, "manned_post", "hour"),
+        writeOff(s.contractId, FROM, FROM),
+      ]) {
+        expect((await call).error).not.toBeNull();
+      }
+    } finally {
+      await hold(
+        `update private.platform_company_holds set lifted_at = now(), lifted_by = $2,
+           lift_reason = 'Test clean-up' where subject_organisation_id = $1 and lifted_at is null`,
+      );
+    }
   });
 
   it("gives the money screens the days with no price, and never a ₦0", async () => {

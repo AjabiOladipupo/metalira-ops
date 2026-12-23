@@ -111,9 +111,7 @@ export function waitingForRates(inputs: UnbilledInputs): WaitingContract[] {
         ageDays: oldest === null ? 0 : daysBetweenInclusive(oldest, inputs.today) - 1,
       };
     })
-    .sort(
-      (a, b) => b.ageDays - a.ageDays || a.clientName.localeCompare(b.clientName, "en"),
-    );
+    .sort((a, b) => b.ageDays - a.ageDays || a.clientName.localeCompare(b.clientName, "en"));
 }
 
 /** The versions as rate cards: each runs to the day before the next, the last to the contract's end. */

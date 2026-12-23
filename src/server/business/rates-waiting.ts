@@ -10,7 +10,10 @@ import {
   type AgreedVersion,
   type WaitingContract,
 } from "@/lib/billing/waiting-rates";
+import { accessFromRole, canSeeArea, type Access } from "@/lib/access";
+import { formatMinutes } from "@/lib/billing/pricing";
 import { formatDate } from "@/lib/dates";
+import type { Kobo } from "@/lib/money";
 import { toRateLinePayload } from "@/lib/rate-cards";
 import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
@@ -95,24 +98,22 @@ export const startWithoutRatesSchema = z.object({
 });
 
 /** A draft contract with no rate card goes live; its days wait for a price. */
-export const startWithoutRatesSpec: MutationSpec<
-  typeof startWithoutRatesSchema,
-  ActivationResult
-> = {
-  area: "clients",
-  schema: startWithoutRatesSchema,
-  roles: CONTRACT_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
-    const { data: result, error } = await supabase.rpc("start_contract_without_rates", {
-      p_organisation_id: organisationId,
-      p_contract_id: data.contractId,
-      ...(data.goLiveDate ? { p_go_live_date: data.goLiveDate } : {}),
-      p_send_welcome: data.sendWelcome,
-    });
-    if (error) fromDbError(error);
-    return activationResult(data.contractId, result);
-  },
-};
+export const startWithoutRatesSpec: MutationSpec<typeof startWithoutRatesSchema, ActivationResult> =
+  {
+    area: "clients",
+    schema: startWithoutRatesSchema,
+    roles: CONTRACT_EDITORS,
+    run: async ({ supabase, organisationId, data }) => {
+      const { data: result, error } = await supabase.rpc("start_contract_without_rates", {
+        p_organisation_id: organisationId,
+        p_contract_id: data.contractId,
+        ...(data.goLiveDate ? { p_go_live_date: data.goLiveDate } : {}),
+        p_send_welcome: data.sendWelcome,
+      });
+      if (error) fromDbError(error);
+      return activationResult(data.contractId, result);
+    },
+  };
 
 /** How the client will pay, as the start form asks it: the contract's type and its posts' unit. */
 export const PAY_WAYS = {
@@ -120,6 +121,7 @@ export const PAY_WAYS = {
   shift: { type: "manned_post", unit: "shift" },
   hour: { type: "manned_post", unit: "hour" },
   visit: { type: "per_visit", unit: "visit" },
+  // "I don't know yet": treated as a month until someone changes it (`changePayWaySpec`).
   unknown: { type: "fixed_monthly", unit: "shift" },
 } as const;
 export type PayWay = keyof typeof PAY_WAYS;
@@ -246,6 +248,8 @@ export async function loadWaitingForRates(
 const waitingState = z.object({
   started_without_rates: z.boolean(),
   waiting: z.boolean(),
+  type: z.enum(["manned_post", "per_visit", "fixed_monthly", "per_job"]),
+  work_invoiced: z.boolean(),
   invoiced: z.boolean(),
   digest: z.string(),
   posts: z.array(
@@ -348,8 +352,6 @@ export const agreeRatesSchema = z.object({
 export interface AgreeResult {
   contractId: string;
   versions: number;
-  /** Before VAT, as the log holds it. */
-  workedTotalKobo: string;
 }
 
 export const agreeRatesSpec: MutationSpec<typeof agreeRatesSchema, AgreeResult> = {
@@ -372,7 +374,6 @@ export const agreeRatesSpec: MutationSpec<typeof agreeRatesSchema, AgreeResult> 
     return {
       contractId: data.contractId,
       versions: Number(r.versions ?? 0),
-      workedTotalKobo: String(r.worked_total_kobo ?? "0"),
     };
   },
 };
@@ -413,6 +414,100 @@ export async function loadAgreedPreview(
     digest: state.digest,
   };
 }
+
+/** What the agree screen shows before Confirm. Amounts are null for a role that sees no billing. */
+export interface AgreeView {
+  digest: string;
+  showsMoney: boolean;
+  drafts: {
+    period: string;
+    lines: {
+      description: string;
+      source: string;
+      quantity: string;
+      rateKobo: string | null;
+      amountKobo: string | null;
+    }[];
+  }[];
+  subtotalKobo: string | null;
+  vatKobo: string | null;
+  totalKobo: string | null;
+  overtimeNotBilled: string[];
+  gap: { from: string; to: string } | null;
+  pendingDays: number;
+  pendingKobo: string | null;
+}
+
+/** Only those who see Ready to bill or Invoices see what the work comes to (security L2). */
+export function seesBillingMoney(access: Access): boolean {
+  return canSeeArea(access, "unbilled") || canSeeArea(access, "invoices");
+}
+
+/** `agreeRatesSpec`'s first press: checks the role and the prices, prices the days, writes nothing. */
+export const previewAgreeSpec: MutationSpec<typeof agreeRatesSchema, AgreeView> = {
+  area: "clients",
+  schema: agreeRatesSchema,
+  roles: CONTRACT_EDITORS,
+  run: async ({ supabase, organisationId, data, role, access }) => {
+    const { preview, digest } = await loadAgreedPreview(
+      supabase,
+      organisationId,
+      data.contractId,
+      data.versions,
+    );
+    const showsMoney = seesBillingMoney(access ?? accessFromRole(role));
+    const money = (k: Kobo) => (showsMoney ? k.toString() : null);
+    return {
+      digest,
+      showsMoney,
+      drafts: preview.drafts.map((d) => ({
+        period: d.periodLabel,
+        lines: d.lines.map((l) => ({
+          description: l.description,
+          source: l.sourceSummary,
+          quantity:
+            l.unit === "hour"
+              ? formatMinutes(
+                  l.sources.reduce((m, x) => m + (x.kind === "work_unit" ? x.minutes : 0), 0),
+                )
+              : l.quantity,
+          rateKobo: money(l.unitRateKobo),
+          amountKobo: money(l.amountKobo),
+        })),
+      })),
+      subtotalKobo: money(preview.subtotalKobo),
+      vatKobo: money(preview.vatKobo),
+      totalKobo: money(preview.totalKobo),
+      overtimeNotBilled: preview.overtimeNotBilled.map((g) => g.label),
+      gap: preview.gap,
+      pendingDays: preview.pendingDays,
+      pendingKobo: money(preview.pendingKobo),
+    };
+  },
+};
+
+export const changePayWaySchema = z.object({
+  contractId: z.uuid("Choose a contract"),
+  payWay: z.enum(["month", "shift", "hour", "visit"], "Choose how the client will pay"),
+});
+
+/** How the client pays, while no price is agreed: the contract, its posts and its waiting days. */
+export const changePayWaySpec: MutationSpec<typeof changePayWaySchema, { days: number }> = {
+  area: "clients",
+  schema: changePayWaySchema,
+  roles: CONTRACT_EDITORS,
+  run: async ({ supabase, organisationId, data }) => {
+    const way = PAY_WAYS[data.payWay];
+    const { data: result, error } = await supabase.rpc("change_client_pay_way", {
+      p_organisation_id: organisationId,
+      p_contract_id: data.contractId,
+      p_type: way.type,
+      p_unit: way.unit,
+    });
+    if (error) fromDbError(error);
+    return { days: Number((result as { days?: number } | null)?.days ?? 0) };
+  },
+};
 
 export const takeBackRatesSchema = z.object({
   contractId: z.uuid("Choose a contract"),
@@ -490,4 +585,3 @@ export const undoWriteOffSpec: MutationSpec<typeof undoWriteOffSchema, { id: str
     return { id: String((saved as { id?: string } | null)?.id ?? "") };
   },
 };
-

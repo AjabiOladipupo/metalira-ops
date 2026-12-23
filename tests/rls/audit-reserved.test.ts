@@ -47,6 +47,7 @@ const RESERVED = [
   ["contract.started_without_rates", "contracts"],
   ["contract.rates_agreed", "contracts"],
   ["contract.rates_taken_back", "contracts"],
+  ["contract.pay_way_changed", "contracts"],
   ["billing.days_written_off", "billing_write_offs"],
   ["billing.days_write_off_undone", "billing_write_offs"],
 ] as const;
