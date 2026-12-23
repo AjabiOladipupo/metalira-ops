@@ -367,6 +367,11 @@ export type AnomalyCode =
    */
   | "leave_over_taken"
   /**
+   * Slice 12.8c: late leave of a cycle a missed-worker or final-pay run paid, that may have been put
+   * right by hand already. Older leave is asked about once; it is never taken back by itself.
+   */
+  | "leave_by_hand"
+  /**
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
    */
@@ -393,6 +398,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rota_short_with_leave: "warning",
   leave_no_shift: "warning",
   leave_over_taken: "warning",
+  leave_by_hand: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",

@@ -40,6 +40,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   rota_short_with_leave: "Under two weeks, with leave",
   leave_no_shift: "Leave days with no shift",
   leave_over_taken: "Too much taken back for leave",
+  leave_by_hand: "Late leave to check by hand",
   bank_missing: "No bank details",
   bank_in_hold: "Bank details changing",
   bank_not_checked: "Bank details not checked",

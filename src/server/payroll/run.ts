@@ -12,6 +12,7 @@ import {
   parseRotationDays,
   officeFields,
   parsePayrollInputs,
+  type LeaveByHand,
   type LeaveCorrections,
   type PayrollInputs,
   type RotationDays,
@@ -1538,6 +1539,26 @@ export async function calculateRun(
       });
     }
   }
+  // Slice 12.8c: late leave that may have been put right by hand already.
+  const byHand = (workerId: string, list: readonly LeaveByHand[] | undefined) => {
+    for (const h of list ?? []) {
+      anomalies.push({
+        workerId,
+        code: "leave_by_hand",
+        severity: "warning",
+        detail: {
+          request_id: h.requestId,
+          period_start: h.periodStart,
+          period_end: h.periodEnd,
+          from: h.from,
+          to: h.to,
+          older: h.older,
+          corrected: h.corrected,
+        },
+      });
+    }
+  };
+  for (const id of workerIds) byHand(id, corrections.parsed.byWorker.get(id)?.leaveByHand);
   // Money review M4: leave corrections waiting for a worker who isn't in this run (left, or paid
   // by a final-pay or missed-worker run) are shown, so they're settled knowingly.
   if (!options.workerIds && (!offCycle || fullPay)) {
@@ -1551,13 +1572,21 @@ export async function calculateRun(
     const inRun = new Set(workerIds);
     for (const [workerId, c] of everyone.parsed.byWorker) {
       if (inRun.has(workerId)) continue;
+      byHand(workerId, c.leaveByHand);
       // Slice 12.10: only paid cycles to check, nothing waiting to be taken or paid back.
       if (c.leaveArrears.length + c.leaveRefunds.length === 0) continue;
       anomalies.push({
         workerId,
         code: "leave_correction_pending",
         severity: "warning",
-        detail: { arrears: c.leaveArrears.length, refunds: c.leaveRefunds.length },
+        detail: {
+          arrears: c.leaveArrears.length,
+          refunds: c.leaveRefunds.length,
+          // Slice 12.8c: only leave no later payslip can take.
+          ...(c.leaveRefunds.length === 0 && c.leaveArrears.every((l) => l.finalPay)
+            ? { final_pay: true }
+            : {}),
+        },
       });
     }
   }

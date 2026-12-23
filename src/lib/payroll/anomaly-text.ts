@@ -200,6 +200,21 @@ export function describeAnomaly(
         body: `Leave${cycle} was taken back before other leave in that cycle was approved, so more came off than the pay for those days. To put it right, add an earning adjustment of ${amount} for them on this run, then acknowledge. First check it isn't already in this person's adjustments on this run (a reversed run's adjustments are copied across).${pension} Nothing is paid back by itself, and later runs won't ask about this amount again.`,
       };
     }
+    // Slice 12.8c.
+    case "leave_by_hand": {
+      const range = (from: string, to: string) => {
+        const [a, b] = [str(detail, from), str(detail, to)];
+        return a && b ? formatLeaveRange(a, b) : "an earlier cycle";
+      };
+      const what = `Leave on ${range("from", "to")} was approved after a missed-worker or final-pay run had paid ${range("period_start", "period_end")} in full.`;
+      return {
+        title: `Late leave to check · ${name}`,
+        body:
+          detail.older === true
+            ? `${what} Payroll doesn't take this one back by itself: it may have been settled by hand already. ${detail.corrected === true ? "A deduction correcting that payslip is on file: check it covers these days. " : ""}If it wasn't settled, add a deduction that corrects that payslip, or settle it outside payroll. Then acknowledge; it isn't asked again once this run is approved.`
+            : `${what} Payroll takes it back by itself, and someone also added a deduction correcting that payslip. If both are for this leave, remove the deduction where the run is still a draft, or give the difference back as an earning adjustment. Then acknowledge.`,
+      };
+    }
     case "rotation_leave_refused":
       return {
         title: `Leave over a deducted day · ${name}`,
@@ -345,7 +360,11 @@ export function describeAnomaly(
       // Slice 5.7c, money review M4.
       return {
         title: `Leave correction waiting, not in this run · ${name}`,
-        body: `${num(detail, "arrears")} leave arrears and ${num(detail, "refunds")} leave refunds are waiting for this worker, who isn't in this run (they left, or a final-pay or missed-worker run pays them). Settle it with a correction run, or on their final pay.`,
+        // Slice 12.8c: a run that only takes money off can't be approved, so it isn't offered here.
+        body:
+          detail.final_pay === true
+            ? `${plural(num(detail, "arrears"), "unpaid or part-paid leave")} approved after their final pay is waiting, and no later payslip can take it. Agree it with them and settle it outside payroll, then acknowledge.`
+            : `${num(detail, "arrears")} leave arrears and ${num(detail, "refunds")} leave refunds are waiting for this worker, who isn't in this run (they left, or a final-pay or missed-worker run pays them). Settle it with a correction run, or on their final pay.`,
       };
     case "not_paid_here_has_days": {
       // Slice 12.4: people paid outside Metalira are listed, never hidden.
