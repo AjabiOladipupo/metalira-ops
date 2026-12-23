@@ -735,8 +735,11 @@ could read them. No screen, help page or notice may say or suggest otherwise.
   words again. Without this, someone who bullies and then removes a person would also remove their way to complain. Once a person for each time out.
 - **Who sees reports:** owners, super admins and HR who show People, at `/app/chat/reports`, with chat on or off. Never the person it is about: not the
   report, its number or its email, whatever their role. Two logins are one person when they hold or held one employee record, or share an address: a confirmed
-  login's, or the employee record's (`private.chat_same_person`). **Limit:** two logins with nothing in common aren't matched, and whoever may edit an
-  employee's address can change who counts as whom; that edit is in the activity log. When nobody else could look,
+  login's, or the employee record's (`private.chat_same_person`). That is decided once, when the report is made, and saved
+  with it (`private.chat_report_people`): an address changed later opens nothing and hides nothing. Once an employee has a phone login, only an owner
+  changes their address to or from the confirmed address of an owner, super admin or HR login (MLCHU, always-on trigger on `workers`). **Limit:** two
+  logins with nothing in common aren't matched; nor is an address like that put on the record before the phone login is made, a login whose own
+  address was changed before the report, or a login that joins after it (unless it takes the same employee record). When nobody else could look,
   the reporter is told so before sending, and the report waits.
 - **What they do:** open it (each opening is recorded), write notes, remove a reported message for everyone, one at a time, close it with a note. Nobody closes a report they
   made while someone else can. **Nobody removes a message they reported themselves, even when nobody else could.** Before removing, the screen says
@@ -748,7 +751,7 @@ could read them. No screen, help page or notice may say or suggest otherwise.
   coordinator passed it on: "Yes, leave it out of the activity log"), because an owner reported on could see who did it. The insert-only
   `chat_reports` row is the record. **The person a report is about doesn't see its rows in the log**, nor in a company export they make: a "report
   opened" that matches none they can see would tell them. Everyone else who reads the log does. (`private.chat_report_log`, `audit_log_select`; the
-  coordinator's choice, as FU.1 does for incidents; owner to confirm.) That link names the person, and is kept as long as the log: for the lawyer.
+  coordinator's choice, as FU.1 does for incidents; owner to confirm.) That link holds the person's logins, and is kept as long as the log: for the lawyer.
 
 **Files in a report** (14.4a). The report keeps the file as long as it is kept itself, whatever happens to the message: `private.chat_file_held` tells
 the hourly job to leave it. Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its

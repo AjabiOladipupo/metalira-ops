@@ -177,6 +177,11 @@ export const CC_DX: RefusalEntries = {
     "Another owner, super admin or HR person.",
     "Ask one of them to look at it.",
   ],
+  MLCHU: [
+    "This email address belongs to an owner, super admin or HR person, or would after the change.",
+    "An owner.",
+    "Ask an owner to change it.",
+  ],
   MLCHP: [
     "You can't answer that message any more.",
     "",

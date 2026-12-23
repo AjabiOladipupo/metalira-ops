@@ -665,7 +665,7 @@ describe("what a report gives away", () => {
     await openReport("superadmin", made);
     const hidden = (
       await db.query<{ audit_id: string }>(
-        "select audit_id from private.chat_report_log where about_user_id = $1",
+        "select audit_id from private.chat_report_log where user_id = $1",
         [U.owner],
       )
     ).rows.map((r) => r.audit_id);
@@ -713,7 +713,7 @@ describe("what a report gives away", () => {
     expect(await claim(made)).not.toContain(U.kemihr);
     await openReport("hr", made);
     const { rows } = await db.query<{ audit_id: string }>(
-      "select audit_id from private.chat_report_log where about_user_id = $1",
+      "select audit_id from private.chat_report_log where user_id = $1",
       [U.kemi],
     );
     const seen = await as<{ id: string }>(
@@ -728,6 +728,113 @@ describe("what a report gives away", () => {
       (await db.query("select private.chat_same_person($1, $2) as r", [U.kemi, U.kemihr])).rows,
     ).toEqual([{ r: false }]);
     await db.query("delete from public.memberships where user_id = $1", [U.kemihr]);
+  });
+
+  /** An employee with a phone login and an HR login by invite, whose address is on the employee's record. */
+  async function twoLogins(name: string) {
+    const address = `${name}-${randomUUID()}@example.test`;
+    await worker(name, { boss: "sule" });
+    await db.query("update public.workers set email = $2 where id = $1", [W[name], address]);
+    const token = await one<string>("owner", "create_membership_invite", address, "hr");
+    await login(`${name}hr`);
+    await db.query("update auth.users set email = $2 where id = $1", [U[`${name}hr`], address]);
+    await as(`${name}hr`, "select public.accept_membership_invite($1)", [token]);
+    return { hr: `${name}hr`, address };
+  }
+  const setEmail = (who: string, name: string, email: string | null) =>
+    as<{ id: string }>(
+      who,
+      "update public.workers set email = $2 where id = $1 returning id::text",
+      [W[name], email],
+    );
+
+  it("an address changed later neither opens a report to the person it is about nor hides one", async () => {
+    const { hr, address } = await twoLogins("tolu");
+    const made = await report(
+      "sule",
+      (await send("tolu", await direct("sule", "tolu"), "From my phone")).id,
+    );
+    await openReport("superadmin", made);
+    // The HR login can't take its address off its own second record, nor anyone but an owner put an owner's on one.
+    const owners = `safety-${U.owner}@example.test`;
+    expect(await codeOf(setEmail(hr, "tolu", "other@example.test"))).toBe("MLCHU");
+    expect(await codeOf(setEmail("hr", "tolu", null))).toBe("MLCHU");
+    expect(await codeOf(setEmail("hr", "ada", owners))).toBe("MLCHU");
+    expect(await codeOf(setEmail("superadmin", "ada", owners))).toBe("MLCHU");
+    // Whatever the address becomes, an owner's own doing here, the report stays whose it was.
+    expect(await setEmail("owner", "tolu", "other@example.test")).toHaveLength(1);
+    expect(await listed(hr)).not.toContain(made);
+    expect(await codeOf(openReport(hr, made))).toBe("MLCHM");
+    expect(await one<number>(hr, "chat_reports_waiting")).toBe((await listed(hr)).length);
+    const { rows: hidden } = await db.query<{ audit_id: string }>(
+      "select audit_id from private.chat_report_log where user_id = $1",
+      [U[hr]],
+    );
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(await setEmail("owner", "tolu", owners)).toHaveLength(1);
+    expect(await listed("owner")).toContain(made);
+    expect(await codeOf(openReport("owner", made))).toBe("none");
+    expect(await claim(made)).toContain(U.owner);
+    await setEmail("owner", "tolu", address);
+    await db.query("delete from public.memberships where user_id = $1", [U[hr]]);
+  });
+
+  it("the logins saved with a report are those the same rule finds one by one", async () => {
+    const { hr } = await twoLogins("femi");
+    for (const name of ["femi", hr, "hr2", "ada"]) {
+      const { rows } = await db.query<{ set: string[]; each: string[] }>(
+        `select array(select u::text from private.chat_logins_of($1, $2) u order by 1) as set,
+           array(select m.user_id::text from public.memberships m
+             where m.organisation_id = $1 and private.chat_same_person(m.user_id, $2) order by 1) as each`,
+        [org, U[name]],
+      );
+      expect(rows[0]!.set, name).toEqual(rows[0]!.each);
+      expect(rows[0]!.set, name).toHaveLength(["femi", hr].includes(name) ? 2 : 1);
+    }
+    await db.query("delete from public.memberships where user_id = $1", [U[hr]]);
+  });
+
+  it("other changes of an employee's address are as they were", async () => {
+    const free = () => `free-${randomUUID()}@example.test`;
+    for (const who of ["owner", "superadmin", "hr"]) {
+      expect(await setEmail(who, "ada", free()), who).toHaveLength(1);
+    }
+    expect(await setEmail("hr", "ada", null)).toHaveLength(1);
+    // The address of a manager who looks at no reports isn't guarded.
+    expect(await codeOf(setEmail("hr", "ada", `safety-${U.finance}@example.test`))).toBe("none");
+    await setEmail("hr", "ada", null);
+    // No phone login yet: a clock-in link needs the manager's own address there.
+    W.nologin = await id(
+      `insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+       values ($1, $2, 'No', 'Login', 'permanent', '2025-01-06') returning id::text`,
+      [org, `CS-${randomUUID().slice(0, 8)}`],
+    );
+    expect(await setEmail("hr", "nologin", `safety-${U.hr2}@example.test`)).toHaveLength(1);
+    expect(await setEmail("hr", "nologin", free())).toHaveLength(1);
+  });
+
+  it("20,000 log rows about reports are looked up by key", async () => {
+    await db.query("begin");
+    try {
+      await db.query(
+        `with rows as (
+           insert into public.audit_log (organisation_id, actor_id, action, entity)
+           select $1, $2, 'chat.report_opened', 'chat_reports' from generate_series(1, 20000) returning id)
+         insert into private.chat_report_log (audit_id, organisation_id, user_id)
+         select id, $1, $3 from rows`,
+        [org, U.hr, U.owner],
+      );
+      const claims = await liveClaims(db, { sub: U.owner!, role: "authenticated" });
+      await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      await db.query("set local role authenticated");
+      const begun = performance.now();
+      await db.query("select count(*) from public.audit_log where organisation_id = $1", [org]);
+      const took = performance.now() - begun;
+      console.info(`20,000 hidden rows: ${Math.round(took)} ms`);
+      expect(took).toBeLessThan(5000);
+    } finally {
+      await db.query("rollback");
+    }
   });
 
   it("nobody removes a message they reported themselves, even when nobody else could", async () => {
@@ -786,6 +893,16 @@ describe("what a report gives away", () => {
     await aside([
       "update private.chat_reports set created_at = created_at - interval '2 hours', notified_at = case when id = $2 then null else notified_at end where id = any ($1)",
       [[made[2], onHr], onHr],
+    ]);
+    // 50 other companies where nobody can look at an older one don't take this one's turn.
+    const crowd = await db.query<{ id: string }>(
+      "insert into public.organisations (id, name) select gen_random_uuid(), 'Crowd ' || n from generate_series(1, 50) n returning id::text",
+    );
+    const others = crowd.rows.map((r) => r.id);
+    await aside([
+      `insert into private.chat_reports (organisation_id, conversation_id, chat_kind, about_user_id, reporter_user_id, reason, created_at)
+       select o, gen_random_uuid(), 'direct', gen_random_uuid(), gen_random_uuid(), 'other', now() - interval '3 days' from unnest($1::uuid[]) o`,
+      [others],
     ]);
     expect(await catchUp()).toEqual([U.owner, U.superadmin, U.hr, U.hr2].sort());
     expect(await catchUp()).toEqual([]);
@@ -952,6 +1069,7 @@ describe("what is too old goes", () => {
       "private.chat_message_history",
       "private.chat_report_copies",
       "private.chat_report_events",
+      "private.chat_report_people",
       "private.chat_urgent",
     ]);
     const step = (

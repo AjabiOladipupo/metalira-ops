@@ -1,4 +1,5 @@
 import "server-only";
+import { refusalText } from "@/lib/refusals";
 import { accessFromRole } from "@/lib/access";
 
 import { randomUUID } from "node:crypto";
@@ -128,6 +129,11 @@ function fromDbError(error: PostgrestError, fields: { effectiveFrom?: string } =
     case "MLFZ2":
       // Slice 5.10: the declared rent is the owner's or HR's to change (workers_rent_declared_guard).
       throw new MutationError("forbidden", RENT_MESSAGE, { annualRentDeclared: RENT_MESSAGE });
+    case "MLCHU": {
+      // Slice 14.6 (security re-check N1): the address decides whom a chat report is about.
+      const message = refusalText("MLCHU") ?? error.message;
+      throw new MutationError("forbidden", message, { email: message });
+    }
     case "MLLM1":
       return invalid("lineManagerWorkerId", error.message);
     case "MLLM2":

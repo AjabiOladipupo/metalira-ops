@@ -94,7 +94,7 @@ company's published ones.
     HR read a reported message, what it said before, who reported it and, if the reporter adds them, other people's messages
     around it; that a report about the only owner or HR person waits, and what to tell someone who needs help outside the
     company (`[LAWYER: outside help]`; the form has plain words until then); and how someone who can no longer sign in gets the
-    messages they wrote, which HR must never read; whether a private note of whom a report was about may be kept as long as
+    messages they wrote, which HR must never read; whether a private note of whom a report was about (their logins, beside each activity log row on it) may be kept as long as
     the activity log, so that person doesn't see its rows there; and what a person asking for their data is told of reports
     about them.
 
