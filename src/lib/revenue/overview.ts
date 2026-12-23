@@ -182,6 +182,8 @@ export function buildOverview(input: {
  */
 export function percentOf(part: Figure, whole: Figure): string | null {
   if (part.kobo === null || whole.kobo === null || whole.kobo <= 0n) return null;
+  // Slice 13.7: a share of a sum with a price still missing would move once it is agreed.
+  if (part.notFinal || whole.notFinal) return null;
   const percent = roundHalfUp(part.kobo * 100n, whole.kobo);
   if (percent === 0n && part.kobo !== 0n) return "under 1%";
   if (percent === 100n && part.kobo !== whole.kobo) {
@@ -193,6 +195,7 @@ export function percentOf(part: Figure, whole: Figure): string | null {
 /** "Up ₦2.6m on November 2026", or null when a month isn't shown. */
 export function changeText(now: Figure, before: MoneyRow | null): string | null {
   if (now.kobo === null || !before || before.billed.kobo === null) return null;
+  if (now.notFinal || before.billed.notFinal) return null;
   const difference: Kobo = now.kobo - before.billed.kobo;
   const month = monthLabel(before.key);
   if (difference === 0n) return `Same as ${month}`;

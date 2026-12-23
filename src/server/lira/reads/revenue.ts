@@ -315,11 +315,15 @@ function pickOne(
   throw new MutationError("invalid", `No ${what} called ${typed} was found.`);
 }
 
+const NOT_FINAL = "Not final: some days have no rate agreed yet";
+
 /** Changes worked out here (never by the model): last month's figure less the first month's. */
-function change(first: Figure, last: Figure): string {
+export function change(first: Figure, last: Figure): string {
   if (first.kobo === null || last.kobo === null) {
     return first.noRate || last.noRate ? NO_RATE_YET : NOT_SHOWN;
   }
+  // Neither up nor down while a price is missing on either side (slice 13.7).
+  if (first.notFinal || last.notFinal) return NOT_FINAL;
   const d = last.kobo - first.kobo;
   return d > 0n ? `up ${formatNaira(d)}` : d < 0n ? `down ${formatNaira(-d)}` : "no change";
 }

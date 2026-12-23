@@ -14,12 +14,19 @@ import {
   summarise,
   unpricedDaysOf,
   unpricedParts,
+  type Figure,
   type MarginPart,
   type UnpricedDaysInput,
 } from "@/lib/revenue/margins";
-import { buildOverview, overviewSentence } from "@/lib/revenue/overview";
+import {
+  buildOverview,
+  changeText,
+  overviewSentence,
+  percentOf,
+  type MoneyRow,
+} from "@/lib/revenue/overview";
 import type { Say } from "@/lib/words";
-import { figureText, judge } from "@/server/lira/reads/revenue";
+import { change, figureText, judge } from "@/server/lira/reads/revenue";
 import { marginNotes } from "@/server/revenue/margins";
 
 const JAN = "2027-01-01";
@@ -161,6 +168,28 @@ describe("a site whose price isn't agreed", () => {
   });
 });
 
+describe("comparisons and shares while a price is missing", () => {
+  const open = (kobo: bigint): Figure => ({ kobo, estimate: false, lines: 1, notFinal: true });
+  const final = (kobo: bigint): Figure => ({ kobo, estimate: false, lines: 1 });
+  const month = (billed: Figure) => ({ key: "2026-12-01", billed }) as MoneyRow;
+
+  it("gives neither, on either side", () => {
+    expect(changeText(final(5_000_000n), month(final(1_000_000n)))).toMatch(/^Up/);
+    expect(changeText(open(5_000_000n), month(final(1_000_000n)))).toBeNull();
+    expect(changeText(final(5_000_000n), month(open(1_000_000n)))).toBeNull();
+    expect(percentOf(final(1n), final(4n))).toBe("25%");
+    expect(percentOf(final(1n), open(4n))).toBeNull();
+    expect(percentOf(open(1n), final(4n))).toBeNull();
+    expect(change(final(1_00n), final(3_00n))).toBe("up ₦2.00");
+    for (const [a, b] of [
+      [open(1_00n), final(3_00n)],
+      [final(1_00n), open(3_00n)],
+    ] as const) {
+      expect(change(a, b)).toBe("Not final: some days have no rate agreed yet");
+    }
+  });
+});
+
 describe("what the days count as", () => {
   it("counts a contract charged by the month once, and marks each of its sites", () => {
     const parts = unpricedParts([
@@ -172,6 +201,24 @@ describe("what the days count as", () => {
       "site",
     );
     expect(rows.every((r) => r.figures.revenue.noRate)).toBe(true);
+  });
+
+  it("counts a monthly contract's days whichever of its sites a filter leaves", () => {
+    const parts = [
+      amount("labour", "a", 1n),
+      amount("labour", "b", 1n),
+      ...unpricedParts([
+        days("x", { siteId: null, siteIds: ["a", "b"], contractId: "c", waitingDays: 20 }),
+      ]),
+    ];
+    for (const site of ["a", "b"]) {
+      expect(overviewOf(parts, { siteId: site, clientId: null }).unpriced).toMatchObject({
+        waitingDays: 20,
+        sites: 1,
+      });
+      expect(words(parts, site)).toContain(`No rate agreed yet for 20 days at ${site}`);
+    }
+    expect(overviewOf(parts).unpriced).toMatchObject({ waitingDays: 20, sites: 2 });
   });
 
   it("days that won't be billed are ₦0 billed, with a note", () => {
