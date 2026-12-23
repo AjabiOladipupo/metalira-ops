@@ -157,7 +157,11 @@ test("two managers send each other a photo, a document and a voice note", async 
       return stream;
     };
   });
+  // Marked urgent first (14.5): it stays so while it is recorded.
+  await seen(page, "chat-urgent").click();
+  await expectFits(page);
   await seen(page, "chat-voice-record").click();
+  await expect(seen(page, "chat-urgent-on")).toBeVisible();
   await expect(seen(page, "chat-voice-time")).toHaveText("0:02", NAV);
   await expectFits(page);
   await seen(page, "chat-voice-stop").click();
@@ -176,6 +180,8 @@ test("two managers send each other a photo, a document and a voice note", async 
   );
   await seen(page, "chat-voice-send").click();
   await expect(message(page, "chat-voice")).toBeVisible(NAV);
+  await expect(seen(other, "chat-urgent-label")).toContainText("Urgent from", NAV);
+  await expect(seen(page, "chat-urgent-on")).toBeHidden();
   const voice = message(other, "chat-voice").getByTestId("chat-voice");
   await expect(voice).toBeVisible(NAV);
   await voice.getByTestId("chat-voice-play").click();

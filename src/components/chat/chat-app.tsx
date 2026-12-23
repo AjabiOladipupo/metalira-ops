@@ -4,7 +4,9 @@ import { BellOff, SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { clearAlert } from "@/components/alerts/this-device";
 import { Button } from "@/components/ui/button";
+import { chatTag } from "@/lib/alerts/alert";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
 import {
   chatListTime,
@@ -302,10 +304,12 @@ function Chats({
 
   const onRead = useCallback(
     (id: string) => {
+      // Slice 14.5: read here, so its alert goes from the lock screen.
+      void clearAlert(worker ? "m" : "app", chatTag(id));
       const list = now.current;
       if (list) show(list.map((c) => (c.id === id && c.unread > 0 ? { ...c, unread: 0 } : c)));
     },
-    [show],
+    [show, worker],
   );
 
   // The page behind a chat that fills a phone's screen doesn't scroll.
@@ -495,6 +499,7 @@ function Chats({
             me={me}
             worker={worker}
             paused={!state.canSend}
+            canUrgent={!worker && state.canMakeGroups}
             today={today}
             session={session}
             savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}

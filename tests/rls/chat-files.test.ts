@@ -82,6 +82,7 @@ async function sendFile(
     words = "",
     key = randomUUID(),
     title = "Notes.txt",
+    urgent = false,
   }: {
     kind?: Kind;
     ext?: string;
@@ -89,6 +90,7 @@ async function sendFile(
     words?: string;
     key?: string;
     title?: string;
+    urgent?: boolean;
   } = {},
 ) {
   const ctx = as(name);
@@ -108,7 +110,7 @@ async function sendFile(
     durationMs: kind === "voice" ? 300 : undefined,
   });
   const sent = await sendMessageAction(
-    { conversationId: chat, clientKey: key, body: words, withFile: true },
+    { conversationId: chat, clientKey: key, body: words, withFile: true, urgent },
     ctx,
   );
   if (!sent.ok) throw new Error(sent.code);
@@ -254,6 +256,26 @@ describe("sending a file", () => {
       ok: true,
       data: { id: sent.id, repeated: true, file: { id: sent.key } },
     });
+  });
+
+  it("a manager's may be urgent; a worker's is refused, and still goes without", async () => {
+    const marked = (key: string) =>
+      db.query(
+        "select 1 from private.chat_urgent where message_id = (select id from public.chat_messages where file_id = $1)",
+        [key],
+      );
+    const sent = await sendFile("owner", { urgent: true });
+    expect(sent.file).toMatchObject({ id: sent.key });
+    expect((await marked(sent.key)).rowCount).toBe(1);
+
+    const key = randomUUID();
+    await expect(sendFile("guard", { key, urgent: true })).rejects.toThrow("MLAL3");
+    const plain = await sendMessageAction(
+      { conversationId: chat, clientKey: key, body: "", withFile: true },
+      as("guard"),
+    );
+    expect(plain).toMatchObject({ ok: true, data: { repeated: false, file: { id: key } } });
+    expect((await marked(key)).rowCount).toBe(0);
   });
 
   it("the upload address works once, and never reaches what people open", async () => {

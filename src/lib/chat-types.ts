@@ -72,6 +72,8 @@ export interface ChatMessage {
   createdAt: string;
   editedAt: string | null;
   removedAt: string | null;
+  /** A manager sent it as urgent (slice 14.5). */
+  urgent?: boolean;
 }
 
 export interface ChatMember {

@@ -215,7 +215,9 @@ export async function sendMessageAction(
     input,
     me,
     async (ctx, data) => {
-      const { data: sent, error } = await ctx.supabase.rpc("chat_send", {
+      // Slice 14.5: the same send, marked urgent, for managers and within its own limit.
+      const send = data.urgent ? "chat_send_urgent" : "chat_send";
+      const { data: sent, error } = await ctx.supabase.rpc(send, {
         p_organisation_id: ctx.organisationId,
         p_conversation_id: data.conversationId,
         p_client_key: data.clientKey,

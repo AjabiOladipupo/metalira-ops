@@ -1,10 +1,13 @@
+import { Bell } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { ListSkeleton } from "@/components/chat/chat-app";
 import { ChatClosed } from "@/components/chat/chat-closed";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
+import { alertKey } from "@/server/alerts/keys";
 import { firstChats, workerPageChat } from "@/server/chat/page";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 
@@ -28,13 +31,26 @@ async function Chats() {
   }
   const { organisationId, userId } = chat.ctx;
   return (
-    <WorkerChat
-      key={`${organisationId}:${userId}`}
-      me={{ organisationId, userId }}
-      state={chat.state}
-      initial={await firstChats(chat)}
-      today={todayIn(LAGOS_TIME_ZONE)}
-    />
+    <>
+      {alertKey() ? (
+        // Slice 14.5: the way to phone alerts, where people think of them.
+        <Link
+          href="/m/me/alerts"
+          data-testid="chat-alerts-link"
+          className="-mt-2 mb-1 flex min-h-11 items-center gap-2 text-sm font-medium text-foreground underline underline-offset-4"
+        >
+          <Bell strokeWidth={1.75} className="size-4 shrink-0" aria-hidden />
+          Phone alerts
+        </Link>
+      ) : null}
+      <WorkerChat
+        key={`${organisationId}:${userId}`}
+        me={{ organisationId, userId }}
+        state={chat.state}
+        initial={await firstChats(chat)}
+        today={todayIn(LAGOS_TIME_ZONE)}
+      />
+    </>
   );
 }
 

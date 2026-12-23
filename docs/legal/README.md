@@ -70,6 +70,18 @@ company's published ones.
    note not yet sent waits on the worker's phone, not encrypted, as a message does. Photos lose their place and camera
    details before they are kept; a Word, Excel or PDF
    file keeps its author's name, and pictures inside it may keep where they were taken (people are told in Help). Files aren't scanned for viruses, and people are told so.
+11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
+   For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
+   belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days. We also keep, only for the
+   app's own use and shown to nobody: the hours and days a manager chose and whether names show (until they leave);
+   up to which message a person was alerted in each chat (90 days, or until they leave); how often a day they got a
+   morning brief alert or an urgent one outside their hours (7 days); and which messages were sent as urgent, by whom
+   (as long as the message). A person's copy of their data says whether alerts were on and since when, without the
+   push address, which is a key to the device. An alert says who wrote (or nothing, if they choose), never the words. It is encrypted for that
+   device and carried by the browser maker's push service (Google, Apple, Mozilla or Microsoft), which sees the
+   address, the time and the size, not the content: say how the notice, the DPA's sub-processor list and the
+   transfer safeguards name them. Confirm that alerts only around shifts, with a limited "Urgent" at any time, meets
+   the rules on contact outside working hours.
 
 ## What the owner must do
 

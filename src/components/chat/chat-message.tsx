@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { BellRing, MoreHorizontal } from "lucide-react";
 import { memo } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,9 @@ export const MessageRow = memo(function MessageRow({
         <span className="mb-1 px-1 type-caption font-medium text-fg-muted">
           <bdi>{message.senderName}</bdi>
         </span>
+      ) : null}
+      {message.urgent && !removed ? (
+        <UrgentLabel from={message.mine ? null : message.senderName} />
       ) : null}
       <div className="flex max-w-full items-center gap-0.5">
         {message.mine && !removed && onOptions ? (
@@ -100,6 +103,27 @@ export const MessageRow = memo(function MessageRow({
   );
 });
 
+/** Slice 14.5: a manager sent it as urgent, and the reader sees who. */
+function UrgentLabel({ from }: { from: string | null }) {
+  return (
+    <span
+      data-testid="chat-urgent-label"
+      className="mb-1 flex items-center gap-1 px-1 type-caption font-semibold text-foreground"
+    >
+      <BellRing strokeWidth={2} className="size-3.5" aria-hidden />
+      <span>
+        Urgent
+        {from ? (
+          <>
+            {" from "}
+            <bdi>{from}</bdi>
+          </>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
 /** Kept on the phone, it outlives closing the app. */
 const WAITING_KEPT = "Waiting for network. It is saved on this phone.";
 
@@ -141,6 +165,7 @@ export function OutgoingRow({
         first ? "mt-3" : "mt-1",
       )}
     >
+      {message.urgent ? <UrgentLabel from={null} /> : null}
       <div className={cn(BUBBLE, MINE, failed && "opacity-60")}>
         {message.file ? <OutgoingFileView file={message.file} id={message.key} /> : null}
         {message.body ? (

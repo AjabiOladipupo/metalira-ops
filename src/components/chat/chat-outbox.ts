@@ -7,6 +7,7 @@ export type SendCall = (input: {
   conversationId: string;
   clientKey: string;
   body: string;
+  urgent?: boolean;
   /** Slice 14.4a: uploaded and checked first, under the same key (chat-send-file.ts). */
   file?: OutgoingFile;
   onProgress?: (part: number) => void;
@@ -102,7 +103,7 @@ export class ChatOutbox {
 
   add(
     conversationId: string,
-    message: Pick<Outgoing, "key" | "body" | "file" | "afterSeq" | "at" | "title">,
+    message: Pick<Outgoing, "key" | "body" | "file" | "afterSeq" | "at" | "title" | "urgent">,
   ) {
     const next: Outgoing = { ...message, state: this.online() ? "sending" : "waiting" };
     this.set(conversationId, [...this.of(conversationId), next]);
@@ -203,6 +204,7 @@ export class ChatOutbox {
           clientKey: next.key,
           body: next.body,
           ...(next.file ? this.fileParts(conversationId, next.key, next.file) : {}),
+          ...(next.urgent ? { urgent: true } : {}),
         });
       }
     } catch {

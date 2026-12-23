@@ -16,7 +16,7 @@ import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
-import { setCompanyChatGroupsSchema, setCompanyChatSchema } from "./schemas";
+import { setAlertHoursSchema, setCompanyChatGroupsSchema, setCompanyChatSchema } from "./schemas";
 
 function refuse(error: { code: string }): never {
   if (error.code === "42501") {
@@ -52,6 +52,48 @@ export const setCompanyChatSpec: MutationSpec<
     };
   },
 };
+
+/**
+ * Slice 14.5: the company's working hours for phone alerts to people with no rota. An owner, never
+ * through Lira (MLAL0). Audited as company.alert_hours_changed.
+ */
+export const setAlertHoursSpec: MutationSpec<typeof setAlertHoursSchema, null> = {
+  area: "settings",
+  schema: setAlertHoursSchema,
+  roles: ["owner"],
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("set_alert_work_hours", {
+      p_organisation_id: organisationId,
+      p_from: data.from,
+      p_to: data.to,
+    });
+    if (error?.code === "42501") {
+      throw new MutationError("forbidden", "Only an owner can change these hours.");
+    }
+    if (error) {
+      const plain = refusalText(error.code);
+      if (plain) throw new MutationError("forbidden", plain);
+      throw new Error(`Could not change the alert hours (${error.code})`);
+    }
+    return null;
+  },
+};
+
+/** Those hours, "08:00", or null when they can't be read. */
+export async function loadAlertHours(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+): Promise<{ from: string; to: string } | null> {
+  const { data, error } = await supabase
+    .from("organisations")
+    .select("alert_work_from, alert_work_to")
+    .eq("id", organisationId)
+    .maybeSingle();
+  if (error) console.error("chat.alert_hours_read_failed:", errorSummary(new Error(error.code)));
+  return data
+    ? { from: data.alert_work_from.slice(0, 5), to: data.alert_work_to.slice(0, 5) }
+    : null;
+}
 
 const switchPreviewSchema = z.object({ people: z.number(), stays: z.number() });
 export type ChatSwitchPreview = z.output<typeof switchPreviewSchema>;

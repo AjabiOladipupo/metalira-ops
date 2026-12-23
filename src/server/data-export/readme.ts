@@ -47,6 +47,8 @@ export interface WorkerReadme extends ReadmeBase {
   person: string;
   /** Reports that name them and are left out (FU.1). */
   withheldIncidents: number;
+  /** Slice 14.5: whether they had phone alerts on, in words. Null when it couldn't be read. */
+  phoneAlerts?: string | null;
   /** True when this export answers the person's own request from the worker app. */
   answersRequest: boolean;
 }
@@ -126,6 +128,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "- files/...: their payslips, certificates, agreements, relief proofs, clock-in selfies,",
       "  profile picture and photos they added to their own incident reports.",
     );
+    if (info.phoneAlerts) lines.push("", "Phone alerts", `- ${info.phoneAlerts}`);
     if (info.withheldIncidents > 0) {
       lines.push(
         "",

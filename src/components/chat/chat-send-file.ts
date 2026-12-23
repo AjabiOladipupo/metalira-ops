@@ -86,8 +86,9 @@ const nothing = { ok: false, code: NO_ANSWER, message: "" } as const;
 
 export const sendCall =
   (base: string, me: ChatMe): SendCall =>
-  async ({ conversationId, clientKey, body, file, onProgress, signal }) => {
-    if (!file) return chatCall<SentMessage>(base, me, "send", { conversationId, clientKey, body });
+  async ({ conversationId, clientKey, body, urgent, file, onProgress, signal }) => {
+    const words = { conversationId, clientKey, body, ...(urgent ? { urgent } : {}) };
+    if (!file) return chatCall<SentMessage>(base, me, "send", words);
     const mime = chatFileMime(file.kind, file.ext);
     if (!mime)
       return { ok: false, code: "invalid", message: "That kind of file can't be sent in a chat." };
@@ -133,9 +134,7 @@ export const sendCall =
     }
     if (signal?.aborted) return nothing;
     return chatCall<SentMessage>(base, me, "send", {
-      conversationId,
-      clientKey,
-      body,
+      ...words,
       withFile: true,
     });
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { SendHorizontal } from "lucide-react";
+import { BellRing, SendHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   CHAT_LIMITS,
   PRIVATE_NUMBER_WARNINGS,
   privateNumberIn,
+  URGENT_LIMITS,
   type PrivateNumberKind,
 } from "@/lib/chat";
 import { PHOTOS_AT_ONCE } from "@/lib/chat-files";
@@ -42,11 +43,14 @@ export function ChatComposer({
   editing,
   onCancelEdit,
   busy = false,
+  canUrgent = false,
   loadSpace,
 }: {
   draft: string;
   onDraft: (text: string) => void;
-  onSend: (text: string, files: readonly OutgoingFile[]) => void;
+  onSend: (text: string, files: readonly OutgoingFile[], urgent: boolean) => void;
+  /** Slice 14.5: a manager may mark one message urgent; it goes off again once sent. */
+  canUrgent?: boolean;
   /** Changing a message already sent. */
   editing: boolean;
   onCancelEdit: () => void;
@@ -61,6 +65,7 @@ export function ChatComposer({
   const [preparing, setPreparing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const { voice, state: recording } = useVoiceRecorder();
+  const [urgent, setUrgent] = useState(false);
   const text = draft.trim();
   const length = [...text].length;
   const tooLong = length > CHAT_LIMITS.messageChars;
@@ -87,9 +92,10 @@ export function ChatComposer({
     const found = anyway ? null : privateNumberIn(words);
     setWarning(found);
     if (found) return;
-    onSend(text, files);
+    onSend(text, files, urgent && !editing);
     if (!editing) setChosen([]);
     setProblem(null);
+    setUrgent(false);
     box.current?.focus();
   }
 
@@ -104,25 +110,35 @@ export function ChatComposer({
     setProblem(made.problem ?? (files.length > room ? TOO_MANY : null));
   }
 
+  const urgentNote =
+    urgent && !editing ? (
+      <p role="status" className="m-0 text-sm" data-testid="chat-urgent-on">
+        <strong className="font-semibold">Urgent.</strong> It can ring phones outside working hours,
+        but may not ring for everyone. You can send {URGENT_LIMITS.anHour} an hour and{" "}
+        {URGENT_LIMITS.aDay} a day.
+      </p>
+    ) : null;
+
   if (recording.step !== "idle") {
     return (
       <div className="flex shrink-0 flex-col gap-2 border-t border-line bg-background px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {urgentNote}
         <VoicePanel
           voice={voice}
           state={recording}
-          onSend={(note) =>
-            onSend("", [
-              {
-                kind: "voice",
-                ext: note.ext,
-                name: null,
-                blob: note.blob,
-                width: null,
-                height: null,
-                durationMs: note.ms,
-              },
-            ])
-          }
+          onSend={(note) => {
+            const file: OutgoingFile = {
+              kind: "voice",
+              ext: note.ext,
+              name: null,
+              blob: note.blob,
+              width: null,
+              height: null,
+              durationMs: note.ms,
+            };
+            onSend("", [file], urgent);
+            setUrgent(false);
+          }}
         />
       </div>
     );
@@ -191,6 +207,7 @@ export function ChatComposer({
       {menu && !editing ? (
         <AttachMenu onFiles={(files) => void add(files)} loadSpace={loadSpace} />
       ) : null}
+      {urgentNote}
       <div className="flex items-end gap-1.5">
         {editing ? null : (
           <AttachButton
@@ -199,6 +216,23 @@ export function ChatComposer({
             disabled={preparing || chosen.length >= PHOTOS_AT_ONCE}
           />
         )}
+        {canUrgent && !editing ? (
+          <Button
+            variant={urgent ? "default" : "ghost"}
+            size="icon"
+            className="size-11"
+            aria-pressed={urgent}
+            aria-label="Urgent"
+            title="Urgent"
+            data-testid="chat-urgent"
+            onClick={() => {
+              setUrgent(!urgent);
+              box.current?.focus();
+            }}
+          >
+            <BellRing strokeWidth={1.75} className="size-5" aria-hidden />
+          </Button>
+        ) : null}
         <textarea
           ref={box}
           value={draft}

@@ -183,6 +183,8 @@ export interface Outgoing {
   title?: string;
   /** On the phone itself, so closing the app doesn't lose it (slice 14.2). */
   kept?: boolean;
+  /** Slice 14.5: from the manager app only, so the phone's own store never holds one. */
+  urgent?: boolean;
   /** The newest message on screen when it was written. */
   afterSeq: number;
   at: string;

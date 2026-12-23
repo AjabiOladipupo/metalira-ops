@@ -9,6 +9,7 @@ import { runBankVerificationSweep } from "@/server/billing/bank-verification-swe
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { runIdCardPhotoSweep } from "@/server/people/id-card-photos";
 import { runProfilePhotoSweep } from "@/server/people/profile-photos";
+import { tidyPhoneAlerts } from "@/server/alerts/send";
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { cronRoute } from "@/server/ops/cron-runs";
 
@@ -119,6 +120,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 14.5: phone alert devices of people who are signed out, gone or long away.
+  let alertDevicesDeleted: number | null = null;
+  try {
+    alertDevicesDeleted = await tidyPhoneAlerts();
+  } catch (error) {
+    console.error(
+      "phone_alerts.tidy_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -132,6 +143,7 @@ async function handle(request: Request): Promise<Response> {
     verificationUploadsDeleted,
     profilePhotosDeleted,
     idCardPhotosDeleted,
+    alertDevicesDeleted,
   });
 }
 

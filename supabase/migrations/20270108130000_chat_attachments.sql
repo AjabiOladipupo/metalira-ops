@@ -15,7 +15,8 @@
 --    select private.set_chat_file_limits(platform_mb, company_mb, all_files_stop_mb, trial_company_mb);
 --
 -- Restated with the lines marked "14.4a": private.chat_limits, chat_messages_guard, chat_send,
--- chat_messages_page (from 20270103100000), chat_list (from 20270107100000), and private.platform_admin_system_health
+-- chat_messages_page (from 20270103100000), chat_list (from 20270107100000), chat_send_urgent (from
+-- 20270108100000), and private.platform_admin_system_health
 -- (patched, one key added).
 --
 -- Refusals: MLFI1 the kind of file or its name; MLFI2 its size; MLFI3 a person's day; MLFI4 the
@@ -759,6 +760,48 @@ begin
 end;
 $$;
 
+-- 14.5's, for a message with a file too.
+drop function public.chat_send_urgent(uuid, uuid, uuid, text);
+drop function private.chat_send_urgent(uuid, uuid, uuid, text);
+
+-- chat_send, for a manager who marks it urgent: it alerts people outside their hours, and again when
+-- they were alerted already. Limited, and the log says how many people, never who or which chat.
+create function private.chat_send_urgent(
+  p_organisation_id uuid, p_conversation_id uuid, p_client_key uuid, p_body text, p_with_file boolean -- 14.4a
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.chat_caller(p_organisation_id, true);
+  v_sent jsonb;
+begin
+  if not (select p.is_manager from private.chat_people(p_organisation_id, array[v_uid]) p) then
+    raise exception 'Only managers send urgent messages.' using errcode = 'MLAL3';
+  end if;
+  -- Holds the sender's lock from here on, so the counts below are right.
+  v_sent := private.chat_send(p_organisation_id, p_conversation_id, p_client_key, p_body, p_with_file); -- 14.4a
+  if (v_sent ->> 'repeated')::boolean then
+    return v_sent;
+  end if;
+  if (select count(*) from private.chat_urgent u where u.sender_user_id = v_uid
+      and u.created_at > clock_timestamp() - interval '1 hour') >= private.phone_alert_limit('urgent_an_hour')
+    or (select count(*) from private.chat_urgent u where u.sender_user_id = v_uid
+      and u.created_at > clock_timestamp() - interval '1 day') >= private.phone_alert_limit('urgent_a_day') then
+    raise exception 'You''ve sent many urgent messages. Send it without Urgent.' using errcode = 'MLAL4';
+  end if;
+  insert into private.chat_urgent (message_id, organisation_id, conversation_id, seq, sender_user_id)
+  values ((v_sent ->> 'id')::uuid, p_organisation_id, p_conversation_id, (v_sent ->> 'seq')::bigint, v_uid);
+  perform private.chat_audit(p_organisation_id, 'chat.urgent_sent', jsonb_build_object('people', (
+    select count(*) from private.chat_recipients(p_organisation_id, p_conversation_id) r where r <> v_uid
+  )));
+  return v_sent;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 6. Reading
 -- ---------------------------------------------------------------------------------------------
@@ -1039,6 +1082,15 @@ as $$
   select private.chat_send(p_organisation_id, p_conversation_id, p_client_key, p_body, coalesce(p_with_file, false))
 $$;
 
+create function public.chat_send_urgent(
+  p_organisation_id uuid, p_conversation_id uuid, p_client_key uuid, p_body text,
+  p_with_file boolean default false
+)
+returns jsonb language sql volatile security invoker set search_path = ''
+as $$
+  select private.chat_send_urgent(p_organisation_id, p_conversation_id, p_client_key, p_body, coalesce(p_with_file, false))
+$$;
+
 create function public.chat_list(
   p_organisation_id uuid, p_before_at timestamptz default null, p_before_id uuid default null,
   p_limit integer default 30
@@ -1121,7 +1173,7 @@ begin
       p.proname in ('chat_file_ready', 'chat_file_dropped', 'chat_files_to_sweep', 'chat_files_swept') as server
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.proname in (
-      'chat_send', 'chat_list', 'chat_messages_page', 'chat_file_start', 'chat_file_mine',
+      'chat_send', 'chat_send_urgent', 'chat_list', 'chat_messages_page', 'chat_file_start', 'chat_file_mine',
       'chat_files_open', 'chat_file_space', 'chat_file_ready', 'chat_file_dropped',
       'chat_files_to_sweep', 'chat_files_swept')
   loop
