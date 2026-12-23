@@ -37,7 +37,9 @@ export function DownloadHistoryButton({ href }: { href: string }) {
               link.click();
               link.remove();
               URL.revokeObjectURL(url);
-              setSaid(`Downloaded ${count.toLocaleString("en-NG")} ${count === 1 ? "line" : "lines"}.`);
+              setSaid(
+                `Downloaded ${count.toLocaleString("en-NG")} ${count === 1 ? "line" : "lines"}.`,
+              );
             } catch {
               setSaid("The file couldn't be made. Try again in a minute.");
             }

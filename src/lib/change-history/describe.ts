@@ -2,7 +2,14 @@ import { formatDate, todayIn } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import type { Say } from "@/lib/words";
 
-import { EVENTS, FIELDS, PARTS, type FieldType, type PartWords, type RefKind } from "./words";
+import {
+  EVENTS,
+  HISTORY_FIELDS,
+  PARTS,
+  type FieldType,
+  type PartWords,
+  type RefKind,
+} from "./words";
 
 /**
  * Slice 2.6b: one line of the log in plain words. Pure, and the only code that turns a stored value into
@@ -49,8 +56,24 @@ const isDoc = (v: unknown): v is Doc => typeof v === "object" && v !== null && !
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const REF_KINDS: ReadonlySet<string> = new Set<RefKind>([
-  "worker", "user", "member", "department", "site", "client", "contract", "post", "project", "phase",
-  "task", "leaveType", "certificateType", "pattern", "customRole", "costCategory", "store", "item",
+  "worker",
+  "user",
+  "member",
+  "department",
+  "site",
+  "client",
+  "contract",
+  "post",
+  "project",
+  "phase",
+  "task",
+  "leaveType",
+  "certificateType",
+  "pattern",
+  "customRole",
+  "costCategory",
+  "store",
+  "item",
   "invoice",
 ]);
 const isRef = (type: FieldType): type is RefKind => REF_KINDS.has(type);
@@ -107,7 +130,7 @@ export function refsOf(row: HistoryRow): { kind: RefKind; id: string }[] {
     if (!isDoc(doc)) continue;
     for (const [field, , kind] of ABOUT) add(kind, doc[field]);
     for (const field of shown) {
-      const type = FIELDS[field]?.[1];
+      const type = HISTORY_FIELDS[field]?.[1];
       if (type && isRef(type)) add(type, doc[field]);
     }
   }
@@ -130,7 +153,10 @@ function dateTime(iso: string, zone: string): string | null {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
   const time = new Intl.DateTimeFormat("en-GB", {
-    timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).format(at);
   return `${formatDate(todayIn(zone, at))}, ${time}`;
 }
@@ -142,7 +168,12 @@ const whole = (value: unknown): bigint | null => {
 };
 
 /** A stored value in words, or null when it isn't the shape its field should hold (then: "changed"). */
-export function valueText(type: FieldType, value: unknown, names: Names, zone: string): string | null {
+export function valueText(
+  type: FieldType,
+  value: unknown,
+  names: Names,
+  zone: string,
+): string | null {
   if (value === null || value === undefined || value === "") return "none";
   if (isRef(type)) {
     return typeof value === "string" ? (names.get(nameKey(type, value)) ?? "not found") : null;
@@ -158,7 +189,9 @@ export function valueText(type: FieldType, value: unknown, names: Names, zone: s
     case "yes":
       return typeof value === "boolean" ? (value ? "yes" : "no") : null;
     case "date":
-      return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(value) : null;
+      return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? formatDate(value)
+        : null;
     case "time":
       return typeof value === "string" ? dateTime(value, zone) : null;
     case "clock":
@@ -184,13 +217,16 @@ export function valueText(type: FieldType, value: unknown, names: Names, zone: s
     }
     case "number":
       if (Array.isArray(value)) return String(value.length);
-      return typeof value === "number" || (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value))
+      return typeof value === "number" ||
+        (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value))
         ? Number(value).toLocaleString("en-NG", { useGrouping: Number(value) >= 10_000 })
         : null;
     case "days":
       return Array.isArray(value) && value.every((d) => typeof d === "number" && DAY_NAMES[d - 1])
         ? value.map((d) => DAY_NAMES[(d as number) - 1]).join(", ")
-        : typeof value === "number" ? String(value) : null;
+        : typeof value === "number"
+          ? String(value)
+          : null;
     case "list": {
       const items = Array.isArray(value) ? value : isDoc(value) ? Object.keys(value) : null;
       return items && items.every((v) => typeof v === "string" && /^[a-z0-9_ ]{1,60}$/i.test(v))
@@ -201,8 +237,7 @@ export function valueText(type: FieldType, value: unknown, names: Names, zone: s
   return null;
 }
 
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 const VIA: Readonly<Record<string, string>> = {
   lira: "with Lira",
@@ -221,7 +256,7 @@ export function describeRow(
   const event = EVENTS[row.action];
   const words = partWords(row.entity, row.before, row.after);
   const op = /\.(insert|update|delete)$/.exec(row.action)?.[1];
-  const label = (field: string) => say(FIELDS[field]?.[0] ?? "Other details");
+  const label = (field: string) => say(HISTORY_FIELDS[field]?.[0] ?? "Other details");
 
   // What it is about.
   const about: HistoryLine["about"] = [];
@@ -236,7 +271,11 @@ export function describeRow(
     put(own[0], name, own[1] === "worker" && name ? row.entityId : undefined);
   }
   const ownName = words?.named ? (after[words.named] ?? before[words.named]) : undefined;
-  if (typeof ownName === "string" && ownName && !(own && row.entityId && names.has(nameKey(own[1], row.entityId)))) {
+  if (
+    typeof ownName === "string" &&
+    ownName &&
+    !(own && row.entityId && names.has(nameKey(own[1], row.entityId)))
+  ) {
     put("Name", ownName);
   }
   for (const [field, text, kind] of ABOUT) {
@@ -253,7 +292,7 @@ export function describeRow(
   if (event) {
     for (const field of listed(event.fields)) {
       if (!(field in after) && !(field in before)) continue;
-      const type = FIELDS[field]![1];
+      const type = HISTORY_FIELDS[field]![1];
       const to = valueText(type, after[field], names, zone);
       const was = field in before ? valueText(type, before[field], names, zone) : null;
       if (was !== null && to !== null && was !== to) {
@@ -267,7 +306,7 @@ export function describeRow(
       if (OWN_FIELDS.test(field) && !shown.has(field)) continue;
       const changed = op === "update" ? !same(before[field], after[field]) : false;
       if (op === "update" && !changed) continue;
-      const known = FIELDS[field];
+      const known = HISTORY_FIELDS[field];
       if (op !== "update") {
         // Added or removed: the listed values it had, and nothing about the rest.
         if (!shown.has(field) || !known) continue;
@@ -296,10 +335,21 @@ export function describeRow(
   if (event) did = say(event.did);
   else if (!words) {
     // A table nobody wrote words for yet: never its values, never its field names.
-    did = op === "insert" ? "added a record" : op === "delete" ? "removed a record" : "changed a record";
+    did =
+      op === "insert"
+        ? "added a record"
+        : op === "delete"
+          ? "removed a record"
+          : "changed a record";
     details.length = 0;
     details.push({ label: "Details", text: "changed" });
-  } else if (row.entity === "workers" && op === "update" && person && details.length === 1 && onlyShown) {
+  } else if (
+    row.entity === "workers" &&
+    op === "update" &&
+    person &&
+    details.length === 1 &&
+    onlyShown
+  ) {
     // "changed Musa's department from Night to Day"
     did = `changed ${possessive(person)} ${label(onlyShown.field).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} from ${onlyShown.from} to ${onlyShown.to}`;
     details.length = 0;
@@ -309,10 +359,16 @@ export function describeRow(
     const thing = say(words.thing);
     did =
       op === "insert"
-        ? words.added ? say(words.added) : `added ${thing}`
+        ? words.added
+          ? say(words.added)
+          : `added ${thing}`
         : op === "delete"
-          ? words.removed ? say(words.removed) : `removed ${thing}`
-          : words.changed ? say(words.changed) : `changed ${thing}`;
+          ? words.removed
+            ? say(words.removed)
+            : `removed ${thing}`
+          : words.changed
+            ? say(words.changed)
+            : `changed ${thing}`;
   }
 
   const who =

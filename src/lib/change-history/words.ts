@@ -6,7 +6,7 @@
  *
  * - PARTS: one entry for each table the log holds. `fields` lists the fields whose VALUES may be shown,
  *   so only what everyone who may read those rows sees on a screen anyway. Any other field is named, if
- *   FIELDS has a label for it, and reads "changed"; one with no label counts as "other details".
+ *   HISTORY_FIELDS has a label for it, and reads "changed"; one with no label counts as "other details".
  * - EVENTS: one entry for each named event ("payroll.run_approved").
  *
  * A later slice that audits a new table or writes a new event adds its line here, and its rule in
@@ -77,7 +77,7 @@ export type FieldType =
   | RefKind;
 
 /** Every field with a name of its own. Listing it in a part or an event is what shows its value. */
-export const FIELDS: Readonly<Record<string, readonly [label: string, type: FieldType]>> = {
+export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, type: FieldType]>> = {
   name: ["Name", "text"],
   title: ["Title", "text"],
   label: ["Label", "text"],
@@ -129,6 +129,7 @@ export const FIELDS: Readonly<Record<string, readonly [label: string, type: Fiel
   decision_note: ["Decision note", "text"],
   decision: ["Decision", "choice"],
   reply_by: ["Reply by", "date"],
+  starts_on: ["Starts on", "date"],
   ends_on: ["Ends on", "date"],
   months: ["Months", "number"],
   preset: ["Preset", "choice"],
@@ -197,6 +198,7 @@ export const FIELDS: Readonly<Record<string, readonly [label: string, type: Fiel
   adjusted: ["Changed", "number"],
   reopened: ["Reopened", "number"],
   skipped: ["Left out", "number"],
+  corrected_at: ["Time set", "time"],
   from: ["From", "date"],
   to: ["To", "date"],
   leave_type_id: ["Leave type", "leaveType"],
@@ -244,6 +246,10 @@ export const FIELDS: Readonly<Record<string, readonly [label: string, type: Fiel
   wht_kobo: ["Withholding tax", "naira"],
   paid_on: ["Paid on", "date"],
   value_date: ["Bank date", "date"],
+  period_from: ["Period from", "date"],
+  period_to: ["Period to", "date"],
+  lifecycle: ["Status", "choice"],
+  action: ["Reminders", "choice"],
   issue_date: ["Dated", "date"],
   due_date: ["Due", "date"],
   invoice_id: ["Invoice", "invoice"],
@@ -357,7 +363,7 @@ export const FIELDS: Readonly<Record<string, readonly [label: string, type: Fiel
   has_clients: ["Invoices other organisations", "yes"],
   runs_payroll: ["Runs payroll", "yes"],
   sends_invoices: ["Sends invoices", "yes"],
-  staff_band: ["Number of staff", "choice"],
+  staff_band: ["Number of {staff}", "choice"],
   style: ["Style", "choice"],
   main_colour: ["Main colour", "text"],
   accent_colour: ["Accent colour", "text"],
@@ -378,6 +384,10 @@ export const FIELDS: Readonly<Record<string, readonly [label: string, type: Fiel
   report: ["Report", "choice"],
   month: ["Month", "text"],
   people: ["People", "number"],
+  clients: ["Clients", "number"],
+  departments: ["Departments", "number"],
+  projects: ["Projects", "number"],
+  sites: ["{Sites}", "number"],
   files: ["Files", "number"],
   cards: ["Cards", "number"],
   questions: ["Questions", "number"],
@@ -427,11 +437,9 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   certificate_reminders: part("a certificate reminder", "", {
     added: "sent a certificate reminder",
   }),
-  certificate_types: part(
-    "a certificate type",
-    "name needs_file needs_number warn_days status",
-    { named: "name" },
-  ),
+  certificate_types: part("a certificate type", "name needs_file needs_number warn_days status", {
+    named: "name",
+  }),
   certificate_role_requirements: part(
     "a certificate a job role needs",
     "role_label certificate_type_id",
@@ -445,10 +453,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   probation_decisions: part("a probation decision", "decision", {
     added: "decided a probation",
   }),
-  probation_policies: part(
-    "the probation rule",
-    "preset months effective_from effective_to",
-  ),
+  probation_policies: part("the probation rule", "preset months effective_from effective_to"),
   offboarding_policies: part(
     "the notice rule for leavers",
     "preset probation_notice_days effective_from effective_to",
@@ -467,7 +472,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   worker_detail_links: part("a link to ask for details", "status"),
   id_card_events: part("an ID card", "kind"),
   id_card_notices: part("the ID card notice"),
-  id_card_settings: part("ID cards", "enabled"),
+  id_card_settings: part("whether ID cards are on", "enabled"),
   id_cards: part("an ID card", "card_number issued_on valid_until"),
   profile_photo_notices: part("the profile picture notice"),
   profile_photos: part("a profile picture"),
@@ -508,9 +513,13 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "days_of_week start_time end_time every_minutes effective_from effective_to",
   ),
   incident_kinds: part("a kind of incident", "name status", { named: "name" }),
-  incidents: part("an incident report", "severity current_severity status occurred_at client_visible", {
-    added: "reported an incident",
-  }),
+  incidents: part(
+    "an incident report",
+    "severity current_severity status occurred_at client_visible",
+    {
+      added: "reported an incident",
+    },
+  ),
   incident_notes: part("a note on an incident", "kind"),
   incident_photos: part("an incident photo"),
 
@@ -658,10 +667,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
 
   // Costs, stores and overhead
   cost_categories: part("a cost category", "name kind status", { named: "name" }),
-  cost_entries: part(
-    "a cost",
-    "category_id amount_kobo entry_date schedule rebillable project_id",
-  ),
+  cost_entries: part("a cost", "category_id amount_kobo entry_date schedule rebillable project_id"),
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),
@@ -696,7 +702,10 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   project_scope_changes: part("a request to change the scope"),
   project_scope_decisions: part("a decision on the scope", "decision"),
   project_kpis: part("a project measure", "name target_milli", { named: "name" }),
-  project_kpi_measurements: part("a reading of a project measure", "value_milli measured_on status"),
+  project_kpi_measurements: part(
+    "a reading of a project measure",
+    "value_milli measured_on status",
+  ),
   project_risks: part("a project risk or issue", "kind title", { named: "title" }),
   project_risk_updates: part("a project risk or issue", "status likelihood impact severity"),
   project_budget_lines: part("a budget line", "category cost_category_id amount_kobo version"),
@@ -730,10 +739,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "the first-day answers",
     "industry has_clients runs_payroll sends_invoices staff_band",
   ),
-  company_document_styles: part(
-    "the style of PDFs",
-    "style main_colour accent_colour soft_colour",
-  ),
+  company_document_styles: part("the style of PDFs", "style main_colour accent_colour soft_colour"),
   company_closures: part("the closing of the account", "deletion_due_on cancelled_at", {
     added: "closed the account",
     changed: "changed the closing of the account",
@@ -750,7 +756,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   subscription_worker_counts: part("the count of {workers} for the plan", "worker_count"),
   lira_question_packs: part("a pack of Lira questions", "questions"),
   lira_usage: part("a question to Lira", "status", { added: "asked Lira a question" }),
-  worker_lira_settings: part("Lira for {workers}", "enabled daily_cap"),
+  worker_lira_settings: part("whether {workers} may use Lira", "enabled daily_cap"),
   dpa_acceptances: part("the Data Processing Agreement", "document_version", {
     added: "accepted the Data Processing Agreement",
   }),
@@ -836,7 +842,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "worker_invites.bulk_resent": did("sent several worker app invites again"),
   "worker_invites.bulk_cancelled": did("cancelled several worker app invites"),
   "worker_invites.resend_claimed": did("prepared worker app invites to send again"),
-  "worker_auth.locked": did("locked a worker app sign-in after wrong PINs", "failed_attempts locked_until"),
+  "worker_auth.locked": did(
+    "locked a worker app sign-in after wrong PINs",
+    "failed_attempts locked_until",
+  ),
   "worker_auth.held": did("held a worker app sign-in until a manager unlocks it"),
   "worker_auth.unlocked": did("unlocked a worker app sign-in"),
   "worker_auth.company_throttled": did("slowed worker app sign-ins after many wrong PINs"),
@@ -844,12 +853,17 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "data_export.worker_finished": did("made a copy of someone's data", "files"),
   "data_export.company_started": did("started a copy of the company's data"),
   "data_export.company_finished": did("downloaded a copy of the company's data", "files"),
-  "manager_clock_link.sole_owner_self_link": did("linked their sign-in to their own {employee|adj} record"),
+  "manager_clock_link.sole_owner_self_link": did(
+    "linked their sign-in to their own {employee|adj} record",
+  ),
 
   // Rota and attendance
   "roster.published": did("published a rota", "site_id week_start assigned open"),
   "roster.week_copied": did("copied last week's rota", "week_start"),
-  "roster.office_mapping_released": did("took shifts away from someone moved to {an office}", "count"),
+  "roster.office_mapping_released": did(
+    "took shifts away from someone moved to {an office}",
+    "count",
+  ),
   "roster.opened_by_leave": did("opened shifts because leave was approved"),
   "roster.notices_resent": did("sent rota notices again"),
   "roster.apply_rotations_run": did("filled the rota from rotations"),
@@ -860,7 +874,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
     "put someone on a rotation",
     "pattern_id post_id night_post_id effective_from effective_to",
   ),
-  "worker_rotation.closed": did("stopped someone's rotation", "pattern_id effective_from effective_to"),
+  "worker_rotation.closed": did(
+    "stopped someone's rotation",
+    "pattern_id effective_from effective_to",
+  ),
   "worker_rotation.cancelled": did("took back a planned rotation", "pattern_id effective_from"),
   "worker_rotation.no_approver_known": did(
     "changed a rotation knowing nobody else could approve that pay run",
@@ -888,9 +905,15 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "office_post.requirement_change_cancelled": did("took back a change to {an office|adj} post"),
 
   // Timesheets and leave
-  "timesheet.bulk_adjusted": did("corrected several timesheet days", "adjusted approved skipped from to"),
+  "timesheet.bulk_adjusted": did(
+    "corrected several timesheet days",
+    "adjusted approved skipped from to",
+  ),
   "timesheet.bulk_reopened": did("reopened several timesheet days", "reopened skipped from to"),
-  "timesheet.clean_approved": did("approved timesheet days with nothing to check", "approved from to"),
+  "timesheet.clean_approved": did(
+    "approved timesheet days with nothing to check",
+    "approved from to",
+  ),
   "timesheet.lines_refreshed": did("worked out timesheet days again", "from to"),
   "timesheets.exported": did("downloaded timesheets", "count"),
   "leave.decided_line_manager": did("answered a leave request as line manager", "decision days"),
@@ -912,7 +935,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
     "worked out a payroll run",
     "worker_count gross_kobo net_kobo employer_cost_kobo",
   ),
-  "payroll.run_submitted": did("sent a payroll run for approval", "worker_count gross_kobo net_kobo"),
+  "payroll.run_submitted": did(
+    "sent a payroll run for approval",
+    "worker_count gross_kobo net_kobo",
+  ),
   "payroll.run_returned": did("sent a payroll run back"),
   "payroll.run_approved": did(
     "approved a payroll run",
@@ -922,8 +948,14 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "payroll.run_discarded": did("threw away a payroll draft", "period_start period_end"),
   "payroll.off_cycle_discarded": did("threw away an extra payroll draft"),
   "payroll.run_reversed": did("reversed a payroll run"),
-  "payroll.reversal_requested": did("asked to reverse a payroll run", "worker_count gross_kobo net_kobo"),
-  "payroll.reversal_approved": did("approved reversing a payroll run", "worker_count gross_kobo net_kobo"),
+  "payroll.reversal_requested": did(
+    "asked to reverse a payroll run",
+    "worker_count gross_kobo net_kobo",
+  ),
+  "payroll.reversal_approved": did(
+    "approved reversing a payroll run",
+    "worker_count gross_kobo net_kobo",
+  ),
   "payroll.run_left_out": did("approved a payroll run that leaves some people out"),
   "payroll.inputs_checked": did("checked a payroll run before approving"),
   "payroll.adjustment_added": did("added a payroll adjustment", "kind label amount_kobo"),
@@ -933,7 +965,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "payroll.final_pay_item_added": did("added a final pay item", "amount_kobo"),
   "payroll.final_pay_item_removed": did("removed a final pay item", "amount_kobo"),
   "payroll.set_off_added": did("added an agreed deduction to final pay", "kind label amount_kobo"),
-  "payroll.set_off_agreement_added": did("recorded a signed deduction agreement", "kind amount_kobo signed_on"),
+  "payroll.set_off_agreement_added": did(
+    "recorded a signed deduction agreement",
+    "kind amount_kobo signed_on",
+  ),
   "payroll.set_off_agreement_voided": did("cancelled a deduction agreement", "kind"),
   "payroll.set_off_scan_recorded": did("added a deduction agreement's file"),
   "payroll.set_off_scan_opened": did("opened a deduction agreement"),
@@ -951,7 +986,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "payroll.bank_files_swept": did("deleted old bank files", "count"),
   "payroll.supplementary_file_made": did("made an extra bank file", "item_count total_kobo"),
   "payroll.supplementary_file_downloaded": did("downloaded an extra bank file"),
-  "payroll.supplementary_file_confirmed": did("confirmed an extra bank file", "item_count total_kobo"),
+  "payroll.supplementary_file_confirmed": did(
+    "confirmed an extra bank file",
+    "item_count total_kobo",
+  ),
   "payroll.payslips_published": did("published payslips", "count"),
   "payroll.payslip_pdf_made": did("made a payslip PDF"),
   "payroll.payslip_downloaded": did("downloaded a payslip"),
@@ -963,17 +1001,32 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "payroll.remittance_paid": did("recorded a tax or pension payment", "kind paid_on"),
   "payroll.remittance_payment_voided": did("cancelled a tax or pension payment"),
   "payroll.remittance_refund_recorded": did("recorded a tax or pension refund", "kind amount_kobo"),
-  "payroll.remittance_offset_recorded": did("used an overpayment against another one", "amount_kobo"),
+  "payroll.remittance_offset_recorded": did(
+    "used an overpayment against another one",
+    "amount_kobo",
+  ),
   "payroll.remittance_receipt_checked": did("added a tax or pension receipt"),
   "payroll.remittance_receipt_opened": did("opened a tax or pension receipt"),
   "payroll.remittance_due_days_set": did("changed when tax and pension are due"),
-  "payroll.rule_set_version_added": did("added a version of the payroll rules", "name effective_from"),
+  "payroll.rule_set_version_added": did(
+    "added a version of the payroll rules",
+    "name effective_from",
+  ),
   "payroll.rule_set_confirmed": did("confirmed the payroll rules with an adviser"),
-  "payroll.annual_working_days_set": did("changed the working days in a year", "days effective_from"),
+  "payroll.annual_working_days_set": did(
+    "changed the working days in a year",
+    "days effective_from",
+  ),
   "payroll.holiday_pay_rate_added": did("changed holiday pay", "effective_from"),
   "payroll.itf_turnover_set": did("answered the ITF turnover question", "effective_from"),
-  "payroll.rotation_clause_confirmed": did("confirmed the rotation deduction clause", "effective_from"),
-  "payroll.rotation_clause_withdrawn": did("withdrew the rotation deduction clause", "effective_from"),
+  "payroll.rotation_clause_confirmed": did(
+    "confirmed the rotation deduction clause",
+    "effective_from",
+  ),
+  "payroll.rotation_clause_withdrawn": did(
+    "withdrew the rotation deduction clause",
+    "effective_from",
+  ),
   "payroll.opening_balance_recorded": did("recorded someone's tax figures from before", "tax_year"),
   "payroll.opening_balances_imported": did("imported tax figures from before", "tax_year rows"),
   "payroll.relief_declared": did("declared a tax relief", "kind tax_year annual_kobo"),
@@ -983,8 +1036,14 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "payroll.relief_rejected": did("refused a tax relief", "kind tax_year"),
   "payroll.rent_declared_set": did("changed the rent someone declared", "rent_declared_kobo"),
   "payroll.nhf_number_set": did("changed someone's National Housing Fund number"),
-  "office_pay_rule.set": did("changed whether pay follows the rota at {an office}", "site_id follows effective_from"),
-  "rota_pay_exception.set": did("changed whether someone is paid by their usual days", "usual_days period_start"),
+  "office_pay_rule.set": did(
+    "changed whether pay follows the rota at {an office}",
+    "site_id follows effective_from",
+  ),
+  "rota_pay_exception.set": did(
+    "changed whether someone is paid by their usual days",
+    "usual_days period_start",
+  ),
 
   // Clients and contracts
   "clients.exported": did("downloaded a list of clients", "count"),
@@ -994,7 +1053,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "contract.ended": did("ended a contract", "end_date"),
   "contract.site_added": did("added a client site to a contract", "site_id"),
   "contract.welcome_sent": did("sent a client a welcome email"),
-  "contract.started_without_rates": did("started a contract before its rates were agreed", "go_live_date"),
+  "contract.started_without_rates": did(
+    "started a contract before its rates were agreed",
+    "go_live_date",
+  ),
   "contract.rates_agreed": did("agreed a contract's rates", "from"),
   "contract.rates_taken_back": did("took back a contract's agreed rates"),
   "contract.pay_way_changed": did("changed how a client pays", "type"),
@@ -1002,7 +1064,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "contract_document.removed": did("removed a contract document", "title"),
   "post.added": did("added a post", "name role count start end opened_on"),
   "post.closed": did("closed a post", "closed_on"),
-  "post.requirement_changed": did("changed the people a post needs", "count start end effective_from"),
+  "post.requirement_changed": did(
+    "changed the people a post needs",
+    "count start end effective_from",
+  ),
   "post.requirement_change_cancelled": did("took back a change to a post"),
   "rate_card.draft_saved": did("saved a draft of a contract's rates", "effective_from"),
   "rate_card.version_added": did("added new rates to a contract", "effective_from"),
@@ -1011,7 +1076,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "work_unit.job_cancelled": did("cancelled a job"),
   "billing.days_written_off": did("chose not to bill some days", "from to"),
   "billing.days_write_off_undone": did("chose to bill days again", "from to"),
-  "billing.contract_rebill_terms_set": did("changed what a contract rebills", "markup_bps effective_from"),
+  "billing.contract_rebill_terms_set": did(
+    "changed what a contract rebills",
+    "markup_bps effective_from",
+  ),
   "billing.contract_vat_treatment_set": did("changed a contract's VAT", "vat_treatment"),
   "billing.contract_vat_off_reason_set": did("gave the reason a contract charges no VAT"),
 
@@ -1022,7 +1090,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "invoice.draft_manual_line_added": did("added a line to a draft invoice", "total_kobo"),
   "invoice.draft_manual_line_removed": did("removed a line from a draft invoice", "total_kobo"),
   "invoice.draft_deposit_deducted": did("took a deposit off a draft invoice", "total_kobo"),
-  "invoice.draft_deposit_deduction_removed": did("put a deposit back on a draft invoice", "total_kobo"),
+  "invoice.draft_deposit_deduction_removed": did(
+    "put a deposit back on a draft invoice",
+    "total_kobo",
+  ),
   "invoice.draft_discarded": did("threw away a draft invoice"),
   "invoice.posted": did("posted an invoice", "number issue_date due_date total_kobo"),
   "invoice.sent": did("emailed an invoice"),
@@ -1044,15 +1115,30 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "billing.statement_imported": did("uploaded a bank statement", "period_from period_to"),
   "billing.statement_format_saved": did("saved a bank statement layout"),
   "billing.match_proposals_recorded": did("suggested payment matches"),
-  "billing.payment_confirmed": did("recorded a client's payment", "amount_kobo value_date allocated_kobo credit_kept_kobo"),
-  "billing.payment_allocated": did("put a payment against invoices", "allocated_kobo credit_kept_kobo"),
+  "billing.payment_confirmed": did(
+    "recorded a client's payment",
+    "amount_kobo value_date allocated_kobo credit_kept_kobo",
+  ),
+  "billing.payment_allocated": did(
+    "put a payment against invoices",
+    "allocated_kobo credit_kept_kobo",
+  ),
   "billing.allocation_reversed": did("took a payment off an invoice", "amount_kobo"),
   "billing.credit_applied": did("used a client's credit on an invoice", "amount_kobo"),
   "billing.credit_refunded": did("refunded a client's credit", "amount_kobo paid_on"),
   "billing.credit_refund_matched": did("matched a refund to the bank statement", "value_date"),
-  "billing.hand_payment_recorded": did("marked an invoice paid by hand", "amount_kobo method paid_on"),
-  "billing.hand_payment_linked": did("linked a payment marked by hand to the bank statement", "amount_kobo"),
-  "billing.hand_payment_unlinked": did("unlinked a payment marked by hand from the bank statement", "amount_kobo"),
+  "billing.hand_payment_recorded": did(
+    "marked an invoice paid by hand",
+    "amount_kobo method paid_on",
+  ),
+  "billing.hand_payment_linked": did(
+    "linked a payment marked by hand to the bank statement",
+    "amount_kobo",
+  ),
+  "billing.hand_payment_unlinked": did(
+    "unlinked a payment marked by hand from the bank statement",
+    "amount_kobo",
+  ),
   "billing.hand_payment_different": did("said two payments are different", "amount_kobo"),
   "billing.hand_payment_checked": did("checked a payment marked by hand", "amount_kobo"),
   "billing.hand_payment_reversed": did("undid a payment marked by hand", "amount_kobo"),
@@ -1061,7 +1147,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "billing.credit_note_posted": did("posted a credit note", "number total_kobo"),
   "billing.credit_note_pdf_made": did("made a credit note PDF"),
   "billing.credit_note_pdf_downloaded": did("downloaded a credit note"),
-  "billing.wht_credit_note_recorded": did("recorded a withholding tax credit note", "amount_kobo issued_on"),
+  "billing.wht_credit_note_recorded": did(
+    "recorded a withholding tax credit note",
+    "amount_kobo issued_on",
+  ),
   "billing.wht_credit_note_spread": did("shared a withholding tax credit note over payments"),
   "billing.wht_credit_note_voided": did("cancelled a withholding tax credit note"),
   "billing.wht_scan_opened": did("opened a withholding tax credit note"),
@@ -1069,15 +1158,29 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "billing.vat_proof_voided": did("cancelled proof of VAT withheld"),
   "billing.vat_proof_scan_opened": did("opened proof of VAT withheld"),
   "billing.payout_matched": did("matched salaries to the bank statement", "amount_kobo"),
-  "billing.payout_match_reversed": did("undid a salary matched to the bank statement", "amount_kobo"),
-  "billing.payout_paid_outside_file": did("marked a salary paid outside the bank file", "amount_kobo paid_on"),
+  "billing.payout_match_reversed": did(
+    "undid a salary matched to the bank statement",
+    "amount_kobo",
+  ),
+  "billing.payout_paid_outside_file": did(
+    "marked a salary paid outside the bank file",
+    "amount_kobo paid_on",
+  ),
   "billing.bank_account_single_approver": did("added the first company bank account"),
   "billing.bank_account_solo_change": did("changed the company bank account alone, with a wait"),
-  "billing.bank_account_solo_change_applied": did("put a company bank account change in place after its wait"),
+  "billing.bank_account_solo_change_applied": did(
+    "put a company bank account change in place after its wait",
+  ),
   "billing.bank_account_solo_change_cancelled": did("cancelled a company bank account change"),
-  "billing.bank_account_solo_change_reverted": did("sent a company bank account change to a second approver"),
-  "billing.bank_account_new_approver_hold": did("approved a company bank account change that now waits 7 days"),
-  "billing.bank_account_new_approver_hold_cancelled": did("cancelled a waiting company bank account change"),
+  "billing.bank_account_solo_change_reverted": did(
+    "sent a company bank account change to a second approver",
+  ),
+  "billing.bank_account_new_approver_hold": did(
+    "approved a company bank account change that now waits 7 days",
+  ),
+  "billing.bank_account_new_approver_hold_cancelled": did(
+    "cancelled a waiting company bank account change",
+  ),
   "bank_verification.submitted": did("sent documents for the bank account check"),
   "bank_verification.approved": did("approved the bank account check"),
   "bank_verification.rejected": did("refused the bank account check"),
@@ -1098,18 +1201,30 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   // Sign-in, company, plan
   "google.blocked": did("stopped Google sign-in for a manager"),
   "google.reenabled": did("turned Google sign-in back on"),
-  "identity.password_sign_in_locked": did("locked a manager's sign-in after wrong passwords", "failures locked_until"),
+  "identity.password_sign_in_locked": did(
+    "locked a manager's sign-in after wrong passwords",
+    "failures locked_until",
+  ),
   "company.app_mode_changed": did("switched between Simple and Full", "app_mode"),
   "company.brief_changed": did("changed the morning brief", "brief_mode brief_time"),
   "company.business_type_set": did("changed the business type", "business_type"),
   "company.chat_changed": did("changed team chat", "chat_mode"),
   "company.chat_groups_changed": did("changed the chat groups"),
   "company.lira_changed": did("turned Lira on or off", "lira_enabled"),
-  "company.modules_changed": did("switched parts of the app on or off", "people_enabled shifts_enabled payroll_enabled"),
+  "company.modules_changed": did(
+    "switched parts of the app on or off",
+    "people_enabled shifts_enabled payroll_enabled",
+  ),
   "company.project_tools_changed": did("changed the project tools", "project_tools"),
-  "company.sections_changed": did("switched parts of the app on or off", "billing_enabled projects_enabled"),
+  "company.sections_changed": did(
+    "switched parts of the app on or off",
+    "billing_enabled projects_enabled",
+  ),
   "company.words_changed": did("changed the company's own words", "place_word people_word"),
-  "company.alert_hours_changed": did("changed the hours for phone alerts", "alert_work_from alert_work_to"),
+  "company.alert_hours_changed": did(
+    "changed the hours for phone alerts",
+    "alert_work_from alert_work_to",
+  ),
   "company.setup_answers_saved": did("answered the first-day questions"),
   "company.account_closed": did("closed the account"),
   "company.account_reopened": did("reopened the account"),

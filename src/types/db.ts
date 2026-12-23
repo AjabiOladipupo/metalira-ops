@@ -6966,6 +6966,9 @@ isOneToOne: false
 "begin_bank_account_lookup":
 { Args: { "p_bank_account_digest": string,"p_bank_account_last4": string,"p_bank_code": string,"p_client_ip"?: string,"p_organisation_id": string,"p_purpose": Database["public"]['Enums']["bank_lookup_purpose"],"p_user_id": string,"p_worker_id": string }; Returns: string
                            },
+"begin_change_history_download":
+{ Args: { "p_filters": Json,"p_organisation_id": string }; Returns: undefined
+                           },
 "begin_data_export":
 { Args: { "p_kind": string,"p_organisation_id": string,"p_with_files"?: boolean,"p_worker_id"?: string }; Returns: string
                            },
@@ -7083,6 +7086,21 @@ isOneToOne: false
                            },
 "change_client_pay_way":
 { Args: { "p_contract_id": string,"p_organisation_id": string,"p_type": string,"p_unit": string }; Returns: Json
+                           },
+"change_history":
+{ Args: { "p_actor_id"?: string,"p_background"?: boolean,"p_before_at"?: string,"p_before_id"?: string,"p_channel"?: string,"p_from": string,"p_kind"?: string,"p_limit"?: number,"p_organisation_id": string,"p_to": string,"p_worker_id"?: string }; Returns: {
+              "action": string,"actor_id": string,"after": Json,"at": string,"before": Json,"channel": string,"entity": string,"entity_id": string,"id": string,"reason": string
+            }[]
+                           },
+"change_history_managers":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "full_name": string,"left_company": boolean,"user_id": string
+            }[]
+                           },
+"change_history_people":
+{ Args: { "p_organisation_id": string,"p_user_ids": (string)[] }; Returns: {
+              "full_name": string,"support": boolean,"user_id": string
+            }[]
                            },
 "change_member_role":
 { Args: { "p_custom_role_id"?: string,"p_membership_id": string,"p_organisation_id": string,"p_role": Database["public"]['Enums']["membership_role"] }; Returns: {

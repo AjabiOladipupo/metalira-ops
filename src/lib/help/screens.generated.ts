@@ -98,6 +98,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Bill approved work"
   },
   {
+    "screen": "/app/settings/history",
+    "slug": "change-history",
+    "title": "See who changed what"
+  },
+  {
     "screen": "/app/clients",
     "slug": "clients-and-contracts",
     "title": "Clients and contracts"

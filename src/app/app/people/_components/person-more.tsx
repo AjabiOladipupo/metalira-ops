@@ -125,7 +125,10 @@ export async function PersonMore({ ctx, worker, viewer }: PersonTabProps) {
           title="Change history"
           description="Who changed this record, when and why."
         >
-          <Link href={historyHref({ person: worker.id })} className="inline-flex min-h-11 items-center">
+          <Link
+            href={historyHref({ person: worker.id })}
+            className="inline-flex min-h-11 items-center"
+          >
             History
           </Link>
         </Section>

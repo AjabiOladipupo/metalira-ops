@@ -66,12 +66,16 @@ function Line({ line, zone, people }: { line: HistoryLine; zone: string; people:
           {line.via ? <span className="text-fg-muted"> {line.via}</span> : null}
         </p>
         {line.about.length > 0 ? (
-          <p className="m-0 text-sm text-fg-muted [overflow-wrap:anywhere]">
+          <p className="m-0 text-sm [overflow-wrap:anywhere] text-fg-muted">
             {line.about.map((a, i) => (
               <span key={`${a.label}-${a.name}`}>
                 {i > 0 ? " · " : null}
                 {a.label}:{" "}
-                {a.workerId && people ? <Link href={personHref(a.workerId)}>{a.name}</Link> : a.name}
+                {a.workerId && people ? (
+                  <Link href={personHref(a.workerId)}>{a.name}</Link>
+                ) : (
+                  a.name
+                )}
               </span>
             ))}
           </p>
@@ -81,7 +85,7 @@ function Line({ line, zone, people }: { line: HistoryLine; zone: string; people:
             {line.details.map((d) => (
               <div key={d.label} className="flex min-w-0 gap-1.5">
                 <dt className="shrink-0 text-fg-muted">{d.label}:</dt>
-                <dd className="m-0 min-w-0 tabular-nums [overflow-wrap:anywhere]">{d.text}</dd>
+                <dd className="m-0 min-w-0 [overflow-wrap:anywhere] tabular-nums">{d.text}</dd>
               </div>
             ))}
           </dl>
@@ -339,11 +343,7 @@ async function ChangeHistory({
         </div>
       ) : (
         <EmptyState
-          message={
-            active > 0
-              ? "No changes fit these filters."
-              : "No changes in the last 90 days."
-          }
+          message={active > 0 ? "No changes fit these filters." : "No changes in the last 90 days."}
           noAction="A record of what others do: nothing to add here."
           help="change-history"
         />
@@ -354,8 +354,8 @@ async function ChangeHistory({
         {hasAnyPack(access, ["owner", "super_admin"])
           ? null
           : "Pay and other parts your role doesn't show are left out. "}
-        A download holds up to {HISTORY_CSV_LINES.toLocaleString("en-NG")} lines, {HISTORY_CSV_PER_HOUR}{" "}
-        times an hour, and is itself listed here.
+        A download holds up to {HISTORY_CSV_LINES.toLocaleString("en-NG")} lines,{" "}
+        {HISTORY_CSV_PER_HOUR} times an hour, and is itself listed here.
       </p>
     </>
   );

@@ -38,7 +38,9 @@ export interface HistoryFile {
   count: number;
 }
 
-const filtersInput = z.object({ filters: z.custom<HistoryFilters>((v) => typeof v === "object" && v !== null) });
+const filtersInput = z.object({
+  filters: z.custom<HistoryFilters>((v) => typeof v === "object" && v !== null),
+});
 
 export const downloadChangeHistorySpec: MutationSpec<typeof filtersInput, HistoryFile> = {
   schema: filtersInput,
@@ -62,7 +64,10 @@ export const downloadChangeHistorySpec: MutationSpec<typeof filtersInput, Histor
       companyZone(supabase, organisationId),
     ]);
     const say = sayWith(words);
-    const { lines, more } = await loadHistoryLines(supabase, organisationId, filters, { say, zone });
+    const { lines, more } = await loadHistoryLines(supabase, organisationId, filters, {
+      say,
+      zone,
+    });
     if (lines.length === 0) throw new MutationError("invalid", "Nothing to download.");
     const rows = lines.map((l) => [
       historyTime(l.at, zone),

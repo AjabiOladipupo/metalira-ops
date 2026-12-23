@@ -49,7 +49,10 @@ export async function POST(request: Request) {
         error.code === "unauthenticated" ? 401 : error.code === "forbidden" ? 403 : 400,
       );
     }
-    console.error("change_history.download_failed:", error instanceof Error ? error.name : "unknown");
+    console.error(
+      "change_history.download_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
     return plain("The file couldn't be made. Try again in a minute.", 500);
   }
 }

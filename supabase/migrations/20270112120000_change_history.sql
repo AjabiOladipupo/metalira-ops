@@ -92,7 +92,8 @@ from (values
   -- Invoices and money in
   ('part', '{invoices}', true, 'invoices', true, 'invoices invoice_sends credit_notes credit_note_lines credit_note_documents'),
   ('part', '{collections}', true, 'invoices', false, 'bank_statement_imports'),
-  ('part', '{collections}', true, 'invoices', true, 'payments payment_allocations hand_payment_events receipts receipt_cancellations client_credit_entries client_credit_refunds credit_refund_matches match_proposals statement_formats reminder_pauses reminder_send_invoices wht_credit_notes wht_credit_note_items wht_credit_note_voids vat_withholding_proofs vat_withholding_proof_items vat_withholding_proof_voids'),
+  ('part', '{collections}', true, 'invoices', true, 'payments payment_allocations hand_payment_events receipts receipt_cancellations client_credit_entries client_credit_refunds credit_refund_matches reminder_pauses reminder_send_invoices wht_credit_notes wht_credit_note_items wht_credit_note_voids vat_withholding_proofs vat_withholding_proof_items vat_withholding_proof_voids'),
+  ('part', '{collections}', false, 'invoices', true, 'match_proposals statement_formats'),
   ('part', '{settings}', true, 'invoices', false, 'billing_settings small_business_declarations organisation_bank_accounts bank_verifications bank_verification_decisions'),
   ('part', '{settings}', true, 'invoices', true, 'billing_sequences vat_rates bank_verification_files bank_verification_uploads'),
   ('action', '{invoices}', true, 'invoices', false, 'invoice.deposit_drafted invoice.drafted invoice.draft_refreshed invoice.draft_manual_line_added invoice.draft_manual_line_removed invoice.draft_deposit_deducted invoice.draft_deposit_deduction_removed invoice.draft_discarded invoice.posted invoice.sent invoice.send_failed invoice.send_not_configured invoice.send_refused billing.credit_note_posted'),

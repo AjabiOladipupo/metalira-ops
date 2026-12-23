@@ -82,7 +82,9 @@ const NAMED = {
   store: ["stores", "name"],
   item: ["items", "name"],
   invoice: ["invoices", "number"],
-} as const satisfies Partial<Record<RefKind, readonly [keyof Database["public"]["Tables"], string]>>;
+} as const satisfies Partial<
+  Record<RefKind, readonly [keyof Database["public"]["Tables"], string]>
+>;
 
 const CHUNK = 200;
 
@@ -136,7 +138,8 @@ async function addNames(
         .eq("organisation_id", organisationId)
         .in("id", ids);
       if (error) throw error;
-      for (const w of data) names.set(nameKey("worker", w.id), `${w.first_name} ${w.last_name}`.trim());
+      for (const w of data)
+        names.set(nameKey("worker", w.id), `${w.first_name} ${w.last_name}`.trim());
     }),
     inChunks([...(wanted.get("user") ?? [])], async (ids) => {
       const { data, error } = await db.rpc("change_history_people", {
@@ -249,11 +252,13 @@ export async function loadHistoryPerson(
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
-  return data && {
-    id: data.id,
-    name: `${data.first_name} ${data.last_name}`.trim(),
-    staffId: data.staff_id,
-  };
+  return (
+    data && {
+      id: data.id,
+      name: `${data.first_name} ${data.last_name}`.trim(),
+      staffId: data.staff_id,
+    }
+  );
 }
 
 /** People whose name or staff ID holds every word typed: up to 11, so the page can say "too many". */
