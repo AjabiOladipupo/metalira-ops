@@ -103,7 +103,7 @@ export function PhoneHome({ className }: { className?: string }) {
           {TILES.map(([icon, label]) => (
             <span
               key={label}
-              className="flex h-[78px] flex-col justify-between rounded-xl bg-surface p-3 text-[13px] font-semibold"
+              className="flex h-[72px] flex-col justify-between rounded-xl bg-surface p-3 text-[13px] font-semibold"
             >
               <Glyph name={icon} className="size-[19px]" />
               {label}
