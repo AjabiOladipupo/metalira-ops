@@ -120,6 +120,7 @@ export function TaskPanel({
                     Task name
                   </label>
                   <input
+                    data-kept
                     id={titleId}
                     value={title}
                     maxLength={160}
@@ -180,6 +181,7 @@ export function TaskPanel({
                     <dd className="m-0">
                       {canRun && saved ? (
                         <select
+                          data-kept
                           aria-label="Priority"
                           value={task.priority}
                           onChange={(e) =>
@@ -218,6 +220,7 @@ export function TaskPanel({
                 </label>
                 {canRun && saved ? (
                   <textarea
+                    data-kept
                     id={notesId}
                     rows={4}
                     maxLength={1000}

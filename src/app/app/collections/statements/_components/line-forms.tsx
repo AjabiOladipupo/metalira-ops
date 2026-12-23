@@ -8,6 +8,7 @@ import {
   ignoreStatementLineAction,
   resolveDuplicateAction,
 } from "@/server/business/collections/statement-actions";
+import { keepForm } from "@/lib/keep-form";
 
 function ReasonField({ error, label }: { error?: string; label: string }) {
   const id = useId();
@@ -41,7 +42,12 @@ export function ResolveDuplicateForm({ lineId }: { lineId: string }) {
     );
   }
   return (
-    <form action={action} aria-label="Decide this line" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Decide this line"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="lineId" value={lineId} />
       <ReasonField label="Why" error={state?.fieldErrors?.reason} />
       {state?.formError && !state.fieldErrors?.reason ? (
@@ -90,7 +96,12 @@ export function IgnoreLineForm({
     );
   }
   return (
-    <form action={action} aria-label="Ignore this line" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Ignore this line"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="lineId" value={lineId} />
       <ReasonField
         label={

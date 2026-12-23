@@ -87,6 +87,7 @@ export function RecordWhtCreditNoteForm({
         <legend className="mb-1 text-[13px] font-medium">What it covers</legend>
         <label className="flex items-start gap-2 text-sm">
           <input
+            data-kept
             type="radio"
             className="mt-0.5 size-4 shrink-0"
             checked={split === "invoice"}
@@ -97,6 +98,7 @@ export function RecordWhtCreditNoteForm({
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input
+            data-kept
             type="radio"
             className="mt-0.5 size-4 shrink-0"
             checked={split === "payments"}
@@ -119,6 +121,7 @@ export function RecordWhtCreditNoteForm({
           {awaited.map((a) => (
             <label key={a.allocationId} className="flex items-start gap-2 text-sm">
               <input
+                data-kept
                 type="checkbox"
                 className="mt-0.5 size-4 shrink-0"
                 checked={chosen.includes(a.allocationId)}
@@ -330,6 +333,7 @@ export function RecordVatProofForm({
         {awaited.map((a) => (
           <label key={a.allocationId} className="flex items-start gap-2 text-sm">
             <input
+              data-kept
               type="checkbox"
               className="mt-0.5 size-4 shrink-0"
               checked={chosen.includes(a.allocationId)}

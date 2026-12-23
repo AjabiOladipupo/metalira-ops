@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CONSENT_NOTICES, type AppNotice, type ConsentKind } from "@/lib/messages/consent";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { acceptMyNoticeAction, readMyAppNoticeAction } from "@/server/workforce/my-time-actions";
+import { keepForm } from "@/lib/keep-form";
 
 function ReadButton() {
   const { pending } = useFormStatus();
@@ -41,7 +42,7 @@ export function NoticeCard({ kind }: { kind: ConsentKind }) {
           {line}
         </p>
       ))}
-      <form action={action} className="flex flex-col gap-2">
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
         <input type="hidden" name="kind" value={kind} />
         <div>
           <ReadButton />
@@ -78,7 +79,7 @@ export function AppNoticeCard({ notice }: { notice: AppNotice }) {
           {notice.fullNotice.label}
         </a>
       </p>
-      <form action={action} className="flex flex-col gap-2">
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
         <div>
           <AcknowledgeButton label={notice.acknowledge} />
         </div>

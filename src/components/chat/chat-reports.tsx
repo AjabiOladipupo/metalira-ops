@@ -308,6 +308,7 @@ function OneReport({
             Your note. The reporter and the person it is about don&apos;t see it
           </label>
           <textarea
+            data-kept
             id={id}
             value={note}
             rows={3}

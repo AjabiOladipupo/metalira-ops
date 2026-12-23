@@ -6,6 +6,7 @@ import { Suspense, useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { ACCOUNT_CLOSED } from "@/lib/auth/account-closed";
 import { googleErrorMessage } from "@/lib/auth/google";
+import { keepForm } from "@/lib/keep-form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sendMagicLink, signInWithPassword } from "@/server/identity/actions";
 
@@ -56,7 +57,7 @@ function LinkError() {
 function PasswordForm() {
   const [state, action] = useActionState(signInWithPassword, null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <Field
         label="Work email"
         name="email"
@@ -84,7 +85,7 @@ function PasswordForm() {
 function MagicLinkForm() {
   const [state, action] = useActionState(sendMagicLink, null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <Field
         label="Work email"
         name="email"

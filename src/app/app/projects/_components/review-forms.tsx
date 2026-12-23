@@ -13,6 +13,7 @@ import {
   requestReviewAction,
   setMilestoneAction,
 } from "@/server/projects/review-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * A project phase's sign-off forms (slice 8.5, docs/PHASE_8.md "What 8.5 built"): set, change or
@@ -108,6 +109,7 @@ export function MilestoneForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={current ? "Change the amount" : "Set an amount"}
       className="flex flex-col gap-3"
       data-testid={current ? "milestone-change-form" : "milestone-form"}
@@ -185,7 +187,12 @@ export function RemoveMilestoneForm({
   );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Remove the amount" className="flex flex-col gap-3">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Remove the amount"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="phaseId" value={phaseId} />
       <input type="hidden" name="baseVersion" value={version} />
@@ -213,6 +220,7 @@ export function RequestReviewForm({ projectId, phaseId }: { projectId: string; p
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Ask for a stage check"
       className="flex flex-col gap-3"
       data-testid="review-request-form"
@@ -256,6 +264,7 @@ export function DecideReviewForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={mode === "decide" ? "Decide the stage check" : "Withdraw the stage check"}
       className="flex flex-col gap-3"
       data-testid={mode === "decide" ? "review-decide-form" : "review-withdraw-form"}
@@ -318,7 +327,12 @@ export function IssueLinkForm({
     null,
   );
   return (
-    <form action={formAction} aria-label="Make a client link" className="flex flex-col gap-2">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Make a client link"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="reviewId" value={reviewId} />
       {state && !state.ok && state.formError ? <FormAlert message={state.formError} /> : null}

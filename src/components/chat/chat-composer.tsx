@@ -319,6 +319,7 @@ export function ChatComposer({
           </Button>
         ) : null}
         <textarea
+          data-kept
           ref={box}
           value={draft}
           onChange={(event) => {

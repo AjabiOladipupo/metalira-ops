@@ -12,6 +12,7 @@ import {
   WORKER_INVITE_STATE_LABELS,
 } from "@/lib/admin/support";
 import { formatDateTime } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import { PUNCH_FLAG_LABELS, type PunchFlag } from "@/lib/punches/flags";
 import { isRole, ROLE_LABELS } from "@/lib/roles";
 import {
@@ -363,6 +364,7 @@ export function SupportDesk({ organisationId }: { organisationId: string }) {
     <div className="flex flex-col gap-5">
       <form
         action={action}
+        onReset={keepForm(state)}
         className="flex flex-col gap-3 sm:flex-row sm:items-end"
         data-testid="support-search"
       >

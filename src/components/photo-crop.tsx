@@ -183,6 +183,7 @@ export function CropFrame({
       <label htmlFor={zoomId} className="flex min-h-11 items-center gap-3 text-[13px] font-medium">
         Zoom
         <input
+          data-kept
           id={zoomId}
           type="range"
           min={1}

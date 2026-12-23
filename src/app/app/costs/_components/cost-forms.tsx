@@ -8,6 +8,7 @@ import { useActionState, useState, useTransition } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { DOCUMENT_ACCEPT, DOCUMENT_TYPE_HINT, checkChosenFile } from "@/lib/contract-documents";
+import { keepForm } from "@/lib/keep-form";
 import {
   COST_EVIDENCE_BUCKET,
   COST_SCHEDULES,
@@ -302,7 +303,12 @@ export function ReverseCostForm({ entryId }: { entryId: string }) {
   const [state, formAction] = useActionState<CompanyFormState, FormData>(reverseCostAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Reverse the cost" className="flex flex-col gap-2">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Reverse the cost"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="entryId" value={entryId} />
       <Field
         label="Why it is reversed"
@@ -361,7 +367,11 @@ export function SeedCategoriesForm() {
     null,
   );
   return (
-    <form action={formAction} className="flex flex-col items-center gap-2">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      className="flex flex-col items-center gap-2"
+    >
       <SubmitButton pendingLabel="Adding…" className="sm:w-auto sm:px-5">
         Add the suggested categories
       </SubmitButton>
@@ -384,7 +394,12 @@ export function AddCategoryForm() {
   );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Add a category" className="flex flex-col gap-3">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Add a category"
+      className="flex flex-col gap-3"
+    >
       <div className={GRID}>
         <Field label="Category name" name="name" required maxLength={80} error={errors?.name} />
         <SelectField
@@ -424,7 +439,7 @@ export function ArchiveCategoryButton({
     null,
   );
   return (
-    <form action={formAction} className="inline-flex flex-col gap-1">
+    <form action={formAction} onReset={keepForm(state)} className="inline-flex flex-col gap-1">
       <input type="hidden" name="categoryId" value={categoryId} />
       <input type="hidden" name="archived" value={archived ? "no" : "yes"} />
       <Button type="submit" variant="outline" size="sm">

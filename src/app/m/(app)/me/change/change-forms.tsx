@@ -14,6 +14,7 @@ import {
   requestOwnBankChangeAction,
   requestOwnChangeAction,
 } from "@/server/people/own-request-actions";
+import { keepForm } from "@/lib/keep-form";
 
 function Sent({ message }: { message: string }) {
   const copy = useWorkerMessages().change;
@@ -42,8 +43,8 @@ function BankForm() {
   const typed = state && !state.ok ? state.values : undefined;
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={copy.topics.bank}
       className="flex flex-col gap-4"
@@ -94,8 +95,8 @@ function RequestForm({ topic }: { topic: Exclude<RequestChoice, "bank"> }) {
   const error = errors?.details ?? errors?.topic;
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={copy.topics[topic]}
       className="flex flex-col gap-4"
@@ -153,6 +154,7 @@ export function ChangeForms({ bankOpen }: { bankOpen: boolean }) {
               )}
             >
               <input
+                data-kept
                 type="radio"
                 name="choice"
                 value={value}

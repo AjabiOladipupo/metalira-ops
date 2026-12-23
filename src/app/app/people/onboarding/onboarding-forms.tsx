@@ -20,6 +20,7 @@ import {
   resendOnboardingInviteAction,
 } from "@/server/people/self-onboarding-actions";
 import type { OnboardingActionState } from "@/server/people/self-onboarding-state";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 type Option = { value: string; label: string };
 
@@ -93,6 +94,7 @@ function Choice({
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3 has-checked:border-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-signal">
       <input
+        data-kept
         type="radio"
         name={name}
         value={value}
@@ -218,7 +220,7 @@ function WhoFields({
             }))}
             placeholder="Choose a role"
             className="max-w-[440px]"
-            defaultValue={managerRole}
+            value={managerRole}
             onChange={(e) => setManagerRole(e.currentTarget.value)}
             hint={hint}
             error={errors.role ? "Choose their role" : undefined}
@@ -261,11 +263,13 @@ export function OnboardInviteForm({
   const failed = state && !state.ok ? state : null;
   const values: InviteValues = failed?.values ?? {};
   const errors = failed?.fieldErrors ?? {};
+  const formKey = useFormKey(state, state?.ok ? (state.message ?? "sent") : JSON.stringify(values));
   return (
     <form
-      // Mounted again with what was typed after a refusal, and empty after an invite goes.
-      key={state?.ok ? state.message : JSON.stringify(values)}
+      // Empty after an invite goes; after a refusal it stays as it is.
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Invite to onboard"
       data-ready={hydrated ? "true" : "false"}
@@ -366,13 +370,13 @@ export function InviteRowActions({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap gap-2">
         {canResend ? (
-          <form action={resend}>
+          <form action={resend} onReset={keepForm(resent)}>
             <input type="hidden" name="inviteId" value={inviteId} />
             <RowButton pending="Sending…">Resend</RowButton>
           </form>
         ) : null}
         {canCancel ? (
-          <form action={cancel}>
+          <form action={cancel} onReset={keepForm(cancelled)}>
             <input type="hidden" name="inviteId" value={inviteId} />
             <RowButton pending="Cancelling…">Cancel</RowButton>
           </form>

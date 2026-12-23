@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { createCompanyWithGoogleAction } from "@/server/identity/google-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** Slice GS.1: a new owner who signed up with Google names their company. */
 export function CreateCompanyForm({
@@ -18,6 +19,7 @@ export function CreateCompanyForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       className="flex flex-col gap-4"
       noValidate
       aria-label="Create your company"

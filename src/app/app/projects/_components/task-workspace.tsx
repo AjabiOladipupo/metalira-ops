@@ -122,6 +122,7 @@ function AddTaskRow({
   return (
     <div className="flex items-center gap-2 px-1">
       <input
+        data-kept
         ref={input}
         value={title}
         onChange={(e) => setTitle(e.target.value)}

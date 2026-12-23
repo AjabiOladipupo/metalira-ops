@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { OVERHEAD_BASES, OVERHEAD_BASIS_LABELS } from "@/lib/revenue/overhead";
 import { setOverheadRuleAction } from "@/server/revenue/overhead-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 /**
  * Settings > Overhead (slice 7.3): a new version of the company's rule, or of one overhead
@@ -21,10 +22,12 @@ export function OverheadRuleForm({
   const [state, action] = useActionState(setOverheadRuleAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
+  const formKey = useFormKey(state, JSON.stringify(typed ?? null));
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Overhead rule"
       className="flex flex-col gap-4"

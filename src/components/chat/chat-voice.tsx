@@ -84,6 +84,7 @@ export function VoiceBar({
         </button>
         <span className="flex min-w-0 flex-1 flex-col">
           <input
+            data-kept
             type="range"
             min={0}
             max={Math.max(1, durationMs)}

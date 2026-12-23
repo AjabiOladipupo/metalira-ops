@@ -4,13 +4,14 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { signUp } from "@/server/identity/actions";
+import { keepForm } from "@/lib/keep-form";
 
 export function SignUpForm() {
   const [state, action] = useActionState(signUp, null);
   const errors = state?.fieldErrors;
   const values = state?.values;
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <Field
         label="Your full name"
         name="fullName"

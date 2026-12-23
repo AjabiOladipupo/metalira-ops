@@ -20,6 +20,7 @@ import {
   requestBankChangeAction,
   withdrawBankChangeAction,
 } from "@/server/people/bank-change-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * "Change bank details" on an employee. Raises a request; nothing changes until someone other
@@ -45,8 +46,8 @@ export function BankChangeRequestForm({ workerId }: { workerId: string }) {
 
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Change bank details"
       className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:p-5"
@@ -247,7 +248,12 @@ export function BankChangeDecision({
   }
 
   return (
-    <form action={action} aria-label={label} className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="changeId" value={changeId} />
       <Field
         label={unchecked ? "How you confirmed this account" : "Note"}
@@ -297,7 +303,7 @@ export function BankChangeWithdraw({ changeId }: { changeId: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="changeId" value={changeId} />
       <div>
         <Button type="submit" variant="outline" disabled={pending} className="h-10 rounded-lg">

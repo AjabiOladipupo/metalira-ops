@@ -157,6 +157,7 @@ export function WorkerLiraAsk({ topic }: { topic: WorkerLiraTopic }) {
         <label className="flex min-w-0 flex-1 flex-col">
           <span className="sr-only">{copy.placeholder}</span>
           <textarea
+            data-kept
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={LIRA_MAX_CHARS}

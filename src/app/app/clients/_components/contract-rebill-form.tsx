@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { setContractRebillTermsAction } from "@/server/business/invoicing/rebill-terms-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * A contract's rebill terms (slice 7.4): the markup on rebillable costs and whether materials
@@ -31,7 +32,12 @@ export function ContractRebillForm({
   const typed = state && !state.ok ? state.values : undefined;
 
   return (
-    <form action={action} aria-label="Rebill terms" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Rebill terms"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="contractId" value={contractId} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-start gap-4">
         <Field

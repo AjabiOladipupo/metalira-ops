@@ -7,6 +7,7 @@ import { Field, FormAlert } from "@/components/form";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import { CHANGE_TOPIC_LABELS } from "@/lib/people";
 import { resolveChangeRequestAction } from "@/server/people/change-request-actions";
 import type { ChangeRequestView } from "@/server/people/change-requests";
@@ -24,6 +25,7 @@ function ResolveForm({ request }: { request: ChangeRequestView }) {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={`Deal with the ${CHANGE_TOPIC_LABELS[request.topic].toLowerCase()} request`}
       className="flex flex-col gap-3"
     >

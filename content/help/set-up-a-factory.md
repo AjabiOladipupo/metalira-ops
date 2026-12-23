@@ -48,7 +48,7 @@ Stock and materials are in [Stores](/app/stores). A new company's menu leaves it
 
 ## 5. A draft pay run
 
-1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. It is a draft: nobody is paid by it, and you can discard it.
+1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.
 2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.
 3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).
 

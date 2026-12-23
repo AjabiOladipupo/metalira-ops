@@ -11,6 +11,7 @@ import {
   unlockSignInAction,
   withdrawStaffIdCorrectionAction,
 } from "@/server/people/staff-id-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * "Correct staff ID" on an employee (slice 1.11). Raises a correction; nothing changes until
@@ -45,8 +46,8 @@ export function StaffIdCorrectionForm({
         </span>
       </summary>
       <form
-        key={JSON.stringify(typed ?? null)}
         action={action}
+        onReset={keepForm(state)}
         noValidate
         aria-label="Correct staff ID"
         className="flex flex-col gap-4 border-t border-line p-4 sm:p-5"
@@ -98,7 +99,12 @@ export function StaffIdDecision({ correctionId, label }: { correctionId: string;
     );
   }
   return (
-    <form action={action} aria-label={label} className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="correctionId" value={correctionId} />
       <Field
         label="Note"
@@ -149,7 +155,7 @@ export function StaffIdWithdraw({ correctionId }: { correctionId: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="correctionId" value={correctionId} />
       <div>
         <Button type="submit" variant="outline" disabled={pending} className="h-10 rounded-lg">
@@ -172,7 +178,7 @@ export function UnlockSignInButton({ workerId }: { workerId: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="workerId" value={workerId} />
       <div>
         <Button type="submit" disabled={pending} className="h-10 rounded-lg">

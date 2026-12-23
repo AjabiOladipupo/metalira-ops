@@ -9,6 +9,7 @@ import {
   setOfficePayRuleAction,
   type OfficePayFormState,
 } from "@/server/payroll/office-pay-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 /** Usual days or the rota, from a pay cycle (slice 12.7): check first, then save. */
 export function OfficePayForm({
@@ -27,9 +28,11 @@ export function OfficePayForm({
   const [editedAfter, setEditedAfter] = useState<OfficePayFormState>(null);
   const preview = state?.ok && editedAfter !== state ? state.preview : undefined;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="How do working days count here?"
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
@@ -37,7 +40,7 @@ export function OfficePayForm({
       <input type="hidden" name="siteId" value={siteId} />
       <input type="hidden" name="intent" value={preview ? "save" : "preview"} />
       <div
-        key={JSON.stringify(state?.values ?? null)}
+        key={formKey}
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4"
       >
         <SelectField

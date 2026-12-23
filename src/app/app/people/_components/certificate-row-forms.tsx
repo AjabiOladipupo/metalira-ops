@@ -13,6 +13,7 @@ import {
   remindCertificatesAction,
   removeCertificateAction,
 } from "@/server/people/certificate-actions";
+import { keepForm } from "@/lib/keep-form";
 
 function SmallSubmit({
   children,
@@ -46,7 +47,7 @@ export function RemindButton({
     null,
   );
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-wrap items-center gap-2">
       {certificateIds.map((id) => (
         <input key={id} type="hidden" name="certificateIds" value={id} />
       ))}
@@ -79,7 +80,7 @@ export function ConfirmCertificateForm({
     null,
   );
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="certificateId" value={certificateId} />
       <input type="hidden" name="workerId" value={workerId} />
       <SmallSubmit pendingLabel="Confirming…">Confirm {typeName}</SmallSubmit>
@@ -109,7 +110,12 @@ export function RejectCertificateForm({
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2" aria-label={`Reject ${typeName}`}>
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-2"
+      aria-label={`Reject ${typeName}`}
+    >
       <input type="hidden" name="certificateId" value={certificateId} />
       <input type="hidden" name="workerId" value={workerId} />
       <Field
@@ -150,7 +156,12 @@ export function RemoveCertificateForm({
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2" aria-label={`Remove ${typeName}`}>
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-2"
+      aria-label={`Remove ${typeName}`}
+    >
       <input type="hidden" name="certificateId" value={certificateId} />
       <input type="hidden" name="workerId" value={workerId} />
       <Field

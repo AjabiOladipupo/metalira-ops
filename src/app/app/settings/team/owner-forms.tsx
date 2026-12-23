@@ -11,6 +11,7 @@ import { OWNER_DEMOTE_ROLES } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
 import { decideOwnerChangeAction, requestOwnerChangeAction } from "@/server/identity/team-actions";
 import type { TeamActionState } from "@/server/identity/team-state";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Owner changes on Settings → Team (slice 1.13): make a manager an owner, remove or change an
@@ -62,7 +63,12 @@ export function MakeOwnerForm({
     );
   }
   return (
-    <form action={action} aria-label={`Make ${name} an owner`} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Make ${name} an owner`}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="kind" value="add" />
       <input type="hidden" name="membershipId" value={membershipId} />
       <p className="m-0 text-sm">
@@ -95,6 +101,7 @@ export function OtherOwnerForms({ membershipId, name }: { membershipId: string; 
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
       <form
         action={demote}
+        onReset={keepForm(demoteState)}
         noValidate
         aria-label={`Change ${name} from owner`}
         className="flex flex-col gap-2"
@@ -115,7 +122,12 @@ export function OtherOwnerForms({ membershipId, name }: { membershipId: string; 
         </div>
         <Outcome state={demoteState} />
       </form>
-      <form action={remove} aria-label={`Remove ${name} as owner`} className="flex flex-col gap-2">
+      <form
+        action={remove}
+        onReset={keepForm(removeState)}
+        aria-label={`Remove ${name} as owner`}
+        className="flex flex-col gap-2"
+      >
         <input type="hidden" name="kind" value="remove" />
         <input type="hidden" name="membershipId" value={membershipId} />
         <SubmitButton pendingLabel="Sending…" className="w-auto self-start px-4">
@@ -146,6 +158,7 @@ export function StepDownForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Step down as owner"
       className="flex flex-col gap-2"
@@ -188,7 +201,12 @@ export interface OwnerChangeView {
 function DecideForm({ change }: { change: OwnerChangeView }) {
   const [state, action] = useActionState(decideOwnerChangeAction, null);
   return (
-    <form action={action} className="flex flex-col gap-2" aria-label="Decide owner change">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-2"
+      aria-label="Decide owner change"
+    >
       <input type="hidden" name="changeId" value={change.id} />
       <div className="flex flex-wrap gap-2">
         {change.canDecide ? (

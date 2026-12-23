@@ -231,6 +231,7 @@ export function BulkAdjustSheet({
               ).map(([mode, label]) => (
                 <label key={mode} className="flex min-h-11 items-center gap-2 text-[15px]">
                   <input
+                    data-kept
                     type="radio"
                     name="mode"
                     value={mode}
@@ -300,6 +301,7 @@ export function BulkAdjustSheet({
             <label className="flex flex-col gap-1.5 text-[13px] font-medium">
               Reason, for every day
               <textarea
+                data-kept
                 name="reason"
                 required
                 maxLength={500}
@@ -316,6 +318,7 @@ export function BulkAdjustSheet({
 
             <label className="flex min-h-11 items-start gap-2 text-[15px]">
               <input
+                data-kept
                 type="checkbox"
                 name="approve"
                 checked={values.approve}
@@ -442,6 +445,7 @@ function NumberField({
     <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
       {label}
       <input
+        data-kept
         type="number"
         inputMode="numeric"
         min={0}
