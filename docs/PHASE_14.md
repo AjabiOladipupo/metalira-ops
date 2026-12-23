@@ -801,7 +801,8 @@ let go of what they hold.
   Now one login causes at most 10,000 a day over all its chats and companies (4 MB), one company at most 15,000, the app's own group job among them, and everyone together 30,000: 12 MB
   a day, 37 MB over the 3 days kept, and inside the free plan's 2 million Realtime messages a month even if somebody receives every one
   (`private.chat_may_tell`, one line of SQL to raise: docs/OPERATIONS.md). Past that nothing is lost but speed: an open screen reads by itself every 2
-  minutes, the menu's number too. A reaction, an edit or a removal tells a chat at most once in 10 seconds a person; the last change shows at that same reading.
+  minutes, the menu's number too. A reaction, an edit or a removal tells a chat at most once in 10 seconds a person; removals are paced apart, so taking a
+  message back never waits for the edit before it. The last change shows at that same reading.
   A person changes 300 reactions a day.
 - **M1, a block and small groups.** Two people with a block between them can't put each other in a group they make or run, with the words for anyone
   they can't message, so it says nothing of the block. Groups they share, and the app's own, stay.

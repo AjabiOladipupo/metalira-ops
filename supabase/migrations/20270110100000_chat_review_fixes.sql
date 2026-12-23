@@ -80,13 +80,15 @@ create index chat_signal_days_day_idx on private.chat_signal_days (day);
 comment on table private.chat_signal_days is
   'Slice 14.7: live chat signals a login caused on its latest day. Counts only: never to whom or in which chat.';
 
--- When a person's reaction, edit or removal last told a chat.
+-- When a person's reaction or edit last told a chat, and when a removal did: a message taken back never waits
+-- for the edit before it.
 create table private.chat_signal_pauses (
   organisation_id uuid not null references public.organisations (id),
   conversation_id uuid not null,
   user_id uuid not null,
+  removal boolean not null,
   told_at timestamptz not null,
-  constraint chat_signal_pauses_pkey primary key (conversation_id, user_id),
+  constraint chat_signal_pauses_pkey primary key (conversation_id, user_id, removal),
   constraint chat_signal_pauses_chat_fkey foreign key (organisation_id, conversation_id)
     references public.chat_conversations (organisation_id, id) on delete cascade
 );
@@ -213,8 +215,8 @@ end;
 $$;
 
 -- For a change with no new message: a reaction, an edit, a removal. At most once in 10 seconds a person in
--- each chat; what comes in between shows at the screens' next read, 2 minutes later at most.
-create function private.chat_may_tell_change(p_organisation_id uuid, p_conversation_id uuid)
+-- each chat, a removal apart from the others; what comes in between shows at the screens' next read, 2 minutes later at most.
+create function private.chat_may_tell_change(p_organisation_id uuid, p_conversation_id uuid, p_removal boolean)
 returns boolean
 language plpgsql
 volatile
@@ -222,17 +224,17 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into private.chat_signal_pauses as p (organisation_id, conversation_id, user_id, told_at)
-  values (p_organisation_id, p_conversation_id, private.session_uid(), clock_timestamp())
-  on conflict (conversation_id, user_id) do update set told_at = excluded.told_at
+  insert into private.chat_signal_pauses as p (organisation_id, conversation_id, user_id, removal, told_at)
+  values (p_organisation_id, p_conversation_id, private.session_uid(), p_removal, clock_timestamp())
+  on conflict (conversation_id, user_id, removal) do update set told_at = excluded.told_at
   where p.told_at < clock_timestamp() - make_interval(secs => private.chat_limit('signal_pause_seconds'));
   return found;
 end;
 $$;
 
-revoke all on function private.chat_may_tell_change(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.chat_may_tell_change(uuid, uuid, boolean) from public, anon, authenticated;
 
-create function private.chat_signal_change(p_organisation_id uuid, p_conversation_id uuid)
+create function private.chat_signal_change(p_organisation_id uuid, p_conversation_id uuid, p_removal boolean)
 returns void
 language plpgsql
 volatile
@@ -240,13 +242,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  if private.chat_may_tell_change(p_organisation_id, p_conversation_id) then
+  if private.chat_may_tell_change(p_organisation_id, p_conversation_id, p_removal) then
     perform private.chat_signal(p_organisation_id, p_conversation_id);
   end if;
 end;
 $$;
 
-revoke all on function private.chat_signal_change(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.chat_signal_change(uuid, uuid, boolean) from public, anon, authenticated;
 
 create or replace function private.chat_signal_people(p_organisation_id uuid, p_user_ids uuid[])
 returns void
@@ -278,10 +280,10 @@ begin
   for v_patch in select * from (values
     ('private.chat_edit_message(uuid, uuid, text, uuid[], boolean)',
       'private.chat_signal(p_organisation_id, v_msg.conversation_id);',
-      'private.chat_signal_change(p_organisation_id, v_msg.conversation_id); -- 14.7'),
+      'private.chat_signal_change(p_organisation_id, v_msg.conversation_id, false); -- 14.7'),
     ('private.chat_remove_message(uuid, uuid)',
       'private.chat_signal(p_organisation_id, v_msg.conversation_id);',
-      'private.chat_signal_change(p_organisation_id, v_msg.conversation_id); -- 14.7'),
+      'private.chat_signal_change(p_organisation_id, v_msg.conversation_id, true); -- 14.7'),
     ('private.chat_settle_stays(uuid, private.chat_place[], uuid)',
       'where (x ->> 1)::uuid in (select p.user_id from private.chat_people(p_organisation_id) p);',
       E'where (x ->> 1)::uuid in (select p.user_id from private.chat_people(p_organisation_id) p)\n'
@@ -357,7 +359,7 @@ begin
   values (p_organisation_id, v_msg.id, v_uid, p_kind)
   on conflict (message_id, user_id) do update set kind = excluded.kind, changed_at = excluded.changed_at;
   -- 14.7: once in 10 seconds in each chat, whichever messages.
-  if private.chat_may_tell_change(p_organisation_id, v_msg.conversation_id) then
+  if private.chat_may_tell_change(p_organisation_id, v_msg.conversation_id, false) then
     v_people := array(select private.chat_recipients(p_organisation_id, v_msg.conversation_id));
     -- In a large chat only the writer is told: 300 people answering a notice would send 90,000 signals.
     if cardinality(v_people) > private.chat_limit('reaction_signal_people') then

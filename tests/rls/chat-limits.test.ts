@@ -159,6 +159,15 @@ beforeEach(async () => {
   ]);
 });
 afterAll(async () => {
+  // Other tests count every company's files and signals.
+  await aside(
+    "private.chat_files",
+    "update private.chat_files set file_deleted_at = now(), holding_cleared_at = coalesce(holding_cleared_at, now()) where organisation_id = any ($1)",
+    [[org, other]],
+  );
+  await db.query("delete from private.chat_signal_days where organisation_id = any ($1)", [
+    [org, other],
+  ]);
   for (const key of ["person", "company", "everyone"]) await setting(`chat_signals_${key}`, null);
   for (const key of ["held", "trials"]) await setting(`chat_files_${key}_mb`, null);
   await db.end();
@@ -276,19 +285,21 @@ describe("live signals", () => {
     // Another person, and another chat, have their own.
     expect(await signals(() => one("ada", "chat_edit_message", ids[0], "Changed"))).toBe(3);
     expect(await signals(() => one("ada", "chat_edit_message", ids[1], "Changed"))).toBe(0);
-    expect(await signals(() => one("ada", "chat_remove_message", ids[2]))).toBe(0);
+    // A removal waits for no edit, only for another removal.
+    expect(await signals(() => one("ada", "chat_remove_message", ids[2]))).toBe(3);
     const second = await group("bola", ["ada"]);
     const { id } = await send("ada", second);
     expect(await signals(() => react(id, "ok"))).toBe(1);
+    expect(await signals(() => one("ada", "chat_remove_message", ids[3]))).toBe(0);
     await unpause();
-    expect(await signals(() => one("ada", "chat_remove_message", ids[3]))).toBe(3);
+    expect(await signals(() => one("ada", "chat_edit_message", ids[0], "Changed again"))).toBe(3);
     // Nothing is lost: the next reading has all of it.
     const rows = await as<{ body: string | null }>(
       "chidi",
       "select body from public.chat_messages_page($1, $2)",
       [org, chat],
     );
-    expect(rows.map((r) => r.body)).toEqual(["Changed", "Changed", null, null]);
+    expect(rows.map((r) => r.body)).toEqual(["Changed again", "Changed", null, null]);
   });
 
   it("300 reaction changes a day", async () => {
