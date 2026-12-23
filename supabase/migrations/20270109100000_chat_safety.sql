@@ -636,7 +636,7 @@ $$;
 
 revoke all on function private.chat_report_event(private.chat_reports, uuid, text, text) from public, anon, authenticated;
 
--- The whole report. Each opening is recorded, so this is never called to draw a list.
+-- The whole report. An opening is recorded, so this is never called to draw a list.
 create function private.chat_report_open(p_organisation_id uuid, p_report_id uuid)
 returns jsonb
 language plpgsql
@@ -649,7 +649,14 @@ declare
   v_report private.chat_reports := private.chat_report_for(p_organisation_id, p_report_id, v_uid);
   v_names jsonb;
 begin
-  perform private.chat_report_event(v_report, v_uid, 'opened');
+  -- Read again within 10 minutes, as after each thing they do with it, is the same opening.
+  if not exists (
+    select 1 from private.chat_report_events e
+    where e.report_id = p_report_id and e.actor_user_id = v_uid
+      and e.at > clock_timestamp() - interval '10 minutes'
+  ) then
+    perform private.chat_report_event(v_report, v_uid, 'opened');
+  end if;
   select jsonb_object_agg(n.user_id, n.name) into v_names
   from private.chat_names(p_organisation_id, array[v_report.about_user_id, v_report.reporter_user_id]
     || array(select c.sender_user_id from private.chat_report_copies c where c.report_id = p_report_id)

@@ -13,7 +13,8 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * Slice 14.6: tells the people who handle chat reports that one waits. Once a report and at most 5 reports
  * a company a day (`claim_chat_report_email`, the secret key only), never the person it is about nor
  * the one who made it. No name, no words, no reason. Runs after the report is saved and never undoes
- * it; logs error names only.
+ * it; logs error names only. The one place here with the secret key: it asks
+ * for people to email and reads no chat.
  */
 export async function emailReport(reportId: string): Promise<void> {
   try {
@@ -40,7 +41,7 @@ export async function emailReport(reportId: string): Promise<void> {
           reportsUrl: `${appUrl}/app/chat/reports`,
           appUrl,
         }),
-        tags: [{ name: "type", value: "chat_report" }],
+        tags: [{ name: "type", value: "message_report" }],
         idempotencyKey: `chat-report/${reportId}/${i}`,
       });
     }
