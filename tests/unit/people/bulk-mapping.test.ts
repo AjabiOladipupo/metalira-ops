@@ -62,7 +62,7 @@ describe("bulk mapping preview", () => {
     const rows = bulkMapRows(result);
     expect(rows.map((r) => r.name)).toEqual(["Ada Obi", "Bola Ade"]);
     expect(rows[0]).toMatchObject({
-      before: { sites: "No site", projects: "No projects" },
+      before: { sites: "Not set", projects: "No projects" },
       after: { sites: "Apapa Gate", projects: "Night patrol" },
       effectiveFrom: "2026-11-26",
       refusal: null,
