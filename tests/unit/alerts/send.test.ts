@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const hoisted = vi.hoisted(() => ({ rpc: vi.fn(), post: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ rpc: vi.fn(), post: vi.fn(), destroy: vi.fn() }));
 vi.mock("@/server/supabase/admin", () => ({ createAdminSupabase: () => ({ rpc: hoisted.rpc }) }));
 vi.mock("@/server/alerts/post", () => ({
+  pushAgent: () => ({ destroy: hoisted.destroy }),
   postOnce: async (url: string, init: { headers: Record<string, string>; body: Buffer }) =>
     hoisted.post(url, init) as Promise<number | string>,
 }));
@@ -237,6 +238,33 @@ describe("sending phone alerts", () => {
       .map(([, init]) => init.headers.topic);
     expect(topics[0]).toBe(topics[1]);
     expect(result()).toEqual([]);
+  });
+
+  it("something urgent that never got there is tried again, and whoever it reaches isn't given back", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const urgent = (n: number) => ({ ...device(n), urgent: true });
+    claims([urgent(1), urgent(2), urgent(3), device(4)]);
+    const tries = new Map<string, number>();
+    poster.mockImplementation(async (url) => {
+      const n = url.split("/").pop()!;
+      tries.set(n, (tries.get(n) ?? 0) + 1);
+      if (n === "3") return 503;
+      return n === "1" && tries.get(n) === 2 ? 201 : "unreached";
+    });
+    await sendChatAlerts("m", { wait: 0 });
+    // It answered 3 with a no; 4 isn't urgent.
+    expect(Object.fromEntries(tries)).toEqual({ 1: 2, 2: 2, 3: 1, 4: 1 });
+    expect(result()).toEqual([{ p_gone: [], p_failed: ["u2", "u3", "u4"], p_message_id: "m" }]);
+  });
+
+  it("each run ends its own connections, also when a claim fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    hoisted.destroy.mockClear();
+    claims([device(1)]);
+    await sendChatAlerts("m", { wait: 0 });
+    hoisted.rpc.mockResolvedValue({ data: null, error: { code: "57014" } });
+    await sendChatAlerts("m", { wait: 0 });
+    expect(hoisted.destroy).toHaveBeenCalledTimes(2);
   });
 
   it("begins no send with under a second left", async () => {

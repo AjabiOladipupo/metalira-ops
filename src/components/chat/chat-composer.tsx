@@ -1,7 +1,7 @@
 "use client";
 
 import { BellRing, SendHorizontal } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +12,8 @@ import {
   type PrivateNumberKind,
 } from "@/lib/chat";
 import { PHOTOS_AT_ONCE } from "@/lib/chat-files";
-import type { ChatFileSpace } from "@/lib/chat-types";
+import { EVERYONE, matchNames, stillNamed, typedName } from "@/lib/chat-extras";
+import type { ChatFileSpace, ChatQuote } from "@/lib/chat-types";
 import type { OutgoingFile } from "@/lib/chat-view";
 
 import {
@@ -23,6 +24,8 @@ import {
   TOO_MANY,
   type Chosen,
 } from "./chat-attach";
+import { NameList, ReplyBar, type NameChoice } from "./chat-extras";
+import type { DraftBeside } from "./chat-session";
 import { useVoiceRecorder, VoiceButton, VoicePanel, VoiceProblemNote } from "./chat-voice";
 import { voicePlayer } from "./voice-player";
 
@@ -35,6 +38,9 @@ const MAX_HEIGHT = 132;
  *
  * Slice 14.4a: the paper clip adds photos or a document, shown above the box before they go; with
  * nothing written, the send button's place is the microphone's.
+ *
+ * Slice 14.4b: the message being answered shows above the box, and "@" in a group offers its people.
+ * Only a name chosen from that list names someone; typed by hand it is words.
  */
 export function ChatComposer({
   draft,
@@ -45,12 +51,24 @@ export function ChatComposer({
   busy = false,
   canUrgent = false,
   loadSpace,
+  quote,
+  beside,
+  onBeside,
+  names,
+  mostNames,
 }: {
   draft: string;
   onDraft: (text: string) => void;
   onSend: (text: string, files: readonly OutgoingFile[], urgent: boolean) => void;
   /** Slice 14.5: a manager may mark one message urgent; it goes off again once sent. */
   canUrgent?: boolean;
+  /** The message being answered. */
+  quote: ChatQuote | null;
+  beside: DraftBeside;
+  onBeside: (next: DraftBeside) => void;
+  /** Whom "@" may name here; nobody in a chat between two people. */
+  names: readonly NameChoice[];
+  mostNames: number;
   /** Changing a message already sent. */
   editing: boolean;
   onCancelEdit: () => void;
@@ -66,7 +84,15 @@ export function ChatComposer({
   const [problem, setProblem] = useState<string | null>(null);
   const { voice, state: recording } = useVoiceRecorder();
   const [urgent, setUrgent] = useState(false);
+  const listId = useId();
+  /** The name being typed after "@", and the place in the list. */
+  const [typing, setTyping] = useState<{ from: number; typed: string } | null>(null);
+  const [at, setAt] = useState(0);
+  const full = typing !== null && stillNamed(draft, beside.chosen).length >= mostNames;
+  const choices = typing && !full ? matchNames(names, typing.typed) : [];
+  const caret = useRef<number | null>(null);
   const text = draft.trim();
+  const toEveryone = beside.everyone && text.includes(`@${EVERYONE}`);
   const length = [...text].length;
   const tooLong = length > CHAT_LIMITS.messageChars;
 
@@ -78,9 +104,47 @@ export function ChatComposer({
     // Drawn again after a recording: its height is worked out anew.
   }, [draft, recording.step]);
 
+  const answering = beside.replyTo;
   useEffect(() => {
-    if (editing) box.current?.focus();
-  }, [editing]);
+    if (editing || answering !== null) box.current?.focus();
+  }, [editing, answering]);
+
+  // Behind a name just put in, not at the end of the words.
+  useLayoutEffect(() => {
+    if (caret.current === null) return;
+    box.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [draft]);
+
+  function look(element: HTMLTextAreaElement) {
+    const next =
+      names.length > 0 && element.selectionStart === element.selectionEnd
+        ? typedName(element.value, element.selectionStart)
+        : null;
+    setTyping((before) => {
+      if (before?.from !== next?.from || before?.typed !== next?.typed) setAt(0);
+      return next;
+    });
+  }
+
+  function choose(choice: NameChoice) {
+    if (!typing) return;
+    const put = `@${choice.name} `;
+    const rest = draft.slice(typing.from + 1 + typing.typed.length).replace(/^ /, "");
+    caret.current = typing.from + put.length;
+    onDraft(draft.slice(0, typing.from) + put + rest);
+    const { userId, name } = choice;
+    onBeside(
+      userId === null
+        ? { ...beside, everyone: true }
+        : {
+            ...beside,
+            chosen: [...beside.chosen.filter((c) => c.userId !== userId), { userId, name }],
+          },
+    );
+    setTyping(null);
+    box.current?.focus();
+  }
 
   const ready = (text !== "" || (chosen.length > 0 && !editing)) && !tooLong && !busy && !preparing;
 
@@ -96,6 +160,7 @@ export function ChatComposer({
     if (!editing) setChosen([]);
     setProblem(null);
     setUrgent(false);
+    setTyping(null);
     box.current?.focus();
   }
 
@@ -119,9 +184,15 @@ export function ChatComposer({
       </p>
     ) : null;
 
+  const replyBar =
+    quote && !editing ? (
+      <ReplyBar quote={quote} onCancel={() => onBeside({ ...beside, replyTo: null })} />
+    ) : null;
+
   if (recording.step !== "idle") {
     return (
       <div className="flex shrink-0 flex-col gap-2 border-t border-line bg-background px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {replyBar}
         {urgentNote}
         <VoicePanel
           voice={voice}
@@ -208,6 +279,20 @@ export function ChatComposer({
         <AttachMenu onFiles={(files) => void add(files)} loadSpace={loadSpace} />
       ) : null}
       {urgentNote}
+      {replyBar}
+      {toEveryone ? (
+        <p role="status" className="m-0 text-sm" data-testid="chat-everyone-on">
+          Everyone in this chat gets an alert inside their hours, also those who muted it.
+        </p>
+      ) : null}
+      {full ? (
+        <p role="status" className="m-0 text-sm">
+          You can name {mostNames} people in a message.
+        </p>
+      ) : null}
+      {choices.length > 0 ? (
+        <NameList id={listId} choices={choices} at={at} onChoose={choose} />
+      ) : null}
       <div className="flex items-end gap-1.5">
         {editing ? null : (
           <AttachButton
@@ -239,14 +324,29 @@ export function ChatComposer({
           onChange={(event) => {
             setWarning(null);
             onDraft(event.target.value);
+            look(event.target);
           }}
+          onSelect={(event) => look(event.currentTarget)}
+          onBlur={() => setTyping(null)}
           onKeyDown={(event) => {
+            if (choices.length > 0 && !event.nativeEvent.isComposing) {
+              const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+              const chosen = event.key === "Enter" || event.key === "Tab" ? choices[at] : undefined;
+              if (step) setAt((at + step + choices.length) % choices.length);
+              else if (chosen && !event.shiftKey) choose(chosen);
+              else if (event.key === "Escape") setTyping(null);
+              else return;
+              return event.preventDefault();
+            }
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             if (!window.matchMedia("(pointer: fine)").matches) return;
             event.preventDefault();
             send();
           }}
           rows={1}
+          aria-autocomplete={names.length > 0 ? "list" : undefined}
+          aria-controls={choices.length > 0 ? listId : undefined}
+          aria-activedescendant={choices.length > 0 ? `${listId}-${at}` : undefined}
           aria-label={editing ? "Change your message" : "Message"}
           placeholder="Message"
           data-testid="chat-box"

@@ -16,11 +16,13 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { addDays } from "@/lib/dates";
 import { CONSENT_NOTICES, INCIDENT_PHOTO_NOTICE } from "@/lib/messages/consent";
 import type { Database } from "@/types/db";
 
 import { addPayrollWorker } from "./helpers/payroll";
 import { approveRun, releaseRun, submitRunFor } from "./helpers/payslips";
+import { needsLeaveRoom } from "./helpers/leave-room";
 import {
   adminClient,
   createTenantUser,
@@ -213,13 +215,12 @@ async function expectAllRefused(
   expect((await calls.estimate()).error?.code).toBe("42501");
 }
 
-/** A working day ahead in this leave year (the Monday after `weeks` weeks), or null at year end. */
-function mondayAhead(weeks: number): string | null {
+/** The next Monday: a working day ahead. */
+function nextMonday(): string {
   const d = new Date(`${today}T00:00:00Z`);
   const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
-  d.setUTCDate(d.getUTCDate() + 1 + 7 * weeks - dow);
-  const day = d.toISOString().slice(0, 10);
-  return day.slice(0, 4) === today.slice(0, 4) ? day : null;
+  d.setUTCDate(d.getUTCDate() + 8 - dow);
+  return d.toISOString().slice(0, 10);
 }
 
 let annualTypeId: string;
@@ -358,7 +359,7 @@ describe("own days", () => {
   });
 
   it("refreshes the linked record's days for a role that reads no timesheets", async () => {
-    const from = mondayAhead(-2) ?? today;
+    const from = addDays(today, -14);
     const refresh = (client: Client, ids?: string[]) =>
       client.rpc("refresh_timesheet_lines", {
         p_organisation_id: owner.orgId,
@@ -379,9 +380,9 @@ describe("own days", () => {
 });
 
 describe("own leave", () => {
-  it("reads the calendar and asks for leave for the linked record only", async () => {
-    const day = mondayAhead(2);
-    if (!day) return;
+  it("reads the calendar and asks for leave for the linked record only", async (ctx) => {
+    const day = nextMonday();
+    needsLeaveRoom(ctx, today, day);
     const cal = await M.fin.client.rpc("my_leave_calendar", {
       p_organisation_id: owner.orgId,
       p_from: today,
@@ -409,9 +410,9 @@ describe("own leave", () => {
     expect((cancelled.data as { by_worker: boolean }).by_worker).toBe(true);
   });
 
-  it("refuses a pending or never-linked manager", async () => {
-    const day = mondayAhead(2);
-    if (!day) return;
+  it("refuses a pending or never-linked manager", async (ctx) => {
+    const day = nextMonday();
+    needsLeaveRoom(ctx, today, day);
     for (const m of [M.pending, M.plain]) {
       expect((await requestLeave(m.client, day)).error?.code).toBe("MLCN1");
       const cal = await m.client.rpc("my_leave_calendar", {
@@ -423,9 +424,9 @@ describe("own leave", () => {
     }
   });
 
-  it("never cancels someone else's request, and approved own leave stays HR's (MLLQ4)", async () => {
-    const day = mondayAhead(3);
-    if (!day) return;
+  it("never cancels someone else's request, and approved own leave stays HR's (MLLQ4)", async (ctx) => {
+    const day = nextMonday();
+    needsLeaveRoom(ctx, today, day);
     const theirs = await requestLeave(M.ops.client, day);
     expect(theirs.error).toBeNull();
     const theirId = (theirs.data as { id: string }).id;
@@ -696,9 +697,10 @@ describe("review fixes (5 Dec 2026)", () => {
         })
       ).error,
     ).toBeNull();
-    const day = mondayAhead(4);
+    const day = nextMonday();
     let oldRequest: string = randomUUID();
-    if (day) {
+    // Late in December it can't be asked for; every call is refused for any id.
+    if (day.slice(0, 4) === today.slice(0, 4)) {
       const asked = await requestLeave(unlinked.client, day);
       expect(asked.error).toBeNull();
       oldRequest = (asked.data as { id: string }).id;

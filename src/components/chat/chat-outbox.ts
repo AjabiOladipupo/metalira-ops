@@ -8,6 +8,10 @@ export type SendCall = (input: {
   clientKey: string;
   body: string;
   urgent?: boolean;
+  /** Slice 14.4b. */
+  replyTo?: number;
+  mentions?: readonly string[];
+  everyone?: boolean;
   /** Slice 14.4a: uploaded and checked first, under the same key (chat-send-file.ts). */
   file?: OutgoingFile;
   onProgress?: (part: number) => void;
@@ -39,6 +43,17 @@ export interface OutboxKeeper {
 type Sent = (conversationId: string, message: Outgoing, saved: SentMessage) => void;
 
 const NONE: readonly Outgoing[] = [];
+
+/** What it answers and whom it names, when it does (slice 14.4b). */
+export const besideWords = ({
+  replyTo,
+  mentions,
+  everyone,
+}: Pick<Outgoing, "replyTo" | "mentions" | "everyone">) => ({
+  ...(replyTo ? { replyTo } : {}),
+  ...(mentions?.length ? { mentions } : {}),
+  ...(everyone ? { everyone } : {}),
+});
 
 /**
  * Messages on their way out (slice 14.1). Kept outside the screen, so one written on a bad network
@@ -103,7 +118,7 @@ export class ChatOutbox {
 
   add(
     conversationId: string,
-    message: Pick<Outgoing, "key" | "body" | "file" | "afterSeq" | "at" | "title" | "urgent">,
+    message: Omit<Outgoing, "state" | "error" | "kept" | "lost" | "progress">,
   ) {
     const next: Outgoing = { ...message, state: this.online() ? "sending" : "waiting" };
     this.set(conversationId, [...this.of(conversationId), next]);
@@ -205,6 +220,7 @@ export class ChatOutbox {
           body: next.body,
           ...(next.file ? this.fileParts(conversationId, next.key, next.file) : {}),
           ...(next.urgent ? { urgent: true } : {}),
+          ...besideWords(next),
         });
       }
     } catch {

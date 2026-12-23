@@ -36,6 +36,14 @@ export function plainName(name: string | null | undefined, fallback: string): st
 
 export const chatTag = (conversationId: string) => `chat-${conversationId}`;
 
+/** Slice 14.4b: why this person is told, in a group: named, answered, or everyone named. */
+export type ChatAlertAbout = "mention" | "reply" | "everyone";
+const ABOUT: Record<ChatAlertAbout, string> = {
+  mention: "mentioned you",
+  reply: "replied to you",
+  everyone: "mentioned everyone",
+};
+
 export function chatAlert(claim: {
   owner: string;
   app: AlertApp;
@@ -46,15 +54,17 @@ export function chatAlert(claim: {
   showNames: boolean;
   urgent: boolean;
   companyName: string | null;
+  about?: ChatAlertAbout | null;
 }): Alert {
   const what = claim.urgent ? "an urgent message" : "a message";
+  const did = claim.about && !claim.urgent ? ABOUT[claim.about] : `sent ${what}`;
   const title = !claim.showNames
     ? claim.urgent
       ? "You have an urgent message"
       : "You have a new message"
     : claim.direct
       ? `${plainName(claim.senderName, "Someone")} sent you ${what}`
-      : `${plainName(claim.senderName, "Someone")} sent ${what} in ${plainName(claim.chatTitle, "a group")}`;
+      : `${plainName(claim.senderName, "Someone")} ${did} in ${plainName(claim.chatTitle, "a group")}`;
   return {
     owner: claim.owner,
     title,
