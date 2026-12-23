@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import type { BriefActionResult } from "@/lib/brief";
+import { BRIEF_SWITCH_NOTE, type BriefActionResult } from "@/lib/brief";
 
 /** A person's own "Stop my morning brief", or start it again (slice ML.1). */
 export function BriefSwitch({
@@ -38,6 +38,7 @@ export function BriefSwitch({
       >
         {stopped ? "Start my morning brief" : "Stop my morning brief"}
       </Button>
+      <p className="m-0 text-sm text-fg-muted">{BRIEF_SWITCH_NOTE}</p>
       <FormAlert message={error} />
     </div>
   );

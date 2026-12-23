@@ -11,7 +11,7 @@ import type { MyAttendance } from "@/server/people/attendance";
 import { loadMyTasks } from "@/server/projects/tasks";
 import { loadCrewSummary } from "@/server/workforce/crew-team";
 import { countMyUnread } from "@/server/workforce/inbox";
-import { loadCompanyClock, loadMyPublishedShifts } from "@/server/workforce/roster-publish-data";
+import { loadMyPublishedShifts } from "@/server/workforce/roster-publish-data";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 import type { Database } from "@/types/db";
 
@@ -36,11 +36,8 @@ export async function loadWorkerBrief(input: {
 
   const [shifts, days, leave, crew, tasks, payDay, unread] = await Promise.all([
     part(worker.shiftsEnabled && attendance.clock, "my_shifts", async () => {
-      const [{ timeZone }, mine] = await Promise.all([
-        loadCompanyClock(supabase, org),
-        loadMyPublishedShifts(supabase, today, addDays(today, BRIEF_SHIFT_DAYS)),
-      ]);
-      return { timeZone, shifts: mine.filter((s) => s.organisationId === org) };
+      const mine = await loadMyPublishedShifts(supabase, today, addDays(today, BRIEF_SHIFT_DAYS));
+      return { timeZone: state.timeZone, shifts: mine.filter((s) => s.organisationId === org) };
     }),
     part(worker.shiftsEnabled && attendance.hours, "my_days", async () => {
       // This pay period and the last, up to yesterday, as they stand: a brief writes nothing.

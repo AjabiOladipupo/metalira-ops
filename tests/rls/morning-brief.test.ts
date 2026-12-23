@@ -365,6 +365,23 @@ describe("a person's own", () => {
     expect((await mine("stranger")).state).toBe("off");
   });
 
+  it("is theirs to stop on the phone app too, and says so in the activity log", async () => {
+    await setMine("office", false);
+    await setMine("office", false);
+    expect((await mine("office")).stopped).toBe(true);
+    await setMine("office", true);
+    expect((await mine("office")).stopped).toBe(false);
+    const { rows } = await db.query(
+      `select action, after from public.audit_log
+       where organisation_id = $1 and actor_id = $2 order by at`,
+      [org, U.office],
+    );
+    expect(rows).toEqual([
+      { action: "morning_brief.stopped", after: { on: false } },
+      { action: "morning_brief.started", after: { on: true } },
+    ]);
+  });
+
   it("can't be read by anyone, an owner and the secret key included", async () => {
     await setMine("hr", false);
     expect(await codeOf(as("owner", "select * from private.morning_brief_people"))).toBe("42501");
@@ -491,6 +508,61 @@ describe("working days", () => {
     expect(Date.parse((await at("away", addDays(mon, 2))).since!)).toBeLessThan(
       Date.parse(`${mon}T00:00:00+01:00`),
     );
+  });
+});
+
+describe("leave_request_list", () => {
+  it("gives a role whose Leave is hidden its own reportees only", async () => {
+    const desk = async (name: string, hidden: string[]) => {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into public.custom_roles (organisation_id, name, packs, areas)
+         values ($1, $2, '{hr}', array(select a from unnest(private.app_areas()) a where a <> all ($3)))
+         returning id::text`,
+        [org, name, hidden],
+      );
+      const user = await addUser(name);
+      const { rows: joined } = await db.query<{ id: string }>(
+        `insert into public.memberships (organisation_id, user_id, role, custom_role_id)
+         values ($1, $2, 'custom', $3) returning id::text`,
+        [org, user, rows[0]!.id],
+      );
+      return joined[0]!.id;
+    };
+    await desk("shows", []);
+    const hides = await desk("hides", ["leave"]);
+    const type = randomUUID();
+    const leave = (worker: string): [string, unknown[]] => [
+      `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+         start_date, end_date, days, status)
+       values ($1, $2, $3, extract(year from $4::date), $4, $4, 1, 'approved')`,
+      [org, worker, type, addDays(mon, 60)],
+    ];
+    await aside(
+      [
+        "insert into public.leave_types (id, organisation_id, code, name) values ($1, $2, 'mb', 'Test leave')",
+        [type, org],
+      ],
+      leave(W.office!),
+      leave(W.weekend!),
+    );
+    const listed = async (name: string) =>
+      (
+        await as<{ worker_id: string }>(
+          name,
+          "select worker_id::text from public.leave_request_list($1, null, $2, $2)",
+          [org, addDays(mon, 60)],
+        )
+      )
+        .map((r) => r.worker_id)
+        .sort();
+    const both = [W.office!, W.weekend!].sort();
+    for (const who of ["owner", "hr", "shows"]) expect(await listed(who), who).toEqual(both);
+    expect(await listed("hides")).toEqual([]);
+    await db.query("update public.workers set line_manager_membership_id = $2 where id = $1", [
+      W.weekend,
+      hides,
+    ]);
+    expect(await listed("hides")).toEqual([W.weekend]);
   });
 });
 

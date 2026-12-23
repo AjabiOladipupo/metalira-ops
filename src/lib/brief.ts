@@ -48,6 +48,7 @@ export type BriefState =
       today: string;
       /** When the company's brief is ready, "07:00". */
       time: string;
+      timeZone: string;
       /** Today is one of their working days. */
       working: boolean;
       ready: boolean;
@@ -257,9 +258,11 @@ export function managerBrief(f: ManagerFacts): Brief {
     headline:
       total > 0
         ? `${plural(total, "thing needs", "things need")} you today.`
-        : isAllClear(f.needs)
-          ? ALL_CLEAR
-          : "Here is what I could check.",
+        : !isAllClear(f.needs) || failed.length > 0
+          ? "Here is what I could check."
+          : lines.length > 0
+            ? "Here is your day."
+            : ALL_CLEAR,
     lines,
     more: total - needs.length,
     unchecked: couldntRead(
@@ -406,6 +409,10 @@ export function briefOffText(state: Exclude<BriefState["state"], "on">): string 
       return "The morning brief is off. An owner turns it on in Settings, Company.";
   }
 }
+
+/** Beside the switch (review L7). */
+export const BRIEF_SWITCH_NOTE =
+  "Stopping or starting it shows in your company's activity log. Reading it doesn't.";
 
 /** Always under the brief: nobody should think an AI read their records to write it. */
 export const BRIEF_NOTE =

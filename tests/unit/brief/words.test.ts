@@ -59,6 +59,9 @@ describe("a manager's", () => {
     const allFailed = manager({ needs: failedToday() });
     expect(allFailed.headline).not.toContain("clear");
     expect(allFailed.unchecked).toBe("Couldn't check what needs you just now.");
+    // Good news is never said above a failed check, or above anything else worth knowing.
+    expect(manager({ gaps: null }).headline).toBe("Here is what I could check.");
+    expect(manager({ attendance: { late: 0, noShow: 1 } }).headline).toBe("Here is your day.");
     expect(manager({ gaps: null, away: null }).unchecked).toBe(
       "Couldn't check leave today, rota just now.",
     );
@@ -211,6 +214,7 @@ describe("around the brief", () => {
     manager: false,
     today,
     time: "07:00",
+    timeZone: "Africa/Lagos",
     working: true,
     ready: true,
     morning: true,

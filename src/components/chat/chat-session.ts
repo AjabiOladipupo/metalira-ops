@@ -5,6 +5,7 @@ import { endLiveChat } from "./chat-live";
 import { ChatOutbox } from "./chat-outbox";
 import type { ChatPhone, OpenChatPhone } from "./chat-phone";
 import type { ThreadMemory } from "./chat-read";
+import { forgetSeenBriefs } from "@/components/brief/brief-seen";
 import { endChatUnread } from "./chat-unread";
 
 /**
@@ -127,6 +128,7 @@ export function endChat() {
   current?.end();
   current = null;
   endChatUnread();
+  forgetSeenBriefs(); // ML.1
 }
 
 /** Asks first when that would lose a message. True to go on. */

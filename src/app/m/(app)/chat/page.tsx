@@ -15,6 +15,12 @@ import { WorkerTopBar } from "../../_components/worker-top-bar";
 
 export const metadata: Metadata = { title: "Chat" };
 
+/** Lira's line (slice ML.1). The chats never wait for it. */
+async function Brief() {
+  const mine = await workerPageBrief();
+  return mine?.state.state === "on" ? <BriefRow state={mine.state} href="/m/brief" /> : null;
+}
+
 async function Chats() {
   await requireWorkerPageSession();
   const chat = await workerPageChat();
@@ -29,7 +35,6 @@ async function Chats() {
     );
   }
   const { organisationId, userId } = chat.ctx;
-  const brief = await workerPageBrief();
   return (
     <WorkerChat
       key={`${organisationId}:${userId}`}
@@ -37,7 +42,11 @@ async function Chats() {
       state={chat.state}
       initial={await firstChats(chat)}
       today={todayIn(LAGOS_TIME_ZONE)}
-      pinned={brief?.state.state === "on" ? <BriefRow state={brief.state} href="/m/brief" /> : null}
+      pinned={
+        <Suspense fallback={null}>
+          <Brief />
+        </Suspense>
+      }
     />
   );
 }

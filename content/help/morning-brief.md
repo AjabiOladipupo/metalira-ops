@@ -29,4 +29,4 @@ When it is on for everyone, they see their shift today and the next one, days wa
 - It never shows pay, bank details or why someone is on leave.
 - "Couldn't check" means just that. Reload the page.
 - Nobody can see whether you read yours.
-- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Your morning email is separate, in [Your account](/app/settings/account).
+- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account).

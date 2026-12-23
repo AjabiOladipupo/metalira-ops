@@ -21,7 +21,7 @@ import { loadExpiringCertificates } from "@/server/people/certificates-data";
 import { loadLeaveRequests } from "@/server/people/leave-data";
 import { BOARD_READERS, loadAttendanceBoard } from "@/server/workforce/attendance-board";
 import { loadRosterSiteWeeks } from "@/server/workforce/roster-data";
-import { loadCompanyClock, loadMyPublishedShifts } from "@/server/workforce/roster-publish-data";
+import { loadMyPublishedShifts } from "@/server/workforce/roster-publish-data";
 import type { Database } from "@/types/db";
 
 import { BRIEF_READ_MS, part } from "./within";
@@ -30,6 +30,12 @@ type Client = SupabaseClient<Database>;
 
 /** Certificates are looked for this far ahead, then kept by each type's own warning days. */
 const CERTIFICATE_DAYS = 400;
+
+async function reporteeIds(supabase: Client, organisationId: string): Promise<string[]> {
+  const { data, error } = await supabase.rpc("my_reportees", { p_organisation_id: organisationId });
+  if (error) throw new Error(`Could not read your team (${error.code})`);
+  return (data ?? []).map((r) => r.id);
+}
 
 /**
  * A manager's morning brief (slice ML.1): Home's own "Needs you today" list, then who is away, gaps
@@ -54,11 +60,8 @@ export async function loadManagerBrief(input: {
   const [needs, shifts, attendance, away, gaps, bankDay, certificates] = await Promise.all([
     readTodayList(userId, active, company, input.words, BRIEF_READ_MS),
     part(company.modules.shifts, "shifts", async () => {
-      const [{ timeZone }, mine] = await Promise.all([
-        loadCompanyClock(supabase, org),
-        loadMyPublishedShifts(supabase, today, addDays(today, BRIEF_SHIFT_DAYS)),
-      ]);
-      return { timeZone, shifts: mine.filter((s) => s.organisationId === org) };
+      const mine = await loadMyPublishedShifts(supabase, today, addDays(today, BRIEF_SHIFT_DAYS));
+      return { timeZone: state.timeZone, shifts: mine.filter((s) => s.organisationId === org) };
     }),
     part(opens("/app/attendance") && hasAnyPack(access, BOARD_READERS), "attendance", async () => {
       const { rows } = await loadAttendanceBoard(supabase, org);
@@ -68,15 +71,21 @@ export async function loadManagerBrief(input: {
       };
     }),
     part(opens("/app/leave") || opens("/app/team"), "leave", async () => {
+      // Without the Leave pages, one's own team, and no line for someone without one (review M2).
+      const everyone = opens("/app/leave");
+      const team = everyone ? null : new Set(await reporteeIds(supabase, org));
+      if (team?.size === 0) return undefined;
       const rows = await loadLeaveRequests(supabase, org, {
         statuses: ["approved"],
         from: today,
         to: today,
       });
-      const names = new Map(rows.map((r) => [r.workerId, r.workerName]));
+      const names = new Map(
+        rows.filter((r) => !team || team.has(r.workerId)).map((r) => [r.workerId, r.workerName]),
+      );
       return {
         names: [...names.values()].sort((a, b) => a.localeCompare(b, "en")),
-        href: opens("/app/leave") ? "/app/leave" : "/app/team?tab=leave",
+        href: everyone ? "/app/leave" : "/app/team?tab=leave",
       };
     }),
     part(opens("/app/roster"), "rota", async () => {
@@ -85,7 +94,9 @@ export async function loadManagerBrief(input: {
         weeks.map((week) => loadRosterSiteWeeks(supabase, org, today, week)),
       );
       const open = read
-        .flatMap((w) => w.sites.flatMap((s) => coverageByDay(s.week)))
+        // A line manager at an office fills their own team's places only (review L3).
+        .flatMap((w) => w.sites.filter((s) => s.scope !== "team"))
+        .flatMap((s) => coverageByDay(s.week))
         .filter((d) => d.date >= today && d.date <= to)
         .reduce((sum, d) => sum + d.open, 0);
       return { open, to };
@@ -101,10 +112,11 @@ export async function loadManagerBrief(input: {
           today,
           company.payCycleStartDay,
           company.payDay,
+          true,
         );
         return {
           payDate,
-          last: lastSafeBankDay(payDate, await loadHolidaysBefore(supabase, org, payDate)),
+          last: lastSafeBankDay(payDate, await loadHolidaysBefore(supabase, org, payDate, true)),
         };
       },
     ),

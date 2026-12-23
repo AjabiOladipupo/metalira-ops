@@ -221,6 +221,14 @@ test("someone on the phone app reads their shift, dismisses the card, and finds 
     await expect(seen(phone, "brief-unread")).toContainText("2 unread notices.", NAV);
     await expect(seen(phone, "brief-unchecked")).toHaveCount(0);
     await expectFits(phone);
+    await expect(seen(phone, "brief")).toContainText("shows in your company's activity log");
+    await pressUntil(
+      () => seen(phone, "brief-switch").click({ timeout: 2_000 }),
+      () =>
+        expect(seen(phone, "brief-none")).toContainText("You stopped your morning brief", {
+          timeout: 5_000,
+        }),
+    );
   } finally {
     await context.close();
   }

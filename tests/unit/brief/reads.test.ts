@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BriefOn } from "@/lib/brief";
 import { buildToday } from "@/lib/home/today";
-import { accessFromRole } from "@/lib/access";
+import { APP_AREAS, accessFromRole, type Access } from "@/lib/access";
 import { plainSay } from "@/lib/words";
 
 const calls = vi.hoisted(() => {
@@ -20,7 +20,6 @@ const calls = vi.hoisted(() => {
     holidays: named("holidays"),
     certificates: named("certificates"),
     shifts: named("shifts"),
-    clock: named("clock"),
   } as Record<string, ReturnType<typeof vi.fn>>;
 });
 vi.mock("@/server/home/list", () => ({ readTodayList: calls.today }));
@@ -38,7 +37,6 @@ vi.mock("@/server/people/certificates-data", () => ({
   loadExpiringCertificates: calls.certificates,
 }));
 vi.mock("@/server/workforce/roster-publish-data", () => ({
-  loadCompanyClock: calls.clock,
   loadMyPublishedShifts: calls.shifts,
 }));
 
@@ -50,6 +48,7 @@ const state: BriefOn = {
   manager: true,
   today: "2026-12-25",
   time: "07:00",
+  timeZone: "Africa/Lagos",
   working: true,
   ready: true,
   morning: true,
@@ -59,11 +58,18 @@ const state: BriefOn = {
   nextOn: "2026-12-28",
   nextDay: "2026-12-28",
 };
-const load = (role: string, modules = { shifts: true, people: true, payroll: true }) =>
+const load = (
+  role: string | Access,
+  modules = { shifts: true, people: true, payroll: true },
+  team: string[] = [],
+) =>
   loadManagerBrief({
-    supabase: {} as never,
+    supabase: { rpc: async () => ({ data: team.map((id) => ({ id })), error: null }) } as never,
     userId: "u1",
-    active: { organisationId: "o1", access: accessFromRole(role as never) } as never,
+    active: {
+      organisationId: "o1",
+      access: typeof role === "string" ? accessFromRole(role as never) : role,
+    } as never,
     company: { modules, payCycleStartDay: 20, payDay: 30 } as never,
     state,
     words: async () => plainSay,
@@ -85,7 +91,9 @@ beforeEach(() => {
   ]);
   calls.rota!.mockImplementation(async (_s: unknown, _o: string, _t: string, week: string) => ({
     sites: [
+      { scope: "team", week: { posts: [{ cells: [cell("2026-12-25", 9, 9)] }] } },
       {
+        scope: "all",
         week: {
           posts: [
             {
@@ -106,7 +114,6 @@ beforeEach(() => {
     { state: "expiring" },
     { state: "valid" },
   ]);
-  calls.clock!.mockResolvedValue({ timeZone: "Africa/Lagos" });
   calls.shifts!.mockResolvedValue([
     {
       organisationId: "another",
@@ -144,6 +151,34 @@ describe("a manager's reads", () => {
     vi.clearAllMocks();
     await load("owner", { shifts: false, people: true, payroll: true });
     for (const not of ["board", "rota", "shifts"]) expect(calls[not], not).not.toHaveBeenCalled();
+  });
+
+  it("without the Leave pages, says one's own team only, and nothing without a team", async () => {
+    calls.leave!.mockResolvedValue([
+      { workerId: "w1", workerName: "Ada Obi" },
+      { workerId: "w2", workerName: "Bola Ade" },
+    ]);
+    const hidden = accessFromRole("custom", {
+      role: { id: "r1", name: "People desk" },
+      packs: ["hr"],
+      areas: APP_AREAS.filter((a) => a !== "leave"),
+      liraEnabled: true,
+    });
+    const away = async (role: string | Access, team: string[]) => {
+      const brief = await load(role, undefined, team);
+      expect(brief.unchecked).toBeNull();
+      return brief.lines.find((l) => l.key === "away");
+    };
+    expect(await away(hidden, ["w2"])).toMatchObject({
+      text: "1 person on leave today: Bola Ade.",
+      href: "/app/team?tab=leave",
+    });
+    expect(await away("finance", ["w1"])).toMatchObject({
+      text: "1 person on leave today: Ada Obi.",
+    });
+    calls.leave!.mockClear();
+    for (const role of [hidden, "finance"]) expect(await away(role, [])).toBeUndefined();
+    expect(calls.leave).not.toHaveBeenCalled();
   });
 
   it("goes on without a read that hangs or fails, and says which", async () => {

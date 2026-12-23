@@ -243,7 +243,7 @@ async function MorningBrief() {
   const shift = shifts?.shifts.find((s) => s.date === today);
   return (
     <BriefCard
-      day={{ organisationId: mine.organisationId, on: today }}
+      day={{ userId: mine.userId, organisationId: mine.organisationId, on: today }}
       greeting={greeting(mine.name, mine.state.morning)}
       text={
         shift && shifts

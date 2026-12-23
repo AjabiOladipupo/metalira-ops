@@ -16,6 +16,7 @@ const stateSchema = z.union([
       manager: z.boolean(),
       today: z.iso.date(),
       time: z.string().regex(/^\d{2}:\d{2}$/),
+      time_zone: z.string(),
       working: z.boolean(),
       ready: z.boolean(),
       morning: z.boolean(),
@@ -25,8 +26,9 @@ const stateSchema = z.union([
       next_on: z.iso.date().nullable(),
       next_day: z.iso.date().nullable(),
     })
-    .transform(({ next_on, next_day, ...rest }) => ({
+    .transform(({ time_zone, next_on, next_day, ...rest }) => ({
       ...rest,
+      timeZone: time_zone,
       nextOn: next_on,
       nextDay: next_day,
     })),

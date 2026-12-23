@@ -472,12 +472,24 @@ A person's quiet hours and alert choice are for the alert to check. Link to `/ap
 3. On all plans, with or without Chat. A read-only company keeps it: it changes nothing.
 4. Managers see the first two names of people on leave; Home gives counts only. Everyone who sees a name sees it on Leave or My team already.
 5. Opening or dismissing one writes no activity log entry, as with read marks in chat: it would tell an owner who looked and when. Stopping and
-   starting do.
+   starting do, and the switch says so.
 6. The morning email stays as it was, and the two use the same words for the same facts. Home's brief can also have what the email can't
    count (payroll due, overdue invoices, ready to bill).
 7. Someone whose rota for a day isn't published yet, with shifts around it, gets no brief that day.
 8. The pay day is said only to someone paid through Metalira in that cycle, as "Planned for", with nothing about the run.
 9. On the phone app with no network the brief doesn't open: signed-in pages are never kept on the phone.
+
+**Security review** of a446200, 23 Dec 2026 (no High, 2 Medium, 7 Low), all fixed in the same slice:
+
+- **M1.** Someone on the phone app can stop their brief (the activity log entry was refused, and the stop with it).
+- **M2.** Who is on leave: without the Leave pages, one's own team only, and no line without a team. `private.leave_request_list` itself gave
+  the whole company's leave to an owner, admin, HR or operations role whose Leave is hidden; it now gives such a role its own reportees, as
+  a line manager's.
+- **L1 to L7.** "All clear" only with no other line and nothing failed; a pay day or holiday that can't be read says so; no open-shifts line at
+  an office one only fills for one's own team; what a tab remembers as read is by person and goes on signing out; stopping from a tab on
+  another company is refused by 13.15's check, already in place; the chats don't wait for Lira's line; the switch, Help and the data
+  copies say what the activity log shows. A read that passes its 5 seconds is left to finish by itself: the shared loaders take no stop signal.
+- **Left, no names in it:** the morning email's leave count for a role with Leave hidden can be higher than My team's list.
 
 **For the lawyer** (added to `docs/legal/README.md`): the last day a person opened their brief, and that Lira's name is on something no AI wrote.
 

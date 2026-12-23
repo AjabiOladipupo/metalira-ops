@@ -13,6 +13,7 @@ import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
 
 import { loadManagerBrief } from "./manager";
 import { loadBriefState } from "./state";
+import { within } from "./within";
 import { loadWorkerBrief } from "./worker";
 
 /**
@@ -21,15 +22,21 @@ import { loadWorkerBrief } from "./worker";
  * null: Home and the chat list then leave the brief out, and its own page says so.
  */
 export interface PageBrief {
+  userId: string;
   organisationId: string;
   name: string | null;
   state: BriefState;
 }
 
-async function stateFor(organisationId: string, name: string | null): Promise<PageBrief | null> {
+async function stateFor(
+  userId: string,
+  organisationId: string,
+  name: string | null,
+): Promise<PageBrief | null> {
   try {
     const supabase = await createServerSupabase();
-    return { organisationId, name, state: await loadBriefState(supabase, organisationId) };
+    const state = await within(() => loadBriefState(supabase, organisationId));
+    return { userId, organisationId, name, state };
   } catch (error) {
     console.error("brief.state_failed:", errorSummary(error));
     return null;
@@ -38,13 +45,15 @@ async function stateFor(organisationId: string, name: string | null): Promise<Pa
 
 export const managerPageBrief = cache(async (): Promise<PageBrief | null> => {
   const session = await getPageSession();
-  return session?.active ? stateFor(session.active.organisationId, session.user.fullName) : null;
+  return session?.active
+    ? stateFor(session.user.id, session.active.organisationId, session.user.fullName)
+    : null;
 });
 
 export const workerPageBrief = cache(async (): Promise<PageBrief | null> => {
   const lookup = await lookupWorkerPageSession();
   return lookup.type === "worker"
-    ? stateFor(lookup.session.organisationId, lookup.session.firstName)
+    ? stateFor(lookup.session.userId, lookup.session.organisationId, lookup.session.firstName)
     : null;
 });
 

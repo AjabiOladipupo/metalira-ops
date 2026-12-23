@@ -14,8 +14,14 @@ import { RouteGate } from "../_shell/slots";
 
 export const metadata: Metadata = { title: "Chat" };
 
+/** Lira's line (slice ML.1). The chats never wait for it. */
+async function Brief() {
+  const mine = await managerPageBrief();
+  return mine?.state.state === "on" ? <BriefRow state={mine.state} href="/app/brief" /> : null;
+}
+
 async function Chats() {
-  const [chat, brief] = await Promise.all([managerPageChat(), managerPageBrief()]);
+  const chat = await managerPageChat();
   if (!chat?.state.canRead) return <ChatClosed state={chat?.state ?? null} />;
   const { organisationId, userId } = chat.ctx;
   return (
@@ -28,7 +34,9 @@ async function Chats() {
       initial={await firstChats(chat)}
       today={todayIn(LAGOS_TIME_ZONE)}
       pinned={
-        brief?.state.state === "on" ? <BriefRow state={brief.state} href="/app/brief" /> : null
+        <Suspense fallback={null}>
+          <Brief />
+        </Suspense>
       }
     />
   );

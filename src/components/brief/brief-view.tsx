@@ -56,7 +56,7 @@ export function BriefView({
 }: {
   /** Named on the manager app's page, where a person may have more than one. */
   company?: string | null;
-  mine: { organisationId: string; name: string | null; state: BriefState } | null;
+  mine: { userId: string; organisationId: string; name: string | null; state: BriefState } | null;
   brief: Brief | null;
   home: "/app" | "/m";
   onSwitch: (input: { on: boolean }) => Promise<BriefActionResult>;
@@ -92,7 +92,10 @@ export function BriefView({
           </p>
         ) : brief ? (
           <>
-            <BriefOpened organisationId={mine.organisationId} on={state.today} onSeen={onSeen} />
+            <BriefOpened
+              day={{ userId: mine.userId, organisationId: mine.organisationId, on: state.today }}
+              onSeen={onSeen}
+            />
             <div className="flex flex-col gap-1">
               <p className="m-0 text-sm text-fg-muted">
                 {formatShortDay(state.today)}

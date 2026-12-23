@@ -11,7 +11,8 @@
 --    In the private schema, so no signed-in person, export or secret key reads it.
 -- 3. Who gets one, and which days are their working days, in one place each.
 -- 4. What the app asks and changes.
--- 5. morning_briefs_ready: whose brief became ready between two moments, for phone alerts (14.5).
+-- 5. leave_request_list: a role with Leave hidden reads its own reportees' leave only (review M2).
+-- 6. morning_briefs_ready: whose brief became ready between two moments, for phone alerts (14.5).
 --
 -- Refusals: MLMB0 through Lira; MLMB1 no brief for this person now. MLFK1 while paused (AP.4).
 
@@ -261,6 +262,7 @@ begin
     'manager', v_person.is_manager,
     'today', v_today,
     'time', to_char(v_org.brief_time, 'HH24:MI'),
+    'time_zone', v_org.timezone,
     'working', v_working,
     'ready', v_ready,
     'morning', (p_at at time zone v_org.timezone)::time < '12:00',
@@ -382,9 +384,11 @@ begin
   if v_was = p_on then
     update private.morning_brief_people b set stopped = not p_on
     where b.organisation_id = p_organisation_id and b.user_id = v_uid;
-    perform private.log_audit_impl(
-      p_organisation_id, case when p_on then 'morning_brief.started' else 'morning_brief.stopped' end,
-      'morning_brief_people', v_uid, null, jsonb_build_object('on', p_on), null);
+    -- Written here: private.log_audit_impl takes managers only, and a worker stops theirs too.
+    insert into public.audit_log (organisation_id, actor_id, action, entity, after)
+    values (p_organisation_id, v_uid,
+      case when p_on then 'morning_brief.started' else 'morning_brief.stopped' end,
+      'morning_brief_people', jsonb_build_object('on', p_on));
   end if;
   return p_on;
 end;
@@ -466,7 +470,172 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- 5. Whose brief became ready (for phone alerts, slice 14.5)
+-- 5. Whose leave a role with Leave hidden reads
+-- ---------------------------------------------------------------------------------------------
+
+-- From 20261201300000_line_manager_any_role.sql, its latest, with the lines marked ML.1 only.
+create or replace function private.leave_request_list(
+  p_organisation_id uuid,
+  p_statuses text[] default null,
+  p_from date default null,
+  p_to date default null,
+  p_request_id uuid default null
+)
+returns table (
+  id uuid,
+  worker_id uuid,
+  worker_name text,
+  staff_id text,
+  department_name text,
+  leave_type_id uuid,
+  leave_type_name text,
+  counting text,
+  needs_certificate boolean,
+  start_date date,
+  end_date date,
+  leave_year integer,
+  days integer,
+  reason text,
+  status text,
+  certificate_seen boolean,
+  pay_percent integer,
+  pay_below_service boolean,
+  created_at timestamptz,
+  decided_at timestamptz,
+  cancelled_at timestamptz,
+  cancel_reason text,
+  line_manager_name text,
+  has_line_manager boolean,
+  lm_decision text,
+  lm_note text,
+  lm_decided_at timestamptz,
+  lm_actor_name text,
+  hr_decision text,
+  hr_note text,
+  hr_decided_at timestamptz,
+  hr_actor_name text,
+  can_decide_step1 boolean,
+  can_decide_step2 boolean,
+  can_cancel boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_full boolean;
+  v_ops boolean;
+  v_lm boolean;
+  v_wide boolean; -- ML.1
+begin
+  if private.session_uid() is null or p_organisation_id is null then
+    raise exception 'Sign in to see leave requests.' using errcode = '42501';
+  end if;
+  v_full := private.has_role(p_organisation_id, array['owner', 'admin', 'hr']);
+  v_ops := private.has_role(p_organisation_id, array['ops_manager']);
+  v_lm := private.is_line_manager_in(p_organisation_id);
+  if not (v_full or v_ops or v_lm) then
+    raise exception 'Your role can''t see leave requests.' using errcode = '42501';
+  end if;
+  -- ML.1: My team, Home and the brief ask here too, so a role whose Leave is hidden reads what a line
+  -- manager does.
+  v_wide := (v_full or v_ops)
+    and not private.member_area_hidden(p_organisation_id, private.session_uid(), 'leave');
+
+  return query
+  with base as (
+    select r.*, private.leave_can_decide_step1(r.organisation_id, r.worker_id) as step1_ok,
+      r.worker_id in (select private.my_reportee_ids()) as mine
+    from public.leave_requests r
+    where r.organisation_id = p_organisation_id
+      and (p_statuses is null or r.status = any (p_statuses))
+      and (p_from is null or r.end_date >= p_from)
+      and (p_to is null or r.start_date <= p_to)
+      and (p_request_id is null or r.id = p_request_id)
+      and (
+        v_wide -- ML.1
+        or r.worker_id in (select private.my_reportee_ids())
+      )
+  )
+  select
+    b.id,
+    b.worker_id,
+    btrim(w.first_name || ' ' || w.last_name),
+    w.staff_id,
+    d.name,
+    b.leave_type_id,
+    t.name,
+    t.counting,
+    t.needs_certificate,
+    b.start_date,
+    b.end_date,
+    b.leave_year,
+    b.days,
+    case when v_full or b.mine or b.step1_ok then b.reason end,
+    b.status,
+    b.certificate_seen,
+    case when v_full then coalesce(
+      pay.pay_percent,
+      case when t.paid then coalesce(ver.pay_percent, 0) else 0 end
+    ) end,
+    case when v_full then coalesce(
+      pay.pay_below_service,
+      coalesce(
+        ver.pay_min_service_months is not null
+          and private.leave_service_months(w.start_date, b.start_date) < ver.pay_min_service_months,
+        false
+      )
+    ) end,
+    b.created_at,
+    b.decided_at,
+    b.cancelled_at,
+    case when v_full or b.mine or b.step1_ok then b.cancel_reason end,
+    coalesce(
+      nullif(btrim(lmw.first_name || ' ' || lmw.last_name), ''),
+      nullif(btrim(lmp.full_name), '')
+    ),
+    private.leave_has_line_manager(b.organisation_id, b.worker_id),
+    lmd.decision,
+    case when v_full or b.mine or b.step1_ok then lmd.note end,
+    lmd.created_at,
+    nullif(btrim(lmdp.full_name), ''),
+    hrd.decision,
+    case when v_full or b.mine or b.step1_ok then hrd.note end,
+    hrd.created_at,
+    nullif(btrim(hrdp.full_name), ''),
+    b.status = 'pending_line_manager' and b.step1_ok,
+    b.status = 'pending_hr' and private.leave_can_decide_step2(b.organisation_id, b.worker_id),
+    b.status in ('pending_line_manager', 'pending_hr', 'approved') and v_full
+      and b.worker_id not in (select private.my_worker_ids())
+  from base b
+  join public.workers w on w.organisation_id = b.organisation_id and w.id = b.worker_id
+  join public.leave_types t on t.organisation_id = b.organisation_id and t.id = b.leave_type_id
+  left join public.departments d on d.organisation_id = w.organisation_id and d.id = w.department_id
+  left join public.workers lmw
+    on lmw.organisation_id = w.organisation_id and lmw.id = w.line_manager_worker_id
+  left join public.memberships lmm
+    on lmm.organisation_id = w.organisation_id and lmm.id = w.line_manager_membership_id
+  left join public.profiles lmp on lmp.user_id = lmm.user_id
+  left join public.leave_decisions lmd on lmd.request_id = b.id and lmd.step = 'line_manager'
+  left join public.profiles lmdp on lmdp.user_id = lmd.actor
+  left join public.leave_decisions hrd on hrd.request_id = b.id and hrd.step = 'hr'
+  left join public.profiles hrdp on hrdp.user_id = hrd.actor
+  left join public.leave_request_pay pay on v_full and pay.request_id = b.id
+  left join lateral (
+    select e.pay_percent, e.pay_min_service_months
+    from public.leave_entitlements e
+    where v_full and e.leave_type_id = b.leave_type_id and e.effective_from <= b.start_date
+      and (e.effective_to is null or e.effective_to >= b.start_date)
+    limit 1
+  ) ver on true
+  order by b.start_date, w.last_name, w.first_name, b.id
+  limit 500;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. Whose brief became ready (for phone alerts, slice 14.5)
 -- ---------------------------------------------------------------------------------------------
 
 -- One row for each person whose brief became ready after p_from and up to p_to, and who hasn't
@@ -542,7 +711,7 @@ comment on function public.morning_briefs_ready(timestamptz, timestamptz) is
   'Slice ML.1, for slice 14.5''s phone alerts: whose morning brief became ready after p_from and up to p_to and isn''t stopped or seen. Secret key only. No facts.';
 
 -- ---------------------------------------------------------------------------------------------
--- 6. The callers' wrappers
+-- 7. The callers' wrappers
 -- ---------------------------------------------------------------------------------------------
 
 create function public.morning_brief_state(p_organisation_id uuid)
