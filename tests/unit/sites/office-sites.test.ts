@@ -14,6 +14,7 @@ import {
   siteKindProblem,
   siteLabel,
   siteTakesProjects,
+  withoutOverhead,
 } from "@/lib/office-sites";
 import { createOfficeSchema, createSiteSchema } from "@/server/sites/schemas";
 
@@ -50,6 +51,10 @@ describe("office vs client sites", () => {
       "Apapa Warehouse 3 · Coastline",
     );
     expect(siteLabel({ name: "Gate A", kind: "client" })).toBe("Gate A");
+    // 12.8: with Clients and billing off every place is the company's own.
+    expect(siteLabel({ name: "Ikeja branch", kind: "office" }, false)).toBe("Ikeja branch");
+    expect(withoutOverhead("Ikeja branch · overhead")).toBe("Ikeja branch");
+    expect(withoutOverhead("Apapa Warehouse 3 · Coastline")).toBe("Apapa Warehouse 3 · Coastline");
   });
 
   it("an office takes no projects", () => {

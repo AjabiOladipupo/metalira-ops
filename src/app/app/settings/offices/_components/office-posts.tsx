@@ -1,6 +1,7 @@
 "use client";
 
 import { useSay } from "@/components/words";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -300,6 +301,12 @@ export function OfficePosts({
           ))}
         </ul>
       )}
+      {/* 12.8: the next step from here, once there is something to fill. */}
+      {posts.some((p) => p.closedOn === null) ? (
+        <Link href={`/app/roster?site=${siteId}`} className="w-fit text-sm">
+          Next: put people on the rota
+        </Link>
+      ) : null}
       {canEdit ? <AddPostForm siteId={siteId} today={today} /> : null}
     </div>
   );

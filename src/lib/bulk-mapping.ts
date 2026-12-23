@@ -142,7 +142,7 @@ export interface BulkMapRow {
   releasedShifts?: string | null;
 }
 
-const sitesText = (s: MappingSnapshot) => namesOf(s.sites, "No site");
+const sitesText = (s: MappingSnapshot) => namesOf(s.sites, "Not set");
 const projectsText = (s: MappingSnapshot) => namesOf(s.projects, "No projects");
 
 /** The preview rows: refused people first (they block the confirm), then everyone by name. */

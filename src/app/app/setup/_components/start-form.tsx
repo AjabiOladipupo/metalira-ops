@@ -273,7 +273,8 @@ function StartFields({
         </div>
         <p className="m-0 text-[13px] text-fg-muted">
           For example, you guard their sites, clean their offices or advise them. Choose the first
-          answer too if you invoice people for your work.
+          answer too if you invoice people for your work. A charity that runs on donations or
+          grants, or a shop or factory that sells what it makes, answers no.
         </p>
         {errors?.clients ? <p className="m-0 text-xs font-medium">{errors.clients}</p> : null}
       </fieldset>

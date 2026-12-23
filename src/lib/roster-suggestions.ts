@@ -74,6 +74,11 @@ export interface SuggestionOptions {
   leave?: readonly LeaveSpan[];
   /** Extra "on leave" check beside `leave` (tests and callers without spans). */
   onLeave?: (workerId: string, date: string) => boolean;
+  /**
+   * Slice 12.8: false for a company with Clients and billing off. Someone with no place set for that
+   * day (a new person's first one starts the day after it is saved) isn't a relief pool there.
+   */
+  clientSites?: boolean;
   /** The company's own words for a screen (slice 12.5); left out, the app's (Lira). */
   say?: Say;
 }
@@ -182,7 +187,9 @@ export function rankCandidates(
         ? "Mapped here"
         : `Off ${day.long}`
       : reliefPool
-        ? "Relief pool"
+        ? options.clientSites === false
+          ? (options.say ?? plainSay)("No {site} set for that day")
+          : "Relief pool"
         : labelInWords("Not mapped to this site", options.say ?? plainSay);
     const parts = [where, `${formatHoursTotal(weekMinutes)} this week`];
     if (flags.includes("over_standard")) parts.push("over the weekly standard with this shift");

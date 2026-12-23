@@ -399,7 +399,7 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
               force on its pay date. You see the totals before anything is saved.
             </p>
           </div>
-          <CreateRunForm periods={periods} />
+          <CreateRunForm periods={periods} today={ctx.today} />
         </section>
       ) : null}
 

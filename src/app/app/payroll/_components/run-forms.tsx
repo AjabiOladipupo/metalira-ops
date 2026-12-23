@@ -136,9 +136,15 @@ export const valueOf = (state: RunFormState, name: string, fallback = "") =>
 
 export function CreateRunForm({
   periods,
+  today,
 }: {
+  /** Newest first, without a regular run yet. */
   periods: { value: string; label: string; payDate: string }[];
+  today: string;
 }) {
+  // The pay day Home counts down to (12.8): of the cycles still to run, the earliest whose pay day
+  // hasn't passed, so on 23 Dec it is the one paid on 25 Dec, not the one that has just started.
+  const start = periods.findLast((p) => p.payDate >= today) ?? periods[0];
   return (
     <TwoStepForm
       action={createRunAction}
@@ -154,7 +160,7 @@ export function CreateRunForm({
             label="Pay period"
             name="periodStart"
             required
-            defaultValue={valueOf(state, "periodStart", periods[0]?.value ?? "")}
+            defaultValue={valueOf(state, "periodStart", start?.value ?? "")}
             options={periods.map((p) => ({ value: p.value, label: p.label }))}
             error={state && !state.ok ? state.fieldErrors?.periodStart : undefined}
           />

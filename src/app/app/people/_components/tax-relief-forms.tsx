@@ -773,7 +773,7 @@ export function PayExclusionForm({
             maxLength={300}
             hint={
               excluded
-                ? "For example, paid by the head office. Shown on every pay run."
+                ? "For example, a volunteer, or paid by the head office. Shown on every pay run."
                 : "For example, moved to this company's payroll."
             }
             defaultValue={val(state, "reason")}

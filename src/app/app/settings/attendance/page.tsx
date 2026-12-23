@@ -127,7 +127,7 @@ function GroupList({
   versions: readonly AttendanceVersion[];
   today: string;
   canEdit: boolean;
-  empty: string;
+  empty: React.ReactNode;
 }) {
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
@@ -257,7 +257,11 @@ async function AttendanceSettings() {
           target: d.id,
           name: pathLabel(paths.get(d.id) ?? [d]),
         }))}
-        empty="No departments yet. Add them in Settings > Departments."
+        empty={
+          <>
+            No departments yet. <Link href="/app/settings/departments">Add departments</Link>
+          </>
+        }
         {...shared}
       />
       <GroupList

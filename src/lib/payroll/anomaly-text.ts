@@ -61,7 +61,7 @@ export function describeAnomaly(
     case "no_pay_rate":
       return {
         title: `No pay rate for part of the cycle · ${name}`,
-        body: "Add a pay rate on their page, then recalculate. This blocks the run.",
+        body: "Add a pay rate on their page, then recalculate. If you don't pay them here, a volunteer for example, choose Stop paying them here on the same page. This blocks the run.",
       };
     case "no_rostered_days":
       return {

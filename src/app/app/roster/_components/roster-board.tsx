@@ -1,6 +1,6 @@
 "use client";
 
-import { useSay } from "@/components/words";
+import { useSay, useWords } from "@/components/words";
 import { useActionState, useMemo, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -584,6 +584,7 @@ function AssignSheet({
   onClose: () => void;
 }) {
   const say = useSay();
+  const { clientSites } = useWords();
   const [query, setQuery] = useState("");
   const ranked = useMemo<Suggestion[]>(
     () =>
@@ -592,10 +593,11 @@ function AssignSheet({
             weeklyStandardMinutes,
             timeZone,
             leave: candidates.leave,
+            clientSites,
             say,
           })
         : [],
-    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone, say],
+    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone, clientSites, say],
   );
   const searching = query.trim().length > 0;
   const matching = searching ? ranked.filter((s) => matchesSearch(s, query)) : ranked;

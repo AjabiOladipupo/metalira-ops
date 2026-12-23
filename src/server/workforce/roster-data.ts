@@ -587,6 +587,8 @@ export function trayCards(
   today: string,
   /** The company's own words (slice 12.5). */
   say: Say,
+  /** False with Clients and billing off (slice 12.8). */
+  clientSites = true,
   limit = 40,
 ): TrayCard[] {
   return week.uncovered
@@ -609,6 +611,7 @@ export function trayCards(
           weeklyStandardMinutes: settings.weeklyStandardMinutes,
           timeZone: settings.timeZone,
           leave: candidates.leave,
+          clientSites,
           say,
         },
       ),

@@ -283,7 +283,7 @@ on in Settings > Company > Modules and see it come back.
    Other; with staff, as a workforce business. Charity, shop and factory are always workforce.
 4. "Other" keeps an earlier industry only when the list has no answer for it (staffing, field sales, logistics, digital services).
 5. Work or money waiting also blocks "No" on the first day, because that screen doesn't show the list a person must confirm.
-6. The four new kinds have no starter examples or guide yet (slice 12.8).
+6. The four new kinds have no starter examples or guide yet (three got theirs in slice 12.8; an office has none).
 7. "No" turns Projects off even when projects are open. Nothing is deleted, and they come back when it is switched on again.
 
 ##### Review fixes
@@ -967,6 +967,72 @@ for them. Charity, retail and factory certificate lists as editable starting poi
 a draft pay run without help, and their sticking points are written down. Use those notes to re-order waves 2 to 6.
 
 **Reviews:** phase-wide money and security check of wave 1. **Size:** small. **Needs:** 12.0 to 12.7, and 12.9.
+
+#### What 12.8 built
+
+**In plain words.** A charity, a shop and a factory each get a one-page example to copy, linked from Home's checklist and Help. The
+company's certificate page shows a starting list for its own kind first. Then all three were played from sign-up to a clock-in and a
+draft pay run, on the screens alone. What stopped or confused us is below: the small things are fixed here, the rest is listed.
+
+| Part | What changed |
+| --- | --- |
+| Example guides | `set-up-a-charity`, `set-up-a-shop`, `set-up-a-factory` in Help, with invented names, posts and hours. No client, rate, pay figure or tax setting. Nothing is created for anyone |
+| Home's card | "An example setup for your company" now shows for charity, shop and factory |
+| Office, and Other | No example. The start-here page says so, and that the first three steps of the shop's are the same for a firm with its own office |
+| Certificates | Starting lists for a charity, a shop and a factory, to edit. They say they are the company's own choice, never what the law asks for. Their types are kept under the sector "Other" |
+| Browser test | `tests/e2e/own-premises-walks.spec.ts` plays the three walks at 390 and 1440, about 30 seconds each |
+
+**No migration.** The certificate table only knows its first six sectors, so the new lists use "Other" instead of adding three.
+
+**How to check:** sign up as a new company, choose Factory and "No", and follow the guide from Home.
+
+**Claude defaults, for the owner to confirm**
+1. A guide for an office comes later, if at all. The shop's steps read right for it.
+2. The word "overhead" is gone from a company with Clients and billing off, and from everyone's own phone page.
+3. Pay staff opens on the pay cycle whose pay day is next, not the one that has just started. Home already counted down to that one.
+
+##### Trial notes (23 Dec 2026)
+
+Played with fake data on a local copy: a charity (12 staff, one volunteer), a shop on a phone (staff list from a file, own word), a
+factory with the full menu (departments, three shifts, an accounts team that doesn't clock in). All three reached a clock-in and a draft
+pay run.
+
+**Fixed here**
+
+| Where | What went wrong | Now |
+| --- | --- | --- |
+| People, putting someone at a branch | After saving, the boxes went back to "Not set" though it was saved. **Saving again then took the person off their branch** | The boxes keep what was chosen |
+| Adding a post, on own premises and on contracts | After a refusal, a Saturday that was ticked was gone on screen, and saving again left it out | The days stay ticked |
+| People on a phone | The bar for ticked people hid the last rows, so a second person couldn't be ticked | The page scrolls clear of it, and the bar is shorter |
+| Person's page | It says "Not mapped yet" with no way to do it from there | A link opens the right place |
+| Pay staff | It opened on the cycle paid in January while Home said pay day was in 2 days | It opens on that cycle |
+| A volunteer with no pay | The pay run said only "add a pay rate" | It also says how to stop paying someone here |
+| First-day question about other organisations | A charity with donors had to guess | It says such a charity, shop or factory answers no |
+| Words | The link asked "Shop, plant or branch?" but Shop isn't a choice | It asks "Branch, outlet or plant?" |
+| "Overhead" and "Relief pool" | Shown to a shop, and "overhead" on a worker's own page | Gone there |
+| Departments | Every person needs one, but the way to add the first was hidden | A link on People, and on Who clocks in |
+| Rotations | It asked for a pattern first, then said rotations don't run at own premises | It says so at once |
+| A branch's page | No next step after the posts | "Next: put people on the rota" |
+| Small words | "1 workers", "These 1 workers", "New names become new clients: 1 department", a muddled line about RSA PINs | Put right |
+
+**For later, in the order suggested**
+
+| # | What we met | Suggested | Size |
+| --- | --- | --- | --- |
+| 1 | The same reset after a refusal may affect other forms with tick boxes, such as contract headcount and patrol rounds | Check every form once, with one shared fix | Small |
+| 2 | A new person's first branch starts tomorrow. Today they show as "Not mapped" on the rota and "No site" on the invite list, on the day an owner tries the app | Let the first one start today, when they have no earlier place, shift or pay to change | Small, touches pay |
+| 3 | The Add form doesn't ask for the branch, so everyone is saved twice | Ask for it on the form, and as a column in the file for a company with no clients | Small |
+| 4 | Filling a week takes one press per shift: 12 for a small shop, 97 for the factory in the guide | "Same person every day this week" | Medium |
+| 5 | Rotations don't run at own premises, so a factory swaps its teams by hand | Rotations at own premises, with the rota deciding pay | Medium, touches pay |
+| 6 | Employment type offers permanent, contract, casual and daily, and nothing for a volunteer, corps member or intern | Wave 2's staff file, after the adviser's answers on staff categories | Medium |
+| 7 | "Post", "map" and "geofence" had to be explained | Plainer words, for example "job", "put at" and "clock-in area" | Small |
+| 8 | "Shop" and "centre" aren't in the list of words | Add them | Small, needs a migration |
+| 9 | The clock-in notice says "your supervisor clocks you in", which a shop may not have | Give the lawyer the wider wording with the next revision | Small |
+| 10 | Help still lists client, contract and invoice pages to a company with no clients, and the certificate lists still offer Healthcare | Hide what is switched off; the owner decides on Healthcare | Small |
+| 11 | Home's checklist, and the example with it, goes at the first clock-in, before the first pay run | Keep the link to the example beside "Get ready for payroll" | Small |
+
+**What it says about waves 2 to 6:** items 1 to 5 stop a shop or factory in its first week, so they come before wave 2. Item 6 is a
+reason to start wave 2 with the staff file, as planned. Nothing in the trial asked for waves 5 or 6.
 
 ### 12.9 Time and attendance by group (added by the owner, 21 Dec 2026)
 

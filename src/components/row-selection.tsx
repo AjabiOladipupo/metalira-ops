@@ -250,12 +250,7 @@ export function SelectionBar({
             className,
           )}
         >
-          <p
-            className={cn(
-              "m-0 mr-1 text-sm font-semibold tabular-nums",
-              shownOnly && pageTicked && "w-full lg:w-auto",
-            )}
-          >
+          <p className="m-0 mr-1 w-full text-sm font-semibold tabular-nums lg:w-auto">
             {picked}
             {allMatching ? (
               <span className="font-normal text-fg-muted"> · all {word(count)} matching</span>

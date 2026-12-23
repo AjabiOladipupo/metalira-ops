@@ -47,15 +47,27 @@ export function siteKindProblem(site: { kind: SiteKind; clientId: string | null 
 
 /**
  * A site as pickers and the People pages show it: "Head office · overhead" for an office,
- * "Apapa Warehouse 3 · Coastline" for a client's site, or the name alone.
+ * "Apapa Warehouse 3 · Coastline" for a client's site, or the name alone. A company with Clients and
+ * billing off (`clientSites` false) has only its own premises, so there the name says enough (12.8).
  */
-export function siteLabel(site: {
-  name: string;
-  kind: string | null | undefined;
-  clientName?: string | null;
-}): string {
-  if (isOffice(site.kind)) return `${site.name} · ${OVERHEAD_LABEL}`;
+export function siteLabel(
+  site: {
+    name: string;
+    kind: string | null | undefined;
+    clientName?: string | null;
+  },
+  clientSites = true,
+): string {
+  if (isOffice(site.kind)) {
+    return clientSites ? `${site.name} · ${OVERHEAD_LABEL}` : site.name;
+  }
   return site.clientName ? `${site.name} · ${site.clientName}` : site.name;
+}
+
+/** The label without "· overhead", for the person it is about. */
+export function withoutOverhead(label: string): string {
+  const end = ` · ${OVERHEAD_LABEL}`;
+  return label.endsWith(end) ? label.slice(0, -end.length) : label;
 }
 
 /** Projects belong to a client, so an office takes none. */

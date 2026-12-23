@@ -364,7 +364,7 @@ describe("Get ready for payroll: the items", () => {
     expect(pin.done).toBe(false);
     expect(pin.note).toBe("Ada Obi, Bola Musa");
     expect(pin.detail).toBe(
-      "2 people have no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+      "2 people have no RSA PIN yet. Needed for the pension schedule. A run can still pay someone without one.",
     );
     expect(open.total).toBe(open.items.length - 1);
     expect(open.done).toBe(open.items.filter((i) => i.done && !i.advisory).length);

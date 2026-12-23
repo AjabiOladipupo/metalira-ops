@@ -861,7 +861,9 @@ async function GrossToNetStep({ d, explain }: StepProps & { explain: string | un
             ))}
             <tr className="bg-surface" data-testid="gross-to-net-totals">
               <td className={cn(TD, "font-semibold")}>
-                {s.length === d.run.totals.workerCount ? say`These ${s.length} {workers}` : "Total"}
+                {s.length > 1 && s.length === d.run.totals.workerCount
+                  ? say`These ${s.length} {workers}`
+                  : "Total"}
               </td>
               <td className={cn(TDN, "font-semibold")}>{naira(total((p) => p.grossKobo))}</td>
               <td className={cn(TDN, "font-semibold")}>{naira(total((p) => p.payeKobo))}</td>
@@ -1702,7 +1704,7 @@ async function RunPage({
               ? runTitle(d.run, say)
               : `Run ${runTitle(d.run, say)} payroll`
         }
-        description={say`${d.run.totals.workerCount} {workers} · net pay ${naira(shownNet)} · rule set ${d.ruleSet?.name ?? ""}${d.ruleSet ? ` · effective ${formatDate(d.ruleSet.effectiveFrom)}` : ""}`}
+        description={say`${d.run.totals.workerCount} ${d.run.totals.workerCount === 1 ? say("{worker}") : say("{workers}")} · net pay ${naira(shownNet)} · rule set ${d.ruleSet?.name ?? ""}${d.ruleSet ? ` · effective ${formatDate(d.ruleSet.effectiveFrom)}` : ""}`}
         actions={
           <span className="flex flex-wrap items-center gap-2">
             {offCycle ? (

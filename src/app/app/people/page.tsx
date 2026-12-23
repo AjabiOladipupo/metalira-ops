@@ -390,6 +390,13 @@ async function PeopleList({
         selected={filters.dept}
         hrefFor={(dept) => peopleHref({ filters: { ...filters, dept }, size: sizeInLinks })}
       />
+      {/* 12.8: a short menu keeps Departments under More settings, so the first one is a link away. */}
+      {directory.departments.length === 0 &&
+      canAccessHref(ctx.access, "/app/settings/departments") ? (
+        <p className="m-0 text-sm text-fg-muted">
+          No departments yet. <Link href="/app/settings/departments">Add departments</Link>
+        </p>
+      ) : null}
 
       <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:flex-wrap lg:items-start">
         <section

@@ -170,6 +170,9 @@ function MappingForm({
     <form
       action={action}
       onSubmit={() => setEdited(false)}
+      // React resets a form once its action is done, which blanked the chosen values on screen; saving
+      // again then took the person off their branch (12.8).
+      onReset={(e) => e.preventDefault()}
       noValidate
       aria-labelledby={titleId}
       data-testid="mapping-form"

@@ -248,7 +248,7 @@ async function ImportReview({ view, path }: { view: ImportBatchView; path: Impor
         <div className="flex flex-col gap-1 text-sm text-fg-muted">
           {newParts.length > 0 ? (
             <p className="m-0">
-              New names become new clients you can finish later: {newParts.join(", ")}.
+              New names are added for you, to finish later: {newParts.join(", ")}.
             </p>
           ) : null}
           {view.needsPayDetails > 0 ? (
