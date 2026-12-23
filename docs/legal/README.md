@@ -63,6 +63,12 @@ company's published ones.
    app makes (14.3) show a person's name, and who supervises, to everyone in their team, place of work,
    department or project; people in a chat can also read when each of the others joined it; who muted a
    chat is kept and shown to nobody else.
+11. **Team chat's safety and records (docs/PHASE_14.md "14.6", 23 Dec 2026):** confirm the notice (version 0.3,
+    `src/components/chat/chat-notice.tsx`); 12 months for messages, and 12 months after closing for a report; that owners and
+    HR read a reported message, what it said before, who reported it and, if the reporter adds them, other people's messages
+    around it; that a report about the only owner or HR person waits, and what to tell someone who needs help outside the
+    company (`[LAWYER: outside help]`; the form has plain words until then); and how someone who can no longer sign in gets the
+    messages they wrote, which HR must never read.
 
 ## What the owner must do
 

@@ -161,6 +161,22 @@ export const CC_DX: RefusalEntries = {
     "A manager or supervisor in the group.",
     "Message them on their own, or write in another chat.",
   ],
+  MLCHK: [
+    "You can't block HR, anyone you report to or anyone who reports to you.",
+    "",
+    "If they bother you, report the message.",
+  ],
+  MLCHL: [
+    "You've reported this already, or reported 10 messages today.",
+    "",
+    "Someone looks at each report. Talk to HR if it can't wait.",
+  ],
+  MLCHM: ["That report isn't there for you, or it is closed.", "", "Go back to the reports."],
+  MLCHN: [
+    "Someone else closes a report you made.",
+    "Another owner, super admin or HR person.",
+    "Ask one of them to look at it.",
+  ],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],
   MLCK2: [
     "You aren't on a shift at this site now.",

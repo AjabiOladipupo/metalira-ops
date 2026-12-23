@@ -101,6 +101,9 @@ As in Phase 2 (docs/LIRA.md): every new Server Action is registered in `src/serv
 
 ### 3.4 PWA shell
 - Serwist (Turbopack), app-shell caching for `/m`, the Dexie punch queue, an offline banner, sync on reconnect, the install prompt. Playwright offline test.
+- **Follow-up, not built (found 23 Dec 2026 in 14.3):** when someone signs in, `housekeepQueues` (`src/lib/offline/retention.ts`) counts another worker's waiting
+  items and deletes their queue when there are none. A clock-in that worker saved from a second open tab between the count and the deletion would go
+  with it. It takes two people, two tabs and the same few milliseconds; never seen. The fix is to delete only what was counted.
 
 ### 3.5 Clock-in and clock-out
 - `punches`: insert-only; `client_event_id` unique per organisation; `device_time`; `recorded_at` corrected on the server from the device's elapsed time; location, accuracy, `geofence_result`; `outside_reason`; `selfie_path`; source `self` or `supervisor`; flags `outside`, `near`, `clock_drift`, `late_sync`, `no_selfie`, `by_supervisor`.

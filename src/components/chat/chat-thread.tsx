@@ -30,6 +30,7 @@ import {
 import { chatCall, type ChatMe } from "./chat-client";
 import { ChatComposer } from "./chat-composer";
 import { ChatMembers } from "./chat-members";
+import { ReportMessage } from "./chat-report";
 import { UnsentMessages } from "./chat-unsent";
 import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
 import { ChatPanel, PanelBar, PanelNote, personDetail } from "./chat-parts";
@@ -407,6 +408,16 @@ export function ChatThread({
         : chat.kind === "direct"
           ? personDetail(chat.people.find((p) => p.userId !== userId) ?? NOBODY)
           : `${peopleIn(chat)} people`;
+  const reports = useMemo(
+    () =>
+      new Map(
+        chat?.myReports?.map((r) => [
+          r.messageId,
+          r.closed ? ("looked" as const) : ("waiting" as const),
+        ]),
+      ),
+    [chat],
+  );
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
 
@@ -441,11 +452,11 @@ export function ChatThread({
         backLabel="Back to chats"
         hideBackOnDesktop={!worker}
       >
-        {chat && chat.kind !== "direct" ? (
+        {chat ? (
           <button
             type="button"
             onClick={() => onPeople(true)}
-            aria-label="People in this group"
+            aria-label={chat.kind === "direct" ? "About this chat" : "People in this group"}
             data-testid="chat-open-people"
             className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
           >
@@ -509,9 +520,29 @@ export function ChatThread({
                       message={item.message}
                       first={item.first}
                       showName={chat?.kind !== "direct"}
-                      onOptions={canSend ? openOptions : undefined}
+                      // Reading is enough to report. Changing one's own takes sending.
+                      onOptions={
+                        savedAt === null && (canSend || !item.message.mine)
+                          ? openOptions
+                          : undefined
+                      }
+                      reported={reports.get(item.message.id)}
                     />
-                    {options?.id === item.message.id && item.message.removedAt === null ? (
+                    {options?.id === item.message.id && !item.message.mine ? (
+                      <ReportMessage
+                        base={base}
+                        me={me}
+                        message={item.message}
+                        onDone={() => {
+                          setOptions(undefined);
+                          refresh();
+                        }}
+                        onClose={() => setOptions(undefined)}
+                      />
+                    ) : null}
+                    {options?.id === item.message.id &&
+                    item.message.mine &&
+                    item.message.removedAt === null ? (
                       <MessageOptions
                         {...options}
                         onEdit={() => {
@@ -575,9 +606,11 @@ export function ChatThread({
             ? "You can read your chats. Sending is paused until the subscription is paid."
             : chat.closed === "no_manager"
               ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
-              : chat.closed === "leaders"
-                ? "Only managers and supervisors write in this group."
-                : "You can read this chat, but not send in it now."}
+              : chat.blocked
+                ? "You blocked this person, so neither of you can write here. Unblock them to write."
+                : chat.closed === "leaders"
+                  ? "Only managers and supervisors write in this group."
+                  : "You can read this chat, but not send in it now."}
         </p>
       ) : (
         <ChatComposer

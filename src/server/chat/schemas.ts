@@ -1,6 +1,14 @@
 import { z } from "zod";
 
-import { CHAT_GROUP_KINDS, CHAT_GROUP_WRITERS, CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
+import {
+  CHAT_GROUP_KINDS,
+  CHAT_GROUP_WRITERS,
+  CHAT_LIMITS,
+  CHAT_MODES,
+  groupNameOk,
+  REPORT_NOTE_CHARS,
+  REPORT_REASONS,
+} from "@/lib/chat";
 
 /** Slice 14.0: team chat's inputs. No message ever repeats what was typed. */
 
@@ -30,11 +38,7 @@ const groupName = z
     z
       .string()
       .min(1, "Name the group.")
-      // Nor invisible or direction marks, which can make one name look like another.
-      .refine(
-        (v) => v.isWellFormed() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(v),
-        "Use plain text for the name.",
-      )
+      .refine(groupNameOk, "Use plain text for the name.")
       .refine(
         (v) => length(v) <= CHAT_LIMITS.groupNameChars,
         "A group's name can be up to 80 characters.",
@@ -71,6 +75,38 @@ export const removeMessageSchema = z.strictObject({ messageId: message });
 export const markChatReadSchema = z.strictObject({ conversationId: chat, seq });
 
 export const muteChatSchema = z.strictObject({ conversationId: chat, muted: z.boolean() });
+
+const reportNote = z
+  .string()
+  .trim()
+  .refine((v) => !v.includes("\u0000") && v.isWellFormed(), "Take out the unreadable characters.")
+  .refine((v) => length(v) <= REPORT_NOTE_CHARS, "Write up to 1,000 characters.");
+const reportWords = {
+  reason: z.enum(REPORT_REASONS, "Choose what is wrong with it."),
+  note: reportNote.optional(),
+  /** Also other people's messages around it. */
+  around: z.boolean().default(false),
+};
+export const checkReportSchema = z.strictObject({ messageId: message });
+export const reportMessageSchema = z.strictObject({ messageId: message, ...reportWords });
+export const reportLeftSchema = z.strictObject({
+  conversationId: chat,
+  aboutUserId: person,
+  ...reportWords,
+});
+export const blockSchema = z.strictObject({ conversationId: chat, blocked: z.boolean() });
+export const readNoticeSchema = z.strictObject({ version: z.string().max(12) });
+export const listReportsSchema = z.strictObject({ closed: z.boolean().default(false) });
+const report = z.guid("Choose a report.");
+export const openReportSchema = z.strictObject({ reportId: report });
+export const actOnReportSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    reportId: report,
+    action: z.enum(["note", "close"]),
+    note: reportNote.pipe(z.string().min(1, "Write a note.")),
+  }),
+  z.strictObject({ reportId: report, action: z.literal("remove"), note: reportNote.optional() }),
+]);
 
 export const listChatsSchema = z.strictObject({
   before: z

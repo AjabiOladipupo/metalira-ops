@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
+import { CHAT_NOTICE_VERSION } from "@/lib/chat";
 import {
   chatListTime,
   chatPreview,
@@ -21,7 +22,8 @@ import { cn } from "@/lib/utils";
 import { chatCall, type ChatMe } from "./chat-client";
 import { NewChat } from "./chat-new";
 import { FacesContext, faceStore } from "./chat-faces";
-import { ChatNotice, useChatNoticeRead } from "./chat-notice";
+import { ChatNotice, rememberChatNotice, useChatNoticeRead } from "./chat-notice";
+import { ReportLeft } from "./chat-report";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
 import type { OpenChatPhone } from "./chat-phone";
 import { isRefusal, type ThreadMemory } from "./chat-read";
@@ -111,10 +113,13 @@ function Chats({
 }: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
   const { organisationId, userId } = me;
-  const read = useChatNoticeRead(userId);
+  const readHere = useChatNoticeRead(userId);
+  /** Read on this device or, by the database's record, on another. */
+  const read = readHere === null ? null : readHere || state.noticeRead === CHAT_NOTICE_VERSION;
   const query = useSearchParams();
   const openId = query.get("c");
   const making = query.get("new");
+  const reportingLeft = query.get("report") === "left";
   const showPeople = query.get("people") === "1";
 
   const [chats, setChats] = useState(initial);
@@ -236,6 +241,17 @@ function Chats({
   useEffect(() => {
     if (read) onPhone();
   }, [read, onPhone]);
+  // The reading goes on record, also one made with no network, once there is one.
+  const recorded = useRef(state.noticeRead === CHAT_NOTICE_VERSION);
+  useEffect(() => {
+    if (!readHere || fromPhone || recorded.current) return;
+    recorded.current = true;
+    void chatCall(base, { organisationId, userId }, "notice", {
+      version: CHAT_NOTICE_VERSION,
+    }).then((result) => {
+      if (!result.ok && !isRefusal(result.code)) recorded.current = false;
+    });
+  }, [readHere, fromPhone, base, organisationId, userId]);
 
   const outgoing = useSyncExternalStore(
     session.outbox.subscribe,
@@ -304,7 +320,7 @@ function Chats({
   );
 
   // The page behind a chat that fills a phone's screen doesn't scroll.
-  const covered = read === true && (openId !== null || making !== null);
+  const covered = read === true && (openId !== null || making !== null || reportingLeft);
   useEffect(() => {
     if (!covered) return;
     const root = document.documentElement;
@@ -315,7 +331,17 @@ function Chats({
   }, [covered]);
 
   if (read === null) return <ListSkeleton />;
-  if (!read) return <ChatNotice userId={userId} onPhone={phone !== null} />;
+  if (!read) {
+    return <ChatNotice onRead={() => rememberChatNotice(userId)} onPhone={phone !== null} />;
+  }
+
+  if (reportingLeft) {
+    return (
+      <ChatPanel label="Report someone" testId="chat-report-left" worker={worker}>
+        <ReportLeft base={base} me={me} onBack={() => back()} />
+      </ChatPanel>
+    );
+  }
 
   const found = term ? chats?.filter((c) => c.title.toLowerCase().includes(term)) : chats;
   const known = new Set(chats?.map((c) => c.otherUserId));
@@ -447,6 +473,25 @@ function Chats({
               <div className="p-4">
                 <Button variant="outline" className="h-11 w-full" onClick={() => void loadMore()}>
                   Show more
+                </Button>
+              </div>
+            ) : null}
+            {!term && found && !fromPhone ? (
+              <div className="flex flex-col items-start gap-1 px-2 py-4">
+                {state.leftGroup ? (
+                  <Button
+                    variant="ghost"
+                    className="h-11"
+                    onClick={() => go("?report=left")}
+                    data-testid="chat-left-groups"
+                  >
+                    Report someone in a group you left
+                  </Button>
+                ) : null}
+                <Button asChild variant="ghost" className="h-11">
+                  <a href={`${base}/my-messages`} data-testid="chat-my-messages">
+                    Download the messages you wrote
+                  </a>
                 </Button>
               </div>
             ) : null}

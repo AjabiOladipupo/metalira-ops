@@ -81,6 +81,35 @@ export const CHAT_GROUP_WHO: Record<ChatGroupKind, string> = {
   project: "The project's manager and members, and everyone working on it, until it is done.",
 };
 
+/** Slice 14.6: what is wrong with a message someone reports (`private.chat_reports.reason`). */
+export const REPORT_REASONS = ["bullying", "threat", "sexual", "private_details", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  bullying: "Bullying or insults",
+  threat: "A threat",
+  sexual: "Unwanted sexual words",
+  private_details: "Someone's private details",
+  other: "Something else",
+};
+export const REPORT_NOTE_CHARS = 1000;
+
+/** The team chat notice in use (`private.chat_notice_known`). */
+export const CHAT_NOTICE_VERSION = "0.3";
+
+/**
+ * A group's name: nothing hidden and no direction marks, which make one name pass for another, and at least
+ * one character that can be seen (`private.chat_name_ok`, tests/rls/team-chat-safety.test.ts).
+ */
+export function groupNameOk(name: string): boolean {
+  return (
+    name.isWellFormed() &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>\u{34f}\u{115f}\u{1160}\u{17b4}\u{17b5}\u{180b}-\u{180f}\u{3164}\u{fe00}-\u{fe0e}\u{ffa0}\u{e0000}-\u{e0fff}]/u.test(
+      name,
+    ) &&
+    /[^\s\u2800]/u.test(name)
+  );
+}
+
 /** What a message looks like it holds. */
 export type PrivateNumberKind = "bvn_or_nin" | "account_number" | "pension_pin";
 

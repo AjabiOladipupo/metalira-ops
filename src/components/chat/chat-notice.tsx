@@ -3,20 +3,21 @@
 import { useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CHAT_NOTICE_VERSION } from "@/lib/chat";
 import { SHOW_READ_MARKS } from "@/lib/chat-view";
 
 /**
- * What a person reads before their first use of team chat on a device (docs/PHASE_14.md, 14.1). A
- * notice, not consent. A draft for the lawyer: 14.6 brings the approved wording and records the
- * reading in the database; until then the device remembers it.
+ * What a person reads before their first use of team chat (docs/PHASE_14.md, 14.1 and 14.6). A notice,
+ * never consent, and a draft for the lawyer. The database records the reading (`chat_read_notice`);
+ * the device remembers it too, for a page with no network. `CHAT_NOTICE_VERSION` goes up when the
+ * words change in meaning, and everyone reads it once more.
  */
-const NOTICE_VERSION = "0.2";
 const KEY = "metalira.chat-notice";
 
 const listeners = new Set<() => void>();
 /** For a browser that refuses storage: read for as long as the page is open. */
 const readHere = new Set<string>();
-const mark = (userId: string) => `${NOTICE_VERSION}:${userId}`;
+const mark = (userId: string) => `${CHAT_NOTICE_VERSION}:${userId}`;
 
 function hasRead(userId: string): boolean {
   if (readHere.has(userId)) return true;
@@ -27,7 +28,7 @@ function hasRead(userId: string): boolean {
   }
 }
 
-function remember(userId: string) {
+export function rememberChatNotice(userId: string) {
   readHere.add(userId);
   try {
     // A shared phone has several people: the last few are kept.
@@ -57,9 +58,12 @@ const POINTS = [
   ...(SHOW_READ_MARKS
     ? ["When you read a message, the people in that chat can see that you have read it."]
     : []),
-  "Owners and HR can't open a chat they aren't in.",
-  "Chats are private to your company, but they are not end-to-end encrypted. Metalira Ops stores them.",
-  "You can edit a message for 15 minutes and remove it at any time. The words before are kept on record, where nobody signed in can read them.",
+  "Owners and HR can't open a chat they aren't in. They read a message only when someone who could read it reports it.",
+  "If you report a message, owners and HR see its words, what it said before any change, and your name. You choose whether to add the messages around it, which can be other people's. The person it is about isn't told.",
+  "If you are taken out of a group, you can report someone who wrote there for 7 days. You choose whether to add what others wrote.",
+  "Messages are encrypted on their way and where they are stored, but not end to end: Metalira Ops stores them and could read them.",
+  "You can edit a message for 15 minutes and remove it at any time. The words before are kept with it, and are read only in a report.",
+  "Messages are deleted after 12 months. A report is deleted 12 months after it is closed.",
   "Don't send a BVN, NIN, bank account number, PIN or password.",
 ];
 
@@ -69,7 +73,7 @@ const ON_PHONE = [
   "A message you write with no network waits on this phone for 7 days. If someone else signs in on the phone, it is deleted after those 7 days.",
 ];
 
-export function ChatNotice({ userId, onPhone = false }: { userId: string; onPhone?: boolean }) {
+export function ChatNotice({ onRead, onPhone = false }: { onRead: () => void; onPhone?: boolean }) {
   return (
     <section
       aria-labelledby="chat-notice"
@@ -88,7 +92,7 @@ export function ChatNotice({ userId, onPhone = false }: { userId: string; onPhon
           </li>
         ))}
       </ul>
-      <Button className="h-12 w-full text-base sm:w-fit sm:px-6" onClick={() => remember(userId)}>
+      <Button className="h-12 w-full text-base sm:w-fit sm:px-6" onClick={onRead}>
         I have read this
       </Button>
     </section>

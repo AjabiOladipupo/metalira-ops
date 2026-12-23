@@ -18,11 +18,15 @@ export const MessageRow = memo(function MessageRow({
   showName,
   first,
   onOptions,
+  reported,
 }: {
   message: ChatMessage;
   showName: boolean;
   first: boolean;
+  /** One's own: edit or remove. Someone else's: report. */
   onOptions?: (message: ChatMessage) => void;
+  /** This person reported it: whether someone has looked. */
+  reported?: "waiting" | "looked";
 }) {
   const removed = message.removedAt !== null;
   return (
@@ -41,13 +45,20 @@ export const MessageRow = memo(function MessageRow({
         </span>
       ) : null}
       <div className="flex max-w-full items-center gap-0.5">
-        {message.mine && !removed && onOptions ? (
+        {(message.mine ? !removed : !reported) && onOptions ? (
           <button
             type="button"
             onClick={() => onOptions(message)}
-            aria-label={`Change or remove your message of ${chatTime(message.createdAt)}`}
-            data-testid="chat-options"
-            className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface hover:text-foreground"
+            aria-label={
+              message.mine
+                ? `Change or remove your message of ${chatTime(message.createdAt)}`
+                : `Report the message of ${chatTime(message.createdAt)}`
+            }
+            data-testid={message.mine ? "chat-options" : "chat-report-open"}
+            className={cn(
+              "flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface hover:text-foreground",
+              !message.mine && "order-last",
+            )}
           >
             <MoreHorizontal strokeWidth={1.75} className="size-4" aria-hidden />
           </button>
@@ -76,6 +87,13 @@ export const MessageRow = memo(function MessageRow({
           </span>
         </div>
       </div>
+      {reported ? (
+        <span className="px-1 pt-0.5 type-caption text-fg-muted" data-testid="chat-reported">
+          {reported === "looked"
+            ? "Someone has looked at your report."
+            : "You reported this. Only owners and HR can see that."}
+        </span>
+      ) : null}
     </div>
   );
 });

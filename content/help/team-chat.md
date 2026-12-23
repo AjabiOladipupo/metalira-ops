@@ -45,9 +45,25 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 
 Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed.
 
+## Report a message, or block someone
+
+- Press the three dots beside someone's message to report it. Owners and HR see its words and your name. The person isn't told.
+- You choose whether to send the messages around it too. They can be other people's.
+- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. They aren't told, and groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.
+
+## Look at reports
+
+Owners and HR find them in [Chat reports](/app/chat/reports), and on Home when one waits. A report about you is never shown to you.
+
+1. Press **Open**. Each opening is recorded.
+2. Write a note, or remove the message for everyone.
+3. Close it with a note. The person who reported it is told only that someone looked.
+
 ## Who sees what
 
-- Only the people in a chat can read it. Owners and HR can't open a chat they aren't in.
+- Only the people in a chat can read it. Owners and HR can't open a chat they aren't in. They read a message only when someone reports it.
+- Messages are encrypted on their way and where they are stored, but not end to end.
+- Messages are deleted after 12 months. To keep what you wrote, press **Download the messages you wrote** under your chats.
 - People in a chat can see when you have read a message.
 - Someone you add to a group reads what is sent from then on.
 - A group needs a manager. If you are its only one, add another before you leave it.

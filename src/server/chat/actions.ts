@@ -1,15 +1,19 @@
 import "server-only";
 
-import type { z } from "zod";
+import { after } from "next/server";
+import { z } from "zod";
 
 import type {
   ChatConversation,
   ChatFaces,
   ChatMessage,
   ChatPerson,
+  ChatReport,
+  ChatReportRow,
   ChatResult,
   ChatState,
   ChatSummary,
+  LeftGroup,
   SentMessage,
 } from "@/lib/chat-types";
 import { errorSummary } from "@/lib/observability/scrub";
@@ -23,20 +27,30 @@ import {
   openChat,
   readMessages,
 } from "./reads";
+import { emailReport } from "./report-email";
+import { listReports, openReport } from "./reports";
 import {
+  actOnReportSchema,
   addPeopleSchema,
+  blockSchema,
   chatFacesSchema,
+  checkReportSchema,
   createGroupSchema,
   editMessageSchema,
   findPeopleSchema,
   leaveChatSchema,
   listChatsSchema,
+  listReportsSchema,
   markChatReadSchema,
   muteChatSchema,
   openChatSchema,
+  openReportSchema,
   readMessagesSchema,
+  readNoticeSchema,
   removeMessageSchema,
   removePersonSchema,
+  reportLeftSchema,
+  reportMessageSchema,
   sendMessageSchema,
   startDirectSchema,
 } from "./schemas";
@@ -270,5 +284,141 @@ export async function muteChatAction(
     });
     if (error) throw chatError(error, "mute the chat");
     return { muted };
+  });
+}
+
+/** Slice 14.6: whether anyone in the company could look at a report of this message. Never who. */
+export async function checkReportAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ someone: boolean }>> {
+  return run("report_check", checkReportSchema, input, me, async (ctx, data) => {
+    const { data: someone, error } = await ctx.supabase.rpc("chat_report_check", {
+      p_organisation_id: ctx.organisationId,
+      p_message_id: data.messageId,
+    });
+    if (error) throw chatError(error, "check the report");
+    return { someone };
+  });
+}
+
+/** Reports someone's message. The people who handle reports are emailed after the answer has gone. */
+export async function reportMessageAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ reported: true }>> {
+  return run("report", reportMessageSchema, input, me, async (ctx, data) => {
+    const { data: id, error } = await ctx.supabase.rpc("chat_report", {
+      p_organisation_id: ctx.organisationId,
+      p_message_id: data.messageId,
+      p_reason: data.reason,
+      p_note: data.note || undefined,
+      p_around: data.around,
+    });
+    if (error) throw chatError(error, "send the report");
+    after(() => emailReport(id));
+    return { reported: true };
+  });
+}
+
+/** Groups the person was in within 7 days, to report someone in one. None of the words. */
+export async function leftGroupsAction(
+  _input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<LeftGroup[]>> {
+  return run("left_groups", null, null, me, async (ctx) => {
+    const { data, error } = await ctx.supabase.rpc("chat_left_groups", {
+      p_organisation_id: ctx.organisationId,
+    });
+    if (error) throw chatError(error, "read the groups you left");
+    return data.map((r) => ({
+      id: r.conversation_id,
+      title: r.title,
+      leftAt: r.left_at,
+      writers: writersSchema.parse(r.writers).map((w) => ({ userId: w.user_id, name: w.name })),
+    }));
+  });
+}
+const writersSchema = z.array(z.object({ user_id: z.string(), name: z.string() }));
+
+export async function reportLeftAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ reported: true }>> {
+  return run("report_left", reportLeftSchema, input, me, async (ctx, data) => {
+    const { data: id, error } = await ctx.supabase.rpc("chat_report_left", {
+      p_organisation_id: ctx.organisationId,
+      p_conversation_id: data.conversationId,
+      p_about: data.aboutUserId,
+      p_reason: data.reason,
+      p_note: data.note || undefined,
+      p_around: data.around,
+    });
+    if (error) throw chatError(error, "send the report");
+    after(() => emailReport(id));
+    return { reported: true };
+  });
+}
+
+/** One to one only. The other person is never told. */
+export async function blockAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ blocked: boolean }>> {
+  return run("block", blockSchema, input, me, async (ctx, data) => {
+    const { data: blocked, error } = await ctx.supabase.rpc("chat_set_blocked", {
+      p_organisation_id: ctx.organisationId,
+      p_conversation_id: data.conversationId,
+      p_blocked: data.blocked,
+    });
+    if (error) throw chatError(error, "change the block");
+    return { blocked };
+  });
+}
+
+/** Records that the person read this version of the notice. A reading, never consent. */
+export async function readNoticeAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ read: true }>> {
+  return run("read_notice", readNoticeSchema, input, me, async (ctx, data) => {
+    const { error } = await ctx.supabase.rpc("chat_read_notice", {
+      p_organisation_id: ctx.organisationId,
+      p_version: data.version,
+    });
+    if (error) throw chatError(error, "record the notice");
+    return { read: true };
+  });
+}
+
+/** For owners, super admins and HR; the database leaves out any that is about them. */
+export async function listReportsAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<ChatReportRow[]>> {
+  return run("reports", listReportsSchema, input, me, listReports);
+}
+
+/** Each opening is recorded, so nothing calls this but the person pressing Open. */
+export async function openReportAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<ChatReport>> {
+  return run("report_open", openReportSchema, input, me, openReport);
+}
+
+export async function actOnReportAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ done: boolean }>> {
+  return run("report_act", actOnReportSchema, input, me, async (ctx, data) => {
+    const { data: done, error } = await ctx.supabase.rpc("chat_report_act", {
+      p_organisation_id: ctx.organisationId,
+      p_report_id: data.reportId,
+      p_action: data.action,
+      p_note: data.note || undefined,
+    });
+    if (error) throw chatError(error, "act on the report");
+    return { done };
   });
 }

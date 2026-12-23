@@ -125,6 +125,13 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "- files/...: their payslips, certificates, agreements, relief proofs, clock-in selfies,",
       "  profile picture and photos they added to their own incident reports.",
     );
+    lines.push(
+      "",
+      "Team chat",
+      "- The messages they wrote aren't here. Whoever makes this copy must never read them. They",
+      "  download their own: open Chat, then Download the messages you wrote. Someone who can no",
+      "  longer sign in: ask an adviser how to give them theirs (confirm with an adviser).",
+    );
     if (info.withheldIncidents > 0) {
       lines.push(
         "",

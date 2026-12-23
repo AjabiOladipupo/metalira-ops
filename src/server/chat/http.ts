@@ -6,19 +6,28 @@ import type { ChatReply } from "@/lib/chat-types";
 import { isCrossSiteRequest } from "@/lib/cross-site";
 
 import {
+  actOnReportAction,
   addPeopleAction,
+  blockAction,
   chatFacesAction,
+  checkReportAction,
   createGroupAction,
   editMessageAction,
   findPeopleAction,
   leaveChatAction,
+  leftGroupsAction,
   listChatsAction,
+  listReportsAction,
   markReadAction,
   muteChatAction,
   openChatAction,
+  openReportAction,
   readMessagesAction,
+  readNoticeAction,
   removeMessageAction,
   removePersonAction,
+  reportLeftAction,
+  reportMessageAction,
   sendMessageAction,
   startDirectAction,
 } from "./actions";
@@ -48,6 +57,16 @@ const OPS = {
   remove: removeMessageAction,
   read: markReadAction,
   mute: muteChatAction,
+  // Slice 14.6.
+  "report-check": checkReportAction,
+  report: reportMessageAction,
+  left: leftGroupsAction,
+  "report-left": reportLeftAction,
+  block: blockAction,
+  notice: readNoticeAction,
+  reports: listReportsAction,
+  "report-open": openReportAction,
+  "report-act": actOnReportAction,
 } as const satisfies Record<
   string,
   (input: unknown, me?: ChatContext) => Promise<ChatReply<unknown>>

@@ -37,7 +37,15 @@ Press **Me**, then **Sign out** when you finish. Your chats are deleted from the
 
 Press the three dots beside your message. You can edit it for 15 minutes, and remove it at any time.
 
+## Someone bothering you?
+
+- Press the three dots beside their message, then choose what is wrong and send the report. Owners and HR look at it. The person isn't told.
+- Taken out of a group? For 7 days you can press **Report someone in a group you left**, under your chats.
+- To stop messages from one person, open the chat, press the people sign and choose **Block this person**. You can't block HR or your supervisor: report the message instead.
+
 ## Keep safe
 
 - People in a chat can see when you have read a message.
+- Messages are encrypted on their way and where they are stored, but not end to end.
+- Messages are deleted after 12 months.
 - Don't send your BVN, NIN, bank account number, PIN or password.

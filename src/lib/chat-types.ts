@@ -9,6 +9,10 @@ export interface ChatState {
   canRead: boolean;
   canSend: boolean;
   canMakeGroups: boolean;
+  /** The version of the notice they last read; null when never (slice 14.6). */
+  noticeRead?: string | null;
+  /** They were in a group within the last 7 days that they aren't in now. */
+  leftGroup?: boolean;
   /** Why not, when they can't: off, paused, held, plan or read_only. */
   state: string;
 }
@@ -73,6 +77,11 @@ export interface ChatConversation {
   /** Everyone in it. Not in a copy an older version kept on the phone. */
   peopleCount?: number;
   muted?: boolean;
+  /** One to one (slice 14.6): this person blocked the other, and whether they may. */
+  blocked?: boolean;
+  canBlock?: boolean;
+  /** Messages here that this person reported, and whether someone has looked. */
+  myReports?: { messageId: string; closed: boolean }[];
 }
 
 export interface ChatPerson {
@@ -100,3 +109,46 @@ export type ChatReply<T> =
   | { ok: false; code: string; message: string };
 
 export type ChatResult<T> = { ok: true; data: T } | { ok: false; code: string; message: string };
+
+/** A group this person was in lately, with who wrote among the last messages they could read. */
+export interface LeftGroup {
+  id: string;
+  title: string;
+  leftAt: string;
+  writers: { userId: string; name: string }[];
+}
+
+/** A report in the list: never the words. */
+export interface ChatReportRow {
+  id: string;
+  aboutName: string;
+  reason: string;
+  kind: ChatKind;
+  createdAt: string;
+  closedAt: string | null;
+  opened: boolean;
+}
+
+export interface ChatReport {
+  id: string;
+  aboutName: string;
+  reporterName: string;
+  reason: string;
+  note: string | null;
+  kind: ChatKind;
+  createdAt: string;
+  closedAt: string | null;
+  canClose: boolean;
+  canRemove: boolean;
+  messages: {
+    seq: number;
+    /** Null for someone else's message whose words the reporter didn't add. */
+    senderName: string | null;
+    sentAt: string;
+    body: string | null;
+    versions: { body: string; at: string }[];
+    removedAt: string | null;
+    reported: boolean;
+  }[];
+  events: { actorName: string; action: string; note: string | null; at: string }[];
+}
