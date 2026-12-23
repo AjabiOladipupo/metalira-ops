@@ -297,6 +297,8 @@ test("a manager is told once that their morning brief is ready, and reading it c
   });
   expect(await run()).toBe(200);
   expect(push.alerts).toHaveLength(1);
+  // Nothing shows on a device where the app is on screen.
+  await page.goto("/legal/worker-privacy");
   await deliver(page, "/app/", push.alerts[0]!);
   expect(await shown(page, "/app/")).toEqual(["Your morning brief is ready"]);
   await page.goto("/app/brief");
