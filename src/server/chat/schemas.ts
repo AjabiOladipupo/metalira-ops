@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
+import { chatFileMime } from "@/lib/chat-files";
 
 /** Slice 14.0: team chat's inputs. No message ever repeats what was typed. */
 
@@ -59,6 +60,51 @@ export const sendMessageSchema = z.strictObject({
   /** Made once on the device, before the first try, and kept for every resend. */
   clientKey: z.guid("Send the message again."),
   body: messageBody,
+});
+/** Slice 14.4a: a message with a file, begun and checked under the same key. Its words may be empty. */
+export const sendFileSchema = z.strictObject({
+  conversationId: chat,
+  clientKey: z.guid("Send the message again."),
+  body: z.union([z.literal(""), messageBody]),
+  withFile: z.literal(true),
+});
+const file = z.guid("Choose the file again.");
+export const startFileSchema = z
+  .strictObject({
+    conversationId: chat,
+    fileId: file,
+    kind: z.enum(["photo", "document", "voice"], "Choose a file."),
+    ext: z.string().max(8),
+    /** Cleaned on the server before it is kept. Never repeated in a refusal. */
+    name: z.string().max(1000).optional(),
+    bytes: z
+      .number()
+      .int()
+      .min(1, "That file is empty. Choose another.")
+      .max(CHAT_LIMITS.fileBytes, "A file can be up to 10 MB."),
+  })
+  .refine(
+    (v) => chatFileMime(v.kind, v.ext) !== null,
+    "That kind of file can't be sent in a chat.",
+  );
+export const finishFileSchema = z.strictObject({
+  fileId: file,
+  /** A photo's small one, in base64. */
+  small: z
+    .string()
+    .max(Math.ceil((CHAT_LIMITS.smallPhotoBytes * 4) / 3) + 4)
+    .optional(),
+  durationMs: z
+    .number()
+    .int()
+    .min(1)
+    .max((CHAT_LIMITS.voiceSeconds + 5) * 1000)
+    .optional(),
+});
+export const fileIdSchema = z.strictObject({ fileId: file });
+export const openFilesSchema = z.strictObject({
+  fileIds: z.array(file).min(1).max(50),
+  small: z.boolean().default(false),
 });
 export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
 export const removeMessageSchema = z.strictObject({ messageId: message });

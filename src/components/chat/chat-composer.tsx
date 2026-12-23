@@ -10,6 +10,20 @@ import {
   privateNumberIn,
   type PrivateNumberKind,
 } from "@/lib/chat";
+import { PHOTOS_AT_ONCE } from "@/lib/chat-files";
+import type { ChatFileSpace } from "@/lib/chat-types";
+import type { OutgoingFile } from "@/lib/chat-view";
+
+import {
+  AttachButton,
+  AttachMenu,
+  ChosenFiles,
+  readyFiles,
+  TOO_MANY,
+  type Chosen,
+} from "./chat-attach";
+import { useVoiceRecorder, VoiceButton, VoicePanel, VoiceProblemNote } from "./chat-voice";
+import { voicePlayer } from "./voice-player";
 
 const MAX_HEIGHT = 132;
 
@@ -17,6 +31,9 @@ const MAX_HEIGHT = 132;
  * The box. The warning about a BVN, NIN, account number or pension PIN takes the button's place
  * until the person sends anyway or changes the words. On a computer Enter sends and Shift+Enter
  * starts a line; on a phone Enter starts a line, as its keyboard says.
+ *
+ * Slice 14.4a: the paper clip adds photos or a document, shown above the box before they go; with
+ * nothing written, the send button's place is the microphone's.
  */
 export function ChatComposer({
   draft,
@@ -25,17 +42,25 @@ export function ChatComposer({
   editing,
   onCancelEdit,
   busy = false,
+  loadSpace,
 }: {
   draft: string;
   onDraft: (text: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, files: readonly OutgoingFile[]) => void;
   /** Changing a message already sent. */
   editing: boolean;
   onCancelEdit: () => void;
   busy?: boolean;
+  /** How full the company's chat files are, for a manager. */
+  loadSpace?: () => Promise<ChatFileSpace | null>;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [warning, setWarning] = useState<PrivateNumberKind | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [chosen, setChosen] = useState<readonly Chosen[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { voice, state: recording } = useVoiceRecorder();
   const text = draft.trim();
   const length = [...text].length;
   const tooLong = length > CHAT_LIMITS.messageChars;
@@ -51,13 +76,55 @@ export function ChatComposer({
     if (editing) box.current?.focus();
   }, [editing]);
 
+  const ready = (text !== "" || (chosen.length > 0 && !editing)) && !tooLong && !busy && !preparing;
+
   function send(anyway = false) {
-    if (!text || tooLong || busy) return;
-    const found = anyway ? null : privateNumberIn(text);
+    if (!ready) return;
+    const files = editing ? [] : chosen.map((c) => c.file);
+    // A document's name is read by everyone too.
+    const words = [text, ...files.map((f) => f.name ?? "")].join("\n");
+    const found = anyway ? null : privateNumberIn(words);
     setWarning(found);
     if (found) return;
-    onSend(text);
+    onSend(text, files);
+    if (!editing) setChosen([]);
+    setProblem(null);
     box.current?.focus();
+  }
+
+  async function add(files: File[]) {
+    setMenu(false);
+    setWarning(null);
+    const room = PHOTOS_AT_ONCE - chosen.length;
+    setPreparing(true);
+    const made = await readyFiles(files.slice(0, Math.max(0, room)));
+    setPreparing(false);
+    setChosen((before) => [...before, ...made.chosen]);
+    setProblem(made.problem ?? (files.length > room ? TOO_MANY : null));
+  }
+
+  if (recording.step !== "idle") {
+    return (
+      <div className="flex shrink-0 flex-col gap-2 border-t border-line bg-background px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <VoicePanel
+          voice={voice}
+          state={recording}
+          onSend={(note) =>
+            onSend("", [
+              {
+                kind: "voice",
+                ext: note.ext,
+                name: null,
+                blob: note.blob,
+                width: null,
+                height: null,
+                durationMs: note.ms,
+              },
+            ])
+          }
+        />
+      </div>
+    );
   }
 
   return (
@@ -100,7 +167,37 @@ export function ChatComposer({
           </Button>
         </div>
       ) : null}
-      <div className="flex items-end gap-2">
+      <VoiceProblemNote state={recording} />
+      {problem ? (
+        <p role="alert" className="m-0 text-sm" data-testid="chat-file-problem">
+          {problem}
+        </p>
+      ) : null}
+      {preparing ? (
+        <p role="status" className="m-0 text-sm text-fg-muted">
+          Getting it ready…
+        </p>
+      ) : null}
+      {chosen.length > 0 && !editing ? (
+        <ChosenFiles
+          chosen={chosen}
+          onRemove={(key) => {
+            setWarning(null);
+            setChosen((before) => before.filter((c) => c.key !== key));
+          }}
+        />
+      ) : null}
+      {menu && !editing ? (
+        <AttachMenu onFiles={(files) => void add(files)} loadSpace={loadSpace} />
+      ) : null}
+      <div className="flex items-end gap-1.5">
+        {editing ? null : (
+          <AttachButton
+            open={menu}
+            onOpen={setMenu}
+            disabled={preparing || chosen.length >= PHOTOS_AT_ONCE}
+          />
+        )}
         <textarea
           ref={box}
           value={draft}
@@ -121,18 +218,29 @@ export function ChatComposer({
           // 16px: a smaller box makes an iPhone zoom in.
           className="max-h-[132px] min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-line bg-background px-3 py-2.5 text-base leading-[1.35] text-foreground placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal"
         />
-        <Button
-          type="submit"
-          size="icon"
-          className="size-11"
-          disabled={!text || tooLong || busy || warning !== null}
-          aria-label={editing ? "Save the change" : "Send"}
-          data-testid="chat-send"
-          // Keeps the phone's keyboard open.
-          onPointerDown={(event) => event.preventDefault()}
-        >
-          <SendHorizontal strokeWidth={1.75} className="size-5" aria-hidden />
-        </Button>
+        {text === "" && chosen.length === 0 && !editing && !preparing ? (
+          <VoiceButton
+            onPress={() => {
+              voicePlayer.stop();
+              setProblem(null);
+              setMenu(false);
+              void voice.start();
+            }}
+          />
+        ) : (
+          <Button
+            type="submit"
+            size="icon"
+            className="size-11"
+            disabled={!ready || warning !== null}
+            aria-label={editing ? "Save the change" : "Send"}
+            data-testid="chat-send"
+            // Keeps the phone's keyboard open.
+            onPointerDown={(event) => event.preventDefault()}
+          >
+            <SendHorizontal strokeWidth={1.75} className="size-5" aria-hidden />
+          </Button>
+        )}
       </div>
       {length > CHAT_LIMITS.messageChars - 200 ? (
         <span role="status" className="type-caption text-fg-muted tabular-nums">

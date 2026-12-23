@@ -8,9 +8,10 @@ import { SHOW_READ_MARKS } from "@/lib/chat-view";
 /**
  * What a person reads before their first use of team chat on a device (docs/PHASE_14.md, 14.1). A
  * notice, not consent. A draft for the lawyer: 14.6 brings the approved wording and records the
- * reading in the database; until then the device remembers it.
+ * reading in the database; until then the device remembers it. 0.3 adds photos, files and voice notes
+ * (14.4a): a voice note is a recording of the person, so everyone reads it once more.
  */
-const NOTICE_VERSION = "0.2";
+const NOTICE_VERSION = "0.3";
 const KEY = "metalira.chat-notice";
 
 const listeners = new Set<() => void>();
@@ -60,13 +61,16 @@ const POINTS = [
   "Owners and HR can't open a chat they aren't in.",
   "Chats are private to your company, but they are not end-to-end encrypted. Metalira Ops stores them.",
   "You can edit a message for 15 minutes and remove it at any time. The words before are kept on record, where nobody signed in can read them.",
+  "You can send photos, documents and voice notes. A voice note is a recording of your voice. Everyone in the chat can play, open and save what you send, and a copy they saved stays with them.",
+  "Photos are sent without where they were taken. Nobody turns a voice note into text, and files aren't scanned for viruses.",
+  "When you remove a message, nobody can open its file any more. It is kept for 7 days where nobody signed in can open it, in case it is reported, then deleted.",
   "Don't send a BVN, NIN, bank account number, PIN or password.",
 ];
 
 /** The worker app only, where chats are kept to read with no network (slice 14.2). */
 const ON_PHONE = [
   "Your recent chats are kept on this phone for up to 3 days, so you can read them with no network. Signing out deletes them. Sign out if you share the phone.",
-  "A message you write with no network waits on this phone for 7 days. If someone else signs in on the phone, it is deleted after those 7 days.",
+  "A message you write with no network waits on this phone for 7 days, with a small photo or voice note if it has one. If someone else signs in on the phone, it is deleted after those 7 days.",
 ];
 
 export function ChatNotice({ userId, onPhone = false }: { userId: string; onPhone?: boolean }) {

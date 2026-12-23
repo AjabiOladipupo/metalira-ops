@@ -1,10 +1,12 @@
-import type { ChatSummary, SentMessage } from "@/lib/chat-types";
+import type { ChatSummary } from "@/lib/chat-types";
 
 import { chatCall, forgetAnswers, type ChatMe } from "./chat-client";
+import { ChatFileStore, chatFileStore } from "./chat-file-store";
 import { endLiveChat } from "./chat-live";
 import { ChatOutbox } from "./chat-outbox";
 import type { ChatPhone, OpenChatPhone } from "./chat-phone";
 import type { ThreadMemory } from "./chat-read";
+import { sendCall } from "./chat-send-file";
 import { endChatUnread } from "./chat-unread";
 
 /**
@@ -16,6 +18,8 @@ export class ChatSession {
   readonly memory = new Map<string, ThreadMemory>();
   /** What is written in each chat's box and not sent. */
   readonly drafts = new Map<string, string>();
+  /** Photos and voice notes looked at, in this page's memory only (slice 14.4a). */
+  readonly files: ChatFileStore;
   /** When it ended, or null while it is theirs. */
   endedAt: number | null = null;
   private listeners = new Set<() => void>();
@@ -25,7 +29,10 @@ export class ChatSession {
     readonly outbox: ChatOutbox,
     /** What the worker's phone keeps (slice 14.2); null in the manager app. */
     readonly phone: ChatPhone | null = null,
-  ) {}
+    files?: ChatFileStore,
+  ) {
+    this.files = files ?? new ChatFileStore(async () => null);
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -55,6 +62,7 @@ export class ChatSession {
     this.gone.set(id, (this.gone.get(id) ?? 0) + 1);
     this.memory.delete(id);
     this.drafts.delete(id);
+    this.files.clear();
     forgetAnswers();
     this.phone?.forget(id);
   }
@@ -63,6 +71,7 @@ export class ChatSession {
     this.allGone += 1;
     this.memory.clear();
     this.drafts.clear();
+    this.files.clear();
     forgetAnswers();
   }
 
@@ -93,11 +102,13 @@ export function chatSession(base: string, me: ChatMe, openPhone?: OpenChatPhone)
   current?.end();
   const phone = openPhone?.(base, me) ?? null;
   const outbox = new ChatOutbox(
-    (input) => chatCall<SentMessage>(base, me, "send", input),
+    sendCall(base, me),
     () => navigator.onLine,
     phone,
+    // Whatever comes of it: a file nobody sends is deleted after a day anyway.
+    (fileId) => void chatCall(base, me, "file-cancel", { fileId }),
   );
-  current = new ChatSession(who, outbox, phone);
+  current = new ChatSession(who, outbox, phone, chatFileStore(base, me));
   void phone?.start(outbox);
   if (!watching) {
     watching = true;

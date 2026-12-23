@@ -22,7 +22,9 @@ for (const path of PAGES) {
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     expect(headers["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains");
-    expect(headers["permissions-policy"]).toBe("camera=(self), geolocation=(self), microphone=()");
+    expect(headers["permissions-policy"]).toBe(
+      "camera=(self), geolocation=(self), microphone=(self)",
+    );
     expect(headers["content-security-policy-report-only"]).toContain("frame-ancestors 'none'");
     expect(headers["content-security-policy"]).toBeUndefined();
     expect(headers["x-powered-by"]).toBeUndefined();

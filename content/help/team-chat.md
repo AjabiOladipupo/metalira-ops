@@ -7,7 +7,7 @@ order: 7
 roles: owner, super_admin, admin, hr, finance, ops_manager, line_manager
 industries: all
 screens: /app/chat
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 Chat is in the menu once an owner turns it on in [Settings](/app/settings), under Company. It can be on for managers only, or for everyone.
 
@@ -26,9 +26,20 @@ You can also type a name in the search box on the chat list.
 - If a message says **Not sent**, press **Try again** or **Delete**.
 - The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.
 
+## Send a photo, a file or a voice note
+
+1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.
+2. Look at what you chose, write some words if you want, and send.
+3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.
+
+- A file can be up to 10 MB. Photos are made smaller by themselves and lose where they were taken.
+- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.
+- Files aren't scanned for viruses. Download only what you expected.
+- Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
+
 ## Change or remove a message
 
-Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed.
+Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days.
 
 ## Who sees what
 

@@ -1,10 +1,12 @@
 import type {
   ChatConversation,
+  ChatFile,
   ChatKind,
   ChatMember,
   ChatMessage,
   ChatSummary,
 } from "./chat-types";
+import { chatFileLabel } from "./chat-files";
 import { addDays, formatDate, LAGOS_TIME_ZONE, todayIn } from "./dates";
 
 /**
@@ -77,7 +79,9 @@ export function mergeChats(
 export function chatPreview(chat: ChatSummary, me: string): string {
   if (!chat.last) return "No messages yet";
   const { last } = chat;
-  const words = last.removed ? "Message removed" : (last.body ?? "").replace(/\s+/gu, " ");
+  const said = (last.body ?? "").replace(/\s+/gu, " ");
+  const file = last.file ? (last.file.name ?? chatFileLabel(last.file)) : "";
+  const words = last.removed ? "Message removed" : [file, said].filter(Boolean).join(": ");
   if (last.senderId === me) return `You: ${words}`;
   return chat.kind === "direct" ? words : `${last.senderName}: ${words}`;
 }
@@ -144,10 +148,22 @@ export function gapAfter(messages: readonly ChatMessage[]): number | null {
   return null;
 }
 
+/** The file of a message on its way out, as it was made ready on the device (slice 14.4a). */
+export interface OutgoingFile extends Omit<ChatFile, "id" | "bytes" | "smallBytes"> {
+  blob: Blob;
+  small?: Blob;
+}
+
 /** One message on its way out. `key` is made once, so however often it is sent it is saved once. */
 export interface Outgoing {
   key: string;
+  /** Empty for a file sent without words. */
   body: string;
+  file?: OutgoingFile;
+  /** How much of the file has gone, 0 to 1. */
+  progress?: number;
+  /** The phone had no room to keep the file: it can only be deleted. */
+  lost?: boolean;
   state: "sending" | "waiting" | "failed";
   /** Why it stopped, for a failed one. */
   error?: string;
@@ -172,8 +188,11 @@ export function stillGoing(
   const claimed = new Set<string>();
   return outgoing.filter((o) => {
     if (o.state === "failed") return true;
-    const saved = messages.find(
-      (m) => m.mine && m.seq > o.afterSeq && m.body === o.body && !claimed.has(m.id),
+    // A file's id is its message's key.
+    const saved = messages.find((m) =>
+      o.file
+        ? m.file?.id === o.key
+        : m.mine && !m.file && m.seq > o.afterSeq && m.body === o.body && !claimed.has(m.id),
     );
     if (saved) claimed.add(saved.id);
     return !saved;
@@ -227,6 +246,8 @@ export function canStillEdit(message: ChatMessage, now: number, minutes: number)
   return (
     message.mine &&
     message.removedAt === null &&
+    // A file sent without words has none to change.
+    message.body !== null &&
     now - Date.parse(message.createdAt) < minutes * 60_000
   );
 }

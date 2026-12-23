@@ -8,6 +8,7 @@ import { Status } from "@/components/status";
 import { FEATURE_EFFECTS, FEATURE_LABELS } from "@/lib/admin/features";
 import { JOB_LABELS, type JobName } from "@/lib/admin/jobs";
 import { adminCan } from "@/lib/admin/roles";
+import { formatFileSize } from "@/lib/contract-documents";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import {
   loadFeatureKills,
@@ -294,6 +295,41 @@ function DataAndClosures({ h }: { h: SystemHealth }) {
   );
 }
 
+/** Slice 14.4a: every customer shares one file store, and chat stops first when it fills. */
+function ChatFiles({ h }: { h: SystemHealth }) {
+  const c = h.chat_files;
+  if (!c) return null;
+  const full = c.bytes >= c.most_bytes * 0.95 || c.all_bytes >= c.all_stop_bytes * 0.95;
+  return (
+    <Section
+      title="Chat files"
+      description="Photos, documents and voice notes in team chat, and every file the app stores. When either limit is reached, new chat files are refused and messages still work. The limits are one line of SQL (docs/OPERATIONS.md)."
+      testId="admin-system-chat-files"
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+        <KpiTile
+          label="Chat files"
+          value={formatFileSize(c.bytes)}
+          note={`of ${formatFileSize(c.most_bytes)}, ${n(c.files)} files, ${formatFileSize(c.removed_bytes)} removed and kept 7 days`}
+          variant={full ? "filled" : "outline"}
+        />
+        <KpiTile
+          label="All files of the app"
+          value={formatFileSize(c.all_bytes)}
+          note={`Chat stops at ${formatFileSize(c.all_stop_bytes)}`}
+          variant={full ? "filled" : "outline"}
+        />
+        <KpiTile
+          label="Companies nearly full"
+          value={n(c.companies_near)}
+          note={`Over 80% of ${formatFileSize(c.company_most_bytes)} each`}
+          variant="outline"
+        />
+      </div>
+    </Section>
+  );
+}
+
 async function Maintenance({ h, canSwitch }: { h: SystemHealth; canSwitch: boolean }) {
   const history = await loadMaintenanceHistory();
   return (
@@ -360,7 +396,7 @@ async function SystemInner() {
     <>
       <PageHeader
         title="System"
-        description="Daily jobs, emails, payments, Lira, data requests and closures. Counts and company names only."
+        description="Daily jobs, emails, payments, Lira, data requests, closures and chat files. Counts and company names only."
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
         <KpiTile
@@ -381,6 +417,7 @@ async function SystemInner() {
       <Payments h={h} />
       <Lira h={h} />
       <DataAndClosures h={h} />
+      <ChatFiles h={h} />
       <Maintenance h={h} canSwitch={adminCan(admin.role, "maintenance")} />
       <GlobalFeatures canSwitch={adminCan(admin.role, "features")} />
     </>

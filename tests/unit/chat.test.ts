@@ -124,7 +124,7 @@ describe("the actions", () => {
     session.worker = { type: "worker", session: { userId: "w", organisationId: "worker-co" } };
     expect(await sendMessageAction(input)).toEqual({
       ok: true,
-      data: { id: "m", seq: 1, createdAt: "t", repeated: false },
+      data: { id: "m", seq: 1, createdAt: "t", repeated: false, file: null },
     });
     session.worker = { type: "not_worker" };
     session.manager = { user: { id: "u" }, active: { organisationId: "manager-co" } };
@@ -176,13 +176,28 @@ describe("boundaries", () => {
         (/["'`]chat_[a-z_]+["'`]/.test(text) && /supabase\/admin|createAdminSupabase/.test(text))
       );
     });
-    expect(offenders).toEqual([]);
+    // Slice 14.4a: files need the server's key, for their bytes and these four functions only. None of
+    // them reads a chat or decides who may: files.ts asks that as the person.
+    const storage = path.join("src", "server", "chat", "file-storage.ts");
+    expect(offenders).toEqual([storage]);
+    const asked = readFileSync(storage, "utf8").match(/rpc\(\s*"[a-z_]+"/g);
+    expect(asked?.map((a) => a.replace(/.*"(.*)"/s, "$1")).sort()).toEqual([
+      "chat_file_dropped",
+      "chat_file_ready",
+      "chat_files_swept",
+      "chat_files_to_sweep",
+    ]);
   });
 
   it("the database's chat refusals never quote what was typed", () => {
-    const sql = readFileSync("supabase/migrations/20270103100000_team_chat.sql", "utf8");
+    const sql = [
+      "supabase/migrations/20270103100000_team_chat.sql",
+      "supabase/migrations/20270107110000_chat_attachments.sql",
+    ]
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
     const raised = [
-      ...sql.matchAll(/raise exception '((?:[^']|'')*)'([^;]*)using errcode = 'MLCH/g),
+      ...sql.matchAll(/raise exception '((?:[^']|'')*)'([^;]*)using errcode = 'ML(?:CH|FI)/g),
     ];
     expect(raised.length).toBeGreaterThan(25);
     for (const [, text, args] of raised) {
@@ -190,5 +205,6 @@ describe("boundaries", () => {
       expect(args!.trim()).toBe("");
     }
     for (const code of "0123456789ABCDEFG") expect(REFUSALS).toHaveProperty(`MLCH${code}`);
+    for (const code of "123456789") expect(REFUSALS).toHaveProperty(`MLFI${code}`);
   });
 });

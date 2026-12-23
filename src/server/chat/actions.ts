@@ -5,6 +5,8 @@ import type { z } from "zod";
 import type {
   ChatConversation,
   ChatFaces,
+  ChatFileLinks,
+  ChatFileSpace,
   ChatMessage,
   ChatPerson,
   ChatResult,
@@ -12,9 +14,11 @@ import type {
   ChatSummary,
   SentMessage,
 } from "@/lib/chat-types";
+import { readChatFile } from "@/lib/chat-files";
 import { errorSummary } from "@/lib/observability/scrub";
 
 import { ChatRefusal, chatContext, chatError, type ChatContext } from "./context";
+import { cancelFile, fileSpace, finishFile, openFiles, startFile, type StartedFile } from "./files";
 import {
   findPeople,
   listChats,
@@ -28,16 +32,21 @@ import {
   chatFacesSchema,
   createGroupSchema,
   editMessageSchema,
+  fileIdSchema,
   findPeopleSchema,
+  finishFileSchema,
   leaveChatSchema,
   listChatsSchema,
   markChatReadSchema,
   openChatSchema,
+  openFilesSchema,
   readMessagesSchema,
   removeMessageSchema,
   removePersonSchema,
+  sendFileSchema,
   sendMessageSchema,
   startDirectSchema,
+  startFileSchema,
 } from "./schemas";
 
 /**
@@ -197,17 +206,74 @@ export async function sendMessageAction(
   input: unknown,
   me?: ChatContext,
 ): Promise<ChatResult<SentMessage>> {
-  return run("send", sendMessageSchema, input, me, async (ctx, data) => {
-    const { data: sent, error } = await ctx.supabase.rpc("chat_send", {
-      p_organisation_id: ctx.organisationId,
-      p_conversation_id: data.conversationId,
-      p_client_key: data.clientKey,
-      p_body: data.body,
-    });
-    if (error) throw chatError(error, "send the message");
-    const row = sent as { id: string; seq: number; created_at: string; repeated: boolean };
-    return { id: row.id, seq: row.seq, createdAt: row.created_at, repeated: row.repeated };
-  });
+  // Slice 14.4a: with a file, the words may be empty.
+  const withFile = (input as { withFile?: unknown } | null)?.withFile === true;
+  return run(
+    "send",
+    withFile ? sendFileSchema : sendMessageSchema,
+    input,
+    me,
+    async (ctx, data) => {
+      const { data: sent, error } = await ctx.supabase.rpc("chat_send", {
+        p_organisation_id: ctx.organisationId,
+        p_conversation_id: data.conversationId,
+        p_client_key: data.clientKey,
+        p_body: data.body,
+        p_with_file: withFile,
+      });
+      if (error) throw chatError(error, "send the message");
+      const row = sent as {
+        id: string;
+        seq: number;
+        created_at: string;
+        repeated: boolean;
+        file: unknown;
+      };
+      return {
+        id: row.id,
+        seq: row.seq,
+        createdAt: row.created_at,
+        repeated: row.repeated,
+        file: readChatFile(row.file),
+      };
+    },
+  );
+}
+
+/** Slice 14.4a: begins, or goes on with, one file of one message (./files.ts). */
+export async function startFileAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<StartedFile>> {
+  return run("file_start", startFileSchema, input, me, startFile);
+}
+
+export async function finishFileAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ ready: true }>> {
+  return run("file_done", finishFileSchema, input, me, finishFile);
+}
+
+export async function cancelFileAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ cancelled: boolean }>> {
+  return run("file_cancel", fileIdSchema, input, me, cancelFile);
+}
+
+export async function openFilesAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<ChatFileLinks>> {
+  return run("files", openFilesSchema, input, me, openFiles);
+}
+
+export async function fileSpaceAction(
+  _input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<ChatFileSpace>> {
+  return run("file_space", null, null, me, fileSpace);
 }
 
 /** Within 15 minutes, one's own. */

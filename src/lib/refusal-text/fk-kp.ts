@@ -1,7 +1,40 @@
 import type { RefusalEntries } from "./types";
 
-/** MLFK to MLKP: pause switches, final pay, holidays, offices, imports, billing, invoices, incidents, jobs, simple projects, KPIs. */
+/** MLFI to MLKP: chat files, pause switches, final pay, holidays, offices, imports, billing, invoices, incidents, jobs, simple projects, KPIs. */
 export const FK_KP: RefusalEntries = {
+  MLFI1: [
+    "That file can't be sent in a chat.",
+    "",
+    "Send a photo, or a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV or text file with a plain name.",
+  ],
+  MLFI2: ["A file can be up to 10 MB.", "", "Send a smaller copy, or split it in parts."],
+  MLFI3: [
+    "You've reached today's limit of files, 100 files or 50 MB.",
+    "",
+    "Messages still work. Send the file again tomorrow.",
+  ],
+  MLFI4: [
+    "Your company's chat files are full.",
+    "",
+    "Messages still work. Remove files you sent and no longer need, or ask Metalira for more space. The space comes back 7 days after a file is removed.",
+  ],
+  MLFI5: [
+    "Files can't be sent just now.",
+    "",
+    "Messages still work. Try the file again later.",
+  ],
+  MLFI6: ["That file isn't there any more.", "", "Choose it again and send it."],
+  MLFI7: ["A file in a chat is kept as it was.", "", "Send a new one, or remove the message."],
+  MLFI8: [
+    "You have 10 files on their way already.",
+    "",
+    "Wait for them to finish, then send this one.",
+  ],
+  MLFI9: [
+    "Your company has reached today's limit of 1,000 files.",
+    "",
+    "Messages still work. Send the file again tomorrow.",
+  ],
   MLFK1: [
     "Metalira support has paused this feature for your company.",
     "Metalira support.",

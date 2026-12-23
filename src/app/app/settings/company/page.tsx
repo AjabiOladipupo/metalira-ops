@@ -24,6 +24,7 @@ import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
+import { fileSpace } from "@/server/chat/files";
 import { loadChatMode, loadChatSwitchPreview } from "@/server/chat/settings";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 import { APP_MODE_SETTERS } from "@/lib/app-mode";
@@ -102,7 +103,7 @@ async function CompanySettings() {
       loadChatMode(supabase, company.id),
     ]);
   const ownsChat = isOwner(session.active.access);
-  const [mapped, chatPreview] = await Promise.all([
+  const [mapped, chatPreview, chatSpace] = await Promise.all([
     countPeopleAtSites(
       supabase,
       company.id,
@@ -110,6 +111,8 @@ async function CompanySettings() {
       ctx.today,
     ),
     ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
+    // A line under the switch: the page opens without it.
+    fileSpace({ supabase, organisationId: company.id }).catch(() => null),
   ]);
 
   return (
@@ -262,7 +265,7 @@ async function CompanySettings() {
         title="Team chat"
         description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in."
       >
-        <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} />
+        <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} space={chatSpace} />
       </Section>
 
       <Section

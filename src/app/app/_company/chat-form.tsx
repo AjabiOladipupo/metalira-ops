@@ -11,6 +11,8 @@ import {
   managersOnlyWarning,
   type ChatMode,
 } from "@/lib/chat";
+import type { ChatFileSpace } from "@/lib/chat-types";
+import { formatFileSize } from "@/lib/contract-documents";
 import { cn } from "@/lib/utils";
 import { setCompanyChatAction } from "@/server/chat/settings-actions";
 
@@ -25,11 +27,14 @@ export function ChatForm({
   mode,
   canSwitch,
   preview,
+  space,
 }: {
   mode: ChatMode;
   canSwitch: boolean;
   /** Who leaves their groups on "managers only"; null when it couldn't be read. */
   preview: { people: number } | null;
+  /** What the company's chat files take (slice 14.4a); null when it couldn't be read. */
+  space: ChatFileSpace | null;
 }) {
   const [asking, setAsking] = useState(false);
   const [current, setCurrent] = useState(mode);
@@ -119,6 +124,15 @@ export function ChatForm({
             </Button>
           </div>
         </div>
+      ) : null}
+      {space ? (
+        <p className="m-0 text-sm text-fg-muted tabular-nums" data-testid="team-chat-space">
+          Photos, files and voice notes: {formatFileSize(space.keptBytes)} of{" "}
+          {formatFileSize(space.mostBytes)} kept.
+          {space.keptBytes >= space.mostBytes * 0.8
+            ? " When it is full, only messages can be sent. People can remove files they sent, or ask Metalira for more space."
+            : ""}
+        </p>
       ) : null}
       {canSwitch ? null : (
         <p className="m-0 text-sm text-fg-muted">Only an owner can change this.</p>

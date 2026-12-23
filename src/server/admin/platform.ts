@@ -82,6 +82,19 @@ const healthSchema = z.object({
       }),
     ),
   }),
+  /** Slice 14.4a. Missing between a deploy and its migration. */
+  chat_files: z
+    .object({
+      files: count,
+      bytes: count,
+      removed_bytes: count,
+      most_bytes: count,
+      company_most_bytes: count,
+      all_bytes: count,
+      all_stop_bytes: count,
+      companies_near: count,
+    })
+    .optional(),
   maintenance: z.object({
     active: z.boolean(),
     message: z.string().nullable(),

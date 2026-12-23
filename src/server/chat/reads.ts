@@ -12,6 +12,7 @@ import type {
   ChatSummary,
 } from "@/lib/chat-types";
 
+import { readChatFile } from "@/lib/chat-files";
 import { loadPeoplePhotos } from "@/server/people/profile-photos";
 
 import { chatError, type ChatContext } from "./context";
@@ -76,6 +77,7 @@ export async function listChats(
           senderName: r.last_sender_name ?? "Someone who left",
           body: r.last_body,
           removed: r.last_removed,
+          file: readChatFile(r.last_file),
         }
       : null,
   }));
@@ -101,6 +103,7 @@ export async function readMessages(
     senderName: r.sender_name ?? "Someone who left",
     mine: r.mine,
     body: r.body,
+    file: readChatFile(r.file),
     createdAt: r.created_at,
     editedAt: r.edited_at,
     removedAt: r.removed_at,

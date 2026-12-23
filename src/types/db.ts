@@ -513,14 +513,14 @@ isOneToOne: false
                   ]
                 },"chat_messages": {
                   Row: {
-                    "body": string | null,"client_key": string,"conversation_id": string,"created_at": string,"edited_at": string | null,"id": string,"organisation_id": string,"removed_at": string | null,"sender_user_id": string,"seq": number
+                    "body": string | null,"client_key": string,"conversation_id": string,"created_at": string,"edited_at": string | null,"file_id": string | null,"id": string,"organisation_id": string,"removed_at": string | null,"sender_user_id": string,"seq": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "body"?: string | null,"client_key": string,"conversation_id": string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"organisation_id": string,"removed_at"?: string | null,"sender_user_id": string,"seq": number
+                    "body"?: string | null,"client_key": string,"conversation_id": string,"created_at"?: string,"edited_at"?: string | null,"file_id"?: string | null,"id"?: string,"organisation_id": string,"removed_at"?: string | null,"sender_user_id": string,"seq": number
                   }
                   Update: {
-                    "body"?: string | null,"client_key"?: string,"conversation_id"?: string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"organisation_id"?: string,"removed_at"?: string | null,"sender_user_id"?: string,"seq"?: number
+                    "body"?: string | null,"client_key"?: string,"conversation_id"?: string,"created_at"?: string,"edited_at"?: string | null,"file_id"?: string | null,"id"?: string,"organisation_id"?: string,"removed_at"?: string | null,"sender_user_id"?: string,"seq"?: number
                   }
                   Relationships: [
                     {
@@ -6942,9 +6942,37 @@ isOneToOne: false
 "chat_edit_message":
 { Args: { "p_body": string,"p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
+"chat_file_dropped":
+{ Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
+"chat_file_mine":
+{ Args: { "p_file_id": string,"p_organisation_id": string }; Returns: Json
+                           },
+"chat_file_ready":
+{ Args: { "p_actor": string,"p_bytes": number,"p_duration_ms"?: number,"p_file_id": string,"p_height"?: number,"p_organisation_id": string,"p_small_bytes"?: number,"p_width"?: number }; Returns: undefined
+                           },
+"chat_file_space":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"chat_file_start":
+{ Args: { "p_bytes": number,"p_conversation_id": string,"p_ext": string,"p_file_id": string,"p_kind": string,"p_name"?: string,"p_organisation_id": string }; Returns: Json
+                           },
+"chat_files_open":
+{ Args: { "p_file_ids": (string)[],"p_organisation_id": string }; Returns: {
+              "id": string,"key": string,"name": string,"small": boolean
+            }[]
+                           },
+"chat_files_swept":
+{ Args: { "p_file_ids": (string)[],"p_what": string }; Returns: number
+                           },
+"chat_files_to_sweep":
+{ Args: { "p_limit"?: number }; Returns: {
+              "file_id": string,"names": (string)[],"what": string
+            }[]
+                           },
 "chat_list":
 { Args: { "p_before_at"?: string,"p_before_id"?: string,"p_limit"?: number,"p_organisation_id": string }; Returns: {
-              "active_at": string,"conversation_id": string,"kind": string,"last_body": string,"last_removed": boolean,"last_sender_id": string,"last_sender_name": string,"last_seq": number,"other_user_id": string,"title": string,"unread": number
+              "active_at": string,"conversation_id": string,"kind": string,"last_body": string,"last_file": Json,"last_removed": boolean,"last_sender_id": string,"last_sender_name": string,"last_seq": number,"other_user_id": string,"title": string,"unread": number
             }[]
                            },
 "chat_mark_read":
@@ -6952,7 +6980,7 @@ isOneToOne: false
                            },
 "chat_messages_page":
 { Args: { "p_after_seq"?: number,"p_before_seq"?: number,"p_conversation_id": string,"p_limit"?: number,"p_organisation_id": string }; Returns: {
-              "body": string,"created_at": string,"edited_at": string,"id": string,"mine": boolean,"removed_at": string,"sender_name": string,"sender_user_id": string,"seq": number
+              "body": string,"created_at": string,"edited_at": string,"file": Json,"id": string,"mine": boolean,"removed_at": string,"sender_name": string,"sender_user_id": string,"seq": number
             }[]
                            },
 "chat_remove_member":
@@ -6962,7 +6990,7 @@ isOneToOne: false
 { Args: { "p_message_id": string,"p_organisation_id": string }; Returns: boolean
                            },
 "chat_send":
-{ Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_organisation_id": string }; Returns: Json
+{ Args: { "p_body": string,"p_client_key": string,"p_conversation_id": string,"p_organisation_id": string,"p_with_file"?: boolean }; Returns: Json
                            },
 "chat_start_direct":
 { Args: { "p_organisation_id": string,"p_user_id": string }; Returns: string
