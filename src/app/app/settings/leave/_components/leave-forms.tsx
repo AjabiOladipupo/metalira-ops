@@ -11,6 +11,7 @@ import {
   createLeaveTypeAction,
   saveLeaveTypeAction,
 } from "@/server/people/leave-setup-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { fieldValue } from "../../../_company/form-footer";
 
@@ -68,7 +69,12 @@ export function ApplyPresetForm({
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(applyPresetAction, null);
   return (
-    <form action={action} aria-label={`Apply preset ${preset}`} className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Apply preset ${preset}`}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="preset" value={preset} />
       <input type="hidden" name="effectiveFrom" value={effectiveFrom} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
@@ -151,10 +157,12 @@ export function LeaveTypeDetailsForm({
   const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(saveLeaveTypeAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const formKey = useFormKey(state, JSON.stringify(state?.ok ? saved : null));
   return (
     <form
-      key={JSON.stringify(state?.ok ? saved : null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Leave type details"
       className="flex flex-col gap-4"
@@ -213,6 +221,7 @@ export function EntitlementForm({
     <form
       key={state?.ok ? state.message : "entitlement"}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Days and pay"
       className="flex flex-col gap-4"
@@ -277,7 +286,13 @@ export function CreateLeaveTypeForm() {
   const [state, action] = useActionState<CompanyFormState, FormData>(createLeaveTypeAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={action} noValidate aria-label="Add a leave type" className="flex flex-col gap-4">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Add a leave type"
+      className="flex flex-col gap-4"
+    >
       <DetailsFields
         state={state}
         saved={{

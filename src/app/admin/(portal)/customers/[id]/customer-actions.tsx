@@ -11,6 +11,7 @@ import {
   type PlatformModule,
 } from "@/lib/admin/modules";
 import { PLAN_NAMES } from "@/lib/admin/labels";
+import { keepForm } from "@/lib/keep-form";
 import { PLAN_CODES } from "@/lib/subscriptions/plans";
 import { cn } from "@/lib/utils";
 import type { AdminActionState } from "@/server/admin/actions";
@@ -94,6 +95,7 @@ export function ActionForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       onSubmit={(event) => {
         if (confirm && !confirming) {
           event.preventDefault();
@@ -147,7 +149,7 @@ export function HiddenButton({
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
-    <form action={formAction} className="flex flex-col gap-2">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col gap-2">
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -285,6 +287,7 @@ export function ModuleActions({
       <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium">
         Module
         <select
+          data-kept
           value={module}
           onChange={(e) => setModule(e.target.value as PlatformModule)}
           className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
@@ -540,6 +543,7 @@ export function LabelActions({
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Label
             <select
+              data-kept
               name="kind"
               value={kind}
               onChange={(e) => setKind(e.target.value)}

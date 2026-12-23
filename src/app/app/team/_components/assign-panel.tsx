@@ -7,6 +7,7 @@ import { useActionState } from "react";
 import { FormAlert, SelectField, SubmitButton } from "@/components/form";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { assignTeamShiftAction, removeTeamShiftAction } from "@/server/people/team-actions";
+import { keepForm } from "@/lib/keep-form";
 
 export interface AssignChoice {
   /** `<postId>|<date>`. */
@@ -30,7 +31,12 @@ function RemoveButton({ assignmentId, label }: { assignmentId: string; label: st
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-1" aria-label={`Take off ${label}`}>
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-1"
+      aria-label={`Take off ${label}`}
+    >
       <input type="hidden" name="assignmentId" value={assignmentId} />
       <button
         type="submit"
@@ -70,6 +76,7 @@ export function AssignPanel({
       <form
         key={state?.ok ? state.message : "form"}
         action={action}
+        onReset={keepForm(state)}
         className="flex flex-wrap items-end gap-3"
       >
         <input type="hidden" name="workerId" value={workerId} />

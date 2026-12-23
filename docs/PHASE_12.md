@@ -1019,7 +1019,7 @@ pay run.
 
 | # | What we met | Suggested | Size |
 | --- | --- | --- | --- |
-| 1 | The same reset after a refusal may affect other forms with tick boxes, such as contract headcount and patrol rounds | Check every form once, with one shared fix | Small |
+| 1 | The same reset after a refusal on other forms | **Done in this slice** (owner's coordinator, 23 Dec 2026): "What a refused form keeps" below | |
 | 2 | A new person's first branch starts tomorrow. Today they show as "Not mapped" on the rota and "No site" on the invite list, on the day an owner tries the app | Let the first one start today, when they have no earlier place, shift or pay to change | Small, touches pay |
 | 3 | The Add form doesn't ask for the branch, so everyone is saved twice | Ask for it on the form, and as a column in the file for a company with no clients | Small |
 | 4 | Filling a week takes one press per shift: 12 for a small shop, 97 for the factory in the guide | "Same person every day this week" | Medium |
@@ -1031,8 +1031,96 @@ pay run.
 | 10 | Help still lists client, contract and invoice pages to a company with no clients, and the certificate lists still offer Healthcare | Hide what is switched off; the owner decides on Healthcare | Small |
 | 11 | Home's checklist, and the example with it, goes at the first clock-in, before the first pay run | Keep the link to the example beside "Get ready for payroll" | Small |
 
-**What it says about waves 2 to 6:** items 1 to 5 stop a shop or factory in its first week, so they come before wave 2. Item 6 is a
+**What it says about waves 2 to 6:** items 2 to 5 stop a shop or factory in its first week, so they come before wave 2. Item 6 is a
 reason to start wave 2 with the staff file, as planned. Nothing in the trial asked for waves 5 or 6.
+
+##### What a refused form keeps
+
+**In plain words.** After a refusal, a form showed your typed text but put ticks and choices back to how they first were. Fix the one thing
+it asked for, save, and the old choices went in without a word. Now a refused form stays exactly as you left it. Only a password is cleared.
+
+**The worst we found**
+
+| Form | What the next save did |
+| --- | --- |
+| Add or edit a contract | Put every site of the client on it, whatever was unticked |
+| Create a role | Ticked every part of the app again, so a role meant to hide Payroll showed it. What it can do was unticked |
+| Change someone's role, or a company's plan in the admin portal | Sent the present role, or the first plan |
+| Approve a new person's details | Made them permanent, with no category |
+| A contract's VAT, and why it is off | Sent the old choice, with the new choice's reference |
+| Stock movements | Took it from the first store in the list |
+| Leave types, project budgets, tasks, risks, jobs, timesheet corrections | Sent the first or old choice, or asked for it again |
+| Headcount, posts and patrol rounds | Sent the days as they first were |
+
+Several lists also showed the old value after a good save, ready to be saved over the new one (a leave type, a task's status, reminders on or
+off). They now show what was saved. The two-press forms of payroll, invoices and payments already brought single choices back; they now
+keep everything.
+
+**One fix, for every form.** `src/lib/keep-form.ts`: `keepForm` on the form, `useFormKey` where a form is drawn again from saved values,
+and `data-kept` on a choice the screen holds itself. `Field` and `SelectField` do their part on their own.
+`tests/unit/keep-form.test.ts` reads every screen and fails for a form without it, so a new one can't bring this back.
+
+**Checked: all 340 forms in the app**
+
+| Where | Forms fixed |
+| --- | --- |
+| Pay: payroll and payroll rules (several screens share one two-press form) | 9 |
+| Clients, contracts, invoices, money in, ready to bill, billing settings, subscription | 52 |
+| Access: team and roles, signing in and up, joining, your account, the admin portal | 38 |
+| Bank account, its check, and bank change links | 9 |
+| People and onboarding, leave, own time, departments, certificates, probation, leavers, ID cards, data | 70 |
+| Rota, timesheets, offices and their posts, holidays, rotations, incidents | 25 |
+| Projects, costs, stores | 51 |
+| Company settings, the first day and the rest | 13 |
+| The worker app | 16 |
+
+That is 283 forms. The other 57 don't have the problem: 34 send without React's reset (uploads, searches), and 23 are a single button, a
+sign-out or a filter in the address. Some of the 283 had nothing to lose, and have the same line so that the rule has no exceptions.
+
+**How to check:** add a contract, untick a site, leave the name empty and save. The site stays unticked. `tests/e2e/kept-forms.spec.ts` does
+this for a contract and a role.
+
+**Pay cycle, from the review:** Pay staff says "Already paid this cycle outside Metalira? Choose the next one." Once a company has released a
+run, it also names a later cycle whose pay day passed with no run.
+
+##### What 12.8b built
+
+Branch `slice/12-8b-wave-1-fixes`, migration `20270110140000_wave_one_signoff.sql`: the fixes from the money and security check of the
+whole wave. A company that uses none of this gets the same payslips to the kobo.
+
+**A worked example.** Musa earns ₦200,000 a month. He wasn't paid here from 20 September to 19 October, then was brought back, and a
+missed-worker run paid that cycle: ₦200,000 on 20 working days. On 2 November his unpaid leave from 5 to 9 October is approved.
+
+- Before: nothing came off, and nothing said so. Had the regular run paid him, ₦50,000 (5 of 20 days) would have come off the next run.
+- Now: the next run takes ₦50,000 back, the same payslip to the kobo as for someone the regular run paid.
+
+**What changed**
+- **Late unpaid or part-paid leave** is taken back from the run that paid the person the cycle, whichever kind: regular, missed-worker or
+  final pay (`private.pay_run_paid_cycle`, the same runs as `private.cycle_approved_at`). Once only: not on a later run, and not when either
+  run is reversed and made again. Its days with no shift can be answered on the run, as for a regular run. The tax year is that run's own
+  pay date.
+- **Someone who has left** after a final-pay run is named on the next run ("leave correction waiting"), as after a regular run.
+- **Refunds stay as they were.** Leave a missed-worker or final-pay payslip itself took stays frozen (MLTA5): correct it with a correction
+  run. Leave a regular run took back is refunded when cancelled, wherever the cycle was paid.
+- **One's own rotation:** nobody sets, stops or removes their own (MLPOW). Since 12.10 it can decide which unpaid leave days come off. Their
+  own page says someone else must. Rota > Rotations only books shifts, so it is unchanged.
+- **The warning before an undo** that nobody could approve looks at each pay cycle on its own, so one that is blocked already no longer hides
+  another.
+- **The activity log:** admins no longer read who is on their usual days instead of the rota. Two more events (`company.sections_changed`,
+  `company.words_changed`) are written only by their own change.
+- **The worker's pay estimate** says a cycle that is, or has a day, marked settled outside isn't paid here.
+- **Lira's comparison of two runs** lists people now paid outside apart (`paidOutside`), never as having left.
+
+- **From the bulk timesheet review:** a note on `private.timesheet_asker_mark`, and a test that holds the text of the helpers it must follow.
+
+**How it was checked:** `tests/rls/late-leave-off-cycle.test.ts` compares two people through the real engine, one paid by the regular run and
+one by a missed-worker run. What the next run reads about late leave was compared before and after for every company in the test database:
+only companies with a missed-worker or final-pay run and late leave differ.
+
+**Good to know**
+- A company whose only owner is linked to an employee record, with no admin or operations manager, can't put that owner on a rotation.
+- A missed-worker or final-pay run already approved is looked at too: late unpaid leave of its cycle, up to 400 days back, comes off the
+  next run. If the leave has no working days in it, the next run records it at ₦0, as after a regular run.
 
 ### 12.9 Time and attendance by group (added by the owner, 21 Dec 2026)
 

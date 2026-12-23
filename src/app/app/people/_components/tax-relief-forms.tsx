@@ -24,6 +24,7 @@ import {
   verifyReliefAction,
   type TaxFormState,
 } from "@/server/payroll/tax-records-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 /**
  * Payroll tax records on screen (slice 5.9a): the worker's opening balance, reliefs with their
@@ -99,9 +100,11 @@ function PreviewSaveForm({
   const [editedAfter, setEditedAfter] = useState<TaxFormState>(null);
   const preview = state?.ok ? state.preview : undefined;
   const confirming = preview !== undefined && editedAfter !== state;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={label}
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
@@ -110,7 +113,7 @@ function PreviewSaveForm({
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
-      <div key={JSON.stringify(state?.values ?? null)} className="contents">
+      <div key={formKey} className="contents">
         {children(state)}
       </div>
       {confirming && preview ? <PreviewCard preview={preview} /> : null}
@@ -872,6 +875,7 @@ function OwedDays({ owed, ticked }: { owed: { value: string; label: string }[]; 
         {owed.map((d) => (
           <label key={d.value} className="flex items-center gap-2.5 text-sm">
             <input
+              data-kept
               type="checkbox"
               checked={chosen.has(d.value)}
               onChange={(e) => {

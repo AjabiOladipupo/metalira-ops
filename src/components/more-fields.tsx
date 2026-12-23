@@ -7,22 +7,25 @@ import { useState } from "react";
  * "More" (slice 13.6): the fields most people leave as they are, closed under one line that says
  * what they are set to. Closed is only out of sight: the fields stay in the form, so what they hold
  * is sent and checked as before. `open` is true when one of them is filled in or wrong; the moment
- * it becomes true the part opens, and it never closes by itself.
+ * it becomes true the part opens, and it never closes by itself. `attempt` is the answer or press it
+ * comes from: someone who closes the part and is refused again sees it open again.
  */
 export function MoreFields({
   open,
+  attempt = null,
   summary,
   children,
 }: {
   open: boolean;
+  attempt?: unknown;
   /** What is inside, or what it is set to now. */
   summary: string;
   children: React.ReactNode;
 }) {
   const [shown, setShown] = useState(open);
-  const [was, setWas] = useState(open);
-  if (open !== was) {
-    setWas(open);
+  const [was, setWas] = useState({ open, attempt });
+  if (open !== was.open || attempt !== was.attempt) {
+    setWas({ open, attempt });
     if (open) setShown(true);
   }
   return (

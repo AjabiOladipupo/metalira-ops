@@ -7,6 +7,7 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { cancelJobAction, recordJobAction } from "@/server/business/invoicing/job-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * "Record a completed job" and "Cancel job" (slice 6.1) on a per_job contract. The database
@@ -45,6 +46,7 @@ export function RecordJobForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Record a completed job"
       className="flex max-w-[720px] flex-col gap-6"
@@ -166,7 +168,13 @@ export function CancelJobForm({
     );
   }
   return (
-    <form action={action} noValidate aria-label={`Cancel ${label}`} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label={`Cancel ${label}`}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="workUnitId" value={workUnitId} />

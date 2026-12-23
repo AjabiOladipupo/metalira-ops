@@ -15,6 +15,7 @@ import {
   startManagerClockLinkAction,
   unlinkManagerClockLinkAction,
 } from "@/server/people/manager-clock-link-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Manager clock-in link forms (slice MC.1): start, cancel and unlink on the employee page, and
@@ -57,7 +58,12 @@ export function StartClockLinkForm({ workerId, label }: { workerId: string; labe
     null,
   );
   return (
-    <form action={action} aria-label="Start a clock-in link" className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Start a clock-in link"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <div>
         <Submit pendingLabel="Sending…">{label}</Submit>
@@ -73,7 +79,12 @@ export function CancelClockLinkForm({ workerId, linkId }: { workerId: string; li
     null,
   );
   return (
-    <form action={action} aria-label="Cancel the clock-in link" className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Cancel the clock-in link"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <input type="hidden" name="linkId" value={linkId} />
       <div>
@@ -92,7 +103,12 @@ export function UnlinkClockLinkForm({ workerId }: { workerId: string }) {
     null,
   );
   return (
-    <form action={action} aria-label="Unlink the manager login" className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Unlink the manager login"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <div>
         <Submit pendingLabel="Unlinking…" variant="outline">
@@ -116,11 +132,11 @@ export function AcceptClockLinkForms({ linkId }: { linkId: string }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        <form action={accept} aria-label="Accept the link">
+        <form action={accept} onReset={keepForm(accepted)} aria-label="Accept the link">
           <input type="hidden" name="linkId" value={linkId} />
           <Submit pendingLabel="Linking…">Accept</Submit>
         </form>
-        <form action={decline} aria-label="Decline the link">
+        <form action={decline} onReset={keepForm(declined)} aria-label="Decline the link">
           <input type="hidden" name="linkId" value={linkId} />
           <Submit pendingLabel="Declining…" variant="outline">
             Decline
@@ -169,6 +185,7 @@ export function SoleOwnerLinkForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={say("Link my own {employee|adj} record")}
       data-testid="sole-owner-link"
       className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"

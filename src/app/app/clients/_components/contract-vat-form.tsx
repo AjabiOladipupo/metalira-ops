@@ -9,6 +9,7 @@ import {
   VAT_REFERENCE_LABELS,
   type ContractVatTreatment,
 } from "@/lib/billing/vat";
+import { keepForm } from "@/lib/keep-form";
 import { setContractVatAction } from "@/server/business/invoicing/billing-settings-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 
@@ -38,14 +39,19 @@ export function ContractVatForm({
   const [chosen, setChosen] = useState<ContractVatTreatment>(typedTreatment ?? treatment);
 
   return (
-    <form action={action} aria-label="VAT treatment" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="VAT treatment"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="contractId" value={contractId} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4">
         <SelectField
           label="VAT treatment"
           name="treatment"
           options={OPTIONS}
-          defaultValue={chosen}
+          value={chosen}
           onChange={(e) => setChosen(e.currentTarget.value as ContractVatTreatment)}
           error={errors?.treatment}
         />

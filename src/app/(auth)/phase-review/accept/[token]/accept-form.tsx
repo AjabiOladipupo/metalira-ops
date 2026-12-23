@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
 import { acceptReviewAction } from "@/server/projects/review-accept-actions";
+import { keepForm } from "@/lib/keep-form";
 
 export function ReviewAcceptForm({ token }: { token: string }) {
   const [state, action] = useActionState(acceptReviewAction, null);
@@ -15,7 +16,7 @@ export function ReviewAcceptForm({ token }: { token: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3">
       <input type="hidden" name="token" value={token} />
       <p className="m-0 text-sm text-fg-muted">
         Accepting tells the company you are satisfied with this phase. It can then invoice the

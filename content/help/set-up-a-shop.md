@@ -26,7 +26,7 @@ On the same page, under **Posts**, choose **Add a post** once for each. A post i
 - **Till afternoon**: Monday to Saturday, Starts 14:00, Ends 20:00, 2 people.
 - **Stock room**: Monday to Friday, Starts 09:00, Ends 17:00, 1 person.
 
-**Open at weekends?** Look at **How working days count** on the same page before your first pay run. **Usual days** pays a Saturday on the rota as an extra day. **The rota** treats it as a normal working day. See [Let the rota decide working days for pay](/app/help/working-days-at-your-premises).
+**Open at weekends?** Look at **How working days count** on the same page before your first pay run. **Usual days** pays a day outside someone's usual days, such as Saturday for a Monday to Friday week, as an extra day. **The rota** treats every day with a shift as a normal working day. See [Let the rota decide working days for pay](/app/help/working-days-at-your-premises).
 
 ## 3. Your people
 
@@ -42,7 +42,7 @@ On the same page, under **Posts**, choose **Add a post** once for each. A post i
 
 ## 5. A draft pay run
 
-1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. It is a draft: nobody is paid by it, and you can discard it.
+1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.
 2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.
 3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).
 

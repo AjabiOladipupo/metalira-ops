@@ -8,6 +8,7 @@ import { BankAccountFields } from "@/components/bank-account-fields";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { NIGERIAN_STATES } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { maskRsaPin, ninStatus } from "@/lib/mask";
 import {
   EMPLOYMENT_TYPE_LABELS,
@@ -251,11 +252,13 @@ export function WorkerForm({
   const formRef = useRef<HTMLFormElement>(null);
   const cancelHref = worker ? `/app/people/${worker.id}` : "/app/people";
 
+  const formKey = useFormKey(state, JSON.stringify(defaults));
   return (
     <form
       ref={formRef}
-      key={JSON.stringify(defaults)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       className="flex flex-col gap-7"
       aria-label={mode === "create" ? say("Add {employee}") : say("Edit {employee}")}
@@ -390,7 +393,7 @@ export function WorkerForm({
               name="payType"
               placeholder="Add pay later"
               options={PAY_OPTIONS}
-              defaultValue={defaults.payType}
+              value={payType}
               onChange={(event) => setPayType(event.currentTarget.value)}
               error={errors?.payType}
             />

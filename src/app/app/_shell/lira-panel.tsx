@@ -447,6 +447,7 @@ export function LiraPanel({
               <label className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="sr-only">Your question</span>
                 <textarea
+                  data-kept
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {

@@ -12,6 +12,7 @@ import {
   loadRotationPatterns,
   loadRotationPosts,
   loadWorkerRotations,
+  OWN_ROTATION,
   ROTATION_WRITERS,
   type WorkerRotationRow,
 } from "@/server/workforce/rotations";
@@ -34,10 +35,13 @@ export async function RotationSection({
   ctx,
   workerId,
   workerActive,
+  self,
 }: {
   ctx: PeoplePageContext;
   workerId: string;
   workerActive: boolean;
+  /** The person's own record: since 12.10 a rotation can decide pay, so someone else sets it. */
+  self: boolean;
 }) {
   const say = await pageSay();
   if (
@@ -49,7 +53,8 @@ export async function RotationSection({
   }
   const company = await getActiveCompany();
   if (company && !company.modules.shifts) return null;
-  const canEdit = hasAnyPack(ctx.access, ROTATION_WRITERS) && workerActive;
+  const writer = hasAnyPack(ctx.access, ROTATION_WRITERS) && workerActive;
+  const canEdit = writer && !self;
   const [versions, patterns, posts] = await Promise.all([
     loadWorkerRotations(ctx.supabase, ctx.organisationId, workerId),
     canEdit
@@ -98,6 +103,11 @@ export async function RotationSection({
             ))}
           </ul>
         </details>
+      ) : null}
+      {writer && self ? (
+        <p data-testid="rotation-own" className="m-0 text-sm text-fg-muted">
+          {OWN_ROTATION}
+        </p>
       ) : null}
       {canEdit ? (
         billingOff(ctx.access) && posts.length === 0 ? (

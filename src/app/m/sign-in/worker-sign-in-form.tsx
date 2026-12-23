@@ -6,6 +6,7 @@ import { Suspense, useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { workerMessages } from "@/lib/messages/worker";
 import { signInWorker } from "@/server/identity/worker-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const copy = workerMessages.signIn;
 
@@ -23,7 +24,7 @@ function PinSetNote() {
 export function WorkerSignInForm() {
   const [state, action] = useActionState(signInWorker, null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <Suspense fallback={null}>
         <PinSetNote />
       </Suspense>

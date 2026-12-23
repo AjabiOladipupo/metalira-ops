@@ -390,6 +390,7 @@ function Chats({
         >
           <div className="flex shrink-0 items-center gap-2 px-4 pb-3 lg:pt-3">
             <input
+              data-kept
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}

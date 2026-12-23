@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
 import { cancelSoloBankChangeAction } from "@/server/billing/solo-bank-cancel-actions";
+import { keepForm } from "@/lib/keep-form";
 
 export function SoloCancelForm({ token }: { token: string }) {
   const [state, action] = useActionState(cancelSoloBankChangeAction, null);
@@ -15,7 +16,7 @@ export function SoloCancelForm({ token }: { token: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3">
       <input type="hidden" name="token" value={token} />
       <p className="m-0 text-sm text-fg-muted">
         Cancelling keeps your current account on invoices and signs your Metalira Ops account out

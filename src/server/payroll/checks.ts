@@ -45,6 +45,7 @@ import { decryptPii, PiiDecryptError, PiiKeyError } from "@/server/crypto/pii";
 import type { Database } from "@/types/db";
 
 import { loadPayInputs, summarisePayInputs, type PayInputsSummary } from "./inputs";
+import { loadLeftOut } from "./pay-exclusions";
 import { listRuns, loadLastPostedRun, type PayrollRunRow } from "./run-data";
 import { loadPayrollRules } from "./rule-sets-data";
 
@@ -627,6 +628,7 @@ export interface RunVariance {
     needsRecalculation: boolean;
   } | null;
   previous: { periodStart: string; periodEnd: string; payDate: string; status: string } | null;
+  /** `paidOutside`: left out because they are now paid outside Metalira, never counted in `left`. */
   headcount: ReturnType<typeof headcountChange> | null;
   totals: Record<TotalKey, TotalChange> | null;
   /** Why `totals` is null when both runs exist: the run hasn't been worked out yet. */
@@ -651,6 +653,11 @@ export interface VariancePeople {
   joined: NamedList<PersonRef & { netPayKobo?: Kobo }>;
   /** Paid in the last posted run, not in this one; net pay in that run. */
   left: NamedList<PersonRef & { netPayKobo?: Kobo }>;
+  /**
+   * Of those not in this run, who is still here but now paid outside Metalira (slice 12.8), so they
+   * aren't said to have left. Only when there is someone.
+   */
+  paidOutside?: NamedList<PersonRef & { netPayKobo?: Kobo }>;
   /**
    * The run's own "net changed over 10%" warnings with the engine's stored whole percent; net
    * after as saved, and net before only when the last posted run is the one the engine compared
@@ -852,6 +859,7 @@ export async function loadRunVariance(
     netChange,
     netChanged,
     allRuns,
+    leftOut,
   ] = await Promise.all([
     payslipWorkers(supabase, organisationId, run.id),
     payslipWorkers(supabase, organisationId, previous.id),
@@ -864,27 +872,30 @@ export async function loadRunVariance(
     warningCount(supabase, organisationId, run.id, "net_change"),
     netChangeWorkers(supabase, organisationId, run.id),
     listRuns(supabase, organisationId),
+    loadLeftOut(supabase, organisationId, run.periodStart, run.id),
   ]);
   const netChangeIds = [...netChanged.keys()];
   // Money review L1: the net before is shown only when it is the run the engine compared with.
   const sameComparison = engineComparisonRunId(allRuns, run) === previous.id;
   const cap = seePay ? VARIANCE_LIST_CAP_WITH_PAY : VARIANCE_LIST_CAP;
   const joinedIds = [...afterIds.keys()].filter((id) => !beforeIds.has(id));
-  const leftIds = [...beforeIds.keys()].filter((id) => !afterIds.has(id));
-  const names = await loadNames(supabase, organisationId, [
-    ...joinedIds,
-    ...leftIds,
-    ...netChangeIds,
-  ]);
+  const gone = [...beforeIds.keys()].filter((id) => !afterIds.has(id));
+  const outside = new Set(leftOut.map((p) => p.workerId));
+  const leftIds = gone.filter((id) => !outside.has(id));
+  const outsideIds = gone.filter((id) => outside.has(id));
+  const names = await loadNames(supabase, organisationId, [...joinedIds, ...gone, ...netChangeIds]);
+  const paidLastRun = (ids: readonly string[]) =>
+    namedList<PersonRef & { netPayKobo?: Kobo }>(ids, names, cap, (id) => {
+      const net = beforeIds.get(id);
+      return seePay && net !== undefined ? { netPayKobo: net } : {};
+    });
   const people: VariancePeople = {
     joined: namedList<PersonRef & { netPayKobo?: Kobo }>(joinedIds, names, cap, (id) => {
       const net = afterIds.get(id);
       return seePay && net !== undefined ? { netPayKobo: net } : {};
     }),
-    left: namedList<PersonRef & { netPayKobo?: Kobo }>(leftIds, names, cap, (id) => {
-      const net = beforeIds.get(id);
-      return seePay && net !== undefined ? { netPayKobo: net } : {};
-    }),
+    left: paidLastRun(leftIds),
+    ...(outsideIds.length > 0 ? { paidOutside: paidLastRun(outsideIds) } : {}),
     netChangedOver10Percent: netChangeList(),
   };
   function netChangeList(): VariancePeople["netChangedOver10Percent"] {
@@ -929,7 +940,7 @@ export async function loadRunVariance(
       payDate: previous.payDate,
       status: previous.status,
     },
-    headcount: headcountChange(beforeIds.keys(), afterIds.keys()),
+    headcount: headcountChange(beforeIds.keys(), afterIds.keys(), outsideIds.length),
     // Money review M3: an uncalculated run's saved totals are zero, not a 100% drop.
     totals: run.calculatedAt === null ? null : totalsChange(previous.totals, run.totals),
     totalsReason: run.calculatedAt === null ? TOTALS_NOT_WORKED_OUT : null,

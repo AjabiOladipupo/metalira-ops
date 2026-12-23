@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { formatDate } from "@/lib/dates";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import {
   LEAVER_CATEGORIES,
   LEAVER_CATEGORY_LABELS,
@@ -61,10 +62,12 @@ export function EndEmploymentForm({
       : "not paid in lieu (they resigned, or the contract or season ended)"
     : "paid in lieu, unless they resigned or a contract or season ended";
 
+  const formKey = useFormKey(state, JSON.stringify(typed ?? null));
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="End employment"
       className="flex flex-col gap-4"
@@ -90,7 +93,7 @@ export function EndEmploymentForm({
           required
           placeholder="Choose a reason"
           options={CATEGORY_OPTIONS}
-          defaultValue={typed?.category ?? ""}
+          value={category}
           onChange={(e) => setCategory(e.target.value)}
           error={errors?.category}
         />

@@ -6,6 +6,7 @@ import { useActionState, useEffect, useId, useState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Status, type StatusTone } from "@/components/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import {
   QUERY_KINDS,
   QUERY_KIND_LABELS,
@@ -171,8 +172,8 @@ function QueryActionForm({
         {summary}
       </summary>
       <form
-        key={JSON.stringify(typed ?? null)}
         action={formAction}
+        onReset={keepForm(state)}
         noValidate
         aria-label={summary}
         className="flex flex-col gap-3 border-t border-line p-3"
@@ -329,6 +330,7 @@ export function RaiseQueryForm({
   const typed = state && !state.ok ? state.values : undefined;
   // Once sent, the form is empty again: the draft is never offered twice.
   const draft = state?.ok ? null : (prefill ?? null);
+  const formKey = useFormKey(state, state?.ok ? "sent" : JSON.stringify(typed ?? draft ?? null));
   return (
     <section
       aria-labelledby="hr-new-query"
@@ -350,8 +352,9 @@ export function RaiseQueryForm({
         </p>
       ) : null}
       <form
-        key={state?.ok ? "sent" : JSON.stringify(typed ?? draft ?? null)}
+        key={formKey}
         action={action}
+        onReset={keepForm(state)}
         noValidate
         aria-label={workers ? "New query" : `New query for ${workerName}`}
         className="flex flex-col gap-3"

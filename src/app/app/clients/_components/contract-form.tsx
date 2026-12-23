@@ -8,6 +8,7 @@ import { MoreFields } from "@/components/more-fields";
 import { Button } from "@/components/ui/button";
 import { createContractAction, updateContractAction } from "@/server/business/contract-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { fieldValue } from "../../_company/form-footer";
 
@@ -68,8 +69,8 @@ export function ContractForm({
   const typed = state && !state.ok ? state.values : undefined;
   const value = (name: string, saved: string | number | null | undefined) =>
     fieldValue(state, name, saved);
-  // After a refusal, the ticks come back as typed (FormData keeps only the last siteIds value,
-  // so fall back to the saved set).
+  // How the form starts. A refusal leaves the ticks as they are (keepForm, 12.8): until then every
+  // site came back ticked, and the next save put them all on the contract.
   const ticked = new Set(contract?.siteIds ?? sites.map((s) => s.id));
   const vatChecked = typed ? typed.vatApplies === "on" : (contract?.vatApplies ?? defaultVat);
   // Slice 13.6: the parts most contracts leave alone, open once one is filled in or refused.
@@ -84,10 +85,12 @@ export function ContractForm({
     ? `/app/clients/${clientId}/contracts/${contract.id}`
     : `/app/clients/${clientId}?tab=contracts`;
 
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={mode === "create" ? "Add contract" : "Edit contract"}
       className="flex max-w-[880px] flex-col gap-6"
@@ -187,7 +190,11 @@ export function ContractForm({
         </label>
       </section>
 
-      <MoreFields open={moreOpen} summary="reference, payment terms and service level">
+      <MoreFields
+        open={moreOpen}
+        attempt={state}
+        summary="reference, payment terms and service level"
+      >
         <div className={GRID}>
           {mode === "create" ? (
             <Field

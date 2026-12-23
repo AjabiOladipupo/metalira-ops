@@ -38,6 +38,9 @@ const RESERVED = [
   ["office_pay_rule.set", "office_pay_rules"],
   ["rota_pay_exception.set", "rota_pay_exceptions"],
   ["attendance.set", "attendance_settings"],
+  // Slices 12.0 and 12.5.
+  ["company.sections_changed", "organisations"],
+  ["company.words_changed", "organisations"],
 ] as const;
 
 let admin: Client;

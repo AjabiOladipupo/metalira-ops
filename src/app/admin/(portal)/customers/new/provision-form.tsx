@@ -9,6 +9,7 @@ import {
   provisionModulesProblem,
 } from "@/lib/admin/modules";
 import { PLAN_NAMES } from "@/lib/admin/labels";
+import { keepForm } from "@/lib/keep-form";
 import { PLAN_CODES } from "@/lib/subscriptions/plans";
 import { provisionCompanyAction } from "@/server/admin/company-actions";
 
@@ -26,12 +27,19 @@ export function ProvisionForm() {
   const problem = provisionModulesProblem(modules);
 
   return (
-    <form action={action} className="flex flex-col gap-5" noValidate data-testid="admin-provision">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-5"
+      noValidate
+      data-testid="admin-provision"
+    >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Company name" name="name" required maxLength={200} autoComplete="off" />
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           What the business does
           <select
+            data-kept
             name="businessType"
             value={type}
             onChange={(e) => {
@@ -78,6 +86,7 @@ export function ProvisionForm() {
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Plan after the trial
             <select
+              data-kept
               name="plan"
               value={plan}
               onChange={(e) => setPlan(e.target.value)}
@@ -120,6 +129,7 @@ export function ProvisionForm() {
             <li key={m.id}>
               <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
                 <input
+                  data-kept
                   type="checkbox"
                   name="modules"
                   value={m.id}

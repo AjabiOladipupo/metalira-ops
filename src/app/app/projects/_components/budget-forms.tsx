@@ -10,6 +10,7 @@ import {
   removeBudgetLineAction,
   saveBudgetLineAction,
 } from "@/server/projects/budget-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * A project's Budget forms (slice 8.4, docs/PHASE_8.md "What 8.4 built"): add a line, change a
@@ -68,6 +69,7 @@ export function BudgetLineForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={line ? "Change budget line" : "Add a budget line"}
       className="flex flex-col gap-3"
       data-testid={line ? "budget-change-form" : "budget-line-form"}
@@ -154,6 +156,7 @@ export function RemoveBudgetLineForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Remove budget line"
       className="flex flex-col gap-3"
       data-testid="budget-remove-form"
@@ -194,6 +197,7 @@ export function DecideBudgetLineForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Approve or reject budget line"
       className="flex flex-col gap-3"
       data-testid="budget-decide-form"

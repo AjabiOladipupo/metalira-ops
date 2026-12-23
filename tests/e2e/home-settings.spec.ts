@@ -280,6 +280,12 @@ test("a draft contract leads with its next part, and More keeps what most leave 
   await expect(coverage).toHaveValue("400");
   await expect(coverage).toHaveAttribute("aria-invalid", "true");
 
+  // Closed with the mistake still in it, the next refusal opens it again.
+  await more.locator("summary").click();
+  await expect(coverage).toBeHidden();
+  await form.getByRole("button", { name: "Add contract" }).click();
+  await expect(coverage).toBeVisible(NAV);
+
   // Closed again, everything in it is sent as before.
   await coverage.fill("98");
   await more.locator("summary").click();

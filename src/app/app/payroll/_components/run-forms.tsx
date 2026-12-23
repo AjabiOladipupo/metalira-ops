@@ -26,6 +26,8 @@ import {
   submitRunAction,
   type RunFormState,
 } from "@/server/payroll/run-actions";
+import { startingPeriod } from "@/lib/payroll/period-choice";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 type Action = (prev: RunFormState, formData: FormData) => Promise<RunFormState>;
 
@@ -98,9 +100,11 @@ export function TwoStepForm({
   const [editedAfter, setEditedAfter] = useState<RunFormState>(null);
   const preview = state?.ok ? state.preview : undefined;
   const confirming = preview !== undefined && editedAfter !== state;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={label}
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
@@ -111,7 +115,7 @@ export function TwoStepForm({
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
       {/* React resets a form after its action, to the defaults the inputs mounted with; remount
           the fields with what was sent, so the confirm press sends what the preview showed. */}
-      <div key={JSON.stringify(state?.values ?? null)} className="contents">
+      <div key={formKey} className="contents">
         {children?.(state, () => setEditedAfter(state))}
       </div>
       {confirming && preview ? <PreviewCard preview={preview} /> : null}
@@ -137,14 +141,15 @@ export const valueOf = (state: RunFormState, name: string, fallback = "") =>
 export function CreateRunForm({
   periods,
   today,
+  late,
 }: {
   /** Newest first, without a regular run yet. */
   periods: { value: string; label: string; payDate: string }[];
   today: string;
+  /** What to say about cycles whose pay day has passed with no run (`latePeriodsText`). */
+  late: string | null;
 }) {
-  // The pay day Home counts down to (12.8): of the cycles still to run, the earliest whose pay day
-  // hasn't passed, so on 23 Dec it is the one paid on 25 Dec, not the one that has just started.
-  const start = periods.findLast((p) => p.payDate >= today) ?? periods[0];
+  const start = startingPeriod(periods, today);
   return (
     <TwoStepForm
       action={createRunAction}
@@ -156,8 +161,14 @@ export function CreateRunForm({
     >
       {(state) => (
         <div className={GRID}>
+          {late ? (
+            <p data-testid="late-periods" className="col-span-full m-0 text-sm font-medium">
+              {late}
+            </p>
+          ) : null}
           <SelectField
             label="Pay period"
+            hint="Already paid this cycle outside Metalira? Choose the next one."
             name="periodStart"
             required
             defaultValue={valueOf(state, "periodStart", start?.value ?? "")}
@@ -412,7 +423,12 @@ export function AcknowledgeForm({
       return next;
     });
   return (
-    <form action={formAction} aria-label="Mark as checked" className="flex flex-col gap-3">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Mark as checked"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="runId" value={runId} />
       {canAcknowledge && selectable.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -447,6 +463,7 @@ export function AcknowledgeForm({
                 />
               ) : (
                 <input
+                  data-kept
                   type="checkbox"
                   name="anomalyId"
                   value={a.id}
@@ -631,7 +648,7 @@ export function OffCycleRunForm({
       {(state) => {
         const errors = state && !state.ok ? state.fieldErrors : undefined;
         const ticked = new Set(valueOf(state, "workerIds").split(",").filter(Boolean));
-        const chosenReason = valueOf(state, "reason", reason);
+        const chosenReason = reason;
         return (
           <>
             <div className={GRID}>
@@ -639,7 +656,7 @@ export function OffCycleRunForm({
                 label="Why off-cycle"
                 name="reason"
                 required
-                defaultValue={chosenReason}
+                value={chosenReason}
                 onChange={(e) => setReason(e.currentTarget.value)}
                 options={reasons.map((r) => ({ value: r.value, label: r.label }))}
                 hint={reasons.find((r) => r.value === reason)?.hint}
@@ -667,6 +684,7 @@ export function OffCycleRunForm({
             <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
               <legend className="mb-1.5 text-[13px] font-medium">{say("{Workers}")}</legend>
               <input
+                data-kept
                 type="search"
                 aria-label={say("Filter {workers} by name or staff ID")}
                 placeholder="Filter by name or staff ID"
@@ -955,6 +973,7 @@ function WorkingDays({
         {days.map((d) => (
           <label key={d.value} className="flex min-h-9 items-center gap-2.5 text-sm">
             <input
+              data-kept
               type="checkbox"
               checked={chosen.has(d.value)}
               onChange={(e) => {

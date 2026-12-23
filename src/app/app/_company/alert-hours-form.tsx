@@ -51,6 +51,7 @@ export function AlertHoursForm({
         <label className="flex flex-col gap-1 text-sm">
           From
           <input
+            data-kept
             type="time"
             required
             value={from}
@@ -62,6 +63,7 @@ export function AlertHoursForm({
         <label className="flex flex-col gap-1 text-sm">
           To
           <input
+            data-kept
             type="time"
             required
             value={to}

@@ -42,6 +42,7 @@ export function LiraCardPick({
                 className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line px-3 py-2 text-sm has-[:disabled]:cursor-default"
               >
                 <input
+                  data-kept
                   id={id}
                   type="checkbox"
                   className="mt-0.5 size-4 shrink-0"

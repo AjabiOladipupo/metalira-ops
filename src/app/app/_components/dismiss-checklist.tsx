@@ -9,6 +9,7 @@ import {
   dismissPayrollChecklist,
   dismissSetupChecklist,
 } from "@/server/setup/actions";
+import { keepForm } from "@/lib/keep-form";
 
 const ACTIONS = {
   setup: dismissSetupChecklist,
@@ -26,7 +27,7 @@ export function DismissChecklist({ which = "setup" }: { which?: keyof typeof ACT
     null,
   );
   return (
-    <form action={action} className="flex flex-col items-start gap-1">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col items-start gap-1">
       <Button type="submit" variant="ghost" className="h-11 px-3 text-fg-muted" disabled={pending}>
         {pending ? "Hiding…" : "Hide this checklist"}
       </Button>

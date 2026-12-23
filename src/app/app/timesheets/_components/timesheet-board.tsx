@@ -22,6 +22,7 @@ import { Status, type StatusTone } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { adjustDayExplainer, reopenDayExplainer } from "@/lib/corrections/timesheets";
 import { formatDate } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import { formatHoursTotal, formatShortDay, timeIn } from "@/lib/roster";
 import {
   CLEAN_REFUSAL_TEXT,
@@ -627,7 +628,7 @@ function Detail({
       {decide ? (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            <form action={approve}>
+            <form action={approve} onReset={keepForm(approveState)}>
               <input type="hidden" name="lineId" value={day.id} />
               <Button
                 type="submit"
@@ -770,7 +771,11 @@ function ReasonForm({
 }) {
   const [state, action, pending] = useActionState<CompanyFormState, FormData>(run, null);
   return (
-    <form action={action} className="flex flex-col gap-3 rounded-xl border border-line p-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-3 rounded-xl border border-line p-3"
+    >
       <input type="hidden" name="lineId" value={lineId} />
       <label className="flex flex-col gap-1.5 text-[13px] font-medium">
         {label}

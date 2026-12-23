@@ -323,6 +323,7 @@ function ReportForm({
       <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
         {copy.site}
         <select
+          data-kept
           name="site"
           value={siteId}
           onChange={(e) => setSiteId(e.target.value)}
@@ -343,6 +344,7 @@ function ReportForm({
       <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
         {copy.when}
         <input
+          data-kept
           type="datetime-local"
           name="when"
           value={when}
@@ -358,6 +360,7 @@ function ReportForm({
       <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
         {copy.kind}
         <select
+          data-kept
           name="kind"
           value={kindId}
           onChange={(e) => setKindId(e.target.value)}
@@ -388,6 +391,7 @@ function ReportForm({
               }`}
             >
               <input
+                data-kept
                 type="radio"
                 name="severity"
                 value={s}
@@ -404,6 +408,7 @@ function ReportForm({
 
       <label className="flex items-start gap-3 text-[15px] font-semibold">
         <input
+          data-kept
           type="checkbox"
           name="about_supervisor"
           checked={aboutSupervisor}
@@ -423,6 +428,7 @@ function ReportForm({
       <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
         {copy.titleLabel}
         <input
+          data-kept
           name="title"
           value={title}
           maxLength={TITLE_MAX}
@@ -440,6 +446,7 @@ function ReportForm({
       <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
         {copy.description}
         <textarea
+          data-kept
           name="description"
           value={description}
           rows={5}

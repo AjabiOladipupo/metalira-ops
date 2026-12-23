@@ -20,6 +20,7 @@ import {
   startRefundReceiptAction,
   type RemittanceFormState,
 } from "@/server/payroll/remittance-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-start gap-4";
 
@@ -266,16 +267,18 @@ export function OffsetPaymentForm({
   const [editedAfter, setEditedAfter] = useState<RemittanceFormState>(null);
   const preview = state?.ok ? state.preview : undefined;
   const confirming = preview !== undefined && editedAfter !== state;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Offset against a later remittance"
       className="flex flex-col gap-3"
       onChange={() => setEditedAfter(state)}
     >
       <input type="hidden" name="paymentId" value={paymentId} />
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
-      <div key={JSON.stringify(state?.values ?? null)} className={GRID}>
+      <div key={formKey} className={GRID}>
         <SelectField
           label="Later remittance"
           name="targetRemittanceId"

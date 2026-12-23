@@ -262,6 +262,7 @@ function Choices({
     >
       <label className="flex min-h-11 items-start gap-3 text-[15px]">
         <input
+          data-kept
           type="checkbox"
           checked={showNames}
           onChange={(event) => setShowNames(event.target.checked)}
@@ -280,6 +281,7 @@ function Choices({
       {state.hasBrief ? (
         <label className="flex min-h-11 items-start gap-3 text-[15px]">
           <input
+            data-kept
             type="checkbox"
             checked={brief}
             onChange={(event) => setBrief(event.target.checked)}
@@ -303,6 +305,7 @@ function Choices({
             <label className="flex flex-col gap-1 text-sm">
               From
               <input
+                data-kept
                 type="time"
                 required
                 value={from}
@@ -313,6 +316,7 @@ function Choices({
             <label className="flex flex-col gap-1 text-sm">
               To
               <input
+                data-kept
                 type="time"
                 required
                 value={to}

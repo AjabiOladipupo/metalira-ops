@@ -4,6 +4,7 @@ import { ImageIcon } from "lucide-react";
 import { useActionState, useId, useRef } from "react";
 
 import { uploadLogo } from "@/server/identity/company-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Logo upload, as on the Setup board: preview, the rules, and one button. Choosing a file
@@ -41,6 +42,7 @@ export function LogoForm({
     <form
       ref={formRef}
       action={action}
+      onReset={keepForm(state)}
       className="flex flex-wrap items-center gap-5 rounded-xl border border-dashed border-fg-muted p-5"
     >
       {logoUrl ? (

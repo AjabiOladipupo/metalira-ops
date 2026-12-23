@@ -90,6 +90,7 @@ function LayoutChoice({
       ).map(([layout, title, detail]) => (
         <label key={layout} className="flex min-h-11 items-start gap-3 py-1">
           <input
+            data-kept
             type="radio"
             name="layout"
             value={layout}
@@ -245,6 +246,7 @@ export function PrintManyCards({
         ).map(([value, text]) => (
           <label key={value} className="flex min-h-11 items-center gap-3">
             <input
+              data-kept
               type="radio"
               name="who"
               value={value}
@@ -289,6 +291,7 @@ export function PrintManyCards({
                 <li key={p.workerId}>
                   <label className="flex min-h-11 items-center gap-3 has-disabled:text-fg-muted">
                     <input
+                      data-kept
                       type="checkbox"
                       checked={ticked.has(p.workerId)}
                       disabled={!p.cardId}

@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
 import { downloadPayslipAction, publishPayslipsAction } from "@/server/payroll/payslip-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** "PDF" on a payslip row: a 60-second link (audited), opened as a download. */
 export function PayslipPdfButton({
@@ -49,6 +50,7 @@ export function PublishPayslipsForm({ runId }: { runId: string }) {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       className="flex flex-col gap-3 rounded-xl border border-foreground bg-surface p-4"
       data-testid="publish-payslips"
     >

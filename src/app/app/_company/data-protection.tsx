@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { FormAlert, SubmitButton } from "@/components/form";
 import { Status } from "@/components/status";
 import { formatDateTime } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import type { DpaState } from "@/lib/legal/documents";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { acceptDpaAction } from "@/server/legal/dpa-actions";
@@ -30,7 +31,13 @@ function AcceptForm({ version }: { version: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-3" noValidate data-testid="dpa-accept-form">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-3"
+      noValidate
+      data-testid="dpa-accept-form"
+    >
       <input type="hidden" name="version" value={version} />
       <label className="flex min-h-11 items-start gap-3 text-[15px]">
         <input

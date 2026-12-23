@@ -12,6 +12,7 @@ import {
   savePatrolScheduleAction,
   stopPatrolScheduleAction,
 } from "@/server/workforce/patrol-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Slice L2.11: a site's "Patrol rounds" forms on the site (or office) page. Setting rounds adds a
@@ -97,6 +98,7 @@ export function PatrolRoundsForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Set patrol rounds"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
@@ -161,6 +163,7 @@ export function PatrolRoundsForm({
           {DAYS.map((d) => (
             <label key={d.value} className={BOX}>
               <input
+                data-kept
                 type="checkbox"
                 name="days"
                 value={d.value}
@@ -180,6 +183,7 @@ export function PatrolRoundsForm({
         <div className="flex flex-wrap gap-2">
           <label className={BOX}>
             <input
+              data-kept
               type="radio"
               name="which"
               value="all"
@@ -191,6 +195,7 @@ export function PatrolRoundsForm({
           </label>
           <label className={BOX}>
             <input
+              data-kept
               type="radio"
               name="which"
               value="some"
@@ -206,6 +211,7 @@ export function PatrolRoundsForm({
             {checkpoints.map((c) => (
               <label key={c.id} className={cn(BOX, "max-w-full")}>
                 <input
+                  data-kept
                   type="checkbox"
                   name="checkpointIds"
                   value={c.id}
@@ -261,6 +267,7 @@ export function StopPatrolRoundsForm({ siteId, today }: { siteId: string; today:
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Stop patrol rounds"
       className="flex flex-wrap items-end gap-3"

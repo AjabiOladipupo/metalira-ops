@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { Field, FormAlert, SelectField } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { CERTIFICATE_SECTORS, SECTOR_LABELS } from "@/lib/certificates/presets";
+import { keepForm } from "@/lib/keep-form";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
   addCertificatePresetAction,
@@ -94,7 +95,12 @@ export function AddCertificateTypeForm() {
     null,
   );
   return (
-    <form action={action} aria-label="Add a certificate type" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Add a certificate type"
+      className="flex flex-col gap-3"
+    >
       <TypeFields state={state} />
       <div className="flex flex-wrap items-center gap-3">
         <Submit pendingLabel="Adding…">Add type</Submit>
@@ -114,7 +120,12 @@ export function AddPresetForm({
     null,
   );
   return (
-    <form action={action} aria-label="Add a starter list" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Add a starter list"
+      className="flex flex-col gap-3"
+    >
       <SelectField
         label="Starter list"
         name="presetId"
@@ -163,7 +174,11 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
             <span className="ml-2 text-sm font-normal text-fg-muted">Archived</span>
           ) : null}
         </h3>
-        <form action={archiveAction} className="flex items-center gap-2">
+        <form
+          action={archiveAction}
+          onReset={keepForm(archiveState)}
+          className="flex items-center gap-2"
+        >
           <input type="hidden" name="typeId" value={type.id} />
           {archived ? null : <input type="hidden" name="archive" value="on" />}
           <Submit variant="ghost" pendingLabel="Saving…">
@@ -176,7 +191,7 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
         <>
           <details>
             <summary className="cursor-pointer text-sm font-medium">Edit</summary>
-            <form action={action} className="flex flex-col gap-3 pt-3">
+            <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3 pt-3">
               <input type="hidden" name="typeId" value={type.id} />
               <TypeFields type={type} state={state} />
               <div className="flex flex-wrap items-center gap-3">
@@ -197,6 +212,7 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
                   <li key={r.id}>
                     <form
                       action={removeAction}
+                      onReset={keepForm(removeState)}
                       className="flex items-center gap-1 rounded-full border border-line px-3 py-1 text-sm"
                     >
                       <input type="hidden" name="requirementId" value={r.id} />
@@ -214,7 +230,11 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
               </ul>
             ) : null}
             <Saved state={removeState} />
-            <form action={roleAction} className="flex flex-wrap items-end gap-2">
+            <form
+              action={roleAction}
+              onReset={keepForm(roleState)}
+              className="flex flex-wrap items-end gap-2"
+            >
               <input type="hidden" name="typeId" value={type.id} />
               <Field
                 label="Add a post role"

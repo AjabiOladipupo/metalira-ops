@@ -5,6 +5,7 @@ import { useActionState } from "react";
 
 import { Field, SelectField } from "@/components/form";
 import { PAYMENT_TERMS, invoiceNumberPreview } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { saveInvoices } from "@/server/identity/company-actions";
 import type { Company } from "@/server/identity/company-data";
 
@@ -67,8 +68,15 @@ export function InvoicesForm({
   // Settings nests this form under its own h2.
   const RailsHeading = mode === "settings" ? "h3" : "h2";
 
+  const formKey = useFormKey(state, JSON.stringify(defaults));
   return (
-    <form key={JSON.stringify(defaults)} action={action} noValidate className="flex flex-col gap-6">
+    <form
+      key={formKey}
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-4">
         <Field
           label="Invoice email"

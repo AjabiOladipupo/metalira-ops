@@ -246,6 +246,7 @@ export function DueControl({
             Due date of {label}
           </label>
           <input
+            data-kept
             id={id}
             type="date"
             value={value ?? ""}

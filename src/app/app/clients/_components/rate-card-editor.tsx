@@ -7,6 +7,7 @@ import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { MoreFields } from "@/components/more-fields";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import type { BusinessType } from "@/lib/modules";
 import {
   DEFAULT_WHT_BPS,
@@ -139,6 +140,7 @@ function LineEditor({
   canRemove,
   businessType,
   wrong,
+  attempt,
 }: {
   index: number;
   line: RateLineInput;
@@ -148,6 +150,8 @@ function LineEditor({
   businessType: BusinessType;
   /** The last check refused something this line keeps under "More". */
   wrong: boolean;
+  /** Which press of Review said so. */
+  attempt: number;
 }) {
   const unitId = useId();
   const serviceId = useId();
@@ -172,6 +176,7 @@ function LineEditor({
             Per
           </label>
           <select
+            data-kept
             id={unitId}
             value={line.unit}
             onChange={set("unit")}
@@ -199,7 +204,11 @@ function LineEditor({
           onChange={set("otRate")}
         />
       </div>
-      <MoreFields open={wrong || moreFilled(line, businessType)} summary={moreSummary(line)}>
+      <MoreFields
+        open={wrong || moreFilled(line, businessType)}
+        attempt={wrong ? attempt : null}
+        summary={moreSummary(line)}
+      >
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
           <Field
             label="Overtime multiplier"
@@ -214,6 +223,7 @@ function LineEditor({
               Service type
             </label>
             <select
+              data-kept
               id={serviceId}
               value={line.serviceType || "services"}
               onChange={(event) => {
@@ -308,6 +318,7 @@ export function RateCardEditor({
   const [note, setNote] = useState("");
   const [step, setStep] = useState<"edit" | "review">("edit");
   const [problem, setProblem] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const parsedVersions = useMemo(() => versions.map(toVersion), [versions]);
   const parsed = useMemo(() => parseAll(lines), [lines]);
@@ -331,6 +342,7 @@ export function RateCardEditor({
   }, [parsed, parsedVersions, from, today, contract, mode]);
 
   function review() {
+    setAttempt(attempt + 1);
     if (!from) {
       setProblem("Choose the date the rates start");
       return;
@@ -383,6 +395,7 @@ export function RateCardEditor({
                 canRemove={lines.length > 1}
                 businessType={businessType}
                 wrong={problem !== null && parsed.moreWrong === index}
+                attempt={attempt}
                 onChange={(next) => setLines(lines.map((l, i) => (i === index ? next : l)))}
                 onRemove={() => setLines(lines.filter((_, i) => i !== index))}
               />
@@ -416,6 +429,7 @@ export function RateCardEditor({
       ) : (
         <form
           action={action}
+          onReset={keepForm(state)}
           aria-label={mode === "change" ? "Confirm rate change" : "Confirm rate card"}
           className="flex flex-col gap-5"
         >

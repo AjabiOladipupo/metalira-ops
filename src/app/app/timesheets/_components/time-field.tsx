@@ -33,6 +33,7 @@ export function TimeField({
         {label}
       </label>
       <input
+        data-kept
         id={id}
         name={name}
         type="text"
