@@ -166,9 +166,10 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(0);
-  await detail.getByRole("button", { name: "Remove the message" }).click();
+  await detail.getByRole("button", { name: "Remove this message" }).click();
+  await expect(detail.getByTestId("chat-report-remove-ask")).toContainText("Only the two of them");
   await detail.getByRole("button", { name: "Remove it" }).click();
-  await expect(detail).toContainText("Chika Obi removed the message for everyone", NAV);
+  await expect(detail).toContainText("Chika Obi removed a message for everyone", NAV);
   await detail.getByLabel(/Your note/).fill("Spoke to Bola");
   await detail.getByRole("button", { name: "Close with this note" }).click();
   await expect(page.getByText("No reports are waiting.").filter({ visible: true })).toBeVisible(
@@ -178,6 +179,7 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
   // Peter is told that someone looked, without a reload, and the words are gone.
   await expect(seen(phone, "chat-reported")).toHaveText("Someone has looked at your report.", NAV);
   await expect(phone.getByText(words)).toHaveCount(0);
+  await expect(seen(phone, "chat-message").first()).toContainText("Removed by your company");
 
   // He blocks the sender: neither writes, and the sender's side says no more than that.
   await seen(phone, "chat-open-people").click();
@@ -225,6 +227,15 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
   });
   expect(off.error).toBeNull();
   await expect(phone.getByText(own)).toHaveCount(0, { timeout: 10_000 });
+  // What was written before can still be reported.
+  await phone.goto("/m/chat");
+  await expect(seen(phone, "chat-off")).toBeVisible(NAV);
+  await seen(phone, "chat-report-after-off").click();
+  const after = seen(phone, "chat-report-left");
+  await after.getByLabel("Who is it about?").selectOption({ label: "Bola Adeyemi, one to one" });
+  await after.getByLabel("What is wrong?").selectOption("threat");
+  await after.getByRole("button", { name: "Send report" }).click();
+  await expect(seen(phone, "chat-report-sent")).toBeVisible(NAV);
   await db.end();
   await peter.context.close();
 });

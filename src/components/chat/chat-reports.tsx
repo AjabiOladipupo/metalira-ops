@@ -257,6 +257,47 @@ function OneReport({
                   />
                 </span>
               ) : null}
+              {!m.canRemove || report.closedAt ? null : asking === m.id ? (
+                <span className="flex flex-col gap-2 pt-1">
+                  <span className="text-sm" data-testid="chat-report-remove-ask">
+                    {report.kind === "direct" ? (
+                      <>
+                        Only the two of them are in this chat, so <bdi>{report.aboutName}</bdi> will
+                        know that <bdi>{report.reporterName}</bdi> reported it. Talk to{" "}
+                        <bdi>{report.reporterName}</bdi> first.
+                      </>
+                    ) : (
+                      <>
+                        <bdi>{report.aboutName}</bdi> sees “Removed by your company” and may guess
+                        who reported it.
+                      </>
+                    )}{" "}
+                    Everyone in the chat stops seeing the message. Its words and file stay in this
+                    report.
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    <Button
+                      className="h-11"
+                      disabled={busy}
+                      onClick={() => void act("remove", m.id)}
+                    >
+                      Remove it
+                    </Button>
+                    <Button variant="outline" className="h-11" onClick={() => setAsking(null)}>
+                      Cancel
+                    </Button>
+                  </span>
+                </span>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="mt-1 h-11 w-fit"
+                  disabled={busy}
+                  onClick={() => setAsking(m.id)}
+                >
+                  Remove this message
+                </Button>
+              )}
             </li>
           ))}
         </ol>
