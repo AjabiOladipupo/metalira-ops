@@ -169,7 +169,7 @@
     "company": "retail",
     "steps": [
       {
-        "text": "I can't check that: Payroll is switched off for Kudi Mart. An owner or admin can turn it on in Settings > Company > Modules."
+        "text": "I can't check that: Payroll is switched off for Kudi Mart. An owner or admin can turn it on in Settings > App and features > Modules."
       }
     ]
   },

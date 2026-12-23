@@ -118,10 +118,11 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   await expect(page).toHaveURL(/\/app\/people\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   const workerId = page.url().split("/").at(-1)!;
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-  await expect(page.getByTestId("current-pay")).toHaveText("₦200,000.00 a month");
   await expect(
     page.getByText("Category: This label doesn't change pay, tax, pension, leave or probation."),
   ).toBeVisible();
+  await page.getByTestId("person-tabs").getByRole("link", { name: "Pay and bank" }).click();
+  await expect(page.getByTestId("current-pay")).toHaveText("₦200,000.00 a month");
   // Bank details entered when adding wait for a second approver (slice 1.7): the worker has
   // none on file yet, and the request shows the new account masked.
   await expect(page.getByTestId("bank-account")).toHaveCount(0);
@@ -168,7 +169,7 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   const row = page.getByRole("row", { name: new RegExp(name) });
   await expect(row).toContainText("Security services");
   await expect(row).toContainText("Kola Adebayo");
-  await expect(row).toContainText("Incomplete");
+  await expect(row).toContainText("Not set: site");
   await expectNoHorizontalScroll(page);
 
   const search = page.getByRole("searchbox", { name: "Search by name or staff ID" });
@@ -222,10 +223,11 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
 
   // --- ops_manager: masked bank details, no edit controls ---------------------------------
   const opsPage = await signedInPage(browser, ops);
-  await opsPage.goto(`/app/people/${workerId}`);
+  await opsPage.goto(`/app/people/${workerId}?tab=pay`);
   await expect(opsPage.getByRole("heading", { level: 1 })).toHaveText(name);
   // Operations managers don't see bank-detail requests; bank-changes.spec.ts checks they see an
   // applied account masked.
+  await expect(opsPage.getByRole("heading", { name: "Bank details", exact: true })).toBeVisible();
   await expect(opsPage.getByTestId("bank-change")).toHaveCount(0);
   await expect(opsPage.getByRole("button", { name: "Show account number" })).toHaveCount(0);
   await expect(opsPage.getByRole("link", { name: "Edit details" })).toHaveCount(0);
@@ -246,7 +248,6 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   await expect(lmPage.getByRole("link", { name: new RegExp(name) })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(lmPage.getByRole("link", { name: "Add employee" })).toHaveCount(0);
-  await expect(lmPage.getByRole("link", { name: "Import" })).toHaveCount(0);
+  await expect(lmPage.getByTestId("add-or-invite")).toHaveCount(0);
   await lmPage.context().close();
 });

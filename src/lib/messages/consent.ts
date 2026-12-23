@@ -109,7 +109,7 @@ export const LIRA_TRANSFER_SCC_CONFIRMED = false;
 
 /**
  * The cross-border AI line (wording from the employment lawyer, 4 Dec 2026), shown in the worker
- * app notice and on Settings > Company > Lira, followed by what is never sent. Security re-review
+ * app notice and on Settings > Lira, followed by what is never sent. Security re-review
  * M-2: it names pay figures too, which Lira reads for the payroll team (owner, HR, Finance).
  * "Zero-retention" rests on every model request asking for zero-retention routing
  * (`hostRequestOptions` in src/server/lira/model.ts: `zdr: true`, `data_collection: "deny"`;

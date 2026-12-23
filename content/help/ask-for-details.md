@@ -25,7 +25,7 @@ They open the link on their phone and type the phone number your company holds f
 
 ## What you do next
 
-1. Open [Details](/app/people/details) from People. People who sent details are under **Waiting for your review**.
+1. On [People](/app/people), choose **Add or invite**, then [Ask for missing details](/app/people/details). People who sent details are under **Waiting for your review**.
 2. Check what they sent. Numbers show only their last four digits.
 3. Choose **Apply details**. Only what they gave replaces what is on file. Anything they left blank stays as it was.
 
@@ -43,6 +43,6 @@ So the person who asked, the person who applied and the person who approves are 
 
 ## Missing a bank account or RSA PIN
 
-[Details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.
+[Ask for missing details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.
 
 Only the owner, super admins and HR can ask for details, and nobody can ask for their own. If your company is paused, links can't be asked for or applied until it is back on. Lira never does this for you.

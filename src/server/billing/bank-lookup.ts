@@ -169,7 +169,7 @@ export async function loadCompanyNames(
 }
 
 export const NO_COMPANY_NAME =
-  "Add your company's legal or trading name in Settings > Company first, so the bank's name can be compared with it.";
+  "Add your company's legal or trading name in Settings > Company details first, so the bank's name can be compared with it.";
 
 /** True when a company has a legal or trading name to compare with. */
 export function hasCompanyName(expected: ExpectedNames): boolean {

@@ -83,7 +83,7 @@ test("someone paid elsewhere is left out of the run and listed by name with the 
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
-  await page.goto(`/app/people/${musa}`);
+  await page.goto(`/app/people/${musa}?tab=pay`);
   const state = page.getByTestId("pay-exclusion-state").filter({ visible: true });
   await expect(state).toContainText("Paid here in the pay cycle", { timeout: 30_000 });
   await page.getByText("Stop paying them here").filter({ visible: true }).click();
@@ -118,14 +118,14 @@ test("someone paid elsewhere is left out of the run and listed by name with the 
   await page.goto(`${page.url().split("?")[0]}?step=submit`);
   await expect(left).toContainText("Musa Ibrahim", { timeout: 30_000 });
   await expectNoHorizontalScroll(page);
-  await page.goto(`/app/people/${musa}`);
+  await page.goto(`/app/people/${musa}?tab=pay`);
   await expect(state).toContainText("Not paid here", { timeout: 30_000 });
   await expectNoHorizontalScroll(page);
 
   // A return planned for the next cycle doesn't take the choice away (12.4 review): both changes are
   // still offered, and a return can start from every cycle they're out in, the paid one included.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(`/app/people/${musa}`);
+  await page.goto(`/app/people/${musa}?tab=pay`);
   const next = shiftMonths(start, 2);
   await page.getByText("Pay them here again").filter({ visible: true }).click();
   const again = page.getByRole("form", { name: "Paid here again" });

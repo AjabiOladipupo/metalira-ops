@@ -176,7 +176,7 @@ describe("the company's industry", () => {
     expect(companyIndustryFor("other", null)).toBe("other");
   });
 
-  it("is always one Settings, Company offers", () => {
+  it("is always one Settings, App and features offers", () => {
     const ids = INDUSTRIES.map((i) => i.id as string);
     for (const industry of industries) {
       for (const current of [null, ...ids]) {
@@ -267,7 +267,7 @@ describe("what the first-day screen says", () => {
       hasClients: false,
     } as const;
     expect(describeSetupPlan(planSetup(answers))).toBe(
-      "This turns on 3 parts: Shifts, People and Payroll. Billing and Projects are left off your menu. Turn them on any time in Settings, Company, under Modules.",
+      "This turns on 3 parts: Shifts, People and Payroll. Billing and Projects are left off your menu. Turn them on any time in Settings, App and features, under Modules.",
     );
     expect(describeSetupPlan(planSetup(answers, ["billing"]), ["billing"])).toContain(
       "Projects is left off your menu. Turn it on any time",
@@ -299,7 +299,7 @@ describe("an answer never switches a part on (review L1)", () => {
   it("says a part already off stays off, and where to turn it on", () => {
     const yes = { ...base, industry: "security", hasClients: true } as const;
     expect(describeSetupPlan(planSetup(yes, [], { billing: true, projects: false }))).toContain(
-      "Projects is left off your menu. Turn it on any time in Settings, Company, under Modules.",
+      "Projects is left off your menu. Turn it on any time in Settings, App and features, under Modules.",
     );
   });
 

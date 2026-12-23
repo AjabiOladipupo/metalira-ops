@@ -191,7 +191,7 @@ test("the owner asks, finance approves, and the account shows masked after the h
     .eq("entity", "organisation_bank_accounts");
   expect(reveals).toHaveLength(1);
 
-  // --- After the hold: masked in Settings > Company and on the bank page ------------------
+  // --- After the hold: masked in Settings > Company details and on the bank page ------------------
   await endHold(owner.orgId);
   await ownerPage.goto("/app/settings/bank-account");
   const inUse = ownerPage.getByTestId("company-bank-account").filter({ hasText: "Account in use" });

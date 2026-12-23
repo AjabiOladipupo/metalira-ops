@@ -17,7 +17,7 @@ Owners and super admins can download the **company export**: a ZIP of every tabl
 
 ## A person asks for their data
 
-Workers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page and give it to them. It holds their personal numbers in full, so hand it only to them.
+Workers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.
 
 ## Close the account
 

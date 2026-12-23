@@ -111,7 +111,7 @@ test("a form on the tab left behind is stopped, keeps what was typed, and saves 
 
 test("a button's action is refused by the server, and Sign out still works", async ({ page }) => {
   test.setTimeout(90_000);
-  const { a, b } = await twoTabs(page, "/app/settings/company");
+  const { a, b } = await twoTabs(page, "/app/settings/app");
   const modes = async () => {
     const { data } = await adminClient()
       .from("organisations")

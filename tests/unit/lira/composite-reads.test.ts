@@ -879,7 +879,7 @@ describe("billing.readiness (decision 10)", () => {
     });
     expect(ok.ready).toBe(true);
     expect(ok.itemsToFix).toBe(0);
-    // Finance can't open Settings > Company, so the TIN item has no link for them.
+    // Finance can't open Settings > Company details, so the TIN item has no link for them.
     expect(ok.items.find((i) => i.key === "companyTin")?.fix).toBeNull();
 
     const noRate = fakeRegistry({

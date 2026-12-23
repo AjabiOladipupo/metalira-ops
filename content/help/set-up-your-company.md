@@ -26,11 +26,11 @@ The first time you sign in, Metalira asks a few short questions. Nothing else is
 - **Work for other organisations.** A yes answer leaves Clients and billing, and Projects, as they are. If you invoice from Metalira and have no staff to put on a rota, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.
 - **Kind of organisation.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.
 
-Nothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.
+Nothing is deleted when you change your mind. Turn any part on or off later in [Settings > App and features](/app/settings/app) under **Modules**. The questions are asked once.
 
 If you answered no and later take on a client, tick **Clients and billing** there and save. An owner or an admin can do it. If your company already has a running contract, an unpaid invoice or work waiting to be billed, the first-day screen won't accept no: choose one of the first two answers, then switch the part off in Settings, which shows you what is still waiting.
 
-To change the kind of organisation, edit **Kind of organisation** in [Settings > Company](/app/settings/company). It changes the examples and help you see first. It never switches a part on or off.
+To change the kind of organisation, edit **Kind of organisation** in [Settings > Company details](/app/settings/company). It changes the examples and help you see first. It never switches a part on or off.
 
 ## Your checklist
 
@@ -53,7 +53,7 @@ There is no example for an office or professional firm, or for other kinds, yet.
 
 ## Where the rest of the setup went
 
-The plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.
+The plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company details](/app/settings/company). Set them when you need them, for example before you send your first invoice.
 
 ## Next
 

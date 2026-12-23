@@ -33,7 +33,7 @@ import {
 
 /**
  * Metalira's own subscription (slice 9.4; docs/SUBSCRIPTION_MODEL.md, owner 12 Dec 2026: "go with
- * the subscription proposal"). Read on Settings > Subscription by owners, super admins and
+ * the subscription proposal"). Read on Settings > Your Metalira plan by owners, super admins and
  * Finance; the plan, the trial extension and Lira packs are the owner's; paying an invoice is any
  * of the three. Never through Lira (every capability `agent: false`; the database refuses the
  * Lira channel, MLSU5). The server writes with the secret key only here and in the daily job and

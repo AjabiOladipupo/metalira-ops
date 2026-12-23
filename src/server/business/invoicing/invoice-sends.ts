@@ -208,7 +208,7 @@ function recipientChanges(r: SendRecipients): CapabilityPreview["changes"] {
       label: "Copy and replies",
       after: r.ccInvoiceEmail
         ? "Your invoice email"
-        : "None: add an invoice email in Settings > Company",
+        : "None: add an invoice email in Settings > Company details",
     },
   ];
 }

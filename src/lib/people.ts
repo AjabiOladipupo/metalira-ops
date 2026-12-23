@@ -1,5 +1,6 @@
 import { isWithin } from "@/lib/dates";
 import type { Kobo } from "@/lib/money";
+import type { Say } from "@/lib/words";
 import type { Database } from "@/types/db";
 
 /**
@@ -76,7 +77,41 @@ export function isMapped(worker: {
   hasLineManager: boolean;
   siteIds: readonly string[];
 }): boolean {
-  return worker.departmentId !== null && worker.hasLineManager && worker.siteIds.length > 0;
+  return missingPlaces(worker).length === 0;
+}
+
+/** What a person still needs before they are mapped, and the mapping panel's own boxes (13.5). */
+export type MissingPlace = "department" | "site" | "manager";
+
+export function missingPlaces(worker: {
+  departmentId: string | null;
+  hasLineManager: boolean;
+  siteIds: readonly string[];
+}): MissingPlace[] {
+  return [
+    ...(worker.departmentId === null ? (["department"] as const) : []),
+    ...(worker.siteIds.length === 0 ? (["site"] as const) : []),
+    ...(worker.hasLineManager ? [] : (["manager"] as const)),
+  ];
+}
+
+export function parseMissingPlace(value: string): MissingPlace | null {
+  return value === "department" || value === "site" || value === "manager" ? value : null;
+}
+
+/** "Not set: branch, line manager", in the company's words. */
+export function notSetText(missing: readonly MissingPlace[], say: Say): string {
+  const names: Record<MissingPlace, string> = {
+    department: "department",
+    site: say("{site}"),
+    manager: "line manager",
+  };
+  return `Not set: ${missing.map((m) => names[m]).join(", ")}`;
+}
+
+/** The mapping panel on People with this person picked, at the first box still empty. */
+export function mappingHref(workerId: string, missing: readonly MissingPlace[] = []): string {
+  return `/app/people?map=${workerId}${missing[0] ? `&set=${missing[0]}` : ""}`;
 }
 
 // ---------------------------------------------------------------------------

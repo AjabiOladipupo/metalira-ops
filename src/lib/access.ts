@@ -48,7 +48,7 @@ export interface Access {
 
 /**
  * What a company has switched off (slices AP.3 and 12.0): `by` says for each area whether the
- * company did it (its own switch in Settings, Company) or Metalira support (a lock).
+ * company did it (its own switch in Settings, App and features) or Metalira support (a lock).
  */
 export interface CompanyOff {
   by: ReadonlyMap<AppArea, "company" | "support">;
@@ -301,7 +301,7 @@ export function companyOffBy(who: Access, area: GateArea): "company" | "support"
 export function areaHiddenMessage(area: GateArea, who?: Access): string {
   const by = who ? companyOffBy(who, area) : null;
   if (by === "company") {
-    return `${sectionName(area)} is switched off for your company. An owner or an admin can switch it on in Settings, Company.`;
+    return `${sectionName(area)} is switched off for your company. An owner or an admin can switch it on in Settings, App and features.`;
   }
   const label =
     area === "billing"

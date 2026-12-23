@@ -19,7 +19,7 @@ const SAVED: Record<BriefMode, string> = {
   everyone: "The morning brief is on for everyone.",
 };
 
-/** Settings > Company > Morning brief (slice ML.1): who gets it, and when. Owners only. */
+/** Settings > App and features > Morning brief (slice ML.1): who gets it, and when. Owners only. */
 export function BriefForm({
   mode,
   time,

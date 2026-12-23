@@ -8,7 +8,7 @@ roles: owner
 industries: all
 updated: 2026-12-23
 ---
-Only an owner cancels the plan. Open [Settings > Subscription](/app/settings/subscription) and find **Cancel my plan**.
+Only an owner cancels the plan. Open [Settings > Your Metalira plan](/app/settings/subscription) and find **Cancel my plan**.
 
 ## What cancelling does
 

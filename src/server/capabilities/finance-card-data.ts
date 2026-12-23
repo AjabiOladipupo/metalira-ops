@@ -290,7 +290,7 @@ const totalsPin = (t: RunTotals) =>
 /** Posting one draft: the screen's own plan (`planPost`) for the issue date, and its client. */
 /**
  * Whether the automatic payment reminders (slice 6.8) will email this client about a posted
- * invoice: the company's schedule from Settings > Billing (the defaults when never saved), unless
+ * invoice: the company's schedule from Settings > Invoice settings (the defaults when never saved), unless
  * the company has them off or the client is paused (review M2). Read as the person: invoice
  * posters (owner, super admin, Finance) read both.
  */

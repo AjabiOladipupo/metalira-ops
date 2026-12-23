@@ -38,7 +38,7 @@ export interface SiteFormValues {
 /**
  * Add a site to a client, or change a site's name, address, state and landmark. With `office`,
  * the same for one of the company's own offices (slice 6.11): no client, and Cancel goes back to
- * Settings > Company.
+ * Settings > Company details.
  */
 export function SiteDetailsForm({
   mode,

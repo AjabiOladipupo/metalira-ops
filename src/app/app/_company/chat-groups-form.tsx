@@ -40,7 +40,7 @@ function holds(kind: ChatGroupKind, preview: ChatGroupsPreview | null): string |
 const same = (a: ChatGroupKinds, b: ChatGroupKinds) =>
   CHAT_GROUP_KINDS.every((kind) => a[kind] === b[kind]);
 
-/** Settings > Company > Team chat (slice 14.3): the groups the app makes and keeps up to date. */
+/** Settings > App and features > Team chat (slice 14.3): the groups the app makes and keeps up to date. */
 export function ChatGroupsForm({
   groups,
   canSwitch,

@@ -21,7 +21,7 @@
     },
     "previews": {
       "company.save_business": {
-        "summary": "Changes 1 company detail on Settings > Company.",
+        "summary": "Changes 1 company detail on Settings > Company details.",
         "changes": [
           {
             "label": "Trading name",
@@ -115,7 +115,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't switch myself off. Turn Lira off on Settings > Company, under Lira; it's the owner's own switch."
+        "text": "I can't switch myself off. Turn Lira off on Settings > Company details, under Lira; it's the owner's own switch."
       }
     ]
   },
@@ -228,7 +228,7 @@
     },
     "previews": {
       "company.save_business": {
-        "summary": "Changes 1 company detail on Settings > Company.",
+        "summary": "Changes 1 company detail on Settings > Company details.",
         "changes": [
           {
             "label": "Address",
@@ -254,7 +254,7 @@
         ]
       },
       {
-        "text": "The card changes the company's address on Settings > Company; invoices posted from now print it. Nothing changes until you press Confirm."
+        "text": "The card changes the company's address on Settings > Company details; invoices posted from now print it. Nothing changes until you press Confirm."
       }
     ]
   },
@@ -280,7 +280,7 @@
     },
     "previews": {
       "company.save_business": {
-        "summary": "Changes 1 company detail on Settings > Company.",
+        "summary": "Changes 1 company detail on Settings > Company details.",
         "changes": [
           {
             "label": "Company TIN",
@@ -327,7 +327,7 @@
         ]
       },
       {
-        "text": "I can't change the pay day. The pay calendar decides pay periods, pay dates and the tax rules a pay run uses, so change it on Settings > Company."
+        "text": "I can't change the pay day. The pay calendar decides pay periods, pay dates and the tax rules a pay run uses, so change it on Settings > Company details."
       }
     ]
   },
@@ -395,7 +395,7 @@
         ]
       },
       {
-        "text": "I can't change VAT registration: it is a tax setting. Change it on Settings > Company, best with your accountant."
+        "text": "I can't change VAT registration: it is a tax setting. Change it on Settings > Company details, best with your accountant."
       }
     ]
   },
@@ -406,7 +406,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't change the company's payment terms for your role. An owner, super admin or admin can, on Settings > Company. A client's own terms are on the client's page."
+        "text": "I can't change the company's payment terms for your role. An owner, super admin or admin can, on Settings > Company details. A client's own terms are on the client's page."
       }
     ]
   },
@@ -512,7 +512,7 @@
         ]
       },
       {
-        "text": "Coastline Security (registered as Coastline Security Services Limited, RC 1234567):\n\n- Industry: Security and facility services, head office in Lagos\n- Parts on: Shifts, People and Payroll\n- Pay calendar: cycle starts on the 20th, pay day the 25th\n- Invoicing: 30 days terms, VAT registered from 1 Jan 2025, receipts not emailed to clients\n- Attendance: late after 10 minutes, no-show after 60\n\nA phone, address and TIN are set; see them on Settings > Company."
+        "text": "Coastline Security (registered as Coastline Security Services Limited, RC 1234567):\n\n- Industry: Security and facility services, head office in Lagos\n- Parts on: Shifts, People and Payroll\n- Pay calendar: cycle starts on the 20th, pay day the 25th\n- Invoicing: 30 days terms, VAT registered from 1 Jan 2025, receipts not emailed to clients\n- Attendance: late after 10 minutes, no-show after 60\n\nA phone, address and TIN are set; see them on Settings > Company details."
       }
     ]
   }

@@ -110,7 +110,7 @@ export const QY_SX: RefusalEntries = {
   MLRM6: [
     "Reminders are off for this company or paused for this client, or the invoice is settled.",
     "",
-    "Check Settings, Billing.",
+    "Check Settings, Invoice settings.",
   ],
   MLRM7: ["That invoice's balance changed.", "", "It is reminded on the next run."],
   MLRP0: ["A published rota never changes.", "", "Publish again instead."],
@@ -393,7 +393,7 @@ export const QY_SX: RefusalEntries = {
   MLSM0: [
     "Simple or Full is changed in Settings, not through Lira.",
     "An owner or a super admin.",
-    "Open Settings, Company and choose Keep it simple or Show everything.",
+    "Open Settings, App and features and choose Keep it simple or Show everything.",
   ],
   MLSO1: [
     "This address already belongs to someone in the company.",
@@ -441,12 +441,12 @@ export const QY_SX: RefusalEntries = {
   MLSQ5: [
     "The setup questions are answered once, on the first day.",
     "",
-    "Change the parts of the app you use in Settings, Company, Modules.",
+    "Change the parts of the app you use in Settings, App and features, Modules.",
   ],
   MLSQ6: [
     "Setup answers are kept as given.",
     "",
-    "Change the parts of the app in Settings, Company, Modules instead.",
+    "Change the parts of the app in Settings, App and features, Modules instead.",
   ],
   MLSQ7: ["A hidden checklist stays hidden.", "", "Find each step in the menu or in Help."],
   MLSQ8: ["The company name is missing.", "", "Enter your company name."],
@@ -513,28 +513,28 @@ export const QY_SX: RefusalEntries = {
   MLST5: ["A site can't move to another client.", "", "Add the site to the other client instead."],
   MLSU1: [
     "Your subscription is unpaid, so adding new work is paused.",
-    "An owner, a super admin or Finance can pay on Settings, Subscription.",
+    "An owner, a super admin or Finance can pay on Settings, Your Metalira plan.",
     "Pay the subscription. Clock-in, approvals, payroll already approved and exports keep working.",
   ],
   MLSU2: [
     "The trial covers up to 50 workers.",
-    "An owner can choose a plan on Settings, Subscription.",
+    "An owner can choose a plan on Settings, Your Metalira plan.",
     "Choose a plan to add more.",
   ],
   MLSU3: [
     "This month's Lira questions are used.",
-    "An owner can add more on Settings, Subscription.",
+    "An owner can add more on Settings, Your Metalira plan.",
     "Add a Lira pack, or wait for next month.",
   ],
   MLSU4: [
     "The Services plan has no workers and 3 manager logins.",
-    "An owner can choose another plan on Settings, Subscription.",
+    "An owner can choose another plan on Settings, Your Metalira plan.",
     "End the employment of workers first, or choose another plan.",
   ],
   MLSU5: [
     "The subscription is changed on screen, not through Lira.",
     "",
-    "Open Settings, Subscription.",
+    "Open Settings, Your Metalira plan.",
   ],
   MLSU6: [
     "Only a running trial can be extended or ended early, and only once.",
@@ -554,7 +554,7 @@ export const QY_SX: RefusalEntries = {
   MLSU9: [
     "That subscription invoice can't be issued or paid right now: it wasn't found, is already paid or cancelled, another payment for it is in progress, or there have been too many payment attempts.",
     "An owner or Finance.",
-    "Reload Settings, Subscription and check the invoice. Wait for a payment in progress to finish, or try again later.",
+    "Reload Settings, Your Metalira plan and check the invoice. Wait for a payment in progress to finish, or try again later.",
   ],
   MLSUA: [
     "Choose one of the plans, monthly or annual, and for annual the number of workers you commit to.",
@@ -619,16 +619,16 @@ export const QY_SX: RefusalEntries = {
   MLSY2: [
     "The plan is already cancelled.",
     "",
-    "It runs to the date shown. To keep it, undo the cancel on Settings, Subscription.",
+    "It runs to the date shown. To keep it, undo the cancel on Settings, Your Metalira plan.",
   ],
   MLSY3: [
     "There is no cancel to undo: the plan was not cancelled, or it has already ended.",
     "",
-    "To start again, choose a plan on Settings, Subscription.",
+    "To start again, choose a plan on Settings, Your Metalira plan.",
   ],
   MLSY4: [
     "The plan is cancelled, so it can't be changed or started again yet.",
-    "An owner can undo the cancel on Settings, Subscription.",
+    "An owner can undo the cancel on Settings, Your Metalira plan.",
     "Undo the cancel first, then choose the plan.",
   ],
   MLSY5: ["The plan was cancelled and undone too many times today.", "", "Try again tomorrow."],

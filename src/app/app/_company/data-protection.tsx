@@ -61,7 +61,7 @@ function AcceptForm({ version }: { version: string }) {
 }
 
 /**
- * Settings > Company > Data protection (slice 9.3): the customer DPA, its version and status, the
+ * Settings > Company details > Data protection (slice 9.3): the customer DPA, its version and status, the
  * company's acceptances, and (owners, once the lawyer's approval is on) the accept form. While the
  * approval is off nothing can be accepted and nothing blocks.
  */

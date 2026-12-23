@@ -1,5 +1,5 @@
 /**
- * Security re-review M-1 (PE.1, 4 Dec 2026): the worker app notice and Settings > Company > Lira
+ * Security re-review M-1 (PE.1, 4 Dec 2026): the worker app notice and Settings > Lira
  * say names and work details go to the AI processor "under strict zero-retention data protection
  * terms". That rests on every model request asking OpenRouter to route only to upstream providers
  * that keep nothing and don't train (`zdr: true`, `data_collection: "deny"`). This pins the

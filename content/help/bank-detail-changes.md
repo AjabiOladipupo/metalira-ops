@@ -15,7 +15,7 @@ If one person could change where pay or client payments go, one mistake or one b
 
 ## A worker's bank details
 
-1. On the employee's page, choose **Change bank details** and say why (for example "Moved to GTBank, letter on file").
+1. On the employee's page, in **Pay and bank**, choose **Change bank details** and say why (for example "Moved to GTBank, letter on file").
 2. A second person (an owner, super admin, HR or Finance user) opens [Bank-detail approvals](/app/people/approvals), checks the new account against the employee's own letter or statement, and approves it.
 3. The change waits 72 hours before it is used. In that time anyone allowed can **stop** it if the employee didn't ask for it.
 

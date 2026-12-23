@@ -79,7 +79,7 @@ test("Settings > Leavers and ending employment with preset A's notice", async ({
   );
   await noSideScroll(page);
 
-  await page.goto(`/app/people/${ids[0]}`);
+  await page.goto(`/app/people/${ids[0]}?tab=more`);
   const form = page.getByRole("form", { name: "End employment" });
   await expect(form).toContainText("preset A gives notice of 1 week, 5 days");
   await form.getByLabel("Why they leave").selectOption("end_of_season");

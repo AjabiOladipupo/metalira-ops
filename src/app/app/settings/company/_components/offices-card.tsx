@@ -15,7 +15,7 @@ function OfficeStatus({ office }: { office: SiteRow }) {
 }
 
 /**
- * Settings > Company > Head office (slice 6.11): the company's own offices, where staff who don't
+ * Settings > Company details > Head office (slice 6.11): the company's own offices, where staff who don't
  * work at a client's site are mapped. Each opens its page to set the address, geofence and
  * checkpoints; "Add {a branch office}" adds another. People mapped here are overhead.
  */

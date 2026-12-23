@@ -22,7 +22,7 @@ const SAVED: Record<ChatMode, string> = {
   everyone: "Team chat is on for everyone.",
 };
 
-/** Settings > Company > Team chat (slice 14.0): off, managers only or everyone. Owners only. */
+/** Settings > App and features > Team chat (slice 14.0): off, managers only or everyone. Owners only. */
 export function ChatForm({
   mode,
   canSwitch,

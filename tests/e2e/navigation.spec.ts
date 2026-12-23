@@ -140,10 +140,15 @@ ownerTest.describe("manager app", () => {
     await expectNoHorizontalScroll(page);
   });
 
-  ownerTest("People has Invite next to Import, going to worker invites", async ({ page }) => {
+  ownerTest("Add or invite has every way in, and goes to worker invites", async ({ page }) => {
     await page.goto("/app/people");
-    const invite = page.getByRole("link", { name: "Invite", exact: true });
-    await expect(page.getByRole("link", { name: "Import", exact: true })).toBeVisible();
+    const menu = page.getByRole("menu");
+    await expect(async () => {
+      await page.getByTestId("add-or-invite").click({ timeout: 2_000 });
+      await expect(menu).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+    const invite = menu.getByRole("menuitem", { name: /^Invite to the worker app/ });
+    await expect(menu.getByRole("menuitem", { name: /^Import a list/ })).toBeVisible();
     await expect(invite).toHaveAttribute("href", "/app/people/invites");
     await invite.click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Worker invites");

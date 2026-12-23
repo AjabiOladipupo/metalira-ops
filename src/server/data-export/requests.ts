@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createElement } from "react";
 import { z } from "zod";
 
+import { personHref } from "@/lib/person-tabs";
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { emailAppUrl } from "@/server/email/config";
@@ -230,7 +231,7 @@ export async function emailDataRequest(requestId: string): Promise<number> {
             organisationName: emailDisplayName(org?.name ?? null),
             employee,
             askedOn: formatDate(lagosToday(new Date(request.requested_at))),
-            employeeUrl: `${appUrl}/app/people/${request.worker_id}#data-request`,
+            employeeUrl: `${appUrl}${personHref(request.worker_id, "data-request")}`,
             appUrl,
           }),
           tags: [{ name: "type", value: "data_request" }],

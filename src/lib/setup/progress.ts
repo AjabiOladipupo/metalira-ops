@@ -113,7 +113,7 @@ export function progressLink(
 
 /** What a step says when its screen is one Simple mode hides, so "next" is never a dead end. */
 export const NOTE_HIDDEN_CAN_SWITCH =
-  "This step is in a screen your company keeps hidden in Simple mode. Switch to Show everything in Settings > Company to use it.";
+  "This step is in a screen your company keeps hidden in Simple mode. Switch to Show everything in Settings > App and features to use it.";
 export const NOTE_HIDDEN_ASK_OWNER =
   "This step is in a screen your company keeps hidden in Simple mode. Ask an owner.";
 

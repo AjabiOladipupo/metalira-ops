@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { personHref } from "@/lib/person-tabs";
 import { canSeeArea, companyOffParts, hasAnyPack, isOwner } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import {
@@ -217,7 +218,7 @@ async function DataSettings() {
                     <span className="text-fg-muted">
                       Asked {formatDate(lagosToday(new Date(r.requestedAt)))}
                     </span>
-                    <Link href={`/app/people/${r.workerId}#data-request`} className="text-signal">
+                    <Link href={personHref(r.workerId, "data-request")} className="text-signal">
                       Open their page
                     </Link>
                   </span>

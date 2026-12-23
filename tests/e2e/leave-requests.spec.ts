@@ -92,10 +92,15 @@ test("a worker asks for 3 days; line manager then HR approve; the balance drops 
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile-390", "One run covers both widths.");
   test.setTimeout(240_000);
-  const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+    new Date(),
+  );
   const start = nextMonday(lagosToday);
   const end = plus(start, 2);
-  test.skip(end.slice(0, 4) !== lagosToday.slice(0, 4), "Leave across the new year is two requests.");
+  test.skip(
+    end.slice(0, 4) !== lagosToday.slice(0, 4),
+    "Leave across the new year is two requests.",
+  );
   const s = await setup();
 
   // The worker, on the phone.

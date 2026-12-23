@@ -88,17 +88,17 @@ export const CC_DX: RefusalEntries = {
   MLCH0: [
     "Team chat is used and switched on screen, not through Lira.",
     "",
-    "Do it on screen. The switch is in Settings, Company.",
+    "Do it on screen. The switch is in Settings, App and features.",
   ],
   MLCH1: [
     "Team chat is off for you.",
     "An owner of your company.",
-    "Ask an owner to turn it on in Settings, Company.",
+    "Ask an owner to turn it on in Settings, App and features.",
   ],
   MLCH2: [
     "Team chat isn't on the Services plan.",
     "",
-    "Choose another plan in Settings, Subscription first.",
+    "Choose another plan in Settings, Your Metalira plan first.",
   ],
   MLCH3: [
     "You can't message this person.",

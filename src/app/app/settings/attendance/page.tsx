@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
+import { personHref } from "@/lib/person-tabs";
 import { hasAnyPack } from "@/lib/access";
 import {
   ATTENDANCE_LABELS,
@@ -189,7 +190,7 @@ async function OffToday({ ctx }: { ctx: PeoplePageContext }) {
         >
           {people.map((p) => (
             <li key={p.id}>
-              <Link href={`/app/people/${p.id}#attendance`}>
+              <Link href={personHref(p.id, "attendance")}>
                 {p.first_name} {p.last_name}
               </Link>{" "}
               <span className="text-fg-muted">{p.staff_id}</span>

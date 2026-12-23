@@ -1,5 +1,5 @@
 /**
- * Slice 9.4: Settings > Subscription without payment keys (the e2e server has none), at 390px and
+ * Slice 9.4: Settings > Your Metalira plan without payment keys (the e2e server has none), at 390px and
  * 1440px.
  * - An owner sees the trial, the four plans with prices before VAT, "Payments not connected yet",
  *   chooses Operations for after the trial, and no horizontal scroll. Nothing reaches a provider.
@@ -40,7 +40,9 @@ test.describe("subscription", () => {
     await expect(page).toHaveURL(/\/app/, NAV);
 
     await page.goto("/app/settings/subscription");
-    await expect(page.getByRole("heading", { name: "Subscription", level: 1 })).toBeVisible(NAV);
+    await expect(page.getByRole("heading", { name: "Your Metalira plan", level: 1 })).toBeVisible(
+      NAV,
+    );
     await expect(page.getByTestId("payments-not-connected")).toContainText(
       "Payments not connected yet",
     );

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { adminClient, pgClient } from "../rls/helpers/supabase";
 import {
@@ -26,6 +26,14 @@ async function expectNoHorizontalScroll(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** Slice 13.6: one checklist is open at a time, the setup one first; this opens the one under test. */
+async function openCard(card: Locator) {
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  const details = card.locator("details");
+  if ((await details.getAttribute("open")) === null) await card.locator("summary").click();
+  await expect(details).toHaveAttribute("open");
 }
 
 /** The first-day answers a company would have given: sends invoices and runs payroll. */
@@ -111,6 +119,8 @@ test("a company with a client and no invoice sees Get ready to bill, which ticks
     timeout: 30_000,
   });
 
+  await openCard(card);
+
   // VAT and numbering are ticked from the start; the account and the invoice are not.
   await expect(card.getByTestId("bill-item-vat")).toHaveAttribute("data-done", "true");
   await expect(card.getByTestId("bill-item-numbering")).toHaveAttribute("data-done", "true");
@@ -139,6 +149,7 @@ test("a company with a client and no invoice sees Get ready to bill, which ticks
     .eq("id", owner.orgId);
   expect(error).toBeNull();
   await page.reload();
+  await openCard(page.getByTestId("bill-checklist"));
   await expect(
     page.getByTestId("bill-checklist").getByRole("link", { name: "Open Draft your first invoice" }),
   ).toHaveAttribute("href", "/app/invoices");
@@ -181,6 +192,7 @@ test("a company near pay day sees Get ready for payroll, with the people who are
   await expect(card.getByRole("heading", { name: "Get ready for payroll" })).toBeVisible({
     timeout: 30_000,
   });
+  await openCard(card);
   await expect(card.getByTestId("payroll-item-pay_day")).toHaveAttribute("data-done", "true");
   await expect(card.getByTestId("payroll-item-pay_day-note")).toHaveText(/^Pay cycle 20th to 19th/);
 
@@ -196,7 +208,7 @@ test("a company near pay day sees Get ready for payroll, with the people who are
       .getByTestId("payroll-item-pay_rates")
       .getByRole("link", { name: /Musa Ibrahim/ })
       .first(),
-  ).toHaveAttribute("href", /^\/app\/people\/[0-9a-f-]{36}#pay$/);
+  ).toHaveAttribute("href", /^\/app\/people\/[0-9a-f-]{36}\?tab=pay#pay$/);
   await expect(card.getByTestId("payroll-item-bank_details")).toContainText("Musa Ibrahim");
   await expect(card.getByTestId("payroll-item-bank_details")).toContainText(/last safe day/i);
   // The RSA PIN step is shown but advisory: not counted in "N of M done".

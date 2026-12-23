@@ -582,14 +582,14 @@ describe("Get ready for payroll: links to the person and the last safe day (slic
 
   it("opens each person at the section that fixes the gap", () => {
     expect(item("pay_rates").people).toEqual({
-      links: [{ label: "Ada Obi", href: "/app/people/w-1#pay" }],
+      links: [{ label: "Ada Obi", href: "/app/people/w-1?tab=pay#pay" }],
       more: 0,
     });
     expect(item("bank_details").people).toEqual({
       links: [
-        { label: "Bola Musa", href: "/app/people/w-2#bank" },
-        { label: "Chi Eze", href: "/app/people/w-3#bank" },
-        { label: "Dayo Ade", href: "/app/people/w-4#bank" },
+        { label: "Bola Musa", href: "/app/people/w-2?tab=pay#bank" },
+        { label: "Chi Eze", href: "/app/people/w-3?tab=pay#bank" },
+        { label: "Dayo Ade", href: "/app/people/w-4?tab=pay#bank" },
       ],
       more: 1,
     });

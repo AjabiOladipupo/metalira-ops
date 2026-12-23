@@ -72,7 +72,7 @@ export const saveSetupAnswersSpec = {
             : "Your company already has work or money waiting in Clients and billing.";
         throw new MutationError(
           "invalid",
-          `${why} Choose one of the first two answers for now. You can switch it off later in Settings, Company, under Modules.`,
+          `${why} Choose one of the first two answers for now. You can switch it off later in Settings, App and features, under Modules.`,
           { clients: "Choose one of the first two answers for now." },
         );
       }

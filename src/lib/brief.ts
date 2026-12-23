@@ -406,7 +406,7 @@ export function briefOffText(state: Exclude<BriefState["state"], "on">): string 
     case "held":
       return "The morning brief is paused while the company's account is on hold.";
     default:
-      return "The morning brief is off. An owner turns it on in Settings, Company.";
+      return "The morning brief is off. An owner turns it on in Settings, App and features.";
   }
 }
 

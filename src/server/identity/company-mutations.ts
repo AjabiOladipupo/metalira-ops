@@ -276,7 +276,7 @@ export const waitingBeforeSwitchOffSpec = {
 } satisfies MutationSpec<typeof noInput, BillingWaiting>;
 
 /**
- * Settings > Company > Modules (slice 12.0): Clients and billing, and Projects, through
+ * Settings > App and features > Modules (slice 12.0): Clients and billing, and Projects, through
  * set_company_sections (owner or admin, audited as company.sections_changed). The database refuses
  * turning billing off while contracts are active or invoices unpaid (MLSW1) and a switch Metalira
  * support locked (MLMO5); its sentences are written for the person.
@@ -365,7 +365,7 @@ export interface ModulesResult {
 }
 
 /**
- * Settings > Company > Modules (slice 3.0): the three switches, through set_company_modules
+ * Settings > App and features > Modules (slice 3.0): the three switches, through set_company_modules
  * (owner or admin, audited as company.modules_changed; the database repeats every check).
  * Turning a part off needs the confirm step (`confirmed=yes`); nothing is deleted either way.
  */

@@ -772,6 +772,15 @@ export const EXTRA_PAGES: readonly {
     areas: ["settings", "billing"],
   },
   { href: "/app/settings/company", roles: ["owner", "super_admin", "admin"] },
+  // Slice 13.6: the pages split out of Company, for the same people. The late and no-show minutes
+  // go with Shifts, as they did there.
+  { href: "/app/settings/app", roles: ["owner", "super_admin", "admin"] },
+  { href: "/app/settings/lira", roles: ["owner", "super_admin", "admin"] },
+  {
+    href: "/app/settings/attendance-rules",
+    roles: ["owner", "super_admin", "admin"],
+    module: "shifts",
+  },
   // Slice 9.2: the company's full export (owner and super admin), people's data requests (also
   // HR) and closing the account (owners). The page shows each part only to its roles.
   { href: "/app/settings/data", roles: ["owner", "super_admin", "hr"], areas: ["settings"] },
@@ -794,7 +803,7 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
   },
   // Slice 6.11: the company's own offices (Head office and branches), edited by the roles that
-  // edit sites. Listed on Settings > Company.
+  // edit sites. Listed on Settings > Company details.
   // Slice HO.2: HR opens the offices for their Posts section (the rest stays read-only to HR).
   { href: "/app/settings/offices", roles: ["owner", "super_admin", "admin", "ops_manager", "hr"] },
   { href: "/app/settings/offices/new", roles: ["owner", "super_admin", "admin", "ops_manager"] },

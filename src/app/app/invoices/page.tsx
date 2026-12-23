@@ -28,14 +28,14 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { listCreditNotes } from "@/server/business/collections/credit-notes-data";
 import { loadClientNames, loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { organisationToday } from "@/server/business/contracts-data";
-import { isServicesCompany } from "@/server/business/invoicing/deposits-data";
-import { INVOICE_DRAFTERS, INVOICE_READERS } from "@/server/business/invoicing/invoices";
+import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
 import {
   INVOICE_FILTERS,
   invoiceStatus,
   listInvoices,
   type InvoiceFilter,
 } from "@/server/business/invoicing/invoices-data";
+import { loadNewInvoiceRoutes } from "@/server/business/invoicing/new-invoice";
 import { loadMoneyIn } from "@/server/business/money-in-dashboard";
 import { billingTabs } from "@/lib/nav";
 import { getActiveCompany } from "@/server/identity/company-data";
@@ -45,6 +45,7 @@ import { canOpenPages } from "../_shell/can-open";
 import { BusinessChain } from "../_shell/business-chain";
 import { RouteGate } from "../_shell/slots";
 import { InvoiceExportButton } from "./_components/invoice-export";
+import { NewInvoiceMenu } from "./_components/new-invoice-menu";
 import { StatusChip } from "./_components/status-chip";
 
 export const metadata: Metadata = { title: "Invoices" };
@@ -154,9 +155,14 @@ async function InvoicesPage({
     ? await listCreditNotes(supabase, organisationId, { limit: 20 })
     : [];
   const drafted = Number(one(query.drafted));
-  // FP.5: deposit invoices are for services companies, drafted by invoice drafters.
-  const canDeposit =
-    hasAnyPack(access, INVOICE_DRAFTERS) && (await isServicesCompany(supabase, organisationId));
+  const newInvoice = company
+    ? await loadNewInvoiceRoutes(supabase, organisationId, {
+        access,
+        modules: company.modules,
+        appMode: company.appMode,
+        today,
+      })
+    : [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -177,22 +183,14 @@ async function InvoicesPage({
             : "Drafts stay editable until you post them. A posted invoice has its number and never changes."
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canDeposit ? (
-              <Link
-                href="/app/invoices/new-deposit"
-                className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
-              >
-                New deposit invoice
-              </Link>
-            ) : null}
-            <Link
-              href="/app/unbilled"
-              className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
-            >
-              Draft from work ready to bill
-            </Link>
-          </div>
+          newInvoice.length > 0 ? (
+            <NewInvoiceMenu routes={newInvoice} />
+          ) : opens["/app/unbilled"] && !tabs ? (
+            // Reads invoices but doesn't draft them: the way to the queue stays.
+            <Button asChild variant="outline" className="h-11 rounded-lg px-4">
+              <Link href="/app/unbilled">See Ready to bill</Link>
+            </Button>
+          ) : null
         }
       />
 

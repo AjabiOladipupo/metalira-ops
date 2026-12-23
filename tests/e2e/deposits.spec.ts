@@ -92,7 +92,9 @@ test("a deposit is billed, posted and deducted on the final invoice at 390px", a
 
   // The deposit: 50% of the contract sum, VAT on it now.
   await page.goto("/app/invoices");
-  await page.getByRole("link", { name: "New deposit invoice" }).click();
+  // Slice 13.6: one "New invoice" button over every way to make one.
+  await page.getByTestId("new-invoice").click();
+  await page.getByRole("menuitem", { name: /^Deposit invoice/ }).click();
   const form = page.getByRole("form", { name: "New deposit invoice" });
   await expect(form).toBeVisible(NAV);
   await form.getByLabel("Contract", { exact: true }).selectOption(seed.coastline.contractId);

@@ -73,14 +73,16 @@ test("a role that hides Leave sees its own team's leave on a person's page, and 
 
   await signInViaUi(page, desk.email, desk.password);
   await expect(page).toHaveURL(/\/app/, NAV);
-  await page.goto(`/app/people/${mine}`);
-  const file = page.getByRole("region", { name: "HR file" }).filter({ visible: true });
-  await expect(file.getByTestId("hr-file-leave")).toBeVisible(NAV);
-  await page.goto(`/app/people/${other}`);
+  await page.goto(`/app/people/${mine}?tab=time`);
+  await expect(seen(page, "hr-file-leave")).toBeVisible(NAV);
+  await page.goto(`/app/people/${other}?tab=time`);
   await expect(page.getByRole("heading", { name: /Chidi/ }).first()).toBeVisible(NAV);
-  await expect(file).toBeVisible(NAV);
+  await expect(seen(page, "person-tab-time")).toBeVisible(NAV);
   await page.waitForLoadState("networkidle");
-  await expect(file.getByTestId("hr-file-leave")).toHaveCount(0);
+  await expect(page.getByTestId("hr-file-leave")).toHaveCount(0);
+  await page.goto(`/app/people/${other}?tab=more`);
+  await expect(page.getByRole("region", { name: "HR file" })).toBeVisible(NAV);
+  await expect(page.getByTestId("hr-file-leave")).toHaveCount(0);
 
   const context = await browser.newContext({ baseURL, viewport: page.viewportSize() ?? undefined });
   try {

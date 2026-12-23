@@ -39,7 +39,7 @@ import {
   SmallBusinessDeclarationForm,
 } from "./_components/billing-forms";
 
-export const metadata: Metadata = { title: "Billing settings" };
+export const metadata: Metadata = { title: "Invoice settings" };
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -103,7 +103,7 @@ async function BillingSettingsPage({
       <PageHeader
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
-        title="Billing"
+        title="Invoice settings"
         description={`${v ? `VAT ${formatVatRate(v.rateBps)} from ${formatDate(v.effectiveFrom)}.` : "No VAT rate in force today."} An invoice uses the rate in force on its issue date; a change is a new version from tomorrow or later.`}
       />
       <SoloBankChangeBanner organisationId={organisationId} />
@@ -163,7 +163,7 @@ async function BillingSettingsPage({
                     : "Not VAT registered. Invoices show no VAT line and no exemption wording until the small-business conditions are confirmed below."}{" "}
             {hasAnyPack(access, ["owner", "super_admin", "admin"]) ? (
               <Link href="/app/settings/company" className="text-signal">
-                Change in company settings
+                Change in company details
               </Link>
             ) : null}
           </p>
@@ -326,8 +326,8 @@ async function BillingSettingsPage({
           {s.numbering[0]?.started
             ? "Invoice numbers have started, so the first number is kept as it is."
             : hasAnyPack(access, ["owner", "super_admin", "admin"])
-              ? "Set where invoice numbers start in company settings, until the first invoice is posted."
-              : "Where invoice numbers start is set in company settings, until the first invoice is posted."}
+              ? "Set where invoice numbers start in company details, until the first invoice is posted."
+              : "Where invoice numbers start is set in company details, until the first invoice is posted."}
         </p>
       </section>
 
@@ -365,7 +365,7 @@ async function BillingSettingsPage({
 
       {s.tin === null ? (
         <p className="m-0 rounded-lg border border-signal px-3 py-2.5 text-sm" data-testid="no-tin">
-          Add your company&apos;s TIN in company settings. Every invoice must show it, and invoices
+          Add your company&apos;s TIN in company details. Every invoice must show it, and invoices
           can&apos;t be posted without it.
         </p>
       ) : null}

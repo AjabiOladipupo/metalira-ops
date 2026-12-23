@@ -45,7 +45,7 @@ import {
   type PlanOption,
 } from "./_components/subscription-forms";
 
-export const metadata: Metadata = { title: "Subscription" };
+export const metadata: Metadata = { title: "Your Metalira plan" };
 
 const STATUS_WORDS: Record<string, string> = {
   trialing: "Trial",
@@ -167,7 +167,7 @@ async function SubscriptionPage({
         <PageHeader
           back={{ href: "/app/settings", label: "Settings" }}
           eyebrow="Settings"
-          title="Subscription"
+          title="Your Metalira plan"
         />
         <p className="m-0 text-sm">No subscription is set up for this company yet.</p>
       </>
@@ -213,7 +213,7 @@ async function SubscriptionPage({
       <PageHeader
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
-        title="Subscription"
+        title="Your Metalira plan"
         description={`${sub.status === "trialing" ? `Trial of the Complete plan until ${formatDate(trialLastDay)}` : `${planName(sub.planCode)} plan, ${sub.cycle}`}. Prices are before VAT${vat ? "; VAT is added at the rate in force on the invoice date" : "; Metalira doesn't charge VAT yet"}.`}
       />
 
@@ -488,7 +488,7 @@ async function SubscriptionPage({
               {" "}
               See also{" "}
               <Link href="/app/settings/billing" className="text-signal">
-                Billing
+                Invoice settings
               </Link>{" "}
               for your own invoices to clients.
             </>

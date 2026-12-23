@@ -180,7 +180,7 @@ test("owner invites HR, who accepts and approves the owner's bank change", async
   await expect(hrPage).toHaveURL(/\/no-access$/);
 
   // --- The owner raises a bank change; HR approves it ---------------------------------------
-  await ownerPage.goto(`/app/people/${workerId}`);
+  await ownerPage.goto(`/app/people/${workerId}?tab=pay`);
   const form = ownerPage.getByRole("form", { name: "Change bank details" });
   await enterBankAccount(form, {
     search: "gtb",

@@ -20,7 +20,7 @@ Owners, super admins, admins and operations managers add and change clients and 
 1. On the client's page, choose **Add contract**. It is saved as a draft.
 2. Add the **rate card**: what the client pays per shift, hour, visit, month or job, without VAT.
 3. Add the **headcount**: each post the client wants staffed, where, which role, which days and hours, and how many people.
-4. Choose **Activate contract**. The page lists anything still missing, such as a billing contact. Activation turns the headcount into posts, ready for the rota.
+4. The draft shows what is still missing, one thing at a time, with a button to it. When nothing is left, choose **Activate contract**. The page lists anything still missing, such as a billing contact. Activation turns the headcount into posts, ready for the rota.
 
 Nothing is billed until the contract is active.
 

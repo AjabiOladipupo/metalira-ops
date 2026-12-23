@@ -2,7 +2,7 @@
  * Slice 11.12 (Phase 11 R17): before a pay rule is saved, the screen says what it would have cost
  * on the last released payroll. A company with no released run is told so plainly.
  * - Settings > Payroll rules > Public holiday pay: the preview shows the line, then the rate saves.
- * - Settings > Company > Attendance: two presses (preview the effect, then save changes); the
+ * - Settings > Attendance: two presses (preview the effect, then save changes); the
  *   minutes stay saved after a reload.
  * - An admin (who can't see pay) changes attendance minutes and sees no cost figure, only the
  *   sentence about who to ask.
@@ -64,8 +64,8 @@ test("attendance minutes: preview the effect, then save", async ({ page }) => {
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
-  await page.goto("/app/settings/company");
-  const section = page.getByRole("region", { name: "Attendance" });
+  await page.goto("/app/settings/attendance-rules");
+  const section = page.getByRole("region", { name: "Late and no-show" });
   await section.getByLabel("Late after (minutes)").fill("5");
   await section.getByRole("button", { name: "Preview the effect" }).click();
   await expect(section.getByTestId("attendance-effect")).toContainText(
@@ -77,12 +77,12 @@ test("attendance minutes: preview the effect, then save", async ({ page }) => {
 
   await page.reload();
   await expect(
-    page.getByRole("region", { name: "Attendance" }).getByLabel("Late after (minutes)"),
+    page.getByRole("region", { name: "Late and no-show" }).getByLabel("Late after (minutes)"),
   ).toHaveValue("5");
 
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(
-    page.getByRole("region", { name: "Attendance" }).getByLabel("Late after (minutes)"),
+    page.getByRole("region", { name: "Late and no-show" }).getByLabel("Late after (minutes)"),
   ).toBeVisible();
   await expectNoHorizontalScroll(page);
 });
@@ -97,8 +97,8 @@ test("an admin previews attendance minutes and is told who to ask for the cost",
   await signInViaUi(page, admin.email, admin.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
-  await page.goto("/app/settings/company");
-  const section = page.getByRole("region", { name: "Attendance" });
+  await page.goto("/app/settings/attendance-rules");
+  const section = page.getByRole("region", { name: "Late and no-show" });
   await section.getByLabel("No-show after (minutes)").fill("90");
   await section.getByRole("button", { name: "Preview the effect" }).click();
   await expect(section.getByTestId("attendance-effect")).toContainText(

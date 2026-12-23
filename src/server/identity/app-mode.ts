@@ -9,7 +9,7 @@ import { MutationError, type MutationSpec } from "./mutate";
 
 /**
  * Slice 11.8: Simple or Full (docs/PHASE_11.md "11.8"; migration 20261222110000_simple_mode.sql).
- * An owner or a super admin changes it in Settings, Company, next to Project tools (audited as
+ * An owner or a super admin changes it in Settings, App and features, next to Project tools (audited as
  * company.app_mode_changed). It hides screens from the menu, Home, Settings and Lira's links and
  * never changes a rule, a check or a permission; nothing is deleted. Never through Lira (MLSM0).
  */

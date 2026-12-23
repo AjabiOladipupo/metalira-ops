@@ -17,7 +17,7 @@ import type { Database } from "@/types/db";
 import { loadInvoicedLast12Months, loadLatestDeclaration } from "./small-business-data";
 
 /**
- * Reads for Settings > Billing (slice 6.0), under RLS as the signed-in member (owner, admin and
+ * Reads for Settings > Invoice settings (slice 6.0), under RLS as the signed-in member (owner, admin and
  * finance read vat_rates, billing_sequences and billing_settings; everyone else gets no rows).
  * The "Add a version" preview calls the same SQL function as the write with `p_dry_run`, so the
  * preview and the change can't disagree.
@@ -79,7 +79,7 @@ export const DEFAULT_REMINDERS: BillingSettingsView["reminders"] = {
   cap: 6,
 };
 
-/** Everything Settings > Billing shows. */
+/** Everything Settings > Invoice settings shows. */
 export async function loadBillingSettings(
   supabase: Client,
   organisationId: string,

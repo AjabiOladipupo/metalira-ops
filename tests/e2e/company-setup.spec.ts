@@ -211,7 +211,7 @@ test("company settings reuse the setup forms and save in place", async ({ page }
   await page.goto("/app/settings");
   await page.getByRole("link", { name: /Company/ }).click();
   await expect(page).toHaveURL(/\/app\/settings\/company$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Company");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Company details");
   await expect(visible(page, "company-code")).toHaveText(/^[2-9A-HJKMNP-Z]{6}$/);
   await expectNoHorizontalScroll(page);
 

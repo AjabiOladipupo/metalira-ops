@@ -15,7 +15,7 @@ This is one worked example, not something Metalira sets up for you. Every name b
 1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Sagamu plant**.
 2. On its page set the **Geofence**, the area clock-in is checked against. **Draw an outline** suits a large compound.
 
-To say plant everywhere, open [Settings > Company](/app/settings/company) and find **Words**.
+To say plant everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.
 
 ## 2. Who you need there
 
@@ -32,7 +32,7 @@ If the line runs at weekends, read [Let the rota decide working days for pay](/a
 
 1. Add **Production** and **Accounts** in [Departments](/app/settings/departments), then **Packing** with **Sits under** set to Production.
 2. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.
-3. On [People](/app/people) tick everyone at the plant and choose **Map to a site** (or your own word). It starts the next day.
+3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the plant and choose **Map to a site** (or your own word). It starts the next day.
 
 **People who don't clock in:** in [Settings > Who clocks in](/app/settings/attendance) find Accounts, open **Change** and choose **Doesn't clock in**. It is for monthly paid people only. See [Choose who clocks in](/app/help/who-clocks-in).
 
@@ -44,7 +44,7 @@ If the line runs at weekends, read [Let the rota decide working days for pay](/a
 2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.
 3. They clock in at the plant, and it shows on [Live attendance](/app/attendance).
 
-Stock and materials are in [Stores](/app/stores). A new company's menu leaves it out: choose **Show everything** in [Settings > Company](/app/settings/company) to see it.
+Stock and materials are in [Stores](/app/stores). A new company's menu leaves it out: choose **Show everything** in [Settings > App and features](/app/settings/app) to see it.
 
 ## 5. A draft pay run
 
