@@ -251,8 +251,8 @@ export interface PayrollTeam {
   preparerMakesFile: boolean;
   /**
    * Everyone who could release a run could also record workers' tax records, and whoever did so
-   * this year for someone in the run can neither approve nor release it (review M1). True only
-   * while the team is ready: a Finance person who doesn't prepare payroll avoids it.
+   * for someone in the run, this year or since an approved run last used the rent, can neither
+   * approve nor release it (review M1). True only while the team is ready: a Finance person who doesn't prepare payroll avoids it.
    */
   approverKeepsOffTax: boolean;
 }

@@ -3,7 +3,8 @@
  * "Rent and the second person", migration 20270109118000), through the app's own steps.
  * - The year of the run's pay date or later, on rules that ask for proof of rent and on rules that
  *   don't (where the rent changes the tax).
- * - Late December: set after December's run was worked out, first used by January's.
+ * - Late December: set after December's run was worked out, first used by January's; a first run; and
+ *   again when the run that used it is reversed.
  * - Nobody else is caught, and nobody the rule caught before is let go.
  * The dates are the runs' own, and the rent's stamp is moved, so it says the same whenever it runs.
  */
@@ -12,7 +13,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOffCycleRunSpec } from "@/server/payroll/runs";
 import { runMutation } from "@/server/identity/mutate";
 
+import { download, makeBatch, release } from "./helpers/payout";
 import {
+  admin,
   approve,
   assistant,
   closeRotaPay,
@@ -111,6 +114,22 @@ async function approvedOn(co: Co, start: string, day: string): Promise<string> {
   return runId;
 }
 
+/** Finance asks for the reversal; its own id. */
+async function reverse(co: Co, runId: string): Promise<string> {
+  const { data, error } = await co.finance.client.rpc("reverse_payroll_run", {
+    p_organisation_id: co.owner.orgId,
+    p_run_id: runId,
+    p_reason: "Wrong pay date",
+  });
+  expect(error).toBeNull();
+  return data as unknown as string;
+}
+const approveReversal = (co: Co, by: { client: Co["owner"]["client"] }, runId: string) =>
+  by.client.rpc("approve_payroll_reversal", {
+    p_organisation_id: co.owner.orgId,
+    p_run_id: runId,
+  });
+
 beforeAll(openRotaPay);
 afterAll(closeRotaPay);
 
@@ -187,6 +206,29 @@ describe("set in late December, for the run paid in January", () => {
     await byOwner(co, runId);
   });
 
+  it("counts for a company's first run", async () => {
+    const co = await company("rent-first");
+    const ada = await assistant(co, "Ada");
+    await setRent(co, ada, "2026-12-28T09:00:00Z");
+    const runId = await sent(co, JAN);
+    await expect(byOwner(co, runId)).rejects.toThrow(REFUSED);
+    await approve(co, runId);
+  });
+
+  it("counts again once the run that used it is reversed; the reversal itself isn't held", async () => {
+    const co = await company("rent-back");
+    const ada = await assistant(co, "Ada");
+    // The year before December's pay date, so only having been used decides.
+    await setRent(co, ada, "2025-12-10T09:00:00Z");
+    const december = await approvedOn(co, DEC, "2026-12-22");
+    const asked = await reverse(co, december);
+    expect(await touched(co, asked)).toBe(false);
+    expect((await approveReversal(co, co.owner, asked)).error).toBeNull();
+    // December is prepared again, and no approved run stands that used the rent.
+    const runId = await sent(co, DEC);
+    await expect(byOwner(co, runId)).rejects.toThrow(REFUSED);
+  });
+
   it("counts for someone no approved run has paid yet", async () => {
     const co = await company("rent-new");
     await assistant(co, "Ada");
@@ -209,12 +251,19 @@ describe("as before", () => {
     await expect(byOwner(co, runId)).rejects.toThrow(REFUSED);
   });
 
-  it("with no earlier run, a rent from the year before doesn't count", async () => {
-    const co = await company("rent-first");
+  it("a rent nobody is named for counts for nobody", async () => {
+    const co = await company("rent-null");
     const ada = await assistant(co, "Ada");
-    await setRent(co, ada, "2025-12-20T09:00:00Z");
+    await setRent(co, ada);
+    await setAside("workers", "update public.workers set rent_declared_by = null where id = $1", [
+      ada,
+    ]);
     const runId = await sent(co, DEC);
-    expect(await touched(co, runId)).toBe(false);
+    const { rows } = await db.query<{ t: string[] }>(
+      "select private.payroll_run_touchers($1, $2) as t",
+      [co.owner.orgId, runId],
+    );
+    expect(rows[0]!.t).toEqual([co.hr.id]);
     await byOwner(co, runId);
   });
 
@@ -227,6 +276,62 @@ describe("as before", () => {
     const later = await assistant(co, "Later");
     await setRent(co, later);
     expect(await touched(co, runId)).toBe(false);
+  });
+});
+
+describe("after approval", () => {
+  it("rent set while the run waits holds back its release and its reversal", async () => {
+    const co = await company("rent-release");
+    const ada = await assistant(co, "Ada");
+    const runId = await sent(co, DEC);
+    await approve(co, runId);
+    await setRent(co, ada, "2027-01-05T09:00:00Z");
+    const file = await makeBatch(admin, co.finance.client, co.owner.orgId, runId);
+    expect(file.error).toBeNull();
+    expect((await download(co.finance.client, co.owner.orgId, file.batchId)).error).toBeNull();
+    const refused = await release(co.owner.client, co.owner.orgId, runId, file.batchId);
+    expect(refused.error?.code).toBe("MLBF8");
+
+    const { data, error } = await co.finance.client.rpc("reverse_payroll_run", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: runId,
+      p_reason: "Wrong pay date",
+      p_not_uploaded: true,
+    });
+    expect(error).toBeNull();
+    const held = await co.owner.client.rpc("approve_payroll_reversal", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: data as unknown as string,
+      p_not_uploaded: true,
+    });
+    expect(held.error?.code).toBe("MLRV4");
+  });
+});
+
+describe("set again by someone else", () => {
+  it("the run waits until it is worked out with their figure, or theirs is taken back", async () => {
+    const co = await company("rent-again");
+    const ada = await assistant(co, "Ada");
+    await setAside(
+      "workers",
+      "update public.workers set annual_rent_declared_kobo = 0 where id = $1",
+      [ada],
+    );
+    await setRent(co, ada);
+    const runId = await sent(co, DEC);
+    await expect(byOwner(co, runId)).rejects.toThrow(REFUSED);
+    const byHr = (kobo: number) =>
+      co.hr.client.from("workers").update({ annual_rent_declared_kobo: kobo }).eq("id", ada);
+    // The same figure again changes nothing: it is still the owner's.
+    expect((await byHr(240_000_000)).error).toBeNull();
+    expect(await touched(co, runId)).toBe(true);
+    // Another figure isn't the one the run was worked out with.
+    expect((await byHr(120_000_000)).error).toBeNull();
+    expect(await touched(co, runId)).toBe(false);
+    await expect(byOwner(co, runId)).rejects.toThrow(/changed since|recalculate/);
+    // Put back, HR has entered the figure the run uses, and it is approved as it stands.
+    expect((await byHr(240_000_000)).error).toBeNull();
+    await byOwner(co, runId);
   });
 });
 
@@ -272,7 +377,14 @@ describe("other runs", () => {
     await setRent(co, ada, "2026-12-23T09:00:00Z");
     await approvedOn(other, DEC, "2026-12-22");
     const runId = await sent(co, JAN);
-    // This company has no earlier run of its own.
-    expect(await touched(co, runId)).toBe(false);
+    // The other company's December run used no rent of this one's.
+    expect(await touched(co, runId)).toBe(true);
+    const theirs = await sent(other, JAN);
+    expect(await touched(other, theirs)).toBe(false);
+    const { rows } = await db.query<{ t: boolean }>(
+      "select $3::uuid = any (private.payroll_run_touchers($1, $2)) as t",
+      [other.owner.orgId, theirs, co.owner.id],
+    );
+    expect(rows[0]!.t).toBe(false);
   });
 });

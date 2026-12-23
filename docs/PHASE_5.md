@@ -838,15 +838,21 @@ Migration `20270109118000_payroll_rent_touchers.sql`, one condition of `private.
   proof of rent, that lowered the tax. No company was exposed (rules asking for proof give no relief for a declared rent).
 - **Now** the setter can't approve, release, approve a reversal or confirm a supplementary file when either is so:
   1. they set it in the year of the run's pay date or later;
-  2. no approved run has used it yet: there is an earlier approved regular run, and none that paid this worker was worked out after the
-     rent was set. So rent set in late December counts for the run paid in January. Not for a reversal.
-- With no earlier approved run, 1 alone decides, as before. "Earlier approved run" is the one the other pay changes use
-  (`private.pay_change_authors`), and "worked out" is the run's `calculated_at`: a run approved after the rent was set but worked out before it didn't use it.
+  2. no approved run has used it yet: none that paid this worker was worked out after the rent was set. So rent set in late December
+     counts for the run paid in January, for a company's first run, and again once the run that used it is reversed. Not for a reversal itself.
+- "Approved run" is the one the other pay changes use (`private.pay_change_authors`), and "worked out" is the run's `calculated_at`: a run
+  approved after the rent was set but worked out before it didn't use it.
 - **What people notice.** The person who set the rent needs someone else to approve, also where the rent changed no tax. The refusal now says
   that entering a worker's rent or tax records counts as changing the run. The run's Submit step says so earlier when nobody is left
-  (`payroll_run_finishable`), and the note about the approver no longer says "this year".
+  (`payroll_run_finishable`), a line under the
+  rent on the person's form says it before, and the note about the approver no longer says "this year".
 - **Setting it again.** The latest person to change the figure is the one who counts; saving the same figure changes nothing. If one
-  person sets a rent and another changes it, the run has to be worked out again and uses the second person's.
+  person sets a rent and another changes it, the run has to be worked out again and uses the second person's. If they put the first figure
+  back, the run can be approved as it stands, by the first person too: the second entered that figure themselves.
+- **After approval.** Rent set while an approved run waits for release counts too, though that run can't change any more: letting it go would let a
+  setter move their own stamp past the approval.
+- **Follow-up (not built).** Only the latest setter is kept, so once a run is approved, someone else's edit of the rent frees the earlier setter to
+  release it. This is older than this change. Storing who had set the rents when the run was approved would close it.
 - Tests: `tests/rls/payroll-rent-touchers.test.ts`.
 
 ### PR.1 Payroll run tidy-ups (owner, 13 Dec 2026: "Yes, build and merge")
