@@ -1,4 +1,3 @@
-import { RATE_WAIT_LIMIT_DAYS } from "@/lib/billing/waiting-rates";
 import { plainSay, type Say } from "@/lib/words";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -375,9 +374,7 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
     (r) => r.days > 0,
     (r) => ({
       figure: n(r.days),
-      sentence: `${plural(r.days, "day")} of work for ${plural(r.clients, "client")} can't be invoiced until rates are agreed. The oldest is ${plural(r.ageDays, "day")} old${
-        r.ageDays > RATE_WAIT_LIMIT_DAYS ? ", waiting too long" : ""
-      }.`,
+      sentence: `${plural(r.days, "day")} of work for ${plural(r.clients, "client")} can't be invoiced until rates are agreed. The oldest is ${plural(r.ageDays, "day")} old.`,
       action: { label: "Agree the rates", href: r.href },
     }),
   );

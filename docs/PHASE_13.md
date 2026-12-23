@@ -459,7 +459,7 @@ with no price, so nothing about drafting, posting or crediting an invoice change
 **Screens**
 - **Start a client's rota** (`/app/roster/start`, from the rota): client, site, who, times, days, how many people, first day and how the client pays. One save makes the contract, its posts and its shifts and
   opens the week. The site needs its map circle. A draft contract with nothing on its rate card also has **Start without rates** on its Activate page.
-- **No rate agreed yet:** a section on Ready to bill and on the contract's Rate card tab, in days, never an amount; a row on Home once a calendar month of the work has ended, marked as waiting too long after 30 days.
+- **No rate agreed yet:** a section on Ready to bill and on the contract's Rate card tab, in days, never an amount; a row on Home once a calendar month of the work has ended. Ready to bill marks a wait of more than 30 days.
 - **Agree rates** (`/contracts/[id]/agree`): one or more dated prices for every post. "See what it comes to" prices the days with the billing engine and shows each line, VAT and the total; any change
   needs a new look. Confirming makes no invoice.
 - **Change how the client pays**, **Take these rates back** and **Days that won't be billed** on the Rate card tab. End contract says how many days still wait.

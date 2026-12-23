@@ -226,7 +226,7 @@ describe("payroll due", () => {
     const row = buildToday({ noRates: fact }).rows[0]!;
     expect(row).toMatchObject({ key: "no_rates", figure: "12", title: "No rate agreed yet" });
     expect(row.sentence).toBe(
-      "12 days of work for 1 client can't be invoiced until rates are agreed. The oldest is 34 days old, waiting too long.",
+      "12 days of work for 1 client can't be invoiced until rates are agreed. The oldest is 34 days old.",
     );
     expect(row.sentence).not.toContain("₦");
     expect(buildToday({ noRates: { ...fact, days: 0 } }).rows).toEqual([]);
