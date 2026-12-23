@@ -10,7 +10,9 @@ import {
   mergeChats,
   mergeMessages,
   retryDelayMs,
+  peopleIn,
   sentLine,
+  sumUnread,
   stillGoing,
   timeline,
   unreadLabel,
@@ -184,4 +186,28 @@ it("offers Edit for 15 minutes, on one's own message only", () => {
   expect(canStillEdit(mine, at + 15 * 60_000, 15)).toBe(false);
   expect(canStillEdit(message(1), at, 15)).toBe(false);
   expect(canStillEdit({ ...mine, removedAt: "x" }, at, 15)).toBe(false);
+});
+
+describe("groups the app makes (slice 14.3)", () => {
+  const person = (userId: string, readSeq: number) =>
+    ({ userId, readSeq, active: true, name: userId }) as ChatMember;
+
+  it("a chat nobody has written in shows no time", () => {
+    expect(chatListTime("2000-01-01T00:00:00Z", "2026-12-23")).toBe("");
+  });
+
+  it("a muted chat doesn't count as unread", () => {
+    const chat = (unread: number, muted?: boolean) => ({ unread, muted }) as ChatSummary;
+    expect(sumUnread([chat(3), chat(40, true), chat(2, false)])).toBe(5);
+  });
+
+  it("says nothing of who has read when only some of the people are listed", () => {
+    const people = [person("me", 9), person("boss", 9)];
+    expect(sentLine("department", people, "me", 9, 340)).toBe("Sent");
+    expect(waitingForReaders(people, "me", 10, 340)).toBe(false);
+    expect(sentLine("department", people, "me", 9, 2)).toBe("Read by 1 of 1");
+    expect(peopleIn({ people, peopleCount: 340 })).toBe(340);
+    // A copy an older version of the app kept on the phone.
+    expect(peopleIn({ people })).toBe(2);
+  });
 });

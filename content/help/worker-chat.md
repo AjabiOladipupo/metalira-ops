@@ -7,7 +7,7 @@ order: 5
 roles: worker, supervisor
 industries: all
 screens: /m/chat
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 Chat shows on your Home screen when your company has it on.
 
@@ -16,6 +16,12 @@ Chat shows on your Home screen when your company has it on.
 3. Write your message and press the arrow to send it.
 
 You can write to your team, your supervisor, your line manager and HR.
+
+## Groups
+
+Your company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.
+
+Too many messages? Open the group, press the people sign, then **Mute this group**.
 
 ## No network?
 

@@ -59,7 +59,9 @@ company's published ones.
 10. **Team chat (docs/PHASE_14.md, 22 Dec 2026):** chat isn't in the Worker Privacy Notice or the DPIA yet: say what
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
-   each person has read) and messages not yet sent (7 days once someone else uses the phone).
+   each person has read) and messages not yet sent (7 days once someone else uses the phone). Groups the
+   app makes (14.3) show a person's name to everyone in their team, place of work, department or project; who muted a
+   chat is kept and shown to nobody else.
 
 ## What the owner must do
 

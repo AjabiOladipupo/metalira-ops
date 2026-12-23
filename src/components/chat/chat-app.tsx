@@ -1,12 +1,19 @@
 "use client";
 
-import { SquarePen } from "lucide-react";
+import { BellOff, SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
-import { chatListTime, chatPreview, chatSavedTime, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import {
+  chatListTime,
+  chatPreview,
+  chatSavedTime,
+  FIRST_CHATS,
+  mergeChats,
+  sumUnread,
+} from "@/lib/chat-view";
 import type { SavedCopy, SavedThread } from "@/lib/offline/chat-store";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -20,7 +27,7 @@ import type { OpenChatPhone } from "./chat-phone";
 import { isRefusal, type ThreadMemory } from "./chat-read";
 import { chatSession, type ChatSession } from "./chat-session";
 import { ChatThread } from "./chat-thread";
-import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
+import { setChatUnread, UnreadBadge } from "./chat-unread";
 import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
 import { usePaced, useChatSignals, useRetries } from "./use-chat-signals";
@@ -406,7 +413,9 @@ function Chats({
                           <span
                             className={cn(
                               "min-w-0 flex-1 truncate text-sm",
-                              chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
+                              chat.unread > 0 && !chat.muted
+                                ? "font-medium text-foreground"
+                                : "text-fg-muted",
                             )}
                           >
                             <bdi>
@@ -415,7 +424,14 @@ function Chats({
                                 : chatPreview(chat, userId)}
                             </bdi>
                           </span>
-                          <UnreadBadge count={chat.unread} />
+                          {chat.muted ? (
+                            <BellOff
+                              strokeWidth={1.75}
+                              className="size-4 shrink-0 text-fg-muted"
+                              aria-label="Muted"
+                            />
+                          ) : null}
+                          <UnreadBadge count={chat.unread} muted={chat.muted} />
                         </span>
                       </span>
                     </a>
@@ -475,6 +491,10 @@ function Chats({
             savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}
             titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
             showPeople={showPeople}
+            onMuted={(id, muted) => {
+              const list = now.current;
+              if (list) show(list.map((c) => (c.id === id ? { ...c, muted } : c)));
+            }}
             onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}
             onBack={() => back()}
             onLeft={() => {

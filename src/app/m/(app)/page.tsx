@@ -16,6 +16,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { UnreadBadge } from "@/components/chat/chat-unread";
+import { sumUnread } from "@/lib/chat-view";
 import { LogoMark } from "@/components/logo";
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeButton } from "@/components/theme/theme-button";
@@ -228,7 +229,7 @@ async function HomeBody() {
 async function ChatRow() {
   const chat = await workerPageChat();
   if (!chat?.state.canRead) return null;
-  const unread = (await firstChats(chat))?.reduce((sum, c) => sum + c.unread, 0) ?? 0;
+  const unread = sumUnread((await firstChats(chat)) ?? []);
   return (
     <Link
       href="/m/chat"
