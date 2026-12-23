@@ -48,6 +48,17 @@ function Saved({ state }: { state: CompanyFormState }) {
   return <FormAlert message={state.formError ?? Object.values(state.fieldErrors ?? {})[0]} />;
 }
 
+/** Slice 12.8d: asked for only once the database said nobody could approve the pay it changes. */
+function NoApproverTick({ state }: { state: CompanyFormState }) {
+  if (!state?.fieldErrors?.noApproverKnown) return null;
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input type="checkbox" name="noApproverKnown" className="mt-1 size-4 accent-foreground" />
+      <span>I know that nobody can approve the pay this changes until someone else sets it.</span>
+    </label>
+  );
+}
+
 /** One preset as a single button: its name and cycle go as hidden fields. */
 export function AddPresetPatternForm({
   name,
@@ -195,6 +206,7 @@ export function SetWorkerRotationForm({
           hint="Tomorrow at the earliest. An earlier rotation ends the day before."
         />
       </div>
+      <NoApproverTick state={state} />
       <div className="flex flex-wrap items-center gap-3">
         <Submit pendingLabel="Saving…">Save rotation</Submit>
         <Saved state={state} />
@@ -219,6 +231,7 @@ export function StopWorkerRotationForm({ workerId, today }: { workerId: string; 
         defaultValue={state?.values?.lastDay ?? today}
         error={state?.fieldErrors?.lastDay}
       />
+      <NoApproverTick state={state} />
       <Submit pendingLabel="Stopping…" variant="outline">
         Stop rotation
       </Submit>

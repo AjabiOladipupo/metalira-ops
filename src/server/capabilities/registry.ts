@@ -726,6 +726,7 @@ import {
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
 import { attendanceSpec } from "@/server/people/attendance";
+import { loadOwnWorkerIds } from "@/server/people/own-records";
 import { leaveDaysSpec } from "@/server/payroll/leave-days";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
 import { officePaySpec } from "@/server/payroll/office-pay";
@@ -6854,7 +6855,7 @@ export const CAPABILITIES: readonly Capability[] = [
     input: rosterSuggestionsInput,
     changes: "none",
     action: null,
-    read: async ({ supabase, organisationId }, input) => {
+    read: async ({ supabase, organisationId, viewer }, input) => {
       const { postId, date } = rosterSuggestionsInput.parse(input);
       const [settings, shifts, sites] = await Promise.all([
         loadRosterSettings(supabase, organisationId),
@@ -6865,7 +6866,14 @@ export const CAPABILITIES: readonly Capability[] = [
       // Slice HO.2: only at a site the person rosters (HR and line managers: offices).
       const site = shift && sites.find((s) => s.id === shift.siteId);
       if (!shift || !site) return { required: false, suggestions: [] };
-      const candidates = await loadRosterCandidates(supabase, organisationId, mondayOf(date), site);
+      const own = viewer ? await loadOwnWorkerIds(supabase, organisationId, viewer.userId) : [];
+      const candidates = await loadRosterCandidates(
+        supabase,
+        organisationId,
+        mondayOf(date),
+        site,
+        own,
+      );
       const ranked = rankCandidates(
         {
           postId,

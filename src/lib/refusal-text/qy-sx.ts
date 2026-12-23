@@ -209,6 +209,11 @@ export const QY_SX: RefusalEntries = {
   ],
   MLRT8: ["This employee has no rotation to stop after that day.", "", "Check the date."],
   MLRT9: ["There's already a rotation pattern with that name.", "", "Choose a different name."],
+  MLRTA: [
+    "After this, nobody could approve payroll: whoever changes a rotation can't approve the pay it changes.",
+    "Someone who doesn't approve payroll.",
+    "Ask them to change it, or tick that you know.",
+  ],
   MLRV1: ["This run is released and the money has gone.", "", "Correct it in a later run instead."],
   MLRV2: [
     "A reversal can only be made of an approved run that isn't released.",

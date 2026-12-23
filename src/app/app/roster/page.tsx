@@ -25,6 +25,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { MutationError } from "@/server/identity/mutate";
 import { loadRosterCertificateNotes } from "@/server/people/certificates-data";
 import { getPageSession } from "@/server/identity/session";
+import { loadOwnWorkerIds } from "@/server/people/own-records";
 import { canEditRoster } from "@/server/workforce/roster";
 import { canEditOfficePosts } from "@/server/sites/office-posts";
 import {
@@ -113,9 +114,12 @@ async function RosterPage({
 
   const requested = first(query.site);
   const site = sites.find((s) => s.id === requested) ?? sites.find((s) => !s.archived) ?? sites[0]!;
+  // Slice 12.8d: one's own shifts at a client's site are someone else's to change.
+  const ownWorkerIds =
+    site.kind === "client" ? await loadOwnWorkerIds(supabase, organisationId, session.user.id) : [];
   const [data, candidates, status] = await Promise.all([
     loadRosterWeek(supabase, organisationId, site.id, weekStart, settings.timeZone),
-    loadRosterCandidates(supabase, organisationId, weekStart, site),
+    loadRosterCandidates(supabase, organisationId, weekStart, site, ownWorkerIds),
     loadPublicationStatus(supabase, organisationId, site.id, weekStart).catch(
       (error: unknown): PublicationStatus | null => {
         if (error instanceof MutationError && error.code !== "unauthenticated") return null;
@@ -155,8 +159,19 @@ async function RosterPage({
   const focusPost = first(query.post);
   const focusDate = first(query.date);
   const focusReplace = first(query.replace);
+  // Slice 12.8d: never one's own shift.
+  const focusIsOwn = week.posts.some((p) =>
+    p.cells.some((c) =>
+      c.assigned.some((a) => a.id === focusReplace && ownWorkerIds.includes(a.workerId)),
+    ),
+  );
   const replacement =
-    canEdit && focusPost && UUID.test(focusPost) && focusDate && ISO_DATE.test(focusDate)
+    canEdit &&
+    !focusIsOwn &&
+    focusPost &&
+    UUID.test(focusPost) &&
+    focusDate &&
+    ISO_DATE.test(focusDate)
       ? replacementTarget(week, {
           postId: focusPost,
           date: focusDate,
@@ -273,6 +288,7 @@ async function RosterPage({
           week={week}
           tray={tray}
           candidates={candidates}
+          ownWorkerIds={ownWorkerIds}
           canEdit={canEdit}
           changedCells={status?.version != null ? status.changed : []}
           replacement={replacement}

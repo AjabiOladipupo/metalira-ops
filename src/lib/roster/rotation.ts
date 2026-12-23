@@ -260,12 +260,15 @@ export interface PlanState {
   leave: readonly PlanLeave[];
   /** Slice 12.9: days a person doesn't clock in, so no shift is added. */
   attendanceOff?: readonly PlanLeave[];
+  /** Slice 12.8d: the viewer's own records. Rotations are at clients' sites, so none is added. */
+  ownWorkerIds?: readonly string[];
 }
 
 export type SkipReason =
-  "not_staffed" | "not_employed" | "no_clock_in" | "on_leave" | "full" | "overlap";
+  "own" | "not_staffed" | "not_employed" | "no_clock_in" | "on_leave" | "full" | "overlap";
 
 export const SKIP_TEXT: Record<SkipReason, string> = {
+  own: "your own shifts, so someone else adds them",
   not_staffed: "the post isn't staffed that day",
   not_employed: "not employed that day",
   no_clock_in: "doesn't clock in then",
@@ -360,6 +363,10 @@ export function planRotations(state: PlanState): WorkerPlan[] {
         const skip = (reason: SkipReason) => plan.skipped.push({ postId, date: day.date, reason });
         if (pd?.assigned.includes(worker.id)) {
           plan.already += 1;
+          continue;
+        }
+        if (state.ownWorkerIds?.includes(worker.id)) {
+          skip("own");
           continue;
         }
         if (!pd) {

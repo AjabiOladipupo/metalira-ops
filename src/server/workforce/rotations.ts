@@ -62,16 +62,22 @@ export const setWorkerRotationSchema = z.object({
   nightPostId: optionalUuid,
   anchorDate: z.iso.date("Choose the day the cycle starts"),
   effectiveFrom: z.iso.date("Choose the first day"),
+  noApproverKnown: z.literal("on").optional(),
 });
 
 export const stopWorkerRotationSchema = z.object({
   workerId: z.uuid("Choose an employee"),
   lastDay: z.iso.date("Choose the last day"),
+  noApproverKnown: z.literal("on").optional(),
 });
 
 /** Slice 12.8 (security check M1): said on one's own page, and when the database refuses. */
 export const OWN_ROTATION =
   "This is your own rotation. It can decide your pay, so someone else must set or stop it.";
+
+/** Slice 12.8d: said when nobody could approve the pay a rotation change touches. */
+export const ROTATION_NO_APPROVER =
+  "After this, nobody could approve payroll: whoever changes a rotation can't approve the pay it changes. Tick that you know, or ask someone who doesn't approve payroll to do it.";
 
 const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   MLRT1: { message: "A rotation that has started is never changed. Set a new one from a date." },
@@ -86,6 +92,8 @@ const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   MLRT8: { message: "This employee has no rotation to stop after that day.", field: "lastDay" },
   MLRT9: { message: "There's already a pattern with that name.", field: "name" },
   MLAR1: { message: "This part of the app is hidden for your role." },
+  // Slice 12.8d: the form asks for a tick (field) and is sent again.
+  MLRTA: { message: ROTATION_NO_APPROVER, field: "noApproverKnown" },
 };
 
 const STOP_REFUSALS: Record<string, { message: string; field?: string }> = {
@@ -180,6 +188,7 @@ export const setWorkerRotationSpec: MutationSpec<
       p_night_post_id: data.nightPostId as string,
       p_anchor_date: data.anchorDate,
       p_effective_from: data.effectiveFrom,
+      ...(data.noApproverKnown ? { p_no_approver_known: true } : {}),
     });
     if (error) fromRotationDbError(error);
     if (typeof id !== "string") throw new MutationError("failed", "The rotation was not saved.");
@@ -200,6 +209,7 @@ export const stopWorkerRotationSpec: MutationSpec<
       p_organisation_id: organisationId,
       p_worker_id: data.workerId,
       p_last_day: data.lastDay,
+      ...(data.noApproverKnown ? { p_no_approver_known: true } : {}),
     });
     if (error) fromRotationDbError(error, STOP_REFUSALS);
     return { changed: changed ?? 0, workerId: data.workerId };

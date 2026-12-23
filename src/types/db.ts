@@ -6469,14 +6469,14 @@ isOneToOne: false
                   ]
                 },"worker_rotations": {
                   Row: {
-                    "anchor_date": string,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"night_post_id": string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at": string,"worker_id": string
+                    "anchor_date": string,"closed_at": string | null,"closed_by": string | null,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"night_post_id": string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "anchor_date": string,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at"?: string,"worker_id": string
+                    "anchor_date": string,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at"?: string,"worker_id": string
                   }
                   Update: {
-                    "anchor_date"?: string,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id"?: string,"pattern_id"?: string,"post_id"?: string,"updated_at"?: string,"worker_id"?: string
+                    "anchor_date"?: string,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id"?: string,"pattern_id"?: string,"post_id"?: string,"updated_at"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -8959,7 +8959,7 @@ isOneToOne: false
 { Args: { "p_mode": string,"p_organisation_id": string }; Returns: Json
                            },
 "set_attendance":
-{ Args: { "p_attendance": string,"p_dry_run"?: boolean,"p_effective_from": string,"p_organisation_id": string,"p_scope": string,"p_target": string }; Returns: Json
+{ Args: { "p_attendance": string,"p_dry_run"?: boolean,"p_effective_from": string,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_scope": string,"p_target": string }; Returns: Json
                            },
 "set_billing_reminders":
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_reason": string }; Returns: undefined
@@ -9079,7 +9079,7 @@ isOneToOne: false
 { Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_excluded": boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: Json
                            },
 "set_worker_rotation":
-{ Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
+{ Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
                            },
 "settle_worker_pay":
 { Args: { "p_days"?: (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason": string,"p_run_id"?: string,"p_undoes"?: string,"p_worker_id": string }; Returns: Json
@@ -9182,7 +9182,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_reason": string,"p_review_id": string }; Returns: Json
                            },
 "stop_worker_rotation":
-{ Args: { "p_last_day": string,"p_organisation_id": string,"p_worker_id": string }; Returns: number
+{ Args: { "p_last_day": string,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_worker_id": string }; Returns: number
                            },
 "submit_payroll_run":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string

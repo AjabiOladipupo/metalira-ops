@@ -79,6 +79,7 @@ export function RosterBoard({
   tray,
   candidates,
   canEdit,
+  ownWorkerIds = [],
   changedCells = [],
   replacement = null,
   onLeave = {},
@@ -94,6 +95,8 @@ export function RosterBoard({
   tray: TrayCard[];
   candidates: RosterCandidates;
   canEdit: boolean;
+  /** Slice 12.8d: the viewer's own records at a client's site: someone else changes those shifts. */
+  ownWorkerIds?: readonly string[];
   /** `${postId}|${date}` for the post-days that changed since the latest publish (slice 3.3). */
   changedCells?: string[];
   /**
@@ -199,15 +202,17 @@ export function RosterBoard({
           </span>
         ) : null}
         {cell.assigned.map((a) => {
+          const own = ownWorkerIds.includes(a.workerId);
           const notes = [
             a.mapped ? null : say("Not mapped to this {site}"),
             a.hoursChanged ? "Hours changed" : null,
             cell.required === null ? "No longer required" : null,
+            own && canChange ? "Your own: someone else changes it" : null,
           ].filter(Boolean);
           const label = `${a.workerName}, ${post.name}, ${formatShortDay(cell.date)}`;
           return (
             <div key={a.id} className="flex flex-col gap-0.5">
-              {canChange ? (
+              {canChange && !own ? (
                 <button
                   type="button"
                   className={cn(

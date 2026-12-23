@@ -51,6 +51,10 @@ export const attendanceSchema = z.object({
   target: z.string().trim().min(1, "Choose who it is for").max(60, "Choose who it is for"),
   attendance: z.enum(["on", "off", "follow"], "Choose one"),
   effectiveFrom: z.iso.date("Choose the date"),
+  noApproverKnown: z
+    .literal("on")
+    .optional()
+    .transform((v) => v === "on"),
 });
 
 type Input = z.output<typeof attendanceSchema>;
@@ -70,6 +74,8 @@ const resultSchema = z.object({
     personSchema.extend({ first: z.iso.date(), shifts: z.number().int().positive() }),
   ),
   kept_own: z.boolean(),
+  /** Slice 12.8d: somebody could approve the first pay it changes before, and nobody after. */
+  no_approver: z.boolean(),
 });
 
 type Result = z.output<typeof resultSchema>;
@@ -82,6 +88,7 @@ async function callSet(ctx: Ctx, data: Input, dryRun: boolean): Promise<Result> 
     p_attendance: data.attendance,
     p_effective_from: data.effectiveFrom,
     p_dry_run: dryRun,
+    ...(data.noApproverKnown ? { p_no_approver_known: true } : {}),
   });
   if (error) {
     throwAttendanceRefusal(error);
@@ -200,6 +207,15 @@ export async function checkAttendance(
       ...(pay.length > 0 ? [{ label: "Paid by the day or hour", after: listed(pay) }] : []),
       ...(booked.length > 0 ? [{ label: "Shifts to remove first", after: listed(booked) }] : []),
     ],
+    ...(r.no_approver && !blocked
+      ? {
+          mustTick: {
+            name: "noApproverKnown",
+            label:
+              "I know that after this nobody can approve the pay it changes: whoever switches clocking in can't approve it. To clear it, set it back and ask someone who doesn't approve payroll to do it.",
+          },
+        }
+      : {}),
   };
   return { preview, blocked };
 }

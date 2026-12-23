@@ -24,6 +24,7 @@ import {
 import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { loadRosterCertificateNotes } from "@/server/people/certificates-data";
+import { loadOwnWorkerIds } from "@/server/people/own-records";
 
 import { ROSTER_EDITORS, assignShiftSchema, assignShiftSpec } from "./roster";
 import { loadRosterSites } from "./roster-data";
@@ -73,7 +74,7 @@ export const applyRotationsSchema = z.object({
 
 export type ApplyRotationsInput = z.output<typeof applyRotationsSchema>;
 
-type ReadCtx = Pick<MutationContext, "supabase" | "organisationId">;
+type ReadCtx = Pick<MutationContext, "supabase" | "organisationId" | "userId">;
 
 export interface PlanContext {
   today: string;
@@ -157,12 +158,15 @@ export async function loadPlanContext(
   weeks: number,
   siteId: string | null,
 ): Promise<PlanContext> {
-  const { data, error } = await ctx.supabase.rpc("rotation_plan_context", {
-    p_organisation_id: ctx.organisationId,
-    p_from: from,
-    p_to: windowEnd(from, weeks),
-    ...(siteId ? { p_site_id: siteId } : {}),
-  });
+  const [{ data, error }, ownWorkerIds] = await Promise.all([
+    ctx.supabase.rpc("rotation_plan_context", {
+      p_organisation_id: ctx.organisationId,
+      p_from: from,
+      p_to: windowEnd(from, weeks),
+      ...(siteId ? { p_site_id: siteId } : {}),
+    }),
+    loadOwnWorkerIds(ctx.supabase, ctx.organisationId, ctx.userId),
+  ]);
   if (error) {
     if (error.code === "42501") {
       throw new MutationError("forbidden", "Your role can't apply rotations.");
@@ -225,6 +229,7 @@ export async function loadPlanContext(
       startDate: l.start_date,
       endDate: l.end_date,
     })),
+    ownWorkerIds,
   };
   const posts = new Map(raw.posts.map((p) => [p.id, `${p.name}, ${p.site_name}`]));
   return { today: raw.today, state, posts };

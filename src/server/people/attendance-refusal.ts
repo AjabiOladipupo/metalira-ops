@@ -13,7 +13,7 @@ export function attendanceRefusal(error: {
   code?: string | null;
   message: string;
 }): MutationError | null {
-  if (!error.code || !/^(MLTG[0-9A]|MLOR7)$/.test(error.code)) return null;
+  if (!error.code || !/^(MLTG[0-9AB]|MLOR7)$/.test(error.code)) return null;
   return new MutationError(
     FORBIDDEN.has(error.code) ? "forbidden" : "invalid",
     error.message,
