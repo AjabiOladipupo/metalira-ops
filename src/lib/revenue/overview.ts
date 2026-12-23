@@ -244,7 +244,9 @@ export function overviewSentence(input: {
     kobo > 0n
       ? `kept ${formatNairaShort(kobo)}`
       : kobo < 0n
-        ? `lost ${formatNairaShort(-kobo)}`
+        ? overview.unpriced.waitingDays > 0
+          ? `are ${formatNairaShort(-kobo)} short so far`
+          : `lost ${formatNairaShort(-kobo)}`
         : "broke even";
   const out: string[] = [];
   const estimate = (f: Figure) => (f.estimate ? "Estimate: you" : "You");

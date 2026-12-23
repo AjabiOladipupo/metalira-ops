@@ -125,6 +125,25 @@ describe("a site whose price isn't agreed", () => {
       "12 days at 1 site have no rate agreed yet, so this isn't final.",
     );
     expect(words(parts)).not.toContain("losing money");
+    expect(o.total.leftOver.notFinal).toBe(true);
+    // Wages above what is billed so far isn't a loss while a price is missing.
+    const short = [
+      amount("revenue", "paid", 10_000_000n),
+      amount("labour", "waits", 20_000_000n),
+      ...unpricedParts([days("waits")]),
+    ];
+    expect(words(short)).toContain("You are ₦100,000 short so far in January 2027");
+    expect(words(short)).not.toMatch(/lost|losing/);
+    expect(figureText(overviewOf(short).total.leftOver)).toBe(
+      "-₦100,000.00 (not final: some days have no rate agreed yet)",
+    );
+    // Nothing billed at all but waiting work: no ₦0 anywhere, the total included.
+    const all = overviewOf([amount("labour", "waits", 1n), ...unpricedParts([days("waits")])]);
+    expect(all.total.billed).toMatchObject({ kobo: null, noRate: true });
+    expect(all.trend[0]!.leftOver.noRate).toBe(true);
+    expect(words([...unpricedParts([days("waits")])])).toBe(
+      "No rate agreed yet for 12 days in January 2027, so what is billed and left over can't be worked out.",
+    );
     const one = words(parts, "waits");
     expect(one).toContain("No rate agreed yet for 12 days at waits");
     expect(one).not.toMatch(/₦|lost/);

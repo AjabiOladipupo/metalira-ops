@@ -40,8 +40,8 @@ export function WaitingRates({
           {days > 0 ? `: ${dayCount(days)}` : ""}
         </h2>
         <p className="m-0 text-sm text-fg-muted">
-          This work is kept off invoices and out of the totals here until you agree a price. Each day
-          then takes the price for its own date.
+          This work is kept off invoices and out of the totals here until you agree a price. Each
+          day then takes the price for its own date.
         </p>
       </div>
       <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">

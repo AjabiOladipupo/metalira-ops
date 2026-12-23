@@ -192,9 +192,9 @@ export function AgreeRatesForm({
                         label={
                           row.unit === "month"
                             ? "Amount a month (₦), without VAT"
-                            : `${rows.length > 1 ? "Price" : row.role} ${PER[row.unit]} (₦), without VAT`
+                            : `${rows.length > 1 ? "Price" : `${row.role}: price`} ${PER[row.unit]} (₦), without VAT`
                         }
-                        aria-label={`${rowName(row)} ${PER[row.unit]}, from ${d.from || "the first day"}`}
+                        aria-label={`${rowName(row)}${row.unit === "month" ? "" : ` ${PER[row.unit]}`}, from ${d.from || "the first day"}`}
                         inputMode="decimal"
                         autoComplete="off"
                         value={price.rate}
@@ -407,7 +407,7 @@ export function PayWayForm({
   const say = useSay();
   const now = WAYS.find((w) => w.value === current)?.label.toLowerCase() ?? "more than one way";
   return (
-    <details className="rounded-xl border border-line" data-testid="pay-way">
+    <details className="max-w-[960px] rounded-xl border border-line" data-testid="pay-way">
       <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">
         This client pays {now}. Change it
       </summary>

@@ -200,7 +200,6 @@ async function UnbilledPage({
     <div className="flex flex-col gap-5">
       <BusinessChain current="ready" known={{ toDraft: queue.invoiceCount }} />
       <BillingTabs tabs={tabs} current="/app/unbilled" />
-      <WaitingRates rows={waitingRates} mayAgree={mayAgree} say={say} />
       <UnbilledBoard
         upTo={upTo}
         upToLabel={billToToday ? "today" : formatDate(upTo)}
@@ -212,6 +211,8 @@ async function UnbilledPage({
         canOpenTimesheets={opens["/app/timesheets"]}
         canOpenInvoices={opens["/app/invoices"]}
         openDrafts={queue.openDrafts}
+        noRateDays={waitingRates.reduce((n, w) => n + w.days, 0)}
+        noRate={<WaitingRates rows={waitingRates} mayAgree={mayAgree} say={say} />}
         waitingCosts={queue.waitingCosts.slice(0, 50).map((c) => ({
           key: rebillKey(c),
           text: `${c.description} (${formatDate(c.itemDate)})`,

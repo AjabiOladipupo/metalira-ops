@@ -221,6 +221,8 @@ export function UnbilledBoard({
   pending,
   canDraft = false,
   openDrafts = 0,
+  noRateDays = 0,
+  noRate = null,
   waitingCosts = [],
   waitingMilestones = [],
   returnedMilestones = [],
@@ -234,6 +236,9 @@ export function UnbilledBoard({
   canOpenInvoices?: boolean;
   canDraft?: boolean;
   openDrafts?: number;
+  /** Slice 13.7: days with no agreed price, and their section. */
+  noRateDays?: number;
+  noRate?: React.ReactNode;
   /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
   waitingCosts?: { key: string; text: string; amountKobo: string; reason: string }[];
   /** Slice 8.5: approved project milestones that can't be billed yet, each with why. */
@@ -367,7 +372,10 @@ export function UnbilledBoard({
       <div className="flex flex-col gap-1.5">
         <h1 className="m-0 type-h1">Ready to bill</h1>
         <p className="m-0 type-h2" data-testid="unbilled-headline">
-          {naira(subtotalKobo)} of work not yet billed
+          {/* Slice 13.7: with work waiting for a price, ₦0 would say there is nothing to bill. */}
+          {noRateDays > 0 && BigInt(subtotalKobo) === 0n
+            ? "The work waiting has no price yet"
+            : `${naira(subtotalKobo)} of work not yet billed`}
         </p>
         <p className="m-0 max-w-3xl type-body-lg text-fg-muted">
           Approved hours, finished jobs and rebillable costs up to {upToLabel}, priced at each
@@ -375,13 +383,17 @@ export function UnbilledBoard({
         </p>
       </div>
 
+      {noRate}
+
       {clients.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="no-invoices" size="empty" decorative />}
           message={
             openDrafts > 0
               ? `Nothing more to bill up to ${upToLabel}. ${openDrafts.toLocaleString("en-NG")} ${openDrafts === 1 ? "draft is" : "drafts are"} waiting to be checked and posted.`
-              : `Nothing to bill up to ${upToLabel}. Approved shifts and recorded jobs appear here once they are approved.`
+              : noRateDays > 0
+                ? `Nothing with an agreed price to bill up to ${upToLabel}.`
+                : `Nothing to bill up to ${upToLabel}. Approved shifts and recorded jobs appear here once they are approved.`
           }
           action={
             openDrafts > 0 && canOpenInvoices ? (

@@ -9,6 +9,7 @@ import { NumberCards, type NumberCard } from "@/components/dashboard/number-card
 import { EmptyState } from "@/components/empty-state";
 import { pickBars } from "@/lib/charts";
 import { labelInWords } from "@/lib/label-words";
+import { NO_RATE_YET } from "@/lib/billing/waiting-rates";
 import { formatNaira } from "@/lib/money";
 import { monthLabel, type Month } from "@/lib/revenue/costs";
 import { MARGIN_VIEW_LABELS, NONE, type Figure, type Measure } from "@/lib/revenue/margins";
@@ -75,7 +76,8 @@ function Amount({ figure, text }: { figure: Figure; text: string }) {
   );
 }
 
-const isLoss = (f: Figure) => f.kobo !== null && f.kobo < 0n;
+/** Never while some days have no agreed rate: what they bill isn't in yet (slice 13.7). */
+const isLoss = (f: Figure) => f.kobo !== null && f.kobo < 0n && !f.notFinal;
 
 /** What is left over, with a mark and a colour when it is a loss. */
 function LeftOver({ figure }: { figure: Figure }) {
@@ -113,6 +115,7 @@ function cardsOf(o: Overview, hidden: ReadonlySet<Measure>): NumberCard[] {
         leftOver.kobo !== null
           ? notes(
               leftOver.estimate && "Estimate",
+              leftOver.notFinal && "Not final: some days have no rate agreed yet",
               isLoss(leftOver)
                 ? "Losing money"
                 : noWagesYet(wages)
@@ -179,6 +182,9 @@ export function MarginNotes({ children }: { children: React.ReactNode }) {
 /** Said in place of a chart when the reader can't see a single amount in it. */
 function whyNoChart(rows: readonly MoneyRow[]): string | null {
   if (rows.length === 0 || rows.some((r) => r.leftOver.kobo !== null)) return null;
+  if (rows.some((r) => r.leftOver.noRate)) {
+    return "No rate is agreed yet for some of this work, so what is left over can't be worked out.";
+  }
   return "Not shown: you don't see everything that makes up what is left over.";
 }
 
@@ -218,6 +224,7 @@ export function MoneyOverview({
       kobo: row.leftOver.kobo,
       estimate: row.leftOver.estimate,
       href: rowHref(view, row.key, month),
+      ...(row.leftOver.noRate ? { missing: NO_RATE_YET } : {}),
     })),
   );
   // The table keeps the bars' order: highest first, what isn't shown last by name.
@@ -278,8 +285,10 @@ export function MoneyOverview({
               key: r.key,
               label: monthLabel(r.key),
               short: monthLabel(r.key).slice(0, 3),
-              kobo: r.leftOver.kobo,
+              // Below ₦0 with a price still missing isn't a loss, so it isn't drawn as one.
+              kobo: r.leftOver.notFinal && (r.leftOver.kobo ?? 0n) < 0n ? null : r.leftOver.kobo,
               estimate: r.leftOver.estimate,
+              ...(r.leftOver.noRate || r.leftOver.notFinal ? { missing: NO_RATE_YET } : {}),
             }))}
             estimateNote="Estimate: not all the pay is in yet"
           />

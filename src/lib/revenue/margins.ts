@@ -637,6 +637,11 @@ export interface Figure {
   approvedOnly?: boolean;
   /** Slice 13.7: not shown because some of its days have no agreed price yet ("No rate agreed yet"). */
   noRate?: boolean;
+  /**
+   * Slice 13.7: a whole month's sum with days left out of what it billed, so it isn't final: a
+   * figure below ₦0 here isn't a loss yet.
+   */
+  notFinal?: boolean;
   /** How many lines are behind it. */
   lines: number;
 }
@@ -665,14 +670,13 @@ export function keyOf(part: MarginPart, view: MarginView): string {
 function figureOf(all: readonly MarginPart[], hidden: boolean, oneRow: boolean): Figure {
   const parts = all.filter((p) => p.ref.kind !== "unpriced");
   const estimate = parts.some((p) => p.estimate);
-  // Slice 13.7: a site, client or contract with a day no price covers has no billed figure yet. The
-  // whole company's keeps its sum; its page says how many days are left out.
-  if (
-    oneRow &&
+  // Slice 13.7: a site, client or contract with a day no price covers has no billed figure yet, nor
+  // has a month with nothing else billed. Otherwise the month keeps its sum, marked not final.
+  const waits =
     !hidden &&
     all.some((p) => p.ref.kind === "unpriced" && p.ref.waitingDays > 0) &&
-    parts.every((p) => p.amountKobo !== null)
-  ) {
+    parts.every((p) => p.amountKobo !== null);
+  if (waits && (oneRow || parts.length === 0)) {
     return { kobo: null, estimate, lines: parts.length, noRate: true };
   }
   if (hidden || parts.some((p) => p.amountKobo === null)) {
@@ -682,6 +686,7 @@ function figureOf(all: readonly MarginPart[], hidden: boolean, oneRow: boolean):
     kobo: sumKobo(parts.map((p) => p.amountKobo ?? 0n)),
     estimate,
     lines: parts.length,
+    ...(waits ? { notFinal: true } : {}),
   };
 }
 
@@ -695,6 +700,7 @@ function minus(a: Figure, ...bs: Figure[]): Figure {
     kobo: bs.reduce((acc, b) => acc - (b.kobo ?? 0n), a.kobo),
     estimate,
     lines: 0,
+    ...(a.notFinal ? { notFinal: true } : {}),
   };
 }
 

@@ -156,6 +156,9 @@ async function payOf(
 export function figureText(f: Figure): string {
   if (f.noRate) return NO_RATE_YET;
   if (f.kobo === null) return NOT_SHOWN;
+  if (f.notFinal) {
+    return `${formatNaira(f.kobo)} (${f.estimate ? "estimate, " : ""}not final: some days have no rate agreed yet)`;
+  }
   return f.estimate ? `${formatNaira(f.kobo)} (estimate)` : formatNaira(f.kobo);
 }
 

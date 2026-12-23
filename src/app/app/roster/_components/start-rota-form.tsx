@@ -287,7 +287,9 @@ export function StartRotaForm({ clients, today }: { clients: StartClient[]; toda
             </li>
           ))}
         </ul>
-        {errors?.payWay ? <p className="m-0 text-xs font-medium">{errors.payWay}</p> : null}
+        {errors?.payWay && payWay === "" ? (
+          <p className="m-0 text-xs font-medium">{errors.payWay}</p>
+        ) : null}
       </fieldset>
 
       <p className="m-0 text-sm text-fg-muted">
