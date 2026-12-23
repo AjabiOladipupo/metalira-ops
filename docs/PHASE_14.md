@@ -482,6 +482,125 @@ longer counts as a head or a boss. `private.chat_recipients` is the one rule for
 **How to check on the preview.** Settings, Company, Team chat, "Groups the app makes": turn on Places of work. As someone mapped to an office, open Chat: the
 office is at the foot of the list. Map them somewhere else and open Chat again: the old one is gone and the new one is there.
 
+## What 14.4a built
+
+23 Dec 2026, on `slice/14-4a-attachments`, migration `20270108140000_chat_attachments.sql`. The owner, 23 Dec 2026: "we should be able to send
+voice notes, files, documents, photos capped at 10mb". Reactions, mentions and quoted replies are 14.4b.
+
+- **Sending.** The paper clip adds up to 5 photos or a document; they show above the box before they go, with words if wanted. With nothing
+  written, the microphone is where Send is. One file a message. A message can hold words, a file, or both.
+- **The way in.** Vercel refuses a body over 4.5 MB, so a file goes straight to Storage. (1) `file-start`: the database checks, as the person,
+  that they may send in that chat and that there is room, and records the file. (2) The server signs an address for a holding name in the private
+  bucket `chat-files`. (3) `file-done`: the server reads the real bytes, checks and cleans them, and writes what it checked under a second name
+  that nobody was ever given an address for. The holding object is emptied, not deleted: an address works for 2 hours, and a deleted name could
+  be written again (tried on the local stack). (4) The message takes only a file checked under its own key, once. Every step may be asked again
+  on a bad network without counting or sending twice.
+- **Photos** are drawn again on the device at up to 1,600 pixels (a few hundred KB) with a small one of 320 pixels (about 15 KB). The server
+  then keeps the picture and nothing else: no place, camera, comment or colour profile. A picture chosen as a document goes as a photo.
+- **Documents:** PDF, .docx, .xlsx, .pptx, CSV and text, by what they hold and not by their name (`src/server/chat/file-check.ts`). **There is no
+  virus scanner** (a paid service). What is refused, as far as it can be seen: macros, ActiveX, OLE objects, files inside that aren't clean Office
+  files, data connections, DDE and INCLUDE fields in any part, and anything that loads from outside by itself; a PDF with JavaScript, something to
+  launch, a file inside, rich media, a form that sends itself or an XFA form, looked for in the whole file and in its packed objects; a PDF locked
+  with a password, or whose packed objects can't be read, because it can't be looked at; a CSV cell that starts a program. Ordinary links, and
+  Excel's links to other workbooks (Excel asks first), are allowed. HTML, SVG, scripts, programs, archives and old .doc, .xls and .ppt are
+  refused, with what to do instead. Every download asks first, says files aren't scanned, and is saved, never opened inside the app.
+- **A file made to be slow** can't hold anything up. The check stops at the first thing refused, with limits on what it unpacks and reads (20 MB of
+  packed PDF objects; an Office file 100 MB in all, 10 MB for one part read as words, 30 MB for all of them, 5,000 parts; a part nobody reads is
+  unpacked a little at a time and let go), counts every buffer it makes to 150 MB, and runs in a thread of its own for 4 seconds at most: stopped
+  means refused. Two at once in one copy of the server and four waiting; after that the message waits and tries again. The thread runs one string
+  kept in the repo: **after changing the check, run `node scripts/build-chat-checker.mjs`** (a unit test fails until it is).
+- **Voice notes:** up to 5 minutes (enough to explain something, short enough to be listened to), one channel at 32 kbps, about 240 KB a minute.
+  MP4 with AAC when the browser can record it, because every phone plays it; WebM with Opus otherwise, which iPhones before iOS 17.4 don't play:
+  those say so and offer to save it. The time shows while recording; cancel, or stop and listen before sending. One plays at a time, with a bar and
+  three speeds. The server walks the whole recording: one track of sound; tags, titles and padding are blanked, anything else is refused. The browser asks for the microphone at the first press only, and it is let go the moment recording stops, is cancelled, the
+  phone is put away or a call comes in (what was said so far is kept). Nothing turns speech into text.
+- **`microphone=(self)`** in the Permissions-Policy header, for every page but the admin portal and the public ID card page. Chat pages only
+  isn't possible: a page keeps the policy of the address it was first loaded from while the person moves about the app, so anyone who came
+  to a chat from Home or from signing in would have no microphone.
+- **Opening.** Asked every time, as the person: in the chat now, from the message they joined at, not removed. The address lasts 60 seconds. The
+  page holds what was opened in its memory only, and lets go of it with the message, the chat and the session. Workers' phones load small photos
+  by themselves (not with data saving on); a whole photo, a voice note and a document only on a tap, with their size shown first.
+- **Removing** a message closes its file to everyone at once. The bytes stay 7 days where nobody signed in can open them, as 14.0 keeps the
+  words, so a report made soon after still has them; then the hourly job deletes them. `private.chat_file_held()` is 14.6's place to
+  keep a reported one longer. The file's name goes with the words to `private.chat_message_history`.
+- **No network** (worker app): a photo or voice note up to 1.5 MB waits on the phone with its message, 10 MB in all, under 14.2's rules for
+  shared phones. A document waits only while the app is open. A clock-in that finds no room first deletes the saved chats, then these files; the
+  person is told. The saved copy of a chat keeps a file's name and size, never the file. A slow file never holds up words in the same chat, and
+  after 5 tries it asks the person instead of using up their data.
+- **Everything else** goes through 14.0's one check (`private.chat_caller`): off, managers only, Services, suspended, banned, paused by AP.4,
+  read-only (opens, doesn't send) and Lira. Deleting a company deletes the rows and its Storage folder; the company export leaves files out as it
+  leaves chats out. No audit row for a file sent, as for a message (owner's exception, 22 Dec 2026); a removal keeps its row, without a name.
+
+**Limits.** 10 MB a file (the app, the database and the bucket each refuse more). Production shares 1 GB of file storage between every customer
+on Supabase's free plan, so:
+
+| Limit | Now | When it is reached |
+|---|---|---|
+| A person, a day | 100 files, 50 MB | MLFI3: messages still work, try tomorrow |
+| On their way at once | 10 a person, 20 a company (5 in its trial), 40 in all | MLFI8, MLFIA: it waits and tries again |
+| A company, a day | 1,000 files | MLFI9 |
+| A company, kept | 100 MB; 25 MB in its trial | MLFI4: remove some, or ask Metalira |
+| All chat files | 300 MB | MLFI5: files can't be sent just now, messages still work |
+| All files of the app | chat stops at 750 MB | MLFI5: so chat stops first, and payslips, invoices and photos of clock-ins have the rest |
+
+A file on its way counts as 10 MB for all customers, whatever its sender said, because its address would take that much; more than was said is
+refused. One nobody sent is let go 3 hours after it was begun by an hourly job of its own (`/api/cron/chat-files`), and a phone that was away can still send it.
+
+The last three are one line of SQL (docs/OPERATIONS.md "Chat files"). Managers see their company's use in Settings, Company, Team chat, and in the
+paper clip's menu from 80%. Admin portal, System, "Chat files" shows all of it, with an alert there and on the overview from 80%. What counts is what is really in Storage, not what a browser said.
+
+**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the limits above; 5 minutes for a voice note; 5 photos at
+a time; photos always made smaller, with no "send the original"; locked PDFs refused; removed files kept 7 days (the coordinator's change from
+"at once"); documents don't wait on the phone; the notice is version 0.3, so everyone reads it once more, because a voice is new.
+
+**Accepted:** a check isn't a scan: a clever file can still get through. A person can keep a copy of what they opened, and an address copied
+in its 60 seconds works for anyone until then. A Word, Excel or PDF file keeps its author's name, and pictures
+inside it may keep where they were taken: people are told so in Help. Someone who sends the app's own requests by hand can take the 40 places for
+3 hours, and files wait meanwhile; words don't. A voice note's length is what the sender's browser said (it only moves the bar).
+
+**Review fixes** (security review of 770db82, 23 Dec 2026: 1 High, 2 Medium, 7 Low, all fixed): H1 the check's limits and its own thread; M1 the
+whole PDF is searched, any stream that may hold objects is unpacked to its own end, tags are found whatever their prefix, every part of a Word
+file is read, the main part must be in its own folder, and CSV cells are looked at; M2 the unfinished files above. L1 a file is marked given up
+before its bytes go, and only then; L2 each try has its own name for the small photo; L3 a photo is at most 4,096 pixels a side; L4 the whole
+recording is walked; L5 what is left where a file was uploaded is emptied twice over and counted; L6 a file's name is never in an address; L7
+trials have a smaller share, and the portal an alert. The reviewer's examples are tests (`tests/unit/chat-files.test.ts`), with time and memory
+measured at the full limits. One difference: names in a PDF aren't counted to 200,000, because they are no longer collected (one pass), and large real PDFs pass
+that number.
+
+**Second look** (same reviewer, d887976; fixed 23 Dec 2026). Office parts are read by a small strict reader (`file-check-xml.ts`): what two readers
+could take differently is refused (the same attribute twice, CDATA, a DOCTYPE, unknown references, a padded first line), and a field cut by a
+comment is put together again. A PDF is read piece by piece, and the two names that say a stream packs objects are refused wherever that
+reading doesn't meet them (a comment, words, another stream's bytes), so none is passed over. A CSV formula runs to the end of its line. A file on
+its way ends 3 hours after it was begun, touched or not; 5 at a time for a company in its trial. A server started with `--max-old-space-size`
+ignores the thread's own limit on memory: the count above holds in any case, and the log says so once.
+
+**A company's own Word template** (letterheads) is accepted when the document says it was kept on a computer: a drive letter, `file:///C:/…`,
+`file:///Users/…` on a Mac or a bare file name. One that could be fetched (http, ftp, a server's share, any other address, odd encodings) is refused, and so is one reached through
+a relationship under another name. A Mac's `/Volumes` is refused too: it is
+often another computer.
+
+**Ordinary files still pass:** 35 of 35, tried 23 Dec 2026 in the thread (36 to 186 ms each), none kept in the repo.
+
+| Made by | What |
+|---|---|
+| This app (@react-pdf) | An invoice, a payslip, a receipt, a service report; the people import workbook, a bank statement workbook and a CSV (made-up data) |
+| LibreOffice 24.2 | PDFs of a Word, an Excel and a PowerPoint file, and a tagged PDF/A; two .docx, one .xlsx with a chart, a picture and notes, one .pptx |
+| Chrome | A printed page with an outline, a link and a form field |
+| ReportLab, Pillow, ImageMagick, pypdf | A form with an outline, a plain page, a grey scan, a 3-page scan, a colour scan, a fax, two files joined |
+| Packed as Word and Acrobat pack them (PDF 1.5, an index with a predictor) | Three of the PDFs above, one of 10 pages |
+| xlsxwriter, openpyxl | Charts, pictures, notes, links to the web and to another workbook, drop-down lists, a table, a picture in the header |
+| python-docx, pandoc, Word's own template | Links, header and footer, contents, page number, date and mail merge fields, a picture, an embedded workbook with a chart |
+| python-pptx, pandoc, PowerPoint's own template | A chart with its table, a picture, notes, a link |
+
+Not tried: a file saved by Word, Excel or Acrobat themselves (none on this machine).
+
+**Urgent (14.5)** works with a file: `chat_send_urgent` takes one too, and a voice note recorded with Urgent on is urgent. Of several photos sent
+together only the first is urgent, because each counts against 3 an hour and one alert is enough. An alert never says that a file came.
+
+**How to check on the preview.** As the owner, turn on Team chat, open a chat, press the paper clip and send a photo and a PDF. Press the
+microphone, talk, press Stop, listen and send. In another browser, as the other person: the photo shows small and opens large, the PDF asks before
+it downloads, the voice note plays. Remove the photo: it goes from both. Try a .doc and a PDF with a password: each says what to do.
+
 ## What 14.5 built
 
 23 Dec 2026, on `slice/14-5-phone-alerts`, migration `20270108100000_phone_alerts.sql`. Rule 8 in CLAUDE.md now allows a phone alert for team

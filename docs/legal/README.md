@@ -63,6 +63,13 @@ company's published ones.
    app makes (14.3) show a person's name, and who supervises, to everyone in their team, place of work,
    department or project; people in a chat can also read when each of the others joined it; who muted a
    chat is kept and shown to nobody else.
+   **Photos, files and voice notes (14.4a, 23 Dec 2026):** a voice note is a recording of a person's voice, kept with the
+   messages (12 months, the same question) and never turned into text or used to recognise anyone. Confirm: the lawful
+   basis for it and for photos of people; the notice's words on them (version 0.3); that a removed file is kept 7 days
+   where nobody signed in can open it, for a report; that everyone in a chat can save a copy; and that a photo or voice
+   note not yet sent waits on the worker's phone, not encrypted, as a message does. Photos lose their place and camera
+   details before they are kept; a Word, Excel or PDF
+   file keeps its author's name, and pictures inside it may keep where they were taken (people are told in Help). Files aren't scanned for viruses, and people are told so.
 11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
    For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
    belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days. We also keep, only for the

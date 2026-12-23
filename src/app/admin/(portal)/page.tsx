@@ -22,9 +22,11 @@ import {
   type CustomerRow,
 } from "@/server/admin/customers";
 import { loadActivationFunnel } from "@/server/admin/activation";
+import { chatFilesNearlyFull, loadChatFilesHealth } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
 import { ActivationFunnel } from "./_components/activation";
+import { ChatFilesAlert } from "./_components/chat-files-alert";
 import { HealthBadge } from "./customers/_components/health-badge";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -230,10 +232,11 @@ function RevenueSection({ revenue }: { revenue: AdminRevenue }) {
 
 async function OverviewInner() {
   await requireAdmin("read");
-  const [overview, customers, activation] = await Promise.all([
+  const [overview, customers, activation, chatFiles] = await Promise.all([
     loadAdminOverview(),
     loadAtRiskCustomers(),
     loadActivationFunnel(),
+    loadChatFilesHealth(),
   ]);
   const s = overview.statuses;
   const months = [...overview.signups_by_month].reverse();
@@ -250,6 +253,7 @@ async function OverviewInner() {
         title="Overview"
         description={`${s.total} customer ${s.total === 1 ? "company" : "companies"}. Counts only, no personal data.`}
       />
+      {chatFiles && chatFilesNearlyFull(chatFiles) ? <ChatFilesAlert c={chatFiles} link /> : null}
       <div
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3"
         data-testid="admin-status-tiles"

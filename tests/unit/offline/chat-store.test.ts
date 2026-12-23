@@ -17,6 +17,7 @@ import {
   dropChatCopies,
   dropEverySavedChat,
   dropSavedChats,
+  dropWaitingFiles,
   markStale,
   readSavedChats,
   readUnsent,
@@ -284,5 +285,51 @@ describe("messages not sent", () => {
       state: "failed",
       error: "Not yours.",
     });
+  });
+});
+
+/** Slice 14.4a: a small photo or voice note waits with its message. */
+describe("files waiting to be sent", () => {
+  const file = (bytes: number) => ({
+    kind: "photo" as const,
+    ext: "webp",
+    name: null,
+    blob: new Blob([new Uint8Array(bytes)]),
+    width: 4,
+    height: 3,
+    durationMs: null,
+  });
+  const MB = 1024 * 1024;
+
+  it("come back with their bytes, and go with everything else on signing out", async () => {
+    await claimChatPhone(PETER, NOW);
+    await saveUnsent(PETER, unsent("1", NOW, { file: file(10) }));
+    const [row] = await readUnsent(PETER);
+    expect(row?.file).toMatchObject({ kind: "photo", ext: "webp" });
+    expect(fromLastTime(row!, NOW).file).toMatchObject({ kind: "photo" });
+    await deleteChatPhone(PETER);
+    expect(await databases()).toEqual([]);
+  });
+
+  it("take at most 10 MB of the phone, however many there are", async () => {
+    await claimChatPhone(PETER, NOW);
+    for (let i = 0; i < 9; i += 1) await saveUnsent(PETER, unsent(`${i}`, NOW, { file: file(MB) }));
+    await expect(saveUnsent(PETER, unsent("x", NOW, { file: file(2 * MB) }))).rejects.toThrow();
+    // Words, and the same one saved again, still go in.
+    await saveUnsent(PETER, unsent("y", NOW));
+    await saveUnsent(PETER, unsent("0", NOW, { file: file(MB), error: "No." }));
+    expect(await readUnsent(PETER)).toHaveLength(10);
+  });
+
+  it("give up their room to a clock-in, and say so", async () => {
+    await claimChatPhone(PETER, NOW);
+    await saveUnsent(PETER, unsent("1", NOW, { file: file(10) }));
+    await saveUnsent(PETER, unsent("2", NOW));
+    await dropWaitingFiles();
+    const [first, second] = await readUnsent(PETER);
+    expect(first).toMatchObject({ key: "1", lost: true, body: "words 1" });
+    expect(first?.file).toBeUndefined();
+    expect(fromLastTime(first!, NOW)).toMatchObject({ state: "failed", lost: true });
+    expect(fromLastTime(second!, NOW)).toMatchObject({ state: "waiting" });
   });
 });

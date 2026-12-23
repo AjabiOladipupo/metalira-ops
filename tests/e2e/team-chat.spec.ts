@@ -121,7 +121,7 @@ test("a manager and a worker message each other", async ({ page, browser, baseUR
   await expect(seen(page, "chat-status")).toHaveText("Sent", NAV);
   await expectFits(page);
   // The whole box is on screen without scrolling the page.
-  await expect(seen(page, "chat-send")).toBeInViewport({ ratio: 1 });
+  await expect(seen(page, "chat-voice-record")).toBeInViewport({ ratio: 1 });
 
   await phone.goto("/m");
   await expect(seen(phone, "chat-home-row")).toContainText("1", NAV);
