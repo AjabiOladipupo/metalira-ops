@@ -18,12 +18,19 @@ export async function HrFileLeave({
   organisationId,
   workerId,
   today,
+  leaveShown,
 }: {
   supabase: SupabaseClient<Database>;
   organisationId: string;
   workerId: string;
   today: string;
+  /** The viewer's role shows Leave. Without it, their own team's only, and nothing for anyone else. */
+  leaveShown: boolean;
 }) {
+  if (!leaveShown) {
+    const team = await supabase.rpc("my_reportees", { p_organisation_id: organisationId });
+    if (!team.data?.some((r) => r.id === workerId)) return null;
+  }
   const year = Number(today.slice(0, 4));
   const [setup, balances, requests] = await Promise.all([
     loadLeaveSetup(supabase, organisationId),
@@ -75,12 +82,18 @@ export async function HrFileLeave({
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0"
               >
-                <Link
-                  href={`/app/leave/${r.id}`}
-                  className="text-signal no-underline hover:underline"
-                >
-                  {r.leave_types?.name ?? "Leave"} · {formatLeaveRange(r.start_date, r.end_date)}
-                </Link>
+                {leaveShown ? (
+                  <Link
+                    href={`/app/leave/${r.id}`}
+                    className="text-signal no-underline hover:underline"
+                  >
+                    {r.leave_types?.name ?? "Leave"} · {formatLeaveRange(r.start_date, r.end_date)}
+                  </Link>
+                ) : (
+                  <span>
+                    {r.leave_types?.name ?? "Leave"} · {formatLeaveRange(r.start_date, r.end_date)}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5 text-fg-muted">
                   <StatusDot tone={statusTone(status)} />
                   {STATUS_LABELS[status]} · {formatDayCount(r.days, counting)}

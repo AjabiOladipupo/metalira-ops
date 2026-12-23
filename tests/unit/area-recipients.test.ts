@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { accessFromRole } from "@/lib/access";
 import {
   approvalsLeftWithoutApprover,
+  ownersLeftForLeave,
   type ApproverCandidate,
   type WaitingBankApproval,
 } from "@/lib/area-approvers";
@@ -13,6 +14,7 @@ import {
 vi.mock("server-only", () => ({}));
 
 const { recipientsSeeingArea } = await import("@/server/identity/area-members");
+const { leaveRecipients } = await import("@/server/people/leave-notices");
 const { shouldAutoMatchPayouts } = await import("@/server/business/collections/statements");
 
 describe("matching salary debits after an import (security re-review L4)", () => {
@@ -151,5 +153,60 @@ describe("approvalsLeftWithoutApprover (the role form's warning)", () => {
       { ...fin("h", null, null), confirmed: false },
     ];
     expect(approvalsLeftWithoutApprover("books", "people", waiting, members)).toBe(1);
+  });
+});
+
+describe("roles that hide Leave (owner, 23 Dec 2026)", () => {
+  const member = (
+    userId: string,
+    packs: string[],
+    role: string | null,
+    areas: string[] | null,
+  ) => ({
+    userId,
+    customRoleId: role,
+    packs,
+    confirmed: true,
+    areas,
+  });
+  const owner = member("owner", ["owner"], null, null);
+  const desk = member("d", ["hr"], "desk", ["people", "leave"]);
+
+  it("ownersLeftForLeave: null while someone else in HR decides, else how many owners there are", () => {
+    expect(ownersLeftForLeave("desk", [owner, desk])).toBe(1);
+    const second = member("s", ["super_admin", "admin", "hr"], null, null);
+    expect(ownersLeftForLeave("desk", [owner, second, desk])).toBe(2);
+    expect(ownersLeftForLeave("desk", [owner, desk, member("h", ["hr"], null, null)])).toBeNull();
+    const books = member("b", ["hr"], "books", ["people"]);
+    expect(ownersLeftForLeave("desk", [owner, desk, books])).toBe(1);
+    expect(ownersLeftForLeave("desk", [owner, desk, member("f", ["finance"], null, null)])).toBe(1);
+  });
+
+  it("aren't emailed about a request for HR, and an owner is when they were the only ones", async () => {
+    const rows = {
+      memberships: [
+        { id: "mo", user_id: "owner", packs: ["owner"], worker_id: null, custom_role_id: null },
+        { id: "md", user_id: "desk", packs: ["hr"], worker_id: null, custom_role_id: "r" },
+      ],
+      custom_roles: [{ id: "r", areas: ["people", "team"] }],
+    };
+    const client = (tables: Record<string, unknown[]>) =>
+      ({
+        from: (table: string) => {
+          const answer = { data: tables[table], error: null };
+          const query = { select: () => query, eq: () => result, overlaps: () => answer };
+          const result = Object.assign(Promise.resolve(answer), query);
+          return query;
+        },
+      }) as never;
+    const facts = (manager: string | null) =>
+      ({ workerId: "w", lineManagerMembershipId: manager, lineManagerWorkerId: null }) as never;
+    const told = async (tables: typeof rows, step: "hr" | "line_manager", manager: string | null) =>
+      (await leaveRecipients(client(tables), "org", facts(manager), step)).users;
+    expect(await told(rows, "hr", null)).toEqual(["owner"]);
+    // Their own reportee's first step is still theirs.
+    expect(await told(rows, "line_manager", "md")).toEqual(["desk"]);
+    const shows = { ...rows, custom_roles: [{ id: "r", areas: ["people", "leave"] }] };
+    expect(await told(shows, "hr", null)).toEqual(["desk"]);
   });
 });
