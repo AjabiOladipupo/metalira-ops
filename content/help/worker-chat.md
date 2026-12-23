@@ -17,7 +17,7 @@ Chat shows on your Home screen when your company has it on.
 
 You can write to your team, your supervisor, your line manager and HR.
 
-## Send a photo, a file or a voice note
+## Photos, files and voice notes
 
 - **Photo or document:** press the paper clip, choose it, then press the arrow.
 - **Voice note:** press the microphone and allow it. Press **Stop**, listen, then **Send**.

@@ -26,7 +26,7 @@ You can also type a name in the search box on the chat list.
 - If a message says **Not sent**, press **Try again** or **Delete**.
 - The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.
 
-## Send a photo, a file or a voice note
+## Photos, files and voice notes
 
 1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.
 2. Look at what you chose, write some words if you want, and send.
