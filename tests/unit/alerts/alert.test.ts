@@ -61,7 +61,7 @@ describe("what an alert says", () => {
       owner: "o",
       title: "Your morning brief is ready",
       tag: "morning_brief",
-      path: "/app",
+      path: "/app/brief",
     });
   });
 });

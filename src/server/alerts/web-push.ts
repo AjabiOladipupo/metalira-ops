@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  ECDH,
   createCipheriv,
   createECDH,
   createPrivateKey,
@@ -65,6 +66,20 @@ export interface PushKeys {
   /** The browser's public key and shared secret, base64url, as PushSubscription gives them. */
   p256dh: string;
   auth: string;
+}
+
+/** Whether a message can be encrypted for these keys: a point on the curve, and 16 bytes. */
+export function pushKeysOk({ p256dh, auth }: PushKeys): boolean {
+  const point = Buffer.from(p256dh, "base64url");
+  if (point.length !== 65 || point[0] !== 4 || Buffer.from(auth, "base64url").length !== 16) {
+    return false;
+  }
+  try {
+    ECDH.convertKey(point, CURVE);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

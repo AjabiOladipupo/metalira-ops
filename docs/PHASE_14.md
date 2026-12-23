@@ -517,8 +517,7 @@ build and merge").
   device away at once, and so does an address the push service no longer knows. At most 5 devices a person.
 - **Service workers.** The worker app's own shows its alerts. The manager app has a second, small one at `/app/`, registered only while
   alerts are on: it has no fetch handler and keeps no page, so it can't hold back a new version or touch `/m`.
-- **For slice ML.1:** `sendPlainAlert("morning_brief", { organisationId, userIds })` in `src/server/alerts/send.ts`. Fixed words, once a day each,
-  chat on or off. Someone outside their hours isn't counted, so a later call the same day reaches them from 30 minutes before their shift.
+- **The morning brief's alert** goes the same way: "What ML.2 built" below.
 
 **Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
 
@@ -552,7 +551,9 @@ alert comes within about 10 seconds. Write again: none. Mark one Urgent: it come
 
 **Accepted.** A phone that was off keeps the 30-minute limit but may show an alert after it was read elsewhere. Browser makers' push services see
 that a device got an alert and when, not what it says. A phone set to silent, or to save battery, may show alerts late or not at all. An
-Android phone may say the site was updated in the background when an alert for the last person arrives and nothing is shown.
+Android phone may say the site was updated in the background when an alert for the last person arrives and nothing is shown. An urgent ring that didn't
+get through still counts as one of the person's 3 that day: giving it back could ring them more often than the limit says. When a push service
+doesn't answer, the alert counts as sent (ML.2): it may have arrived, and one missed is better than two.
 
 ## Risks
 
@@ -603,10 +604,7 @@ sends a morning brief to people in the morning".
 - **Switches.** Settings, Company, Morning brief (owner only, on screen only, audited). Each person stops their own on its page, linked from Your
   account and Me. AP.4's Lira pause and any hold on the company stop everyone's; worker Lira's pause stops the phone app's.
 
-**For 14.5 (phone alerts).** `public.morning_briefs_ready(p_from, p_to)`, secret key only: whose brief became ready after `p_from` and up to
-`p_to`, leaving out who stopped, opened or dismissed theirs. Ask with the end of the last ask as `p_from`, a day at most, and each person comes up
-once. It gives the company, the person, whether a manager, the day and the time, and no fact from the brief: an alert says it is ready.
-A person's quiet hours and alert choice are for the alert to check. Link to `/app/brief` or `/m/brief`.
+**For phone alerts:** "What ML.2 built" below.
 
 **Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
 
@@ -638,3 +636,42 @@ A person's quiet hours and alert choice are for the alert to check. Link to `/ap
 
 **How to check on the preview.** As the owner, Settings, Company, Morning brief, Managers only. On a working day after the hour, Home has Lira's
 card; read it, go back, and it is gone. Turn on Everyone and open the phone app as someone with a shift today.
+
+## What ML.2 built
+
+23 Dec 2026, on `slice/ml-2-brief-alerts`, migration `20270108130000_brief_alerts.sql`. It joins ML.1's brief and 14.5's phone alerts, under the
+owner's words for both.
+
+- **What a person gets.** "Your morning brief is ready", with the company's name for someone in more than one. Never what is in it. Pressing it
+  opens the brief, and reading the brief takes the alert off the lock screen.
+- **When.** Once a day in each company, at the later of the brief's time and the start of their hours: 30 minutes before a shift for a worker, their own
+  chosen hours for a manager. Not to someone who already opened, dismissed or stopped theirs, on a day they don't work, or while the brief is off,
+  paused or the company is on hold.
+- **Their own tick.** It follows phone alerts being on. "Tell me when my morning brief is ready" beside "Show names" leaves it out; it shows only to someone
+  who has a brief. Phone alerts are now offered to someone with a brief and no Chat too, and the brief's page links to them.
+- **The job.** `/api/cron/brief-alerts`, every 30 minutes (Vercel Pro), secret-checked and recorded on the system health page as the others.
+  So an alert can come up to 30 minutes after its time.
+- **Whose brief is ready** is one rule, `private.briefs_ready_on`, for one company and day, that only the app's own functions may ask. ML.1's
+  `morning_briefs_ready` is dropped: it named each person once, at the brief's time, and would have missed someone whose shift starts in the
+  evening. The job asks who is due now and hasn't been told today.
+- **Never twice.** The claim and the note that they were told are one statement. A send that was asked and never answered, or a gateway's that gave
+  up, counts as sent; one that never reached the push service (no address, refused, not connected in time) didn't. Only someone nothing
+  reached is asked for again, at the next run. The exception is Urgent: with no answer it is sent once more at the end of the run,
+  under the same tag, so at worst the phone rings twice.
+- **Fair, and it stops.** First the companies where the fewest have been told today, one person from each in turn, 100 at a time, for 48 seconds
+  at most; no send begins in the last second. A push service that doesn't answer or connect 10 times in a run isn't asked again in that run, so it can't
+  take the others' time. A device whose key nothing can be encrypted for is refused when it is saved, and deleted if one is found.
+- **Turning off.** Someone with a device that has alerts on can always turn it off, also when they have neither Chat nor a brief any more.
+
+**Follow-up.** The claim is one statement over all companies, so an error or a timeout in one company's data stops that run's alerts for all of
+them. The job's record shows the run as failed. It can wait until there are many customers.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. The tick is on at first: someone who turned phone alerts on asked to be told things.
+2. The company's name is in the alert only for someone in more than one company, as in 14.5.
+3. A night worker is told 30 minutes before the shift, in the evening, though the brief was ready in the morning.
+
+**How to check on the preview.** With 14.5's key set and the brief on for everyone at 05:00, turn phone alerts on as someone who works today, inside
+their hours, and don't open the brief. Vercel runs jobs on production only, so on a preview ask the coordinator to call the job; on production
+the alert comes within 30 minutes.
