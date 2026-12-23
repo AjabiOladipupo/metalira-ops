@@ -842,17 +842,17 @@ describe("kept as it was, then cleared up", () => {
   });
 
   it("the daily job forgets what was never sent, deletes after 7 days, and leaves the rest", async () => {
-    const live = await sendFile("guard");
-    const gone = await sendFile("guard");
-    const fresh = await sendFile("guard");
+    const live = await sendFile("hr");
+    const gone = await sendFile("hr");
+    const fresh = await sendFile("hr");
     for (const m of [gone, fresh]) {
-      await who.guard.client.rpc("chat_remove_message", {
+      await who.hr.client.rpc("chat_remove_message", {
         p_organisation_id: org,
         p_message_id: m.id,
       });
     }
     const unsent = randomUUID();
-    const started = await begin("guard", { fileId: unsent });
+    const started = await begin("hr", { fileId: unsent });
     if (started.state !== "started") throw new Error();
     await put(started.url, text("hello"), "text/plain");
     const keys = new Map<string, string>();
@@ -1026,6 +1026,7 @@ describe("kept as it was, then cleared up", () => {
       await db.query("select set_config('metalira.deleting_org', $1, true)", [org]);
       for (const table of [
         "private.chat_message_history",
+        "private.chat_urgent",
         "public.chat_messages",
         "private.chat_files",
       ]) {
