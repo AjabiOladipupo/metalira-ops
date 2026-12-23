@@ -840,7 +840,7 @@ are unaffected.
 
 ## 14.7 load test
 
-23 Dec 2026, on `slice/14-7-signoff`, migration `20270110110000_chat_speed.sql`. Who may read or do what doesn't change. `scripts/load/team-chat.mjs`
+23 Dec 2026, on `slice/14-7-signoff`, migration `20270110125000_chat_speed.sql`. Who may read or do what doesn't change. `scripts/load/team-chat.mjs`
 fills the LOCAL database (it refuses any other) with one company of 1,000 people and 50 of 40, 1.15 million messages over a year, and a group of
 1,000 with answers, names, reactions and files. Measured on a shared 4-core machine: compare before with after; it isn't Supabase's speed.
 
