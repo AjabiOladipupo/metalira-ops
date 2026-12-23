@@ -1,4 +1,4 @@
-import { BadgeCheck, IdCard } from "lucide-react";
+import { BadgeCheck, IdCard, Network } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -7,8 +7,20 @@ import { addPeopleWays } from "@/lib/add-people";
 
 import { AddPeopleMenu } from "./add-people-menu";
 
+/** Who reports to whom (slice 2.5): every role that opens People, a line manager's own team included. */
+export function OrgChartLink() {
+  return (
+    <Button asChild variant="outline" className="h-10 rounded-lg">
+      <Link href="/app/people/org-chart">
+        <Network strokeWidth={1.75} aria-hidden />
+        Org chart
+      </Link>
+    </Button>
+  );
+}
+
 /**
- * The People header actions: ID cards (slice ID.1), Certificates (slice L2.16) and one "Add or
+ * The People header actions: ID cards (slice ID.1), the org chart (slice 2.5), Certificates (slice L2.16) and one "Add or
  * invite" menu (slice 13.5) over the ways to bring people in, each offered only to roles that may
  * open its page. The pages and their actions check the role again.
  */
@@ -42,6 +54,7 @@ export function PeopleActions({
   });
   return (
     <>
+      <OrgChartLink />
       {canIdCards ? (
         <Button asChild variant="outline" className="h-10 rounded-lg">
           <Link href="/app/people/id-cards">

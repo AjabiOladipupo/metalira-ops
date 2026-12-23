@@ -6,9 +6,12 @@ import { formatCsv } from "../import/csv";
  * cells that a spreadsheet app would run as formulas (src/server/README.md).
  */
 
-/** The empty template: the 33 columns of fixtures/employee_import_template.csv. */
-export function importTemplateCsv(): string {
-  return formatCsv([[...TEMPLATE_COLUMNS]]);
+/**
+ * The empty template: the 33 columns of fixtures/employee_import_template.csv, then the company's own
+ * fields (slice 2.5).
+ */
+export function importTemplateCsv(ownFields: readonly string[] = []): string {
+  return formatCsv([[...TEMPLATE_COLUMNS, ...ownFields]]);
 }
 
 export interface ProblemRowInput {

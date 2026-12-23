@@ -38,6 +38,7 @@ import type { Kobo } from "@/lib/money";
 import { clientSitesOffered } from "@/server/sites/billing-scope";
 import type { Database } from "@/types/db";
 
+import { loadOwnFilters } from "./own-fields";
 import { listPayRates, koboFromText, type PayRateVersion } from "./pay-rates";
 import { loadTeamMember } from "./team";
 
@@ -288,6 +289,8 @@ export interface PeopleRow {
   payType: PayType | null;
   /** Active, invited to the worker app and not signed up yet (owner, admin and hr only). */
   invited: boolean;
+  /** Answers to the own fields the list can be filtered by (slice 2.5), when they were asked for. */
+  own?: Readonly<Record<string, string>>;
 }
 
 /** The filter choices' shapes live in src/lib/people-filters.ts (the browser reads them too). */
@@ -439,7 +442,7 @@ export async function loadPeopleDirectory(
 ): Promise<PeopleDirectory> {
   const seePay = access ? canReadPay(access) : false;
   const seeInvites = access ? hasAnyPack(access, INVITE_READERS) : false;
-  const [workers, departments, sites, projects, assignments, managers, payTypes, invited] =
+  const [workers, departments, sites, projects, assignments, managers, payTypes, invited, own] =
     await Promise.all([
       readAll<WorkerListRow>("employees", (from, to) =>
         supabase
@@ -460,6 +463,7 @@ export async function loadPeopleDirectory(
         ? loadPayTypes(supabase, organisationId, today)
         : Promise.resolve(new Map<string, PayType>()),
       seeInvites ? loadInvitedIds(supabase, organisationId) : Promise.resolve(new Set<string>()),
+      filters.own !== undefined ? loadOwnFilters(supabase, organisationId) : Promise.resolve(null),
     ]);
 
   const workerName = new Map(
@@ -526,6 +530,7 @@ export async function loadPeopleDirectory(
       appRole: appRoles.get(w.id) ?? null,
       payType: payTypes.get(w.id) ?? null,
       invited: w.status === "active" && invited.has(w.id),
+      ...(own ? { own: own.answersOf(w.id) } : {}),
     };
   });
   const all = everyone.filter((r) => r.status === "active");
@@ -568,6 +573,7 @@ export async function loadPeopleDirectory(
       ...filterOptionsFor(everyone, sites),
       payTypes: seePay,
       invited: seeInvites,
+      ...(own ? { own: own.options } : {}),
     },
     everyone,
   };
@@ -585,6 +591,7 @@ export function withDefaults(filters: Partial<PeopleFilters>): PeopleFilters {
     role: filters.role ?? EMPTY_FILTERS.role,
     type: filters.type ?? EMPTY_FILTERS.type,
     status: filters.status ?? EMPTY_FILTERS.status,
+    ...(filters.own ? { own: filters.own } : {}),
   };
 }
 

@@ -595,6 +595,28 @@ export const LB_OW: RefusalEntries = {
     "Finance can return it.",
     "Ask Finance to return it first.",
   ],
+  MLOF0: [
+    "Lira can't change your own fields.",
+    "An owner, a super admin, an admin or HR.",
+    "Fill them in on the person's page, or from a file on People.",
+  ],
+  MLOF1: ["What was written in your own fields is kept.", "", "Add a change instead, or archive the field."],
+  MLOF2: ["That name can't be used for a field.", "", "Choose another name, with no personal number in it."],
+  MLOF3: ["The field can't be saved like that.", "", "Check its kind, its choices and how many fields you have."],
+  MLOF4: ["Somebody already has an answer, so the field's kind is fixed.", "", "Add a new field, and archive this one."],
+  MLOF5: ["One of the answers can't be kept.", "", "Check it fits the field, and leave out personal numbers."],
+  MLOF6: [
+    "This is your own record.",
+    "Another owner, super admin, admin or HR.",
+    "Ask them to fill it in for you.",
+  ],
+  MLOF7: ["That field isn't available.", "", "Open the page again to see the fields you can use."],
+  MLOF8: [
+    "This HR-only field already has answers, so other managers can't be shown it.",
+    "",
+    "Add a new field that managers can see, and archive this one.",
+  ],
+  MLOF9: ["Somebody has a choice you took off.", "", "Change their answer first, or keep the choice."],
   MLOH1: ["Overhead rules are kept as written.", "", "Add a new version instead."],
   MLOH2: [
     "Choose an active overhead cost category of your company.",

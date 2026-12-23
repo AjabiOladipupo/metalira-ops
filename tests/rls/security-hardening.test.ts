@@ -621,6 +621,8 @@ const NO_TRUNCATE = [
   "offboarding_policies",
   "office_pay_rules",
   "patrol_schedules",
+  "person_field_values",
+  "person_fields",
   "posts",
   "probation_decisions",
   "probation_policies",

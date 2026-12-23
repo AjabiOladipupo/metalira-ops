@@ -137,6 +137,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Add and rename departments, set who heads each one and which sits under which.",
   },
   {
+    href: "/app/settings/own-fields",
+    title: "Your own fields",
+    body: "Details the app doesn't have, such as uniform size, languages or grant code.",
+  },
+  {
     href: "/app/settings/attendance",
     title: "Who clocks in",
     body: "Clocking in on or off for a department, staff category or office, from a date.",

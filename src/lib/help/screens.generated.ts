@@ -253,6 +253,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Lira's morning brief"
   },
   {
+    "screen": "/app/people/org-chart",
+    "slug": "org-chart",
+    "title": "Org chart"
+  },
+  {
+    "screen": "/app/settings/own-fields",
+    "slug": "own-fields",
+    "title": "Your own fields"
+  },
+  {
+    "screen": "/app/people/own-fields",
+    "slug": "own-fields",
+    "title": "Your own fields"
+  },
+  {
     "screen": "/app/attendance/patrols",
     "slug": "patrols",
     "title": "Patrol rounds and checkpoints"

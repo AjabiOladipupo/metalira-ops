@@ -33,6 +33,7 @@ import {
 import { initials, notSetText, parseMissingPlace } from "@/lib/people";
 import {
   isFiltered,
+  parseOwnFilters,
   parsePeopleFilters,
   peopleFilterParams,
   type PeopleFilters,
@@ -222,7 +223,7 @@ async function PeopleList({
 }) {
   const say = await pageSay();
   const params = await searchParams;
-  const filters = parsePeopleFilters(params);
+  const filters: PeopleFilters = { ...parsePeopleFilters(params), own: parseOwnFilters(params) };
   const mapId = firstParam(params.map).slice(0, 64);
   const mapAt = parseMissingPlace(firstParam(params.set));
   // Page size: the URL first (shareable links), then the choice remembered on this device.
@@ -238,7 +239,7 @@ async function PeopleList({
   // columns only). They no longer read public.workers, so the directory below would be empty.
   // The filters (slice U.1) only ever narrow that list.
   if (hasOnlyPacks(ctx.access, ["line_manager"])) {
-    const team = await loadTeamPeople(ctx.supabase, ctx.organisationId);
+    const team = await loadTeamPeople(ctx.supabase, ctx.organisationId, true);
     return (
       <TeamPeopleList
         members={team.members}
@@ -246,7 +247,7 @@ async function PeopleList({
           loadPeoplePhotos(ctx.supabase, ctx.organisationId, { workerIds })
         }
         people={team.people}
-        options={teamFilterOptions(team.people)}
+        options={teamFilterOptions(team.people, team.own)}
         filters={filters}
         requestedPage={requestedPage}
         today={ctx.today}

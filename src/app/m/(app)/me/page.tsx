@@ -13,12 +13,14 @@ import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { workerMessages } from "@/lib/messages/worker";
 import { withoutOverhead } from "@/lib/office-sites";
+import { ownFieldText } from "@/lib/own-fields";
 import { myProfileSections, type ProfileSection } from "@/lib/worker-profile";
 import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
 import { workerPageAlerts } from "@/server/alerts/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
+import { loadMyOwnFields } from "@/server/people/own-fields";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import {
   readWorkerPhotoNoticeAction,
@@ -264,6 +266,9 @@ async function ProfilePanel() {
       {sections.map((section) => (
         <Rows key={section.id} section={section} />
       ))}
+      <Suspense fallback={null}>
+        <OwnFields organisationId={session.organisationId} />
+      </Suspense>
       <span id="picture" className="-mb-4 block scroll-mt-4" />
       <MyPicture organisationId={session.organisationId} workerId={session.workerId} />
       <Requests bankChanges={me.bankChanges} requests={me.requests} />
@@ -332,6 +337,28 @@ async function ProfilePanel() {
         buttonClassName="h-11 w-full rounded-lg"
       />
     </>
+  );
+}
+
+/**
+ * Slice 2.5: what the company's own fields say about them, read only. HR-only fields never reach the
+ * worker app (private.my_person_fields).
+ */
+async function OwnFields({ organisationId }: { organisationId: string }) {
+  const fields = await loadMyOwnFields(await createServerSupabase(), organisationId);
+  if (fields.length === 0) return null;
+  return (
+    <Rows
+      section={{
+        id: "own",
+        title: "More details",
+        rows: fields.map((f, i) => ({
+          label: f.name,
+          value: ownFieldText(f.kind, f.value),
+          testId: `me-own-${i}`,
+        })),
+      }}
+    />
   );
 }
 

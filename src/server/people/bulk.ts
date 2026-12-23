@@ -8,7 +8,7 @@ import { z } from "zod";
 import { type Access } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { decodeLineManager } from "@/lib/people";
-import { parsePeopleFilters } from "@/lib/people-filters";
+import { parseOwnFilters, parsePeopleFilters } from "@/lib/people-filters";
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import {
   MutationError,
@@ -19,6 +19,7 @@ import {
 
 import { throwAttendanceRefusal } from "./attendance-refusal";
 import { peopleExportCsv, peopleExportFileName } from "./export-csv";
+import { loadOwnFieldAnswers, loadOwnFields } from "./own-fields";
 import { loadManagerUsers } from "./people-data";
 import {
   PEOPLE_READERS,
@@ -66,7 +67,11 @@ export const peopleSelectionSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("filters"),
-    filters: z.record(z.string(), z.string().max(200)).transform((raw) => parsePeopleFilters(raw)),
+    filters: z.record(z.string(), z.string().max(200)).transform((raw) => {
+      // Slice 2.5: only when one is used, so other filters read nothing more.
+      const own = parseOwnFilters(raw);
+      return { ...parsePeopleFilters(raw), ...(Object.keys(own).length > 0 ? { own } : {}) };
+    }),
   }),
 ]);
 
@@ -231,7 +236,13 @@ async function resolve(
   ctx: Pick<MutationContext, "supabase" | "organisationId"> & { access: Access },
   selection: PeopleSelection,
 ): Promise<ScopedPerson[]> {
-  const people = await loadScopedPeople(ctx.supabase, ctx.organisationId, ctx.access, lagosToday());
+  const people = await loadScopedPeople(
+    ctx.supabase,
+    ctx.organisationId,
+    ctx.access,
+    lagosToday(),
+    selection.kind === "filters" && selection.filters.own !== undefined,
+  );
   return selectPeople(people, selection).sort(
     (a, b) =>
       a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
@@ -578,9 +589,18 @@ export const exportPeopleSpec: MutationSpec<typeof exportPeopleSchema, PeopleExp
       throw new MutationError("invalid", "Nobody to export.", { selection: "Nobody to export." });
     }
     const today = lagosToday();
+    // Slice 2.5: the company's own fields, each only to those who may read it (row-level security).
+    const fields = await loadOwnFields(ctx.supabase, ctx.organisationId);
+    const answers = await loadOwnFieldAnswers(ctx.supabase, ctx.organisationId, fields);
     return {
       fileName: peopleExportFileName(today),
-      csv: peopleExportCsv(people.map(toExportRow)),
+      csv: peopleExportCsv(
+        people.map((person) => ({
+          ...toExportRow(person),
+          own: fields.map((f) => answers[person.id]?.[f.id] ?? ""),
+        })),
+        fields.map((f) => f.name),
+      ),
       count: people.length,
     };
   },

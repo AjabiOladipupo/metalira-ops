@@ -78,6 +78,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
 
   "imports.review": ["people"],
   // Role parity HR: the employee page shows change requests.
+  "people.own_fields": ["people"],
+  "people.reports_to": ["people"],
   "people.change_requests": ["people"],
   "queries.summary": ["people"],
   // L2.15: a query draft opens People's New query form with facts from Timesheets.
