@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useSay } from "@/components/words";
 import { chartPath, chartTree, type ChartNode, type OrgChart } from "@/lib/own-fields";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +34,7 @@ function Person({
   under: number;
   found: boolean;
 }) {
+  const say = useSay();
   const me = node.id === chart.me;
   // A line manager opens their own people; the people above them are names only.
   const opens =
@@ -69,7 +71,8 @@ function Person({
         </span>
         <span className="text-[13px] break-words text-fg-muted">
           {[
-            details || (node.id.startsWith("m:") && !me ? "Manager, not on the employee list" : ""),
+            details ||
+              (node.id.startsWith("m:") && !me ? say("Manager, not on the {employee} list") : ""),
             under > 0 ? count(under, "person", "people") : "",
           ]
             .filter(Boolean)
@@ -85,8 +88,7 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
   const tree = useMemo(() => chartTree(chart.nodes), [chart.nodes]);
   const branches = useMemo(() => [...tree.children.keys()], [tree]);
   const [open, setOpen] = useState<ReadonlySet<string>>(
-    () =>
-      new Set(chart.nodes.length <= OPEN_ALL_UNTIL ? branches : tree.roots.map((n) => n.id)),
+    () => new Set(chart.nodes.length <= OPEN_ALL_UNTIL ? branches : tree.roots.map((n) => n.id)),
   );
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<string | null>(null);
@@ -164,6 +166,7 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
           <input
             id="chart-search"
             type="search"
+            data-kept
             value={query}
             autoComplete="off"
             maxLength={100}
@@ -223,7 +226,7 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
         </div>
       ) : null}
       <p className="m-0 text-sm text-fg-muted">
-        {count(total, "person", "people")}. Printing shows the branches that are open.
+        {count(total, "person", "people")}. Printing shows the teams that are open.
       </p>
       {tree.roots.length > 0 ? (
         <ul aria-label="Org chart" className="m-0 flex list-none flex-col gap-1 p-0">

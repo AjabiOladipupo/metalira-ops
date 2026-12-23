@@ -43,7 +43,7 @@ async function FillIn() {
         <>
           <ol className="m-0 flex max-w-[70ch] flex-col gap-1 pl-5 text-sm">
             <li>
-              On <Link href="/app/people">People</Link>, tick the people and choose Export. The file
+              On <Link href="/app/people">People</Link>, tick the people and choose Export CSV. The file
               has their staff ID and your own fields.
             </li>
             <li>

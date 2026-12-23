@@ -117,9 +117,7 @@ function Inputs({
           />
           <p
             id={`${choicesId}-note`}
-            className={
-              errors?.choices ? "m-0 text-xs font-medium" : "m-0 text-xs text-fg-muted"
-            }
+            className={errors?.choices ? "m-0 text-xs font-medium" : "m-0 text-xs text-fg-muted"}
           >
             {errors?.choices ?? "Up to 50."}
           </p>
@@ -197,7 +195,7 @@ export function OwnFieldCard({
           </p>
         </div>
         {field.archived || (first && last) ? null : (
-          <form action={moveAction} className="flex gap-1">
+          <form action={moveAction} onReset={keepForm(moveState)} className="flex gap-1">
             <input type="hidden" name="fieldId" value={field.id} />
             <Button
               type="submit"
@@ -248,7 +246,11 @@ export function OwnFieldCard({
             </form>
           </details>
         )}
-        <form action={archiveAction} className="flex flex-wrap items-center gap-3">
+        <form
+          action={archiveAction}
+          onReset={keepForm(archiveState)}
+          className="flex flex-wrap items-center gap-3"
+        >
           <input type="hidden" name="fieldId" value={field.id} />
           <input type="hidden" name="name" value={field.name} />
           <input type="hidden" name="kind" value={field.kind} />

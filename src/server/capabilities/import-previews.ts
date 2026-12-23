@@ -91,7 +91,8 @@ const WARNING_TEXT: Record<WarningCode, string> = {
   duplicate_phone: "The phone number is shared with another employee.",
   needs_pay_details: "Needs pay details before payroll.",
   staff_id_generated: "The staff ID was blank and will be generated.",
-  own_field_skipped: "An answer to one of the company's own fields can't be kept, so it is left out.",
+  own_field_skipped:
+    "An answer to one of the company's own fields can't be kept, so it is left out.",
 };
 
 function codeText<T extends string>(table: Record<T, string>, code: unknown): string {

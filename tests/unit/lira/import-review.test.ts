@@ -208,6 +208,7 @@ describe("describeImportCommit", () => {
     alreadyImported: 0,
     withPayRate: 38,
     needsPayDetails: 0,
+    withOwnFields: 0,
     withBankDetails: 30,
     // ₦4,500,000.50 of monthly basic and ₦75,000 of daily rates.
     totalMonthlyBasicKobo: 450_000_050n,
@@ -236,6 +237,17 @@ describe("describeImportCommit", () => {
     expect(monthlyOnly.changes.map((c) => c.label)).not.toContain("Total daily rates");
     expect(card.changes).toContainEqual({ label: "File", after: "staff-december.csv" });
     expect(card.changes).toContainEqual({ label: "New departments", after: "Security" });
+  });
+
+  it("says before Confirm that own fields are left out, without naming one", () => {
+    const labels = (withOwnFields: number) =>
+      describeImportCommit({ ...plan, withOwnFields }).changes.find(
+        (c) => c.label === "Your own fields",
+      );
+    expect(labels(0)).toBeUndefined();
+    expect(labels(3)?.after).toBe(
+      "Your own fields aren't filled in through Lira. Add them on People > Import afterwards.",
+    );
   });
 
   it("makes no card when nothing can be imported", () => {

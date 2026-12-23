@@ -183,6 +183,7 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLMA1:
     "a statement credit that isn't waiting, matched or linked to an entry (slices 6.5 and 13.8)",
   MLIN5: "billing settings and the accountant's confirmation kept once, and incident daily limits",
+  MLOF1: "a field, or an answer in one, both kept as they were written (slice 2.5)",
   MLOB1: "company bank account requests, and leaver presets and offboarding records",
   MLOB3: "company bank account holds and email, and the redundancy points",
   MLOB4: "company bank account requests, and notice details when ending employment",

@@ -6833,8 +6833,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "contracts.start_without_rates",
-    description:
-      "Makes a draft contract with no rate card live; its days wait for a price.",
+    description: "Makes a draft contract with no rate card live; its days wait for a price.",
     kind: "write",
     audience: "manager",
     ...fromSpec(startWithoutRatesSpec),

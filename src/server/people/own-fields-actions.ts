@@ -99,7 +99,9 @@ export async function fillOwnFieldsAction(
     fillOwnFieldsSpec,
     { workerId, values },
     ({ changes }) =>
-      changes === 0 ? "Nothing changed" : `${changes} ${changes === 1 ? "answer" : "answers"} saved`,
+      changes === 0
+        ? "Nothing changed"
+        : `${changes} ${changes === 1 ? "answer" : "answers"} saved`,
     `/app/people/${workerId}`,
   );
 }

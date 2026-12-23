@@ -258,12 +258,9 @@ const OWN_WORDS = new Set(["MLOF2", "MLOF3", "MLOF4", "MLOF5", "MLOF7", "MLOF8",
 function refused(error: PostgrestError): never {
   if (OWN_WORDS.has(error.code)) {
     const field = FORM_FIELD[error.code];
-    throw new MutationError(
-      "invalid",
-      error.message,
-      field ? { [field]: error.message } : {},
-      { cause: error },
-    );
+    throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {}, {
+      cause: error,
+    });
   }
   if (error.code === "42501") {
     throw new MutationError("forbidden", "Your role can't make this change.", {}, { cause: error });
@@ -278,7 +275,10 @@ const checkbox = z
   .transform((v) => v === "on" || v === "true" || v === true);
 
 export const ownFieldSchema = z.object({
-  fieldId: z.uuid().optional().or(z.literal("").transform(() => undefined)),
+  fieldId: z
+    .uuid()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   name: z
     .string("Give the field a name")
     .trim()
@@ -367,9 +367,7 @@ export interface OwnFieldRow {
 const savedSchema = z.object({
   people: z.number().int(),
   changes: z.number().int(),
-  problems: z.array(
-    z.object({ row: z.number().int(), field_id: z.string(), message: z.string() }),
-  ),
+  problems: z.array(z.object({ row: z.number().int(), field_id: z.string(), message: z.string() })),
   cells: z
     .array(
       z.object({
@@ -617,10 +615,7 @@ export const ownFieldFileSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
 });
 
-const planOf = async (
-  { supabase, organisationId, userId }: MutationContext,
-  file: File,
-) =>
+const planOf = async ({ supabase, organisationId, userId }: MutationContext, file: File) =>
   planOwnFieldFile(supabase, organisationId, userId, {
     name: file.name,
     bytes: new Uint8Array(await file.arrayBuffer()),

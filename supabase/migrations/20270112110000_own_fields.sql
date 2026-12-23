@@ -859,7 +859,8 @@ begin
   end if;
 
   with typed as materialized (
-    select r.n, (r.j ->> 'worker_id')::uuid as worker_id, c.field_id::uuid as field_id, c.raw
+    select r.n, (r.j ->> 'worker_id')::uuid as worker_id, c.field_id::uuid as field_id,
+      coalesce(c.raw, '') as raw
     from jsonb_array_elements(p_rows) with ordinality as r (j, n)
     cross join lateral jsonb_each_text(r.j -> 'values') as c (field_id, raw)
   ),
@@ -883,7 +884,7 @@ begin
       w.value as before,
       p.problem is null and p.value is distinct from w.value as changes
     from typed t
-    join parsed p on p.field_id = t.field_id and p.raw is not distinct from t.raw
+    join parsed p on p.field_id = t.field_id and p.raw = t.raw
     left join was w on w.worker_id = t.worker_id and w.field_id = t.field_id
   )
   select

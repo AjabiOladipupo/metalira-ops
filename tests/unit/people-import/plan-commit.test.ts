@@ -90,7 +90,7 @@ function fakeDb(columns: string[], stored: Record<string, unknown>[]) {
         head = options?.head === true;
         return builder;
       };
-      for (const m of ["eq", "neq", "order"]) builder[m] = () => builder;
+      for (const m of ["eq", "neq", "order", "is"]) builder[m] = () => builder;
       builder.maybeSingle = async () => ({
         data:
           table === "import_batches"

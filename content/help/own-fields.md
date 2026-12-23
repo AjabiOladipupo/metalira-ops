@@ -30,7 +30,7 @@ A NIN, BVN, bank account or pension number is refused. Those have their own prot
 
 **Many people already in the app:**
 
-1. On [People](/app/people), tick the people and select **Export**.
+1. On [People](/app/people), tick the people and select **Export CSV**.
 2. Fill in the columns named after your fields. Keep the staff ID column.
 3. Open [Fill in from a file](/app/people/own-fields), choose the file and check what changes, then save.
 

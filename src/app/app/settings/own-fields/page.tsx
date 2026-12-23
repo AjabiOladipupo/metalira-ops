@@ -55,12 +55,7 @@ async function OwnFields() {
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {active.map((f, i) => (
             <li key={f.id}>
-              <OwnFieldCard
-                field={f}
-                canHr={hr}
-                first={i === 0}
-                last={i === active.length - 1}
-              />
+              <OwnFieldCard field={f} canHr={hr} first={i === 0} last={i === active.length - 1} />
             </li>
           ))}
         </ul>
