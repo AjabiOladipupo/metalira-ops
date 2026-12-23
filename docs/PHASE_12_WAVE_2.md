@@ -389,7 +389,7 @@ import and its template; Fill in from a file (`/app/people/own-fields`); People 
 |---|---|
 | Information only | A test reads every function, view and policy in the database and fails when anything outside the slice names the tables; another does the same for the code. A pay run through the real engine is the same to the kobo with every field filled in |
 | No NIN, BVN, bank or pension number | Table checks on answers, choices and names, so the secret key is refused too: 10 or more digits in any script, whatever is between them. A number field takes 9 digits at most. A name with NIN, BVN, bank, pension, PIN or a look-alike is refused |
-| HR only | The field itself is invisible to admins, operations and line managers, Finance and the person, not only its answers. The change log has no answer at all, and doesn't name an HR-only field |
+| HR only | The field itself is invisible to admins, operations and line managers, Finance and the person, not only its answers. The change log has no answer at all, and doesn't name an HR-only field. Its People filter is offered only to those who may read it; a shared link that uses it does nothing for anyone else |
 | Nobody fills in their own | Owners included, in a file too. HR staff don't see what is HR only about themselves; an owner may |
 | Org chart | Names, job titles and departments. Tested with 2,000 people |
 

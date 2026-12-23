@@ -142,17 +142,34 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   // The list filters by it.
   await page.goto("/app/people");
   const filters = page.getByRole("form", { name: "Filter employees" });
-  if (!(await filters.isVisible()))
-    await page
-      .getByText(/^Filters/)
-      .first()
-      .click();
+  // Open from the start on a wide screen, once the page has loaded; closed on a phone.
+  const wide = page.viewportSize()!.width >= 1024;
+  const toggle = page.getByRole("button", { name: "Filters", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", String(wide), NAV);
+  if (!wide) await toggle.click();
   await filters.getByLabel("Uniform size").selectOption("Small");
   await look(page, "4-filter");
   await filters.getByRole("button", { name: "Apply filters" }).click();
   const table = page.getByRole("table", { name: "Employees" });
   await expect(table.locator("tbody tr")).toHaveCount(1, NAV);
   await expect(table).toContainText("Ada Bello");
+
+  // The HR-only field as a filter, for an owner; the link is shared below.
+  await page.goto("/app/settings/own-fields");
+  const welfare = page.getByRole("article", { name: "Welfare note" });
+  await welfare.getByText("Edit", { exact: true }).click();
+  await welfare.getByRole("checkbox", { name: /Filter the People list/ }).check();
+  await welfare.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(welfare).toContainText("HR only · Filter", NAV);
+  const { data: note } = await adminClient()
+    .from("person_fields")
+    .select("id")
+    .eq("organisation_id", owner.orgId)
+    .eq("name", "Welfare note")
+    .single();
+  const shared = `/app/people?own_${note!.id}=Prefers+mornings`;
+  await page.goto(shared);
+  await expect(table.locator("tbody tr")).toHaveCount(1, NAV);
 
   // An admin has the open field and no sign of the other.
   const boss = await createAccount("own-fields-admin");
@@ -169,6 +186,13 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   const theirs = adminPage.getByRole("region", { name: "More details" });
   await expect(theirs).toContainText("Large", NAV);
   await expect(adminPage.locator("body")).not.toContainText("Welfare");
+  // The shared link does nothing for them: everyone is listed, and nothing says why it was sent.
+  await adminPage.goto(shared);
+  await expect(adminPage.getByRole("table", { name: "Employees" }).locator("tbody tr")).toHaveCount(
+    2,
+    NAV,
+  );
+  await expect(adminPage.locator("main")).not.toContainText(/Welfare|Prefers/);
   await adminPage.goto("/app/settings/own-fields");
   await expect(adminPage.getByTestId("own-field")).toHaveCount(1, NAV);
   await expect(adminPage.getByLabel("Who sees it")).toHaveCount(0);
