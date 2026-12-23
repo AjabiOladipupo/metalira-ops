@@ -102,7 +102,7 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "2mb",
     },
   },
-  turbopack: { root: "/home/user",
+  turbopack: {
     // Sentry injects debug IDs itself after compile and rewrites the source maps to match.
     // Turbopack's native debug IDs would be a second, earlier snippet that Sentry's step
     // shifts by one line without fixing the maps, so production stack traces stay minified.
