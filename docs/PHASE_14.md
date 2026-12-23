@@ -738,10 +738,13 @@ could read them. No screen, help page or notice may say or suggest otherwise.
 - **Who sees reports:** owners, super admins and HR who show People, at `/app/chat/reports`, with chat on or off. Never the person it is about: not the
   report, its number or its email, whatever their role. Two logins are one person when they hold or held one employee record, or share an address: a confirmed
   login's, or the employee record's (`private.chat_same_person`). That is decided once, when the report is made, and saved
-  with it (`private.chat_report_people`): an address changed later opens nothing and hides nothing. Once an employee has a phone login, only an owner
-  changes their address to or from the confirmed address of an owner, super admin or HR login (MLCHU, always-on trigger on `workers`). **Limit:** two
-  logins with nothing in common aren't matched; nor is an address like that put on the record before the phone login is made, a login whose own
-  address was changed before the report, or a login that joins after it (unless it takes the same employee record). When nobody else could look,
+  with it (`private.chat_report_people`): an address changed later opens nothing and hides nothing. An owner's login
+  never counts as the person reported by an address alone, so nobody hides a report from an owner by putting their address on a record. Once a login
+  holds an employee's record (a phone login, or a manager's by a clock-in link), only an owner changes its address to or from the confirmed address of
+  an owner, super admin or HR login (MLCHU, always-on trigger on `workers`). **Limits:** an owner with a second phone login on a record no other login of
+  theirs holds could read a report about that login's messages; a super admin or HR login isn't matched when its own address was changed before the
+  report, or when it joins after it, unless it takes the same employee record. A login that takes that record later is refused the report, but still
+  sees its older rows in the activity log: those links are fixed when a row is written. When nobody else could look,
   the reporter is told so before sending, and the report waits.
 - **What they do:** open it (each opening is recorded), write notes, remove a reported message for everyone, one at a time, close it with a note. Nobody closes a report they
   made while someone else can. **Nobody removes a message they reported themselves, even when nobody else could.** Before removing, the screen says
@@ -752,8 +755,8 @@ could read them. No screen, help page or notice may say or suggest otherwise.
 - **The activity log:** opening, acting on and closing a report are logged, never which one. **Making one writes no row** (owner, 23 Dec 2026, as the
   coordinator passed it on: "Yes, leave it out of the activity log"), because an owner reported on could see who did it. The insert-only
   `chat_reports` row is the record. **The person a report is about doesn't see its rows in the log**, nor in a company export they make: a "report
-  opened" that matches none they can see would tell them. Everyone else who reads the log does. (`private.chat_report_log`, `audit_log_select`; the
-  coordinator's choice, as FU.1 does for incidents; owner to confirm.) That link holds the person's logins, and is kept as long as the log: for the lawyer.
+  opened" that matches none they can see would tell them. Everyone else who reads the log does. (`private.chat_report_log`, `audit_log_select`; owner,
+  23 Dec 2026, as the coordinator passed it on: "Yes to both", this and who a worker can't block.) That link holds the person's logins, and is kept as long as the log: for the lawyer.
 
 **Files in a report** (14.4a). The report keeps the file as long as it is kept itself, whatever happens to the message: `private.chat_file_held` tells
 the hourly job to leave it. Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
@@ -762,7 +765,7 @@ nobody thinks its writer took it back; it says nothing of a report. A quoted ans
 
 **Blocking,** one to one only. Neither can write, with the same words as any chat whose two people can't message now, and we don't tell the person
 blocked, though they see that they can't write: their list, picker and read marks are as before. Nobody blocks HR, and HR blocks nobody. A worker
-can't block an owner, super admin or ops manager (a default until the owner says otherwise). Nor can it be done between someone and the person
+can't block an owner, super admin or ops manager (owner, 23 Dec 2026: "Yes to both"). Nor can it be done between someone and the person
 they report to; a block ends by itself if the other becomes one's boss. Groups are untouched.
 
 **Kept 12 months.** A daily job (01:40 UTC) deletes messages, the words before, ended stays and read marks older than that, and a report 12 months after it
@@ -786,8 +789,7 @@ let go of what they hold.
 2. Owners and HR see who reported.
 3. 7 days to report after leaving a group.
 4. The reporter isn't told what was decided, only that someone looked.
-5. A worker can't block an owner, super admin, HR, ops manager or the person they report to. Anyone else they can.
-6. Someone whose employment ended can't download their messages, because they can't sign in. A question for the lawyer.
+5. Someone whose employment ended can't download their messages, because they can't sign in. A question for the lawyer.
 
 ## Risks
 

@@ -296,7 +296,9 @@ $$;
 revoke all on function private.chat_same_person(uuid, uuid) from public, anon, authenticated;
 
 -- Every login of the company that is this person by the same rule, all at once, and the login itself.
-create function private.chat_logins_of(p_organisation_id uuid, p_uid uuid)
+-- p_owners: whether an owner's login counts by an address alone. Not for whom a report is about: HR can put
+-- an owner's address on a record, and must not hide a report from the owner that way.
+create function private.chat_logins_of(p_organisation_id uuid, p_uid uuid, p_owners boolean)
 returns setof uuid
 language sql
 stable
@@ -316,20 +318,26 @@ as $$
     select m.user_id, l.worker_id from public.memberships m
     join public.manager_clock_links l on l.manager_user_id = m.user_id and l.status in ('accepted', 'unlinked')
     where m.organisation_id = p_organisation_id
+  ),
+  by_address as (
+    select r.user_id from records r join public.workers w on w.id = r.worker_id
+    where lower(btrim(w.email)) in (select x.mail from mails x)
+    union
+    select m.user_id from public.memberships m join auth.users u on u.id = m.user_id
+    where m.organisation_id = p_organisation_id and u.email_confirmed_at is not null
+      and lower(btrim(u.email::text)) in (select x.mail from mails x)
   )
   select p_uid
   union
   select r.user_id from records r where r.worker_id in (select i.id from ids i)
   union
-  select r.user_id from records r join public.workers w on w.id = r.worker_id
-  where lower(btrim(w.email)) in (select x.mail from mails x)
-  union
-  select m.user_id from public.memberships m join auth.users u on u.id = m.user_id
-  where m.organisation_id = p_organisation_id and u.email_confirmed_at is not null
-    and lower(btrim(u.email::text)) in (select x.mail from mails x)
+  select a.user_id from by_address a
+  where p_owners or not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = a.user_id and 'owner' = any (m.packs))
 $$;
 
-revoke all on function private.chat_logins_of(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.chat_logins_of(uuid, uuid, boolean) from public, anon, authenticated;
 
 -- Whether this login is the person a report is about ('about') or who made it ('reporter'): as saved when
 -- it was made, or by the same login or employee record now. Never by an address, which someone can edit.
@@ -350,9 +358,9 @@ $$;
 revoke all on function private.chat_report_is(private.chat_reports, uuid, text) from public, anon, authenticated;
 
 -- An employee's address says which logins are theirs, so changing it could show someone a report about
--- themselves or hide one from an owner. Once they have a phone login, only an owner changes it to or from
--- the confirmed address of an owner, super admin or HR login of the company. Any other change is as before,
--- and so is a record without a phone login, which a clock-in link (MC.1) needs.
+-- themselves or hide one from HR. Once a login holds the record, a phone login or a manager's by a clock-in
+-- link, only an owner changes it to or from the confirmed address of an owner, super admin or HR login of the
+-- company. Any other change is as before, and so is a record no login holds, which a new link (MC.1) needs.
 create function private.workers_login_address()
 returns trigger
 language plpgsql
@@ -369,7 +377,7 @@ begin
   if (
     exists (
       select 1 from public.memberships m
-      where m.organisation_id = old.organisation_id and m.worker_id = old.id and m.role = 'worker')
+      where m.organisation_id = old.organisation_id and m.worker_id = old.id)
     or exists (
       select 1 from public.worker_credentials c
       where c.organisation_id = old.organisation_id and c.worker_id = old.id)
@@ -404,7 +412,9 @@ as $$
     and m.packs && array['owner', 'super_admin', 'hr']::public.membership_role[]
     -- As chat_report_reader: a role that hides People doesn't see them.
     and not private.member_area_hidden(p_organisation_id, m.user_id, 'people')
-    and not private.chat_same_person(m.user_id, p_about)
+    -- As chat_new_report saves it: an owner isn't left out for an address alone.
+    and not case when 'owner' = any (m.packs) then private.chat_same_record(m.user_id, p_about)
+      else private.chat_same_person(m.user_id, p_about) end
 $$;
 
 revoke all on function private.chat_report_handlers(uuid, uuid) from public, anon, authenticated;
@@ -655,9 +665,10 @@ begin
     raise exception 'You''ve reported this already, or reported 10 messages today.' using errcode = 'MLCHL';
   end if;
   insert into private.chat_report_people (organisation_id, report_id, side, user_id)
-  select p_organisation_id, v_id, 'about', u from private.chat_logins_of(p_organisation_id, p_about) u
+  select p_organisation_id, v_id, 'about', u from private.chat_logins_of(p_organisation_id, p_about, false) u
   union all
-  select p_organisation_id, v_id, 'reporter', u from private.chat_logins_of(p_organisation_id, p_uid) u;
+  -- An owner too, here: reporting from a second login must not let them remove the message alone.
+  select p_organisation_id, v_id, 'reporter', u from private.chat_logins_of(p_organisation_id, p_uid, true) u;
   return v_id;
 end;
 $$;

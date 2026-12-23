@@ -783,7 +783,7 @@ describe("what a report gives away", () => {
     const { hr } = await twoLogins("femi");
     for (const name of ["femi", hr, "hr2", "ada"]) {
       const { rows } = await db.query<{ set: string[]; each: string[] }>(
-        `select array(select u::text from private.chat_logins_of($1, $2) u order by 1) as set,
+        `select array(select u::text from private.chat_logins_of($1, $2, true) u order by 1) as set,
            array(select m.user_id::text from public.memberships m
              where m.organisation_id = $1 and private.chat_same_person(m.user_id, $2) order by 1) as each`,
         [org, U[name]],
@@ -792,6 +792,55 @@ describe("what a report gives away", () => {
       expect(rows[0]!.set, name).toHaveLength(["femi", hr].includes(name) ? 2 : 1);
     }
     await db.query("delete from public.memberships where user_id = $1", [U[hr]]);
+  });
+
+  it("HR can't hide a report about themselves by putting the owner's address on a record", async () => {
+    const owners = `safety-${U.owner}@example.test`;
+    const hold = (name: string, worker: string | null) =>
+      aside(["update public.memberships set worker_id = $2 where id = $1", [M[name], worker]]);
+    const record = (first: string, email: string | null) =>
+      id(
+        `insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date, email)
+         values ($1, $2, $3, 'Worker', 'permanent', '2025-01-06', $4) returning id::text`,
+        [org, `CS-${randomUUID().slice(0, 8)}`, first, email],
+      );
+    // (a) A manager login that holds its own record: the address is guarded now.
+    W.hrown = await record("Own", null);
+    await hold("hr", W.hrown);
+    try {
+      expect(await codeOf(setEmail("hr", "hrown", owners))).toBe("MLCHU");
+      // However it got there, the owner still reads the report, and the reporter hears that someone can.
+      expect(await setEmail("owner", "hrown", owners)).toHaveLength(1);
+      const bad = await send("hr", await direct("ops", "hr"), "By HR, with the owner's address");
+      expect(await one("ops", "chat_report_check", bad.id)).toBe(true);
+      const made = await report("ops", bad.id);
+      expect(await listed("owner")).toContain(made);
+      expect(await codeOf(openReport("owner", made))).toBe("none");
+      expect(await listed("hr")).not.toContain(made);
+    } finally {
+      await hold("hr", null);
+    }
+    // (b) A record made with the owner's address, then its phone login.
+    await worker("later", { boss: "sule" });
+    await aside(["update public.workers set email = $2 where id = $1", [W.later, owners]]);
+    const made = await report(
+      "sule",
+      (await send("later", await direct("sule", "later"), "From the second phone")).id,
+    );
+    expect(await listed("owner")).toContain(made);
+    expect(await codeOf(openReport("owner", made))).toBe("none");
+    expect(await claim(made)).toContain(U.owner);
+  });
+
+  it("an owner who reports from their phone login can't then remove the message alone", async () => {
+    await worker("ownphone", { boss: "sule" });
+    await aside([
+      "update public.workers set email = $2 where id = $1",
+      [W.ownphone, `safety-${U.owner}@example.test`],
+    ]);
+    const bad = await send("sule", await direct("ownphone", "sule"), "To the owner's phone");
+    const made = await report("ownphone", bad.id);
+    expect(await codeOf(removeIt("owner", made, bad.id))).toBe("MLCHN");
   });
 
   it("other changes of an employee's address are as they were", async () => {
@@ -961,7 +1010,7 @@ describe("blocking", () => {
       ["sule", "ada"],
       ["line", "sule"],
       ["sule", "line"],
-      // A worker, those who run the company: until the owner says otherwise.
+      // A worker, those who run the company (owner, 23 Dec 2026).
       ["ada", "ops"],
       ["ada", "superadmin"],
       ["ada", "owner"],
