@@ -126,12 +126,12 @@ export async function creditsLikeIt(
 }
 
 /**
- * The client's payments of the same amount within 27 days, whatever became of them (matched, kept as
+ * The client's payments of the same amount within 27 days, or on one of these invoices, whatever became of them (matched, kept as
  * credit, linked, or entered by hand): any may be this very payment (record_hand_payment, MLHE2).
  */
 export async function paymentsLikeIt(
   ctx: Ctx,
-  entry: { clientId: string; paidOn: string; amountKobo: Kobo },
+  entry: { clientId: string; paidOn: string; amountKobo: Kobo; invoiceIds: readonly string[] },
 ): Promise<{ id: string; text: string }[]> {
   const { data, error } = await ctx.supabase
     .from("payment_facts")
@@ -140,8 +140,6 @@ export async function paymentsLikeIt(
     .eq("client_id", entry.clientId)
     .eq("amount_kobo", Number(entry.amountKobo))
     .eq("reversed", false)
-    .gte("value_date", addDays(entry.paidOn, -27))
-    .lte("value_date", addDays(entry.paidOn, 27))
     .order("value_date")
     .limit(200)
     .overrideTypes<
@@ -155,7 +153,29 @@ export async function paymentsLikeIt(
       { merge: false }
     >();
   if (error) throw new Error(`Could not read the client's payments (${error.code})`);
-  return data.map((p) => ({
+  const onThese = new Map<string, Kobo>();
+  if (data.length > 0) {
+    const { data: rows, error: failed } = await ctx.supabase
+      .from("payment_allocations")
+      .select("payment_id, invoice_id, amount_kobo::text")
+      .eq("organisation_id", ctx.organisationId)
+      .in(
+        "payment_id",
+        data.map((p) => p.id),
+      )
+      .in("invoice_id", [...entry.invoiceIds]);
+    if (failed) throw new Error(`Could not read the client's payments (${failed.code})`);
+    for (const r of rows) {
+      const key = `${r.payment_id}:${r.invoice_id}`;
+      onThese.set(key, (onThese.get(key) ?? 0n) + toKobo(r.amount_kobo));
+    }
+  }
+  const asked = data.filter(
+    (p) =>
+      (p.value_date >= addDays(entry.paidOn, -27) && p.value_date <= addDays(entry.paidOn, 27)) ||
+      entry.invoiceIds.some((id) => (onThese.get(`${p.id}:${id}`) ?? 0n) > 0n),
+  );
+  return asked.map((p) => ({
     id: p.id,
     text: p.seen
       ? `the ${formatNaira(entry.amountKobo)} your bank shows on ${formatDate(p.value_date)}`
@@ -257,7 +277,12 @@ export async function previewRecordHand(ctx: Ctx, data: RecordHand): Promise<Cap
   const amountKobo = data.allocations.reduce((s, a) => s + a.amountKobo, 0n);
   const [credits, known] = await Promise.all([
     creditsLikeIt(ctx, { ...data, amountKobo }),
-    paymentsLikeIt(ctx, { clientId: [...clients][0]!, paidOn: data.paidOn, amountKobo }),
+    paymentsLikeIt(ctx, {
+      clientId: [...clients][0]!,
+      paidOn: data.paidOn,
+      amountKobo,
+      invoiceIds: data.allocations.map((a) => a.invoiceId),
+    }),
   ]);
   const found = [...credits.map((l) => `line:${l.id}`), ...known.map((p) => `payment:${p.id}`)];
   if (found.some((f) => !data.different.includes(f))) {
@@ -448,8 +473,14 @@ export const checkCashSpec: MutationSpec<typeof checkCashSchema, { paymentId: st
 
 const paymentIds = idList.pipe(z.array(z.uuid()).min(1, "Choose the payment you entered"));
 
-export const linkHandSchema = z.object({ lineId: z.uuid(reload), paymentIds });
-export const apartHandSchema = linkHandSchema;
+export const apartHandSchema = z.object({ lineId: z.uuid(reload), paymentIds });
+export const linkHandSchema = apartHandSchema.extend({
+  /** Ticked when the credit looks like another client's and is this one's all the same. */
+  otherClient: z
+    .string()
+    .optional()
+    .transform((v) => v === "on"),
+});
 export const unlinkHandSchema = z.object({ lineId: z.uuid(reload), reason: requiredReason });
 export const replaceHandSchema = z
   .object({
@@ -527,7 +558,11 @@ export const linkHandSpec: MutationSpec<typeof linkHandSchema, { lineId: string 
       p_organisation_id: ctx.organisationId,
       p_line_id: ctx.data.lineId,
       p_payment_ids: ctx.data.paymentIds,
+      ...(ctx.data.otherClient ? { p_other_client: true } : {}),
     });
+    if (error?.code === "MLHED") {
+      throw new MutationError("invalid", error.message, { otherClient: "Check who paid" });
+    }
     if (error) fromPaymentDbError(error);
     await afterDecision(ctx, ctx.data.paymentIds);
     return { lineId: ctx.data.lineId };

@@ -335,6 +335,7 @@ function PaymentRow({
               paidOn: payment.paidOn,
             })}
             , entered by hand and linked to this bank credit. It is counted once.
+            {payment.linkNote ? ` ${payment.linkNote}.` : ""}
           </p>
           {payment.statementLineId ? (
             <details>

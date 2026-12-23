@@ -8,10 +8,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { seedPostedGoldenInvoices } from "../rls/helpers/payments";
-import { statementCsv } from "../rls/helpers/payout-matches";
-import { recordImport } from "../rls/helpers/statements";
-import { adminClient, pgClient } from "../rls/helpers/supabase";
 import { seedGoldenUnbilled } from "../rls/helpers/unbilled";
+import { koboToMajorString } from "../../src/lib/money";
+import { lagosToday } from "../../src/lib/dates";
 import {
   NEEDS_SUPABASE,
   addMembership,
@@ -45,25 +44,42 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${folder}/${width}-${name}.png`, fullPage: true });
 }
 
-async function bankCredit(orgId: string, ownerId: string, narration: string, kobo: bigint) {
-  const db = await pgClient();
-  try {
-    const { rows } = await db.query<{ id: string }>(
-      `select id::text from public.organisation_bank_accounts
-       where organisation_id = $1 and status = 'active' limit 1`,
-      [orgId],
-    );
-    const made = await recordImport(
-      adminClient(),
-      orgId,
-      rows[0]!.id,
-      ownerId,
-      statementCsv([{ narration, creditKobo: kobo }]),
-    );
-    if (made.error) throw new Error(made.error.message);
-  } finally {
-    await db.end();
-  }
+/** Imports a statement with one credit of today through the screen, matching step included. */
+async function bankCredit(page: Page, narration: string, kobo: bigint) {
+  const [y, m, d] = lagosToday().split("-");
+  const day = `${d}/${m}/${y}`;
+  const naira = koboToMajorString(kobo);
+  const csv = [
+    "Account Name,ADEBAYO FACILITY SERVICES LTD",
+    "Account Number,0123454410",
+    "Currency,NGN",
+    "Period,statement",
+    "",
+    "Trans Date,Value Date,Reference,Narration,Debit,Credit,Balance",
+    `${day},${day},FT${kobo},${narration},,${naira},${naira}`,
+    "",
+  ].join("\r\n");
+  await page.goto("/app/collections/statements");
+  const upload = page.getByRole("form", { name: "Import bank statement" });
+  await upload
+    .getByLabel("Statement file")
+    .setInputFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await upload.getByRole("button", { name: "Upload and read" }).click();
+  const map = page.getByRole("button", { name: "Check the lines" });
+  const save = page.getByRole("button", { name: "Import 1 line" });
+  // The columns are mapped once for the account.
+  await expect(map.or(save)).toBeVisible(NAV);
+  if (await map.isVisible()) await map.click();
+  await save.click(NAV);
+  await expect(page.getByTestId("payments-matched")).toBeVisible(NAV);
+}
+
+/** Opens the tab the waiting credit is in: with a suggestion or without one. */
+async function openCredit(page: Page, id: string) {
+  await page.goto("/app/collections?tab=suggested");
+  await expect(seen(page, "tab-suggested")).toBeVisible(NAV);
+  if ((await seen(page, id).count()) === 0) await page.goto("/app/collections?tab=unmatched");
+  await expect(seen(page, id)).toBeVisible(NAV);
 }
 
 test("an invoice marked as paid by hand is counted once, and the bank has the last word", async ({
@@ -128,17 +144,17 @@ test("an invoice marked as paid by hand is counted once, and the bank has the la
   await shot(page, "4-invoices");
 
   // The bank shows the transfer: it asks first, offers no ordinary match, and counts once.
-  await bankCredit(owner.orgId, owner.userId, "MARINA TOWERS OCT", 44_099_000n);
-  await page.goto("/app/collections?tab=unmatched");
+  await bankCredit(page, "MARINA TOWERS OCT", 44_099_000n);
+  await openCredit(page, "same-money");
   await expect(seen(page, "same-money")).toContainText("Marina Towers", NAV);
-  await expect(seen(page, "unmatched-credit").getByText("Keep as credit")).toHaveCount(0);
+  await expect(page.getByText("Keep as credit").filter({ visible: true })).toHaveCount(0);
   await shot(page, "5-same-payment");
   const link = page.getByRole("form", { name: "It's the same payment" });
   await link.getByRole("button", { name: "It's the same payment" }).click();
   await expect(link.getByText("It is counted once.", { exact: false })).toBeVisible(NAV);
   await shot(page, "6-link");
   await link.getByRole("button", { name: "Yes, link them" }).click();
-  await expect(seen(page, "tab-unmatched")).toContainText("0", NAV);
+  await expect(seen(page, "same-money")).toHaveCount(0, NAV);
   await page.goto("/app/collections?tab=matched");
   await expect(seen(page, "linked-by-hand")).toContainText("It is counted once.", NAV);
   await expect(seen(page, "card-received")).toContainText("₦440,990.00");
@@ -162,24 +178,18 @@ test("an invoice marked as paid by hand is counted once, and the bank has the la
   await expect(seen(page, "look-why")).toHaveCount(0, NAV);
 
   // The cash was banked short: the bank's figure wins.
-  await bankCredit(owner.orgId, owner.userId, "CASH LODGEMENT INV 0412", 18_000_000n);
-  await page.goto("/app/collections?tab=unmatched");
+  await bankCredit(page, "CASH LODGEMENT INV 0412", 18_000_000n);
+  await openCredit(page, "maybe-hand");
   const maybe = seen(page, "maybe-hand");
   await expect(maybe).toBeVisible(NAV);
   const replace = page.getByRole("form", { name: "Use the bank's figures instead" });
-  if (!(await replace.isVisible())) {
-    const yes = maybe.getByText("Yes: use the bank's figures instead");
-    if (!(await yes.isVisible())) {
-      await maybe.getByText("Is this a payment you entered by hand?").click();
-    }
-    await yes.click();
-  }
+  await maybe.getByText("Yes: use the bank's figures instead").click();
   await expect(replace.getByLabel("Amount (₦)")).toHaveValue("180000.00");
   await replace.getByRole("button", { name: "See what changes" }).click();
   await expect(replace.getByText("₦462,312.50 due")).toBeVisible(NAV);
   await shot(page, "9-bank-figures");
   await replace.getByRole("button", { name: "Use the bank's figures" }).click();
-  await expect(seen(page, "tab-unmatched")).toContainText("0", NAV);
+  await expect(seen(page, "maybe-hand")).toHaveCount(0, NAV);
   await page.goto("/app/collections?tab=hand");
   await seen(page, "hand-reversed").locator("summary").click();
   await expect(seen(page, "hand-reversed")).toContainText("The bank shows a different amount");

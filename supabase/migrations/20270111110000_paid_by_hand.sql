@@ -26,7 +26,8 @@
 -- Refusals: MLHE0 Lira, MLHE1 the credit may be the same money as an entry, MLHE2 a waiting credit has the
 -- same amount as the entry being made, MLHE3 the date, MLHE4 the invoice changed since the person looked,
 -- MLHE5 the entry isn't open for that, MLHE6 the amounts differ, MLHE7 can't be unlinked, MLHE8 an entry
--- is reversed whole, MLHE9 a credit note on money not seen yet, MLHEA the cash check, MLHEB kept as written.
+-- is reversed whole, MLHE9 a credit note on money not seen yet, MLHEA the cash check, MLHEB kept as written, MLHEC client credit rests on
+-- the checked cash being reversed, MLHED the credit seems to be another client's.
 
 set local lock_timeout = '5s';
 
@@ -231,10 +232,11 @@ select p.id,
        p.created_at,
        (p.source = 'statement' or l.id is not null) as seen,
        r.id is not null as reversed,
-       k.id is not null as cash_checked
+       k.id is not null as cash_checked,
+       l.reason as link_note
 from public.payments p
 left join lateral (
-  select e.id, e.statement_line_id, e.bank_value_date
+  select e.id, e.statement_line_id, e.bank_value_date, e.reason
   from public.hand_payment_events e
   where p.source = 'hand' and e.organisation_id = p.organisation_id and e.payment_id = p.id
     and e.kind = 'linked'
@@ -674,7 +676,7 @@ revoke all on function private.hand_event(uuid, uuid, text, uuid, uuid, uuid, te
 -- withheld under matching's own limits. Each allocation names what the invoice owed when the person
 -- looked (owes_kobo). p_different_lines and p_different_payments: the waiting credits, and the client's
 -- payments already on record (matched to an invoice, kept as credit, linked or entered by hand), of the
--- same amount near that date, that the person said are other payments. One left out refuses the entry;
+-- same amount near that date or on one of these invoices, that the person said are other payments. One left out refuses the entry;
 -- each answer is kept.
 create function private.record_hand_payment(
   p_organisation_id uuid,
@@ -742,11 +744,23 @@ begin
     raise exception 'A credit of the same amount is waiting on your bank statement. Match that one instead, or say this is a different payment.'
       using errcode = 'MLHE2';
   end if;
-  -- 27 days either side: a client who pays the same every month isn't asked about last month's.
+  -- 27 days either side: a client who pays the same every month isn't asked about last month's. Whatever
+  -- the date when it already pays one of these invoices (a cheque that clears a month later).
   select coalesce(array_agg(f.id order by f.id), '{}') into v_known
   from public.payment_facts f
   where f.organisation_id = p_organisation_id and f.client_id = v_client and f.amount_kobo = v_amount
-    and not f.reversed and f.value_date between p_paid_on - 27 and p_paid_on + 27;
+    and not f.reversed and (
+      f.value_date between p_paid_on - 27 and p_paid_on + 27
+      or exists (
+        select 1 from public.payment_allocations pa
+        where pa.organisation_id = p_organisation_id and pa.payment_id = f.id
+          and pa.invoice_id in (
+            select (e ->> 'invoice_id')::uuid from jsonb_array_elements(p_allocations) e
+          )
+        group by pa.invoice_id
+        having sum(pa.amount_kobo) > 0
+      )
+    );
   if not v_known <@ coalesce(p_different_payments, '{}') then
     raise exception 'A payment of the same amount from this client is already recorded near that date. Say this is a different payment, or leave it.'
       using errcode = 'MLHE2';
@@ -785,6 +799,32 @@ begin
   return v_id;
 end;
 $$;
+
+-- Whether reversing these entries left an invoice's credit notes giving more credit than the money really
+-- there (money re-review): only cash someone checked counted, so only then can it. Raises MLHEC.
+create function private.hand_credit_kept(p_organisation_id uuid, p_payment_ids uuid[])
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1
+    from public.hand_payment_events k
+    join public.payment_allocations pa
+      on pa.organisation_id = k.organisation_id and pa.payment_id = k.payment_id
+    where k.organisation_id = p_organisation_id and k.payment_id = any (p_payment_ids)
+      and k.kind = 'checked'
+      and private.hand_credit_beyond(p_organisation_id, pa.invoice_id, 0, 0, 0, '{}')
+  ) then
+    raise exception 'A credit note gave the client credit that rests on this cash, so it can''t be reversed. When your bank statement shows what came in, link it on Money in or use the bank''s figures there.'
+      using errcode = 'MLHEC';
+  end if;
+end;
+$$;
+revoke all on function private.hand_credit_kept(uuid, uuid[]) from public, anon, authenticated;
 
 -- Reverses a whole open entry: every invoice owes its part again and the receipt is cancelled. p_line_id:
 -- the bank credit whose figures replace it, or null. The caller holds the lock and checked the reason.
@@ -829,6 +869,10 @@ begin
   perform set_config('metalira.hand_write', '', true);
   perform private.cancel_payment_receipt(p_organisation_id, p_payment_id, p_actor, p_reason, null);
   perform private.hand_event(p_organisation_id, p_payment_id, 'reversed', p_line_id, null, null, p_reason, p_actor);
+  -- Replaced by the bank's figures, it is asked once the bank's payment is in.
+  if p_line_id is null then
+    perform private.hand_credit_kept(p_organisation_id, array[p_payment_id]);
+  end if;
 end;
 $$;
 
@@ -872,9 +916,45 @@ begin
 end;
 $$;
 
+-- The clients a credit seems to be from: those its suggestion names, and those whose invoice its narration
+-- names.
+create function private.hand_line_clients(p_organisation_id uuid, p_line_id uuid)
+returns table (client_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with latest as (
+    select mp.client_id, mp.candidates
+    from public.match_proposals mp
+    where mp.organisation_id = p_organisation_id and mp.statement_line_id = p_line_id
+    order by mp.made_at desc, mp.id desc
+    limit 1
+  )
+  select l.client_id from latest l where l.client_id is not null
+  union
+  select i.client_id
+  from latest l
+  cross join lateral jsonb_array_elements(l.candidates) c
+  join public.invoices i
+    on i.organisation_id = p_organisation_id and i.id = (c ->> 'invoice_id')::uuid
+  union
+  select i.client_id
+  from public.bank_statement_lines b
+  join public.invoices i
+    on i.organisation_id = b.organisation_id and i.lifecycle = 'posted'
+    and i.number_value = any (private.invoice_numbers_in(b.narration))
+  where b.organisation_id = p_organisation_id and b.id = p_line_id
+$$;
+revoke all on function private.hand_line_clients(uuid, uuid) from public, anon, authenticated;
+
 -- "It's the same payment": the credit is one or more open entries of one client, to the kobo. No payment
--- is made. A transfer or cheque gets its receipt now, with the bank's date.
-create function private.link_hand_payments(p_organisation_id uuid, p_line_id uuid, p_payment_ids uuid[])
+-- is made. A transfer or cheque gets its receipt now, with the bank's date. A credit that seems to be from
+-- another client needs p_other_client: the person says it is this client's all the same, and the link keeps it.
+create function private.link_hand_payments(
+  p_organisation_id uuid, p_line_id uuid, p_payment_ids uuid[], p_other_client boolean
+)
 returns void
 language plpgsql
 volatile
@@ -888,6 +968,7 @@ declare
   v_id uuid;
   v_sum bigint;
   v_clients integer;
+  v_other boolean;
 begin
   perform private.payment_lock(p_organisation_id);
   v_line := private.hand_waiting_line(p_organisation_id, p_line_id);
@@ -907,8 +988,19 @@ begin
   if v_sum <> v_line.amount_kobo then
     raise exception 'The bank shows a different amount. Use the bank''s figures instead.' using errcode = 'MLHE6';
   end if;
+  v_other := exists (select 1 from private.hand_line_clients(p_organisation_id, v_line.id))
+    and not exists (
+      select 1 from private.hand_line_clients(p_organisation_id, v_line.id) s
+      join public.payments p on p.client_id = s.client_id
+      where p.organisation_id = p_organisation_id and p.id = v_ids[1]
+    );
+  if v_other and not coalesce(p_other_client, false) then
+    raise exception 'That bank credit looks like another client''s. Check who paid, then say it is this client''s payment all the same.'
+      using errcode = 'MLHED';
+  end if;
   foreach v_id in array v_ids loop
-    perform private.hand_event(p_organisation_id, v_id, 'linked', v_line.id, null, null, null, v_uid);
+    perform private.hand_event(p_organisation_id, v_id, 'linked', v_line.id, null, null,
+      case when v_other then 'The bank credit looked like another client''s; confirmed as this client''s' end, v_uid);
   end loop;
   perform set_config('metalira.hand_write', 'on', true);
   perform set_config('metalira.statement_line_change', v_line.id::text, true);
@@ -991,7 +1083,7 @@ end;
 $$;
 
 -- "Use the bank's figures": the entries are reversed and the credit is confirmed the normal way, all or
--- nothing.
+-- nothing, for the entries' own client (security re-review).
 create function private.replace_hand_payments(
   p_organisation_id uuid,
   p_line_id uuid,
@@ -1020,10 +1112,20 @@ begin
   for v_id in select distinct x from unnest(p_payment_ids) x order by x loop
     perform private.hand_reverse(p_organisation_id, v_id, v_reason, v_uid, p_line_id);
   end loop;
-  return private.apply_payment(
+  v_id := private.apply_payment(
     p_organisation_id, p_line_id, p_client_id, coalesce(p_allocations, '[]'::jsonb),
     coalesce(p_credit_kept_kobo, '0'), v_uid, v_reason
   );
+  if exists (
+    select 1 from public.payments bank
+    join public.payments p on p.organisation_id = bank.organisation_id and p.id = any (p_payment_ids)
+    where bank.organisation_id = p_organisation_id and bank.id = v_id and p.client_id <> bank.client_id
+  ) then
+    raise exception 'That bank credit is recorded for another client than the payment you entered. Reverse the entry with a reason instead.'
+      using errcode = 'MLMA5';
+  end if;
+  perform private.hand_credit_kept(p_organisation_id, p_payment_ids);
+  return v_id;
 end;
 $$;
 
@@ -1080,7 +1182,8 @@ revoke all on function private.hand_may_check(uuid, uuid, uuid) from public, ano
 -- The entries that want a look, for one person: cash nobody checked (theirs to check), and a transfer or
 -- cheque no statement shows, 7 days after the day typed or as soon as a statement for that day is in. At
 -- once when a person already reversed another entry on one of its invoices (entering it again never
--- starts the 7 days over); a reversal by the bank's own figures doesn't count. At once too when a person
+-- starts the 7 days over); a reversal by the bank's own figures doesn't count when the payment made from
+-- that bank credit pays the same invoice. At once too when a person
 -- said that money of the same amount, on the bank's side or on record, is another payment.
 -- The one rule behind Home, the morning email and Money in's list.
 create function private.hand_to_look_at(p_organisation_id uuid, p_user_id uuid)
@@ -1107,8 +1210,17 @@ as $$
             and before.payment_id <> own.payment_id
           join public.hand_payment_events r
             on r.organisation_id = before.organisation_id and r.payment_id = before.payment_id
-            and r.kind = 'reversed' and r.statement_line_id is null
-          where own.organisation_id = p.organisation_id and own.payment_id = p.id
+            and r.kind = 'reversed'
+          where not exists (
+              select 1
+              from public.payments bank
+              join public.payment_allocations pa
+                on pa.organisation_id = bank.organisation_id and pa.payment_id = bank.id
+                and pa.invoice_id = own.invoice_id
+              where bank.organisation_id = r.organisation_id
+                and bank.statement_line_id = r.statement_line_id
+            )
+            and own.organisation_id = p.organisation_id and own.payment_id = p.id
         ) then 'again'
         when exists (
           select 1
@@ -1252,14 +1364,16 @@ set search_path = ''
 as $$
   select private.reverse_hand_payment(p_organisation_id, p_payment_id, p_reason)
 $$;
-create function public.link_hand_payments(p_organisation_id uuid, p_line_id uuid, p_payment_ids uuid[])
+create function public.link_hand_payments(
+  p_organisation_id uuid, p_line_id uuid, p_payment_ids uuid[], p_other_client boolean default false
+)
 returns void
 language sql
 volatile
 security invoker
 set search_path = ''
 as $$
-  select private.link_hand_payments(p_organisation_id, p_line_id, p_payment_ids)
+  select private.link_hand_payments(p_organisation_id, p_line_id, p_payment_ids, p_other_client)
 $$;
 create function public.unlink_hand_payments(p_organisation_id uuid, p_line_id uuid, p_reason text)
 returns void
@@ -1314,7 +1428,7 @@ begin
   foreach v_sig in array array[
     'record_hand_payment(uuid, uuid, text, date, jsonb, uuid[], uuid[], text)',
     'reverse_hand_payment(uuid, uuid, text)',
-    'link_hand_payments(uuid, uuid, uuid[])',
+    'link_hand_payments(uuid, uuid, uuid[], boolean)',
     'unlink_hand_payments(uuid, uuid, text)',
     'replace_hand_payments(uuid, uuid, uuid[], uuid, jsonb, text, text)',
     'tell_hand_payments_apart(uuid, uuid, uuid[])',

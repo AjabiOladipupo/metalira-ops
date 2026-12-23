@@ -127,6 +127,16 @@ export const FK_KP: RefusalEntries = {
     "",
     "Ask an owner, a super admin or Finance.",
   ],
+  MLHEC: [
+    "A credit note gave the client credit that rests on this cash, so it can't be reversed.",
+    "",
+    "When your bank statement shows what came in, link it on Money in or use the bank's figures there.",
+  ],
+  MLHED: [
+    "That bank credit looks like another client's.",
+    "",
+    "Check who paid, then tick that it is this client's payment all the same.",
+  ],
   MLHEB: [
     "What happened to a payment entered by hand is kept as written.",
     "",

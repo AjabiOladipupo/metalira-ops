@@ -261,7 +261,21 @@ export function LinkHandForm({ lineId, paymentIds }: { lineId: string; paymentId
       previewLabel="It's the same payment"
       confirmLabel="Yes, link them"
       pendingLabel="Checking…"
-    />
+    >
+      {(state) =>
+        errorsOf(state)?.otherClient || valueOf(state, "otherClient") === "on" ? (
+          <label className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              name="otherClient"
+              defaultChecked={valueOf(state, "otherClient") === "on"}
+              className="mt-0.5 size-4 shrink-0"
+            />
+            I checked: this client paid it
+          </label>
+        ) : null
+      }
+    </TwoStepForm>
   );
 }
 

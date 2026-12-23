@@ -140,6 +140,7 @@ export function payment(over: Partial<PaymentView> = {}): PaymentView {
     seen: true,
     reversed: false,
     cashChecked: false,
+    linkNote: null,
     confirmation: "person",
     ruleVersion: null,
     confirmedBy: null,

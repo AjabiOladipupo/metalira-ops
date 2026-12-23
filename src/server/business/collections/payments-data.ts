@@ -558,6 +558,8 @@ export interface PaymentView {
   /** An entry made by hand that was reversed: its money never came. */
   reversed: boolean;
   cashChecked: boolean;
+  /** Said when it was linked to a credit that looked like another client's. */
+  linkNote: string | null;
   confirmation: "auto" | "person";
   ruleVersion: string | null;
   confirmedBy: string | null;
@@ -579,6 +581,7 @@ const paymentRow = z.object({
   seen: z.boolean(),
   reversed: z.boolean(),
   cash_checked: z.boolean(),
+  link_note: z.string().nullable(),
   amount_kobo: kobo,
   value_date: z.string(),
   confirmation: z.enum(["auto", "person"]),
@@ -618,7 +621,7 @@ export async function loadPayments(
   let query = supabase
     .from("payment_facts")
     .select(
-      "id, client_id, statement_line_id, source, method, paid_on, seen, reversed, cash_checked, amount_kobo::text, value_date, confirmation, rule_version, confirmed_by, reason, created_at",
+      "id, client_id, statement_line_id, source, method, paid_on, seen, reversed, cash_checked, link_note, amount_kobo::text, value_date, confirmation, rule_version, confirmed_by, reason, created_at",
     )
     .eq("organisation_id", organisationId);
   const kind = options.kind ?? "seen";
@@ -675,6 +678,7 @@ export async function loadPayments(
       seen: p.seen,
       reversed: p.reversed,
       cashChecked: p.cash_checked,
+      linkNote: p.link_note,
       confirmation: p.confirmation,
       ruleVersion: p.rule_version,
       confirmedBy: p.confirmed_by,

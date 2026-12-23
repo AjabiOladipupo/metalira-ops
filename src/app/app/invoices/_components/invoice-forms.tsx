@@ -42,11 +42,11 @@ export function PreviewCard({
     >
       <p className="m-0 text-sm font-semibold">{preview.summary}</p>
       {preview.changes.length > 0 ? (
-        <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 text-sm">
+        <dl className="m-0 grid grid-cols-[minmax(5.5rem,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1.5 text-sm">
           {preview.changes.map((c) => (
             <div key={c.label} className="contents">
               <dt className="min-w-0 break-words text-fg-muted">{c.label}</dt>
-              <dd className="m-0 text-right tabular-nums">
+              <dd className="m-0 text-right break-words tabular-nums">
                 {c.before !== undefined ? (
                   <span className="text-fg-muted">{c.before} → </span>
                 ) : null}

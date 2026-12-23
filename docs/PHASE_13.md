@@ -505,6 +505,17 @@ Choices made under the owner's delegation (23 Dec 2026):
   their role shows Money in; `invoice_hand_paid` follows the areas; the service report adds unseen money apart; no end date for cash of
   the same amount; cash moving month when linked is the accountant's question (docs/RULES_NIGERIA.md "Payments entered by hand").
 
+**Re-check fixes** (reviews of `ebfe29a`, 23 Dec 2026: two Medium, two Low, all fixed):
+
+- **Checked cash that credit rests on isn't taken back** (money; MLHEC): reversing it, or replacing it with a smaller bank figure, is refused when
+  the credit notes would then give more than the money really there.
+- **"Use the bank's figures" stays with the entry's own client** (security; MLMA5), and excuses entering again only when the payment made from
+  that bank credit pays the same invoice.
+- **A credit that looks like another client's** (its suggestion or its narration names one) is linked only after a tick, "I checked: this client paid it"
+  (MLHED). The log and the Matched tab keep the answer.
+- **Lows:** keeping money as credit names what was entered by hand for that client; money of the same amount already on the same invoice asks
+  whatever its date (a cheque that clears a month later).
+
 **How to check on the preview (390px and 1440px):** as Finance, open a posted invoice, choose Mark as paid, read what changes and confirm.
 Open Money in, Entered by hand. Import a statement with that amount: it asks first; link it, and Received goes up once. Enter cash as Finance
 and check it as the owner from Home. Tests: `tests/rls/paid-by-hand.test.ts` (random orders against a model that knows the true money, and two

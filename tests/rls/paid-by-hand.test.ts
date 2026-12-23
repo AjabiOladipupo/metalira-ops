@@ -20,6 +20,7 @@ import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/i
 import { runMutation } from "@/server/identity/mutate";
 import type { Database, Json } from "@/types/db";
 
+import { seedPostedGoldenInvoices } from "./helpers/payments";
 import { statementCsv } from "./helpers/payout-matches";
 import { recordImport } from "./helpers/statements";
 import {
@@ -325,6 +326,18 @@ async function creditNote(c: Company, invoice: string, kobo: bigint, owed: bigin
     p_reason: "Days not worked",
     p_expected_total_kobo: ((kobo * 1075n) / 1000n).toString(),
     p_expected_outstanding_kobo: owed.toString(),
+  });
+  return error?.code;
+}
+
+async function refundCredit(c: Company, invoice: string, kobo: bigint) {
+  const { error } = await c.owner.client.rpc("record_credit_refund", {
+    p_organisation_id: c.owner.orgId,
+    p_client_id: c.clientOf[invoice]!,
+    p_amount_kobo: kobo.toString(),
+    p_paid_on: today,
+    p_reference: "FTREFUND",
+    p_reason: "Paid back",
   });
   return error?.code;
 }
@@ -727,6 +740,83 @@ describe("credit notes, the list to look at and what is patched", () => {
     expect((await why()).has(elsewhere)).toBe(false);
   }, 120_000);
 
+  it("takes the bank's figures only from the entry's own client, for its own invoice (security re-check)", async () => {
+    // Marina's client has two invoices here: INV-0413 and INV-0414.
+    const owner = await createTenantUser("hand-round", "Hand Round Org");
+    const seed = await seedGoldenUnbilled(owner.orgId, { forPosting: { ownerId: owner.id } });
+    const inv = await seedPostedGoldenInvoices(
+      owner.orgId,
+      { ...seed, greenfield: seed.marina },
+      owner.id,
+    );
+    const { rows: acct } = await db.query<{ id: string }>(
+      "select id::text from public.organisation_bank_accounts where organisation_id = $1",
+      [owner.orgId],
+    );
+    const mine: Company = {
+      owner,
+      account: acct[0]!.id,
+      coastline: inv[412],
+      marina: inv[413],
+      greenfield: inv[414],
+      clientOf: {},
+    };
+    const look = async () => {
+      const { data } = await mine.owner.client.rpc("hand_payments_to_look_at", {
+        p_organisation_id: mine.owner.orgId,
+      });
+      return new Map(data!.map((r) => [r.payment_id, r.why]));
+    };
+    const entry = await mustEnter(mine, mine.owner, "transfer", [
+      { invoice: mine.marina, kobo: 2_000_000n },
+    ]);
+    const { lines } = await bank(mine, [
+      { narration: "CLIENT B", kobo: 1_500_000n },
+      { narration: "SAME CLIENT OTHER INVOICE", kobo: 1_600_000n },
+    ]);
+    // Another client's credit: refused, nothing written.
+    expect(
+      await replace(mine, lines[0]!, [entry], [{ invoice: mine.coastline, kobo: 1_500_000n }]),
+    ).toBe("MLMA5");
+    expect(await lineStatus(lines[0]!)).toBe("new");
+    // The client's other invoice: allowed, but entering the first again is listed at once.
+    expect(
+      await replace(mine, lines[1]!, [entry], [{ invoice: mine.greenfield, kobo: 1_600_000n }]),
+    ).toBeUndefined();
+    const again = await mustEnter(mine, mine.owner, "transfer", [
+      { invoice: mine.marina, kobo: 2_000_000n },
+    ]);
+    expect((await look()).get(again)).toBe("again");
+  }, 120_000);
+
+  it("asks before a credit that looks like another client's is linked, and keeps the answer", async () => {
+    const mine = await company("hand-other-client");
+    const entry = await mustEnter(mine, mine.owner, "transfer", [
+      { invoice: mine.marina, kobo: 2_000_000n },
+    ]);
+    // It names Coastline's invoice.
+    const { lines } = await bank(mine, [{ narration: "TRF INV-0412", kobo: 2_000_000n }]);
+    expect(await link(mine, lines[0]!, [entry])).toBe("MLHED");
+    const said = await mine.owner.client.rpc("link_hand_payments", {
+      p_organisation_id: mine.owner.orgId,
+      p_line_id: lines[0]!,
+      p_payment_ids: [entry],
+      p_other_client: true,
+    });
+    expect(said.error).toBeNull();
+    const { data } = await mine.owner.client
+      .from("payment_facts")
+      .select("link_note")
+      .eq("id", entry)
+      .single();
+    expect(data!.link_note).toMatch(/looked like another client's/);
+    const { rows } = await db.query(
+      "select reason from public.audit_log where entity_id = $1 and action = 'billing.hand_payment_linked'",
+      [entry],
+    );
+    expect(rows).toEqual([{ reason: data!.link_note }]);
+  }, 120_000);
+
   it("shows hand figures only to a role that shows one of the money parts (security review L3)", async () => {
     const mine = await company("hand-hidden");
     const { data: role, error } = await mine.owner.client.rpc("create_custom_role", {
@@ -929,6 +1019,10 @@ describe("money already on record (money review M1)", () => {
     // The same entry twice.
     const twice = [{ invoice: c.coastline, kobo: 5_000_000n }];
     const first = await mustEnter(c, c.owner, "transfer", twice);
+    // Whatever the date, when that payment already pays this invoice (a cheque that clears late).
+    expect((await enter(c, c.owner, "cheque", twice, { paidOn: addDays(today, -40) })).code).toBe(
+      "MLHE2",
+    );
     expect((await enter(c, c.owner, "cash", twice)).code).toBe("MLHE2");
     const second = await mustEnter(c, c.owner, "transfer", twice, { others: [first] });
     const { rows } = await db.query(
@@ -999,6 +1093,31 @@ describe("tax held back, a deposit and a refund, in kobo", () => {
     expect(await refund(10_550_100n)).toBe("MLCX6");
     expect(await refund(10_550_000n)).toBeUndefined();
     expect(await unlink(c, lines[0]!)).toBe("MLHE7");
+  }, 120_000);
+
+  it("doesn't take back checked cash that credit rests on (money re-check)", async () => {
+    const c = await company("hand-checked");
+    // Marina ₦449,350: ₦280,000 by bank, ₦169,350 checked cash, ₦215,000 credited: all of it to credit.
+    const { lines } = await bank(c, [
+      { narration: "MARINA BANK", kobo: 28_000_000n },
+      { narration: "CASH LODGED", kobo: 16_900_000n },
+    ]);
+    expect(await confirm(c, lines[0]!, [{ invoice: c.marina, kobo: 28_000_000n }])).toBeUndefined();
+    const id = await mustEnter(c, c.owner, "cash", [{ invoice: c.marina, kobo: 16_935_000n }]);
+    expect(await check(c, id, c.owner)).toBeUndefined();
+    expect(await creditNote(c, c.marina, 20_000_000n, 0n)).toBeUndefined();
+    expect(await reverse(c, id)).toBe("MLHEC");
+    // The bank's figure ₦350 short leaves that much credit uncovered: refused, and nothing is written.
+    expect(await replace(c, lines[1]!, [id], [{ invoice: c.marina, kobo: 16_900_000n }])).toBe(
+      "MLHEC",
+    );
+    expect(await owes(c.owner.orgId, c.marina)).toBe(0n);
+    expect(await lineStatus(lines[1]!)).toBe("new");
+    const full = await bank(c, [{ narration: "CASH LODGED IN FULL", kobo: 16_935_000n }]);
+    expect(
+      await replace(c, full.lines[0]!, [id], [{ invoice: c.marina, kobo: 16_935_000n }]),
+    ).toBeUndefined();
+    expect(await owes(c.owner.orgId, c.marina)).toBe(0n);
   }, 120_000);
 
   it("gives credit only for the bank's part (money review M2's own case)", async () => {
@@ -1197,6 +1316,7 @@ describe("any order of everything", () => {
       const entries: Entry[] = [];
       const lines: Line[] = [];
       const told = new Set<string>();
+      const out = new Map(invoices.map((i) => [i, 0n]));
       let moneys = 0;
       const sum = (list: readonly bigint[]) => list.reduce((s, k) => s + k, 0n);
       const standing = (i: string) => entries.filter((e) => e.invoice === i && !e.reversed);
@@ -1212,17 +1332,35 @@ describe("any order of everything", () => {
           ...banked(i).map((l) => l.paid),
         ]);
       const left = (i: string) => total.get(i)! - settled(i) - credited.get(i)! + toCredit.get(i)!;
-      const beyond = (i: string, credit: bigint, note: bigint, without: string | null = null) => {
+      const beyond = (
+        i: string,
+        credit: bigint,
+        note: bigint,
+        without: string | null = null,
+        less = 0n,
+      ) => {
         const all = toCredit.get(i)! + credit;
-        const room = real(i, without) - (total.get(i)! - credited.get(i)! - note);
+        const room = real(i, without) - less - (total.get(i)! - credited.get(i)! - note);
         return all > 0n && all > (room > 0n ? room : 0n);
       };
+      /** The client's credit now: from credit notes and overpaid bank money, less what was paid back. */
+      const creditOf = (i: string) =>
+        toCredit.get(i)! + sum(banked(i).map((l) => l.kept)) - out.get(i)!;
       const open = () => entries.filter((e) => !e.reversed && !e.line);
       const inTheWay = (l: Line, invoice: string) =>
         open().filter(
           (e) => (e.invoice === invoice || e.kobo === l.kobo) && !told.has(`${e.id}:${l.id}`),
         );
-      const seen = { stopped: 0, asked: 0, creditRefused: 0, credit: 0, linked: 0, replaced: 0 };
+      const seen = {
+        stopped: 0,
+        asked: 0,
+        creditRefused: 0,
+        credit: 0,
+        linked: 0,
+        replaced: 0,
+        rests: 0,
+        refunds: 0,
+      };
 
       for (let step = 0; step < 150; step += 1) {
         const what = rand();
@@ -1357,7 +1495,9 @@ describe("any order of everything", () => {
                   ? "MLHE1"
                   : l.kobo > left(e.invoice) + e.kobo
                     ? "MLMA7"
-                    : undefined,
+                    : e.checked && beyond(e.invoice, 0n, 0n, null, e.kobo - l.kobo)
+                      ? "MLHEC"
+                      : undefined,
             );
             if (!code) {
               e.reversed = true;
@@ -1384,8 +1524,11 @@ describe("any order of everything", () => {
               ? "MLHE5"
               : settled(e.invoice) - e.kobo < toCredit.get(e.invoice)!
                 ? "MLCXB"
-                : undefined,
+                : e.checked && beyond(e.invoice, 0n, 0n, null, e.kobo)
+                  ? "MLHEC"
+                  : undefined,
           );
+          if (code === "MLHEC") seen.rests += 1;
           if (!code) e.reversed = true;
         } else if (what < 0.91) {
           // Whoever checks cash finds only cash that is there.
@@ -1395,6 +1538,16 @@ describe("any order of everything", () => {
           if (!e) continue;
           expect(await check(c, e.id, c.owner)).toBeUndefined();
           e.checked = true;
+        } else if (what > 0.975) {
+          // Money out: some of a client's credit is paid back.
+          const i = pick(invoices.filter((x) => creditOf(x) > 0n));
+          if (!i) continue;
+          const held = creditOf(i);
+          const kobo = rand() < 0.5 ? held : (held + 1n) / 2n;
+          expect(await refundCredit(c, i, held + 1n)).toBe("MLCX6");
+          expect(await refundCredit(c, i, kobo), `step ${step}`).toBeUndefined();
+          out.set(i, out.get(i)! + kobo);
+          seen.refunds += 1;
         } else {
           const i = pick(invoices)!;
           const amount = STEP * BigInt(1 + Math.floor(rand() * 2));
@@ -1447,9 +1600,7 @@ describe("any order of everything", () => {
         expect(BigInt(rows[0]!.unseen)).toBe(sum(open().map((e) => e.kobo)));
         // 4. Credit (money that may go out) never exceeds the money really in, for the company and for
         //    each client; and what credit notes gave is covered by what really settled the invoice.
-        expect(BigInt(rows[0]!.credit)).toBe(
-          sum([...toCredit.values(), ...lines.map((l) => l.kept)]),
-        );
+        expect(BigInt(rows[0]!.credit)).toBe(sum(invoices.map(creditOf)));
         for (const i of invoices) {
           const came = sum([
             ...lines.filter((l) => l.invoice === i && l.state !== "new").map((l) => l.kobo),
@@ -1457,11 +1608,12 @@ describe("any order of everything", () => {
               .filter((e) => e.invoice === i && e.checked)
               .map((e) => e.kobo),
           ]);
-          const credit = toCredit.get(i)! + sum(banked(i).map((l) => l.kept));
+          // Credit held and money already paid back.
+          const credit = creditOf(i) + out.get(i)!;
           expect(credit <= came, `step ${step}: credit ${credit}, came in ${came}`).toBe(true);
           const room = real(i) - (total.get(i)! - credited.get(i)!);
           expect(
-            toCredit.get(i)! <= (room > 0n ? room : 0n) + left(i),
+            toCredit.get(i)! <= (room > 0n ? room : 0n),
             `step ${step}: ${toCredit.get(i)} to credit, room ${room}`,
           ).toBe(true);
         }
@@ -1480,10 +1632,11 @@ describe("any order of everything", () => {
     expect(met("replaced")).toBeGreaterThan(0);
     expect(met("credit")).toBeGreaterThan(0);
     expect(met("creditRefused")).toBeGreaterThan(0);
+    expect(met("refunds")).toBeGreaterThan(0);
   });
 });
 
 const ran: Record<
-  "stopped" | "asked" | "creditRefused" | "credit" | "linked" | "replaced",
+  "stopped" | "asked" | "creditRefused" | "credit" | "linked" | "replaced" | "rests" | "refunds",
   number
 >[] = [];

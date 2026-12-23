@@ -3,6 +3,7 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { entryText } from "@/lib/billing/hand-payments";
 import { proposeCredits, type MatchProposal } from "@/lib/billing/matching";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { settle, settlementLabel, whtVarianceText } from "@/lib/billing/settlement";
@@ -241,7 +242,7 @@ export function fromPaymentDbError(error: Pick<PostgrestError, "code" | "message
   if (
     /^MLMA[1-9A-D]$/.test(error.code) ||
     // Slice 13.8: payments entered by hand.
-    /^MLHE[0-9A]$/.test(error.code) ||
+    /^MLHE[0-9ACD]$/.test(error.code) ||
     error.code === "MLCXB" ||
     error.code === "MLCXD" ||
     error.code === "MLCXE" ||
@@ -484,6 +485,35 @@ export function balanceChanges(
   });
 }
 
+const BY_HAND = "Entered by hand";
+
+/**
+ * Slice 13.8: what was entered by hand for these clients that no bank credit is linked to, in words.
+ * Named before cash of another amount is passed by (`cash`), and before money is kept as the client's
+ * credit while an invoice reads paid by money nobody has seen (`any`). The database stops a credit that
+ * may be the same money; this only tells.
+ */
+async function enteredByHand(
+  ctx: Ctx,
+  clientIds: readonly string[],
+  which: "cash" | "any",
+): Promise<string | null> {
+  const lists = await Promise.all(
+    [...new Set(clientIds)].map((clientId) =>
+      loadPayments(ctx.supabase, ctx.organisationId, { clientId, kind: "open" }),
+    ),
+  );
+  const entries = lists.flat().filter((p) => which === "any" || p.method === "cash");
+  if (entries.length === 0) return null;
+  const shown = entries
+    .slice(0, 3)
+    .map((p) =>
+      entryText({ method: p.method ?? "transfer", amountKobo: p.amountKobo, paidOn: p.paidOn }),
+    );
+  const more = entries.length > 3 ? ` and ${entries.length - 3} more` : "";
+  return `${shown.join(", ")}${more}, not on a bank statement. If this is that money, stop and settle that entry on Money in first`;
+}
+
 export async function previewConfirmPayment(
   ctx: Ctx,
   data: z.output<typeof confirmPaymentSchema>,
@@ -513,40 +543,17 @@ export async function previewConfirmPayment(
       after: `${formatNaira(data.creditKeptKobo)} kept`,
     });
   }
-  // Slice 13.8 (money review L3): cash entered by hand for this client that no credit is linked to. The
-  // database stops a credit that may be it; one 45 days later or of another amount is only named here.
-  const clientIds = [
-    ...new Set([
-      ...(data.clientId ? [data.clientId] : []),
-      ...[...balances.values()].map((b) => b.clientId),
-    ]),
-  ];
-  const cash = (
-    await Promise.all(
-      clientIds.map((clientId) =>
-        loadPayments(ctx.supabase, ctx.organisationId, { clientId, kind: "open" }),
-      ),
-    )
-  )
-    .flat()
-    .filter((p) => p.method === "cash");
-  if (cash.length > 0) {
-    changes.push({
-      label: "Cash entered by hand",
-      before: "",
-      after: `${cash
-        .slice(0, 3)
-        .map((p) => `${formatNaira(p.amountKobo)} on ${formatDate(p.paidOn)}`)
-        .join(
-          ", ",
-        )}${cash.length > 3 ? ` and ${cash.length - 3} more` : ""}. If this credit is that cash banked, stop and link it instead`,
-    });
-  }
+  const byHand = await enteredByHand(
+    ctx,
+    [...(data.clientId ? [data.clientId] : []), ...[...balances.values()].map((b) => b.clientId)],
+    data.creditKeptKobo > 0n ? "any" : "cash",
+  );
+  if (byHand) changes.push({ label: BY_HAND, before: "", after: byHand });
   return {
     summary: `Records the ${formatNaira(line.amountKobo)} credit of ${formatDate(line.valueDate)} as a payment${
       data.allocations.length
         ? ` for ${changes
-            .filter((c) => c.label !== "Client credit" && c.label !== "Cash entered by hand")
+            .filter((c) => c.label !== "Client credit" && c.label !== BY_HAND)
             .map((c) => c.label)
             .join(", ")}`
         : ""
@@ -564,6 +571,7 @@ export async function previewKeepAsCredit(
     data.clientId,
   );
   const before = credit ?? 0n;
+  const byHand = await enteredByHand(ctx, [data.clientId], "any");
   return {
     summary: `Keeps the ${formatNaira(line.amountKobo)} credit of ${formatDate(line.valueDate)} as the client's credit.`,
     changes: [
@@ -572,6 +580,7 @@ export async function previewKeepAsCredit(
         before: formatNaira(before),
         after: formatNaira(before + line.amountKobo),
       },
+      ...(byHand ? [{ label: BY_HAND, after: byHand }] : []),
     ],
   };
 }
@@ -608,6 +617,8 @@ export async function previewAllocatePayment(
   );
   if (data.creditKeptKobo > 0n) {
     changes.push({ label: "Client credit", after: `${formatNaira(data.creditKeptKobo)} kept` });
+    const byHand = await enteredByHand(ctx, [payment.clientId], "any");
+    if (byHand) changes.push({ label: BY_HAND, after: byHand });
   }
   return {
     summary: `Allocates ${formatNaira(allocated + data.creditKeptKobo)} of the payment's ${formatNaira(payment.unallocatedKobo)} left to allocate.`,

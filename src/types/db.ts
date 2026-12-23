@@ -6700,7 +6700,7 @@ isOneToOne: false
                   ]
                 },"payment_facts": {
                   Row: {
-                    "amount_kobo": number,"cash_checked": boolean | null,"client_id": string,"confirmation": string,"confirmed_by": string | null,"created_at": string,"currency": string,"id": string,"method": string | null,"organisation_id": string,"paid_on": string,"reason": string | null,"reversed": boolean | null,"rule_version": string | null,"seen": boolean | null,"source": string,"statement_line_id": string | null,"value_date": string | null
+                    "amount_kobo": number,"cash_checked": boolean | null,"client_id": string,"confirmation": string,"confirmed_by": string | null,"created_at": string,"currency": string,"id": string,"link_note": string | null,"method": string | null,"organisation_id": string,"paid_on": string,"reason": string | null,"reversed": boolean | null,"rule_version": string | null,"seen": boolean | null,"source": string,"statement_line_id": string | null,"value_date": string | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -7817,7 +7817,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
 "link_hand_payments":
-{ Args: { "p_line_id": string,"p_organisation_id": string,"p_payment_ids": (string)[] }; Returns: undefined
+{ Args: { "p_line_id": string,"p_organisation_id": string,"p_other_client"?: boolean,"p_payment_ids": (string)[] }; Returns: undefined
                            },
 "link_own_clock_record_sole_owner":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
