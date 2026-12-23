@@ -190,6 +190,23 @@ export function parseOwnFilters(params: RawParams): Record<string, string> {
   return own;
 }
 
+/**
+ * The filters without any own field the viewer isn't offered (slice 2.5): a shared link that filters
+ * by an HR-only field does nothing for somebody who can't read it, as if the field didn't exist. A
+ * bulk action is stricter: one that still names such a field finds nobody.
+ */
+export function withOfferedOwnFilters<F extends Pick<PeopleFilters, "own">>(
+  filters: F,
+  options: Pick<PeopleFilterOptions, "own">,
+): F {
+  if (filters.own === undefined) return filters;
+  const offered = new Set(options.own?.map((o) => o.fieldId));
+  return {
+    ...filters,
+    own: Object.fromEntries(Object.entries(filters.own).filter(([id]) => offered.has(id))),
+  };
+}
+
 /** The filters as search params, in a fixed order, leaving out blanks and the default status. */
 export function peopleFilterParams(
   filters: PeopleFilters,

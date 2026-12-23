@@ -18,6 +18,7 @@ import {
   parseOwnFilters,
   parsePeopleFilters,
   peopleFilterParams,
+  withOfferedOwnFilters,
   type FilterablePerson,
 } from "@/lib/people-filters";
 import { COLUMN_LABELS, TEMPLATE_COLUMNS, mapHeader } from "@/server/people/import/columns";
@@ -172,6 +173,19 @@ describe("filtering people by an own field", () => {
     for (const wanted of ["Large", "none"]) {
       expect(matchesPeopleFilters(person(), filters({ [`own_${ID}`]: wanted }))).toBe(false);
     }
+  });
+
+  it("does nothing in a shared link for someone who isn't offered the field", () => {
+    const shared = filters({ [`own_${ID}`]: "Moving house", q: "mu" });
+    for (const options of [{}, { own: [] }]) {
+      const theirs = withOfferedOwnFilters(shared, options);
+      expect(theirs).toEqual(filters({ q: "mu" }));
+      // The page's own links and its export no longer name it either.
+      expect(peopleFilterParams(theirs).toString()).toBe("q=mu");
+      expect(matchesPeopleFilters(person({}), theirs)).toBe(true);
+    }
+    const offered = { own: [{ fieldId: ID, label: "Welfare note", options: [] }] };
+    expect(withOfferedOwnFilters(shared, offered)).toEqual(shared);
   });
 
   it("is kept in the address, and left out of a list that doesn't have it", () => {

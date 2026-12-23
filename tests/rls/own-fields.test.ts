@@ -29,6 +29,8 @@ import {
   saveOwnFieldFileSpec,
   saveOwnFieldSpec,
 } from "@/server/people/own-fields";
+import { loadPeopleDirectory } from "@/server/people/people-data";
+import { loadTeamPeople } from "@/server/people/people-scope";
 import type { Database, Json } from "@/types/db";
 
 import { giveRuleSetV1 } from "./helpers/payroll";
@@ -562,6 +564,24 @@ describe("who reads what", () => {
     expect((await pick(staff.hr, "hr", note, "Moving house")).count).toBe(1);
     await expect(pick(staff.admin, "admin", note, "Moving house")).rejects.toThrow(/Nobody/);
     await expect(pick(staff.admin, "admin", note, "none")).rejects.toThrow(/Nobody/);
+    // A shared link: the list is offered the filter only by those who may read it, and for anyone
+    // else the link shows what the list shows without it.
+    const list = (user: TestUser, own: Record<string, string>) =>
+      loadPeopleDirectory(user.client, owner.orgId, "2026-12-23", { own });
+    const forHr = await list(staff.hr, { [note]: "Moving house" });
+    expect(forHr.filterOptions.own!.map((o) => o.label)).toEqual(["Uniform size", "Welfare note"]);
+    expect(forHr.rows.map((r) => r.id)).toEqual([bisi]);
+    for (const role of ["admin", "ops_manager"] as const) {
+      const shared = await list(staff[role], { [note]: "Moving house" });
+      const plain = await list(staff[role], {});
+      expect(shared.filterOptions.own!.map((o) => o.label)).toEqual(["Uniform size"]);
+      expect(shared.rows.map((r) => r.id)).toEqual(plain.rows.map((r) => r.id));
+      expect(shared.rows.length).toBeGreaterThan(2);
+      expect(JSON.stringify(shared)).not.toMatch(/Welfare|Moving/);
+    }
+    const team = await loadTeamPeople(staff.line_manager.client, owner.orgId, true);
+    expect(team.own!.options.map((o) => o.label)).toEqual(["Uniform size"]);
+    expect(JSON.stringify(team.people)).not.toMatch(/Welfare|Prefers/);
     await field("Welfare note", { id: note, visibility: "hr" });
   });
 });

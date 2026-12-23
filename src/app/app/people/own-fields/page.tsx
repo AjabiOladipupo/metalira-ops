@@ -41,10 +41,10 @@ async function FillIn() {
         />
       ) : (
         <>
-          <ol className="m-0 flex max-w-[70ch] flex-col gap-1 pl-5 text-sm">
+          <ol className="m-0 max-w-[70ch] list-decimal space-y-1 pl-5 text-sm">
             <li>
-              On <Link href="/app/people">People</Link>, tick the people and choose Export CSV. The file
-              has their staff ID and your own fields.
+              On <Link href="/app/people">People</Link>, tick the people and choose Export CSV. The
+              file has their staff ID and your own fields.
             </li>
             <li>
               Fill in the columns: {fields.map((f) => f.name).join(", ")}. An empty cell changes

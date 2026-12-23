@@ -16,6 +16,7 @@ import {
   appRoleOf,
   matchesPeopleFilters,
   normaliseTitle,
+  withOfferedOwnFilters,
   type AppRole,
   type FilterOption,
   type PeopleFilterOptions,
@@ -542,7 +543,7 @@ export async function loadPeopleDirectory(
     for (const d of row.departmentPath) totals.set(d.id, (totals.get(d.id) ?? 0) + 1);
   }
 
-  const wanted = withDefaults(filters);
+  const wanted = withOfferedOwnFilters(withDefaults(filters), { own: own?.options });
   const rows = everyone
     .filter((r) => matchesPeopleFilters(r, wanted))
     .sort(

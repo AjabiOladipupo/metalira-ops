@@ -36,6 +36,7 @@ import {
   parseOwnFilters,
   parsePeopleFilters,
   peopleFilterParams,
+  withOfferedOwnFilters,
   type PeopleFilters,
 } from "@/lib/people-filters";
 import { canViewBankChanges, countPendingBankChanges } from "@/server/people/bank-changes";
@@ -223,7 +224,7 @@ async function PeopleList({
 }) {
   const say = await pageSay();
   const params = await searchParams;
-  const filters: PeopleFilters = { ...parsePeopleFilters(params), own: parseOwnFilters(params) };
+  const asked: PeopleFilters = { ...parsePeopleFilters(params), own: parseOwnFilters(params) };
   const mapId = firstParam(params.map).slice(0, 64);
   const mapAt = parseMissingPlace(firstParam(params.set));
   // Page size: the URL first (shareable links), then the choice remembered on this device.
@@ -240,6 +241,7 @@ async function PeopleList({
   // The filters (slice U.1) only ever narrow that list.
   if (hasOnlyPacks(ctx.access, ["line_manager"])) {
     const team = await loadTeamPeople(ctx.supabase, ctx.organisationId, true);
+    const options = teamFilterOptions(team.people, team.own);
     return (
       <TeamPeopleList
         members={team.members}
@@ -247,8 +249,8 @@ async function PeopleList({
           loadPeoplePhotos(ctx.supabase, ctx.organisationId, { workerIds })
         }
         people={team.people}
-        options={teamFilterOptions(team.people, team.own)}
-        filters={filters}
+        options={options}
+        filters={withOfferedOwnFilters(asked, options)}
         requestedPage={requestedPage}
         today={ctx.today}
       />
@@ -260,7 +262,7 @@ async function PeopleList({
         ctx.supabase,
         ctx.organisationId,
         ctx.today,
-        { ...filters, selectedId: mapId || undefined },
+        { ...asked, selectedId: mapId || undefined },
         ctx.access,
       ),
       canViewBankChanges(ctx.access)
@@ -279,6 +281,8 @@ async function PeopleList({
         ? idCardsOn(ctx.supabase, ctx.organisationId)
         : Promise.resolve(false),
     ]);
+  // Slice 2.5: from here on without a filter this person isn't offered, so no link carries it on.
+  const filters = withOfferedOwnFilters(asked, directory.filterOptions);
   const actions = (
     <>
       <BankApprovalsLink count={pendingBankChanges} />

@@ -46,7 +46,7 @@ function Person({
       data-testid="chart-person"
       className={cn(
         "flex min-w-0 flex-1 scroll-mt-28 items-center gap-3 rounded-lg px-2 py-1.5",
-        found && "bg-surface outline-2 outline-signal",
+        found && "bg-surface outline-2 outline-signal print:bg-transparent print:outline-none",
       )}
     >
       <span
@@ -157,7 +157,8 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="org-chart-sheet flex flex-col gap-5">
+      <p className="m-0 hidden type-h2 print:block">Org chart</p>
       <div className="flex flex-wrap items-end gap-3 print:hidden">
         <div className="relative min-w-0 flex-[1_1_260px]">
           <label htmlFor="chart-search" className="mb-1.5 block text-[13px] font-medium">
@@ -226,7 +227,8 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
         </div>
       ) : null}
       <p className="m-0 text-sm text-fg-muted">
-        {count(total, "person", "people")}. Printing shows the teams that are open.
+        {count(total, "person", "people")}.
+        <span className="print:hidden"> Printing shows the teams that are open.</span>
       </p>
       {tree.roots.length > 0 ? (
         <ul aria-label="Org chart" className="m-0 flex list-none flex-col gap-1 p-0">

@@ -254,6 +254,23 @@
     break-inside: avoid;
   }
 
+  /* Org chart (Phase 12 wave 2, slice 2.5): the same treatment. */
+  body:has(.org-chart-sheet) * {
+    visibility: hidden;
+  }
+  body:has(.org-chart-sheet) .org-chart-sheet,
+  body:has(.org-chart-sheet) .org-chart-sheet * {
+    visibility: visible;
+    color: #0a0a0a;
+  }
+  body:has(.org-chart-sheet) .org-chart-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: #ffffff;
+  }
+
   /* Checkpoint QR sheet (slice 2.2): the same treatment. */
   body:has(.checkpoint-sheet) * {
     visibility: hidden;
