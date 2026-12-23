@@ -1,3 +1,4 @@
+import { getHeapStatistics } from "node:v8";
 import { parentPort, workerData } from "node:worker_threads";
 
 import type { ChatFileKind } from "@/lib/chat-types";
@@ -15,5 +16,18 @@ const { kind, ext, bytes, small } = workerData as {
   bytes: Uint8Array;
   small: Uint8Array | null;
 };
-const checked = checkChatFile(kind, ext, bytes);
-parentPort?.postMessage({ checked, small: checked.ok && small ? checkSmallPhoto(small) : null });
+
+async function main() {
+  const checked = await checkChatFile(kind, ext, bytes);
+  // Handed back, not copied.
+  const own = checked.ok && checked.bytes.byteLength === checked.bytes.buffer.byteLength;
+  parentPort?.postMessage(
+    {
+      checked,
+      small: checked.ok && small ? checkSmallPhoto(small) : null,
+      heapLimit: getHeapStatistics().heap_size_limit,
+    },
+    own ? [checked.bytes.buffer as ArrayBuffer] : [],
+  );
+}
+void main();

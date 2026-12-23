@@ -6,7 +6,6 @@ import "server-only";
  * moves; anything else is refused with null.
  */
 
-const latin = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 /** A 5 minute note has a few thousand parts at most. */
 const MOST_PARTS = 100_000;
 

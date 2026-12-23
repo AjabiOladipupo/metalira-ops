@@ -14,25 +14,26 @@ import {
 import { packStoredZip } from "@/server/people/import/zip-guard";
 import { zipFiles } from "@/server/reports/zip";
 import { checkChatFile, checkSmallPhoto } from "@/server/chat/file-check";
+import { Room } from "@/server/chat/file-check-room";
 import { checkInThread } from "@/server/chat/file-check-thread";
 
 import { checkerModule, OUT } from "../../scripts/build-chat-checker.mjs";
 import { jpeg, png, sound, webp } from "./fixtures/chat-files";
 
 const bytes = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
-const ok = (kind: "photo" | "document" | "voice", ext: string, b: Uint8Array) =>
-  checkChatFile(kind, ext, b).ok;
+const ok = async (kind: "photo" | "document" | "voice", ext: string, b: Uint8Array) =>
+  (await checkChatFile(kind, ext, b)).ok;
 
 describe("documents by name", () => {
   it.each([
     ["Rota.pdf", "pdf"],
     ["Site list.XLSX", "xlsx"],
     ["notes.txt", "txt"],
-  ])("%s may be chosen", (name, ext) => {
+  ])("%s may be chosen", async (name, ext) => {
     expect(checkChosenDocument({ name, size: 10 })).toMatchObject({ ok: true, ext });
   });
 
-  it("says what to save an old Office file as", () => {
+  it("says what to save an old Office file as", async () => {
     const old = checkChosenDocument({ name: "Letter.doc", size: 10 });
     expect(old).toEqual({ ok: false, message: expect.stringContaining("save it as .docx") });
   });
@@ -48,9 +49,11 @@ describe("documents by name", () => {
     "a.pdf.exe",
     "a",
     ".pdf.scr",
-  ])("%s is refused", (name) => expect(checkChosenDocument({ name, size: 10 }).ok).toBe(false));
+  ])("%s is refused", async (name) =>
+    expect(checkChosenDocument({ name, size: 10 }).ok).toBe(false),
+  );
 
-  it("refuses an empty file and one over 10 MB", () => {
+  it("refuses an empty file and one over 10 MB", async () => {
     expect(checkChosenDocument({ name: "a.pdf", size: 0 }).ok).toBe(false);
     expect(checkChosenDocument({ name: "a.pdf", size: 10 * 1024 * 1024 }).ok).toBe(true);
     expect(checkChosenDocument({ name: "a.pdf", size: 10 * 1024 * 1024 + 1 })).toEqual({
@@ -71,9 +74,9 @@ describe("file names", () => {
     [".pdf", "pdf", "Document.pdf"],
     ["Ọdún tuntun.pdf", "pdf", "Ọdún tuntun.pdf"],
     ["report.pdf", "docx", "report.pdf.docx"],
-  ])("%j as %s is %j", (raw, ext, name) => expect(cleanFileName(raw, ext)).toBe(name));
+  ])("%j as %s is %j", async (raw, ext, name) => expect(cleanFileName(raw, ext)).toBe(name));
 
-  it("keeps the extension on a very long name", () => {
+  it("keeps the extension on a very long name", async () => {
     const name = cleanFileName(`${"é".repeat(300)}.xlsx`, "xlsx");
     expect([...name]).toHaveLength(120);
     expect(name.endsWith(".xlsx")).toBe(true);
@@ -81,39 +84,39 @@ describe("file names", () => {
 });
 
 describe("photos", () => {
-  it("keeps the picture and drops where it was taken", () => {
+  it("keeps the picture and drops where it was taken", async () => {
     const exif = Buffer.concat([
       Buffer.from([0xff, 0xe1, 0, 30]),
       Buffer.from("Exif\0\0GPS 6.5244N 3.3792E!!!".padEnd(28).slice(0, 28), "latin1"),
     ]);
     const withPlace = new Uint8Array(Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]));
-    const checked = checkChatFile("photo", "jpg", withPlace);
+    const checked = await checkChatFile("photo", "jpg", withPlace);
     if (!checked.ok) throw new Error("refused");
     expect(Buffer.from(checked.bytes).includes("GPS")).toBe(false);
     expect([checked.width, checked.height]).toEqual([32, 24]);
   });
 
-  it("takes PNG and WebP", () => {
-    expect(ok("photo", "png", png)).toBe(true);
-    expect(ok("photo", "webp", webp)).toBe(true);
+  it("takes PNG and WebP", async () => {
+    expect(await ok("photo", "png", png)).toBe(true);
+    expect(await ok("photo", "webp", webp)).toBe(true);
   });
 
-  it("refuses anything that isn't the picture it was announced as", () => {
-    expect(ok("photo", "png", jpeg)).toBe(false);
-    expect(ok("photo", "jpg", bytes("<svg onload=alert(1)>"))).toBe(false);
-    expect(ok("photo", "jpg", jpeg.subarray(0, jpeg.length - 40))).toBe(false);
-    expect(ok("photo", "gif", bytes("GIF89a"))).toBe(false);
+  it("refuses anything that isn't the picture it was announced as", async () => {
+    expect(await ok("photo", "png", jpeg)).toBe(false);
+    expect(await ok("photo", "jpg", bytes("<svg onload=alert(1)>"))).toBe(false);
+    expect(await ok("photo", "jpg", jpeg.subarray(0, jpeg.length - 40))).toBe(false);
+    expect(await ok("photo", "gif", bytes("GIF89a"))).toBe(false);
   });
 
-  it("refuses a picture that says it is enormous", () => {
+  it("refuses a picture that says it is enormous", async () => {
     const huge = Buffer.from(jpeg);
     const frame = huge.indexOf(Buffer.from([0xff, 0xc0]));
     huge.writeUInt16BE(65_000, frame + 5);
     huge.writeUInt16BE(65_000, frame + 7);
-    expect(ok("photo", "jpg", new Uint8Array(huge))).toBe(false);
+    expect(await ok("photo", "jpg", new Uint8Array(huge))).toBe(false);
   });
 
-  it("takes a small picture, and nothing else in its place", () => {
+  it("takes a small picture, and nothing else in its place", async () => {
     expect(checkSmallPhoto(webp)?.ext).toBe("webp");
     expect(checkSmallPhoto(bytes("%PDF-1.7"))).toBeNull();
     expect(checkSmallPhoto(new Uint8Array(65_537))).toBeNull();
@@ -121,22 +124,22 @@ describe("photos", () => {
 });
 
 describe("voice notes", () => {
-  it("takes sound from both kinds of recorder", () => {
-    expect(ok("voice", "m4a", sound.m4a)).toBe(true);
-    expect(ok("voice", "m4a", sound.fragmented)).toBe(true);
-    expect(ok("voice", "webm", sound.webm)).toBe(true);
+  it("takes sound from both kinds of recorder", async () => {
+    expect(await ok("voice", "m4a", sound.m4a)).toBe(true);
+    expect(await ok("voice", "m4a", sound.fragmented)).toBe(true);
+    expect(await ok("voice", "webm", sound.webm)).toBe(true);
   });
 
-  it("refuses a film, and one kind named as the other", () => {
-    expect(ok("voice", "m4a", sound.film)).toBe(false);
-    expect(ok("voice", "webm", sound.filmWebm)).toBe(false);
-    expect(ok("voice", "webm", sound.m4a)).toBe(false);
-    expect(ok("voice", "m4a", sound.webm)).toBe(false);
+  it("refuses a film, and one kind named as the other", async () => {
+    expect(await ok("voice", "m4a", sound.film)).toBe(false);
+    expect(await ok("voice", "webm", sound.filmWebm)).toBe(false);
+    expect(await ok("voice", "webm", sound.m4a)).toBe(false);
+    expect(await ok("voice", "m4a", sound.webm)).toBe(false);
   });
 
-  it("refuses something hidden behind the sound", () => {
+  it("refuses something hidden behind the sound", async () => {
     const joined = Buffer.concat([sound.m4a, Buffer.from("<script>alert(1)</script>")]);
-    expect(ok("voice", "m4a", new Uint8Array(joined))).toBe(false);
+    expect(await ok("voice", "m4a", new Uint8Array(joined))).toBe(false);
   });
 });
 
@@ -150,18 +153,22 @@ describe("PDF", () => {
     );
   };
 
-  it("takes a plain one, whatever its pictures hold", () => {
+  it("takes a plain one, whatever its pictures hold", async () => {
     expect(
-      ok("document", "pdf", pdf("1 0 obj <</Type /Catalog /OpenAction [2 0 R /Fit]>> endobj")),
+      await ok(
+        "document",
+        "pdf",
+        pdf("1 0 obj <</Type /Catalog /OpenAction [2 0 R /Fit]>> endobj"),
+      ),
     ).toBe(true);
     expect(
-      ok(
+      await ok(
         "document",
         "pdf",
         pdf("1 0 obj <</Length 14>>\nstream\nx /JS y /Launched\nendstream endobj"),
       ),
     ).toBe(true);
-    expect(ok("document", "pdf", packed("1 0 <</Type /Catalog>>"))).toBe(true);
+    expect(await ok("document", "pdf", packed("1 0 <</Type /Catalog>>"))).toBe(true);
   });
 
   it.each([
@@ -171,21 +178,21 @@ describe("PDF", () => {
     "<</Type /EmbeddedFile>>",
     "<</Subtype /RichMedia>>",
     "<</AcroForm <</XFA 3 0 R>>>>",
-  ])("refuses %s, packed or not", (object) => {
-    expect(ok("document", "pdf", pdf(`1 0 obj ${object} endobj`))).toBe(false);
-    expect(ok("document", "pdf", packed(`1 0 ${object}`))).toBe(false);
+  ])("refuses %s, packed or not", async (object) => {
+    expect(await ok("document", "pdf", pdf(`1 0 obj ${object} endobj`))).toBe(false);
+    expect(await ok("document", "pdf", packed(`1 0 ${object}`))).toBe(false);
   });
 
-  it("refuses a locked one and says why", () => {
-    expect(checkChatFile("document", "pdf", pdf("<</Encrypt 9 0 R>>"))).toEqual({
+  it("refuses a locked one and says why", async () => {
+    expect(await checkChatFile("document", "pdf", pdf("<</Encrypt 9 0 R>>"))).toEqual({
       ok: false,
       message: expect.stringContaining("password"),
     });
   });
 
-  it("refuses one cut short, and another file named .pdf", () => {
-    expect(ok("document", "pdf", bytes("%PDF-1.7\n1 0 obj"))).toBe(false);
-    expect(ok("document", "pdf", bytes("MZ\u0090 %PDF-1.7 %%EOF"))).toBe(false);
+  it("refuses one cut short, and another file named .pdf", async () => {
+    expect(await ok("document", "pdf", bytes("%PDF-1.7\n1 0 obj"))).toBe(false);
+    expect(await ok("document", "pdf", bytes("MZ\u0090 %PDF-1.7 %%EOF"))).toBe(false);
   });
 });
 
@@ -239,9 +246,9 @@ const rel = (type: string, target: string, mode = 'TargetMode="External"') =>
   `<Relationships><Relationship Id="r1" Type="http://x/relationships/${type}" Target="${target}" ${mode}/></Relationships>`;
 
 describe("Word, Excel and PowerPoint", () => {
-  it("takes plain ones, ordinary links, a chart's table and printer settings", () => {
+  it("takes plain ones, ordinary links, a chart's table and printer settings", async () => {
     expect(
-      ok(
+      await ok(
         "document",
         "docx",
         office("docx", {
@@ -250,7 +257,7 @@ describe("Word, Excel and PowerPoint", () => {
       ),
     ).toBe(true);
     expect(
-      ok(
+      await ok(
         "document",
         "docx",
         office("docx", {
@@ -259,7 +266,7 @@ describe("Word, Excel and PowerPoint", () => {
       ),
     ).toBe(true);
     expect(
-      ok(
+      await ok(
         "document",
         "xlsx",
         office("xlsx", {
@@ -269,7 +276,11 @@ describe("Word, Excel and PowerPoint", () => {
       ),
     ).toBe(true);
     expect(
-      ok("document", "pptx", office("pptx", { "ppt/embeddings/Sheet1.xlsx": office("xlsx") })),
+      await ok(
+        "document",
+        "pptx",
+        office("pptx", { "ppt/embeddings/Sheet1.xlsx": office("xlsx") }),
+      ),
     ).toBe(true);
   });
 
@@ -314,12 +325,6 @@ describe("Word, Excel and PowerPoint", () => {
     ],
     ["a script link", { "word/_rels/document.xml.rels": rel("hyperlink", "javascript:alert(1)") }],
     [
-      "entities of its own",
-      {
-        "word/_rels/document.xml.rels": `<!DOCTYPE a [<!ENTITY e "External">]>${rel("image", "x", 'TargetMode="&e;"')}`,
-      },
-    ],
-    [
       "a DDE field in pieces",
       {
         "word/document.xml":
@@ -330,17 +335,17 @@ describe("Word, Excel and PowerPoint", () => {
       "a simple field",
       { "word/header1.xml": '<w:fldSimple w:instr="INCLUDEPICTURE http://evil.test/a"/>' },
     ],
-  ])("refuses %s", (_, parts) => {
-    const answer = checkChatFile("document", "docx", office("docx", parts));
+  ])("refuses %s", async (_, parts) => {
+    const answer = await checkChatFile("document", "docx", office("docx", parts));
     expect(answer).toMatchObject({ message: expect.stringContaining("holds a macro") });
   });
 
-  it("refuses data connections and DDE links in Excel", () => {
-    expect(ok("document", "xlsx", office("xlsx", { "xl/connections.xml": "<connections/>" }))).toBe(
-      false,
-    );
+  it("refuses data connections and DDE links in Excel", async () => {
     expect(
-      ok(
+      await ok("document", "xlsx", office("xlsx", { "xl/connections.xml": "<connections/>" })),
+    ).toBe(false);
+    expect(
+      await ok(
         "document",
         "xlsx",
         office("xlsx", {
@@ -350,20 +355,22 @@ describe("Word, Excel and PowerPoint", () => {
     ).toBe(false);
   });
 
-  it("refuses a macro type, one kind named as another, and any other zip", () => {
+  it("refuses a macro type, one kind named as another, and any other zip", async () => {
     expect(
-      ok(
+      await ok(
         "document",
         "docx",
         office("docx", {}, "application/vnd.ms-word.document.macroEnabled.main+xml"),
       ),
     ).toBe(false);
-    expect(ok("document", "docx", office("xlsx"))).toBe(false);
-    expect(ok("document", "docx", packStoredZip(new Map([["a.txt", bytes("a")]])))).toBe(false);
-    expect(ok("document", "docx", bytes("\u00d0\u00cf\u0011\u00e0 old"))).toBe(false);
+    expect(await ok("document", "docx", office("xlsx"))).toBe(false);
+    expect(await ok("document", "docx", packStoredZip(new Map([["a.txt", bytes("a")]])))).toBe(
+      false,
+    );
+    expect(await ok("document", "docx", bytes("\u00d0\u00cf\u0011\u00e0 old"))).toBe(false);
   });
 
-  it("refuses one that unpacks to far too much", () => {
+  it("refuses one that unpacks to far too much", async () => {
     const bomb = office("docx", { "word/document.xml": "a" });
     // The size each part says it has is read before anything is unpacked.
     const b = Buffer.from(bomb);
@@ -373,7 +380,7 @@ describe("Word, Excel and PowerPoint", () => {
       i = b.indexOf("PK\u0001\u0002", i + 4, "latin1")
     )
       b.writeUInt32LE(300 * 1024 * 1024, i + 24);
-    expect(checkChatFile("document", "docx", new Uint8Array(b))).toEqual({
+    expect(await checkChatFile("document", "docx", new Uint8Array(b))).toEqual({
       ok: false,
       message: expect.stringContaining("unpacks"),
     });
@@ -411,13 +418,48 @@ describe("ways round the check", () => {
       stream(objects, `${flate(`1 0 ${"x".repeat(500)}${script}`).slice(0, 20)}\nendstream`),
     ],
     ["a short name among packed objects", stream(objects, flate("1 0 <</S/Any/JS(x)>>"))],
+    [
+      "a word after stream",
+      stream(`/Type/ObjStm ${objects}`, flate(`1 0 ${script}`), "stream x\n"),
+    ],
+    ["no line after stream", stream(`/Type/ObjStm ${objects}`, flate(`1 0 ${script}`), "stream")],
+    [
+      "elsewhere, and a predictor",
+      stream("/N 1 /First 9 0 R /DecodeParms 8 0 R /Filter/FlateDecode", flate("x")),
+    ],
+    [
+      "elsewhere, and padded",
+      stream(
+        "/N 1 /First 9 0 R /Filter/FlateDecode",
+        flate(`1 0 ${" ".repeat(5 * 1024 * 1024)}${script}`),
+      ),
+    ],
+    [
+      "a false stream in its own words",
+      stream(
+        `/N 1 /First 4 /X(>>\nstream\nab\nendstream) /DecodeParms 8 0 R /Filter/FlateDecode`,
+        flate("x"),
+      ),
+    ],
+    [
+      "one begun in a comment",
+      `% 5 0 obj <</N 1 /First 4 /X(\n/Y 1>>\nstream\nab\nendstream\n)/DecodeParms 8 0 R /Filter/FlateDecode>>\nstream\n${flate("x")}\nendstream`,
+    ],
+    [
+      "one inside a picture's bytes",
+      stream(
+        "/Subtype/Image",
+        `9 0 obj <</Type/ObjStm ${objects} /DecodeParms 8 0 R>>\nstream\nxx`,
+      ),
+    ],
+    ["packed objects that don't begin as such", stream(objects, flate("BT /F1 12 Tf"))],
     ["a form that sends itself", "1 0 obj <</S/Submit#46orm>> endobj"],
     ["a sound that runs a script", "1 0 obj <</S/Rendition/JS(x)>> endobj"],
-  ])("PDF: %s", (_, body) => expect(ok("document", "pdf", pdf(body))).toBe(false));
+  ])("PDF: %s", async (_, body) => expect(await ok("document", "pdf", pdf(body))).toBe(false));
 
-  it("PDF: an outline before a colour profile is no reason to refuse", () => {
+  it("PDF: an outline before a colour profile is no reason to refuse", async () => {
     const body = `1 0 obj <</Type/Outlines /First 5 0 R /Last 6 0 R>> endobj\n${stream("/N 3 /Filter/FlateDecode", flate("a colour profile"))}\n${stream("/Filter/DCTDecode /DecodeParms<</ColorTransform 0>>", "\u00ff\u00d8 picture")}`;
-    expect(ok("document", "pdf", pdf(body))).toBe(true);
+    expect(await ok("document", "pdf", pdf(body))).toBe(true);
   });
 
   const outside = (name: string) =>
@@ -437,43 +479,71 @@ describe("ways round the check", () => {
       "a file inside that isn't where it says",
       { "word/_rels/document.xml.rels": rel("package", "media/tool.dat", "") },
     ],
-    [
-      "another way of writing letters",
-      { "word/header1.xml": '<?xml version="1.0" encoding="UTF-7"?><a/>' },
-    ],
-  ])("Word: %s", (_, parts) => {
-    expect(checkChatFile("document", "docx", office("docx", parts))).toMatchObject({
+  ])("Word: %s", async (_, parts) => {
+    expect(await checkChatFile("document", "docx", office("docx", parts))).toMatchObject({
       message: expect.stringContaining("holds a macro"),
     });
   });
 
-  it("Word: the main part somewhere else, or twice", () => {
+  it.each<[string, Record<string, string>]>([
+    [
+      "entities of its own",
+      {
+        "word/_rels/document.xml.rels": `<!DOCTYPE a [<!ENTITY e "External">]>${rel("image", "x", 'TargetMode="&e;"')}`,
+      },
+    ],
+    [
+      "another way of writing letters",
+      { "word/header1.xml": '<?xml version="1.0" encoding="UTF-7"?><a/>' },
+    ],
+    ["CDATA", { "word/a.xml": "<w:instrText><![CDATA[DDEAUTO x]]></w:instrText>" }],
+    [
+      "a long first line",
+      { "word/a.xml": `<?xml version="1.0"${" ".repeat(300)}encoding="UTF-7"?><a/>` },
+    ],
+    ["letters of its own", { "word/a.xml": "<w:instrText>&dde; x</w:instrText>" }],
+    ["a tag left open", { "word/a.xml": "<w:instrText>x</w:instrText><a" }],
+  ])("Word: %s can't be read the same everywhere", async (_, parts) => {
+    expect(await checkChatFile("document", "docx", office("docx", parts))).toMatchObject({
+      message: expect.stringContaining("made in a way"),
+    });
+  });
+
+  it("Word: words under another ending", async () => {
+    const parts = {
+      "[Content_Types].xml": `<Types><Override PartName="/word/document.foo" ContentType="${MAIN.docx}"/></Types>`,
+      "word/document.foo": "<w:instrText>DDEAUTO x</w:instrText>",
+    };
+    expect(await ok("document", "docx", office("docx", parts))).toBe(false);
+  });
+
+  it("Word: the main part somewhere else, or twice", async () => {
     const types = (...parts: string[]) => ({
       "[Content_Types].xml": `<Types>${parts.map((p) => `<Override PartName="${p}" ContentType="${MAIN.docx}"/>`).join("")}</Types>`,
     });
-    expect(ok("document", "docx", office("docx", types("/word/document.xml")))).toBe(true);
-    expect(ok("document", "docx", office("docx", types("/other/document.xml")))).toBe(false);
+    expect(await ok("document", "docx", office("docx", types("/word/document.xml")))).toBe(true);
+    expect(await ok("document", "docx", office("docx", types("/other/document.xml")))).toBe(false);
     expect(
-      ok("document", "docx", office("docx", types("/word/document.xml", "/word/two.xml"))),
+      await ok("document", "docx", office("docx", types("/word/document.xml", "/word/two.xml"))),
     ).toBe(false);
   });
 
-  it("Excel: a link to another workbook only where it is read", () => {
+  it("Excel: a link to another workbook only where it is read", async () => {
     const links = (target: string) =>
       office("xlsx", { "xl/_rels/workbook.xml.rels": rel("externalLink", target, "") });
-    expect(ok("document", "xlsx", links("externalLinks/externalLink1.xml"))).toBe(true);
-    expect(ok("document", "xlsx", links("/hidden/link.xml"))).toBe(false);
+    expect(await ok("document", "xlsx", links("externalLinks/externalLink1.xml"))).toBe(true);
+    expect(await ok("document", "xlsx", links("/hidden/link.xml"))).toBe(false);
   });
 
-  it("PowerPoint: a chart's table is one that was checked", () => {
+  it("PowerPoint: a chart's table is one that was checked", async () => {
     const parts = {
       "ppt/charts/_rels/chart1.xml.rels": rel("package", "../embeddings/Sheet1.xlsx", ""),
       "ppt/embeddings/Sheet1.xlsx": office("xlsx"),
     };
-    expect(ok("document", "pptx", office("pptx", parts))).toBe(true);
+    expect(await ok("document", "pptx", office("pptx", parts))).toBe(true);
   });
 
-  it("CSV: a cell that starts a program", () => {
+  it("CSV: a cell that starts a program", async () => {
     for (const cell of [
       "=cmd|'/c calc'!A0",
       "\"=cmd|' /c a,b'!A0\"",
@@ -481,11 +551,11 @@ describe("ways round the check", () => {
       "-cmd|'/c calc'!A1",
       "+cmd|' /c calc'!A1",
     ]) {
-      expect(ok("document", "csv", bytes(`Name,Site\nAda,${cell}\n`)), cell).toBe(false);
-      expect(ok("document", "csv", bytes(`${cell}\n`)), cell).toBe(false);
+      expect(await ok("document", "csv", bytes(`Name,Site\nAda,${cell}\n`)), cell).toBe(false);
+      expect(await ok("document", "csv", bytes(`${cell}\n`)), cell).toBe(false);
     }
     for (const line of ["a|b|c!", "=SUM(A1:A3),b", "-5|x!", "+2348012345678|Ada!", "=A1\nb|c!"]) {
-      expect(ok("document", "csv", bytes(`${line}\n`)), line).toBe(true);
+      expect(await ok("document", "csv", bytes(`${line}\n`)), line).toBe(true);
     }
   });
 });
@@ -497,28 +567,28 @@ describe("a voice note and nothing beside it", () => {
     b.write(type + body, 4, "latin1");
     return b;
   };
-  const words = (checked: ReturnType<typeof checkChatFile>) =>
+  const words = (checked: Awaited<ReturnType<typeof checkChatFile>>) =>
     checked.ok ? Buffer.from(checked.bytes).toString("latin1") : "refused";
 
-  it("MP4: what a recorder may add is blanked, and nothing moves", () => {
+  it("MP4: what a recorder may add is blanked, and nothing moves", async () => {
     for (const type of ["free", "skip", "udta", "uuid", "meta"]) {
       const with_ = new Uint8Array(Buffer.concat([sound.m4a, box(type, "+06.5244+003.3792/")]));
-      const checked = checkChatFile("voice", "m4a", with_);
+      const checked = await checkChatFile("voice", "m4a", with_);
       expect(words(checked), type).not.toContain("+06.5244");
       expect(checked.ok && checked.bytes.length, type).toBe(with_.length);
     }
   });
 
-  it("MP4: anything else is refused", () => {
+  it("MP4: anything else is refused", async () => {
     for (const type of ["emsg", "abcd", "moov"]) {
       expect(
-        ok("voice", "m4a", new Uint8Array(Buffer.concat([sound.m4a, box(type, "x")]))),
+        await ok("voice", "m4a", new Uint8Array(Buffer.concat([sound.m4a, box(type, "x")]))),
         type,
       ).toBe(false);
     }
   });
 
-  it("WebM: tags and titles are blanked, attachments and what follows are refused", () => {
+  it("WebM: tags and titles are blanked, attachments and what follows are refused", async () => {
     const b = Buffer.from(sound.webm);
     // The segment made one of unknown length, as a browser records it, so parts can be added.
     const at = b.indexOf(Buffer.from([0x18, 0x53, 0x80, 0x67])) + 4;
@@ -528,16 +598,16 @@ describe("a voice note and nothing beside it", () => {
       Buffer.from([0x12, 0x54, 0xc3, 0x67, 0x92]),
       Buffer.from("+06.5244+003.3792/"),
     ]);
-    const tagged = checkChatFile("voice", "webm", new Uint8Array(Buffer.concat([b, tags])));
+    const tagged = await checkChatFile("voice", "webm", new Uint8Array(Buffer.concat([b, tags])));
     expect(tagged.ok).toBe(true);
     expect(words(tagged)).not.toMatch(/\+06|Lavf/);
     const attached = Buffer.concat([b, Buffer.from([0x19, 0x41, 0xa4, 0x69, 0x81, 0x00])]);
-    expect(ok("voice", "webm", new Uint8Array(attached))).toBe(false);
-    expect(ok("voice", "webm", new Uint8Array(Buffer.concat([b, Buffer.from("<script>")])))).toBe(
-      false,
-    );
+    expect(await ok("voice", "webm", new Uint8Array(attached))).toBe(false);
     expect(
-      ok("voice", "webm", new Uint8Array(Buffer.concat([Buffer.from(sound.webm), tags]))),
+      await ok("voice", "webm", new Uint8Array(Buffer.concat([b, Buffer.from("<script>")]))),
+    ).toBe(false);
+    expect(
+      await ok("voice", "webm", new Uint8Array(Buffer.concat([Buffer.from(sound.webm), tags]))),
     ).toBe(false);
   });
 });
@@ -577,15 +647,37 @@ describe("files made to keep the server busy", () => {
     );
   };
 
+  /** Read piece by piece, because one object says /First. */
+  const open = (piece: string) =>
+    pdf(`1 0 obj <</First 2 0 R>> endobj\n${fill(piece, 9.8 * MB).toString("latin1")}`);
+
   const cases: [string, "pdf" | "docx" | "csv" | "webm", () => Uint8Array][] = [
     ["a PDF of nothing but names", "pdf", () => packedPdf(fill("/a", 59 * MB))],
-    ["one just under what may be unpacked", "pdf", () => packedPdf(fill("/a ", 19.9 * MB))],
-    ["one in the open", "pdf", () => pdf(fill("/N/First ", 9.9 * MB).toString("latin1"))],
-    ["one of nothing but streams", "pdf", () => pdf(fill("stream\n", 9.9 * MB).toString("latin1"))],
     [
-      "one of comments that say stream",
+      "one just under what may be unpacked",
       "pdf",
-      () => pdf(fill("%>>stream\n", 9.9 * MB).toString("latin1")),
+      () => packedPdf(Buffer.concat([Buffer.from("5 0 "), fill("/a ", 19.9 * MB)])),
+    ],
+    ["one in the open", "pdf", () => pdf(fill("/N/First ", 9.9 * MB).toString("latin1"))],
+    ["one of nothing but streams", "pdf", () => open("stream\nx\nendstream\n")],
+    ["one of comments that say stream", "pdf", () => open("%>>stream\n")],
+    ["one of comments that never end a line", "pdf", () => open("%\r(")],
+    ["one of brackets", "pdf", () => open("(")],
+    ["one of dictionaries", "pdf", () => open("<<")],
+    [
+      "Word in letters of two bytes, as much as is read",
+      "docx",
+      () =>
+        packedOffice(
+          [1, 2, 3].map((n) => [
+            `word/${n}.xml`,
+            Buffer.concat([
+              Buffer.from("<a>"),
+              Buffer.from("é".repeat(4.9 * MB)),
+              Buffer.from("</a>"),
+            ]),
+          ]),
+        ),
     ],
     [
       "Word with three great lists of links",
@@ -640,6 +732,11 @@ describe("files made to keep the server busy", () => {
   const harmless = new Set([
     "one just under what may be unpacked",
     "one in the open",
+    "one of comments that say stream",
+    "one of comments that never end a line",
+    "one of brackets",
+    "one of dictionaries",
+    "Word in letters of two bytes, as much as is read",
     "a sheet of bars",
   ]);
   it.each(cases)("%s", { timeout: 60_000 }, async (name, ext, make) => {
@@ -647,21 +744,21 @@ describe("files made to keep the server busy", () => {
     const peak = process.resourceUsage().maxRSS;
     const begun = performance.now();
     const answer = await checkInThread("document", ext, file);
-    expect(performance.now() - begun).toBeLessThan(3_000);
+    expect(performance.now() - begun).toBeLessThan(2_500);
     // In KB. The file itself, one copy of it, what is unpacked, and the thread.
     expect((process.resourceUsage().maxRSS - peak) / 1024).toBeLessThan(350);
     // Plain names, however many, and a sheet of bars hold nothing that runs: only the work is limited.
     expect(answer?.checked.ok).toBe(harmless.has(name));
   });
 
-  it("files inside share one limit for what they unpack to", () => {
+  it("files inside share one limit for what they unpack to", async () => {
     const zeros = deflatedOffice(30 * MB);
     const parts = (n: number) =>
       Object.fromEntries(
         Array.from({ length: n }, (_, i) => [`word/embeddings/a${i}.xlsx`, zeros]),
       );
-    expect(ok("document", "docx", office("docx", parts(2)))).toBe(true);
-    expect(checkChatFile("document", "docx", office("docx", parts(4)))).toMatchObject({
+    expect(await ok("document", "docx", office("docx", parts(2)))).toBe(true);
+    expect(await checkChatFile("document", "docx", office("docx", parts(4)))).toMatchObject({
       message: expect.stringContaining("unpacks"),
     });
   }, 20_000);
@@ -669,15 +766,22 @@ describe("files made to keep the server busy", () => {
 
 describe("the thread", () => {
   it("answers as the check does, the small photo with it", async () => {
-    const photo = await checkInThread("photo", "jpg", jpeg, webp);
+    const photo = await checkInThread("photo", "jpg", jpeg.slice(), webp.slice());
     expect(photo?.checked).toMatchObject({ ok: true, width: 32, height: 24 });
     expect(photo?.small?.ext).toBe("webp");
     const page = await checkInThread("document", "txt", bytes("<html>"));
-    expect(page?.checked).toEqual(checkChatFile("document", "txt", bytes("<html>")));
+    expect(page?.checked).toEqual(await checkChatFile("document", "txt", bytes("<html>")));
+  });
+
+  it("keeps count of what it holds, whatever limit the thread was given", async () => {
+    // Kept parts of 30 MB, in letters of two bytes each, and the file: near what one check may hold.
+    const room = new Room(100, "too much");
+    room.take(60);
+    expect(() => room.take(41)).toThrow("too much");
   });
 
   it("stopped for taking too long means refused", async () => {
-    const answer = await checkInThread("photo", "jpg", jpeg, null, 0);
+    const answer = await checkInThread("photo", "jpg", jpeg.slice(), null, 0);
     expect(answer?.checked).toMatchObject({
       ok: false,
       message: expect.stringContaining("too complicated"),
@@ -686,23 +790,23 @@ describe("the thread", () => {
 
   it("two at once, a few wait, and more are asked to try again", async () => {
     const all = await Promise.all(
-      Array.from({ length: 12 }, () => checkInThread("photo", "jpg", jpeg)),
+      Array.from({ length: 12 }, () => checkInThread("photo", "jpg", jpeg.slice())),
     );
-    expect(all.filter((a) => a === null)).toHaveLength(2);
-    expect(all.filter((a) => a?.checked.ok)).toHaveLength(10);
-    expect((await checkInThread("photo", "jpg", jpeg))?.checked.ok).toBe(true);
+    expect(all.filter((a) => a === null)).toHaveLength(6);
+    expect(all.filter((a) => a?.checked.ok)).toHaveLength(6);
+    expect((await checkInThread("photo", "jpg", jpeg.slice()))?.checked.ok).toBe(true);
   });
 
-  it("runs the check as it is written now: node scripts/build-chat-checker.mjs", () => {
+  it("runs the check as it is written now: node scripts/build-chat-checker.mjs", async () => {
     expect(readFileSync(OUT, "utf8")).toBe(checkerModule());
   });
 });
 
 describe("CSV and text", () => {
-  it("takes words, in UTF-8 or as Windows writes them", () => {
-    expect(ok("document", "csv", bytes("Name,Site\r\nAda,Ikeja"))).toBe(true);
-    expect(ok("document", "txt", new Uint8Array(Buffer.from("\uFEFFẸ káàárọ̀")))).toBe(true);
-    expect(ok("document", "txt", bytes("caf\u00e9"))).toBe(true);
+  it("takes words, in UTF-8 or as Windows writes them", async () => {
+    expect(await ok("document", "csv", bytes("Name,Site\r\nAda,Ikeja"))).toBe(true);
+    expect(await ok("document", "txt", new Uint8Array(Buffer.from("\uFEFFẸ káàárọ̀")))).toBe(true);
+    expect(await ok("document", "txt", bytes("caf\u00e9"))).toBe(true);
   });
   it.each([
     "<html>",
@@ -715,11 +819,11 @@ describe("CSV and text", () => {
     "a\u0000b",
     "%PDF-1.7",
     "@echo off",
-  ])("refuses %j", (text) => expect(ok("document", "txt", bytes(text))).toBe(false));
+  ])("refuses %j", async (text) => expect(await ok("document", "txt", bytes(text))).toBe(false));
 });
 
 describe("what a message says of a file", () => {
-  it("labels each kind", () => {
+  it("labels each kind", async () => {
     const base = { durationMs: null };
     expect(chatFileLabel({ ...base, kind: "photo", ext: "jpg" })).toBe("Photo");
     expect(chatFileLabel({ kind: "voice", ext: "m4a", durationMs: 42_400 })).toBe(
@@ -728,7 +832,7 @@ describe("what a message says of a file", () => {
     expect(chatFileLabel({ ...base, kind: "document", ext: "pdf" })).toBe("PDF document");
     expect(voiceTime(300_000)).toBe("5:00");
   });
-  it("reads the database's answer, and nothing half there", () => {
+  it("reads the database's answer, and nothing half there", async () => {
     expect(readChatFile(null)).toBeNull();
     expect(readChatFile({ id: "a" })).toBeNull();
     expect(

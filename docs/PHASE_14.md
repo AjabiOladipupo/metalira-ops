@@ -490,9 +490,10 @@ voice notes, files, documents, photos capped at 10mb". Reactions, mentions and q
   Excel's links to other workbooks (Excel asks first), are allowed. HTML, SVG, scripts, programs, archives and old .doc, .xls and .ppt are
   refused, with what to do instead. Every download asks first, says files aren't scanned, and is saved, never opened inside the app.
 - **A file made to be slow** can't hold anything up. The check stops at the first thing refused, with limits on what it unpacks and reads (20 MB of
-  packed PDF objects; an Office file 100 MB in all, 10 MB for one part read as words, 30 MB for all of them, 5,000 parts), and runs in a thread
-  of its own with 10 seconds and 192 MB: stopped means refused. Two at once in one copy of the server. The thread runs one string kept in the
-  repo: **after changing the check, run `node scripts/build-chat-checker.mjs`** (a unit test fails until it is).
+  packed PDF objects; an Office file 100 MB in all, 10 MB for one part read as words, 30 MB for all of them, 5,000 parts; a part nobody reads is
+  unpacked a little at a time and let go), counts every buffer it makes to 150 MB, and runs in a thread of its own for 4 seconds at most: stopped
+  means refused. Two at once in one copy of the server and four waiting; after that the message waits and tries again. The thread runs one string
+  kept in the repo: **after changing the check, run `node scripts/build-chat-checker.mjs`** (a unit test fails until it is).
 - **Voice notes:** up to 5 minutes (enough to explain something, short enough to be listened to), one channel at 32 kbps, about 240 KB a minute.
   MP4 with AAC when the browser can record it, because every phone plays it; WebM with Opus otherwise, which iPhones before iOS 17.4 don't play:
   those say so and offer to save it. The time shows while recording; cancel, or stop and listen before sending. One plays at a time, with a bar and
@@ -521,14 +522,14 @@ on Supabase's free plan, so:
 | Limit | Now | When it is reached |
 |---|---|---|
 | A person, a day | 100 files, 50 MB | MLFI3: messages still work, try tomorrow |
-| On their way at once | 10 a person, 20 a company, 40 in all | MLFI8, MLFIA: it waits and tries again |
+| On their way at once | 10 a person, 20 a company (5 in its trial), 40 in all | MLFI8, MLFIA: it waits and tries again |
 | A company, a day | 1,000 files | MLFI9 |
 | A company, kept | 100 MB; 25 MB in its trial | MLFI4: remove some, or ask Metalira |
 | All chat files | 300 MB | MLFI5: files can't be sent just now, messages still work |
 | All files of the app | chat stops at 750 MB | MLFI5: so chat stops first, and payslips, invoices and photos of clock-ins have the rest |
 
 A file on its way counts as 10 MB for all customers, whatever its sender said, because its address would take that much; more than was said is
-refused. One nobody sent is let go after 3 hours by an hourly job of its own (`/api/cron/chat-files`), and a phone that was away can still send it.
+refused. One nobody sent is let go 3 hours after it was begun by an hourly job of its own (`/api/cron/chat-files`), and a phone that was away can still send it.
 
 The last three are one line of SQL (docs/OPERATIONS.md "Chat files"). Managers see their company's use in Settings, Company, Team chat, and in the
 paper clip's menu from 80%. Admin portal, System, "Chat files" shows all of it, with an alert there and on the overview from 80%. What counts is what is really in Storage, not what a browser said.
@@ -548,8 +549,30 @@ file is read, the main part must be in its own folder, and CSV cells are looked 
 before its bytes go, and only then; L2 each try has its own name for the small photo; L3 a photo is at most 4,096 pixels a side; L4 the whole
 recording is walked; L5 what is left where a file was uploaded is emptied twice over and counted; L6 a file's name is never in an address; L7
 trials have a smaller share, and the portal an alert. The reviewer's examples are tests (`tests/unit/chat-files.test.ts`), with time and memory
-measured at the full limits. One difference: names in a PDF aren't counted to 200,000, because they are no longer collected (one pass, a tenth
-of a second for 10 MB), and large real PDFs pass that number.
+measured at the full limits. One difference: names in a PDF aren't counted to 200,000, because they are no longer collected (one pass), and large real PDFs pass
+that number.
+
+**Second look** (same reviewer, d887976; fixed 23 Dec 2026). Office parts are read by a small strict reader (`file-check-xml.ts`): what two readers
+could take differently is refused (the same attribute twice, CDATA, a DOCTYPE, unknown references, a padded first line), and a field cut by a
+comment is put together again. A PDF is read piece by piece, and the two names that say a stream packs objects are refused wherever that
+reading doesn't meet them (a comment, words, another stream's bytes), so none is passed over. A CSV formula runs to the end of its line. A file on
+its way ends 3 hours after it was begun, touched or not; 5 at a time for a company in its trial. A server started with `--max-old-space-size`
+ignores the thread's own limit on memory: the count above holds in any case, and the log says so once.
+
+**Ordinary files still pass:** 35 of 35, tried 23 Dec 2026 in the thread (36 to 186 ms each), none kept in the repo.
+
+| Made by | What |
+|---|---|
+| This app (@react-pdf) | An invoice, a payslip, a receipt, a service report; the people import workbook, a bank statement workbook and a CSV (made-up data) |
+| LibreOffice 24.2 | PDFs of a Word, an Excel and a PowerPoint file, and a tagged PDF/A; two .docx, one .xlsx with a chart, a picture and notes, one .pptx |
+| Chrome | A printed page with an outline, a link and a form field |
+| ReportLab, Pillow, ImageMagick, pypdf | A form with an outline, a plain page, a grey scan, a 3-page scan, a colour scan, a fax, two files joined |
+| Packed as Word and Acrobat pack them (PDF 1.5, an index with a predictor) | Three of the PDFs above, one of 10 pages |
+| xlsxwriter, openpyxl | Charts, pictures, notes, links to the web and to another workbook, drop-down lists, a table, a picture in the header |
+| python-docx, pandoc, Word's own template | Links, header and footer, contents, page number, date and mail merge fields, a picture, an embedded workbook with a chart |
+| python-pptx, pandoc, PowerPoint's own template | A chart with its table, a picture, notes, a link |
+
+Not tried: a file saved by Word, Excel or Acrobat themselves (none on this machine).
 
 **For whoever lands second:** a message marked urgent (14.5) may hold a photo or a voice note.
 

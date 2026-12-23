@@ -144,6 +144,13 @@ async function aside(sql: string, params: unknown[] = []) {
   }
 }
 
+/** The company past its trial, or in it: a trial has less room. */
+const subscribe = (status: "active" | "trialing") =>
+  aside(
+    "update public.company_subscriptions set status = $2, plan_code = 'complete' where organisation_id = $1",
+    [org, status],
+  );
+
 const row = async (id: string) =>
   (await db.query("select * from private.chat_files where id = $1", [id])).rows[0] as
     (Record<string, unknown> & { storage_key: string }) | undefined;
@@ -174,6 +181,7 @@ beforeAll(async () => {
   await db.query("update public.organisations set chat_mode = 'everyone' where id = any ($1)", [
     [org, otherOrg],
   ]);
+  await subscribe("active");
   const names = ["owner", "hr", "line", "guard", "outsider", "stranger"] as const;
   for (const name of names) who[name] = await createTestUser(`files-${name}`, `${name} Person`);
   const member = async (
@@ -556,7 +564,7 @@ describe("the company's own switches", () => {
         expect([await start(), await open(key)], m).toEqual(["MLCH1", "MLCH1"]);
       }
       await mode("everyone");
-      await plan("chosen_plan_code = 'services', chosen_cycle = 'monthly'");
+      await plan("status = 'trialing', chosen_plan_code = 'services', chosen_cycle = 'monthly'");
       expect([await start(), await open(key)]).toEqual(["MLCH2", "MLCH2"]);
       await plan("chosen_plan_code = null, chosen_cycle = null");
       await plan("status = 'read_only'");
@@ -565,6 +573,7 @@ describe("the company's own switches", () => {
     } finally {
       await mode("everyone");
       await plan("chosen_plan_code = null, chosen_cycle = null, status = 'trialing'");
+      await subscribe("active");
     }
     expect([await start(), await open(key)]).toEqual(["none", "none"]);
   });
@@ -652,18 +661,14 @@ describe("limits", () => {
   };
 
   it("the company's space: 25 MB in its trial, 100 MB after", async () => {
-    const plan = (status: string) =>
-      aside(
-        "update public.company_subscriptions set status = $2, plan_code = 'complete' where organisation_id = $1",
-        [org, status],
-      );
     try {
+      await subscribe("trialing");
       expect(await fileSpace(as("owner"))).toMatchObject({ mostBytes: 25 * MB });
       expect(await codeOf(fileSpace(as("guard")))).toBe("42501");
       await seed(3, 8 * MB, who.hr.id);
       expect((await fileSpace(as("owner"))).keptBytes).toBeGreaterThan(24 * MB);
       expect(await codeOf(begin("guard", { bytes: 2 * MB }))).toBe("MLFI4");
-      await plan("active");
+      await subscribe("active");
       expect(await fileSpace(as("owner"))).toMatchObject({ mostBytes: 100 * MB });
       expect(await codeOf(begin("guard", { bytes: 2 * MB }))).toBe("none");
       await limits(300, 20, 750, 5);
@@ -671,7 +676,7 @@ describe("limits", () => {
       expect(await codeOf(limits(10, 20, 30, 5))).toBe("22023");
       expect(await codeOf(limits(300, 20, 750, 25))).toBe("22023");
     } finally {
-      await plan("trialing");
+      await subscribe("active");
       await clear();
     }
   });
@@ -713,6 +718,30 @@ describe("limits", () => {
       await going(40, otherOrg);
       expect(await codeOf(begin("guard"))).toBe("MLFIA");
     } finally {
+      await clear();
+    }
+  });
+
+  it("5 on their way in a trial, and touching one doesn't keep its place", async () => {
+    try {
+      await clear();
+      await subscribe("trialing");
+      const first = randomUUID();
+      await begin("guard", { fileId: first });
+      await going(4);
+      expect(await codeOf(begin("hr"))).toBe("MLFIA");
+      await aside(
+        "update private.chat_files set begun_at = now() - interval '4 hours' where id = $1",
+        [first],
+      );
+      await begin("guard", { fileId: first });
+      await runChatFileSweep();
+      expect((await row(first))!.expired_at).not.toBeNull();
+      expect(await codeOf(begin("hr"))).toBe("none");
+      // Begun again it needs a place like any other.
+      expect(await codeOf(begin("guard", { fileId: first }))).toBe("MLFIA");
+    } finally {
+      await subscribe("active");
       await clear();
     }
   });
@@ -814,7 +843,7 @@ describe("kept as it was, then cleared up", () => {
       [gone.key],
     );
     await aside(
-      "update private.chat_files set touched_at = now() - interval '26 hours' where id = any ($1)",
+      "update private.chat_files set touched_at = now() - interval '26 hours', begun_at = now() - interval '26 hours' where id = any ($1)",
       [[unsent, live.key]],
     );
     await runChatFileSweep();
@@ -832,7 +861,7 @@ describe("kept as it was, then cleared up", () => {
     expect((await fetch(links[live.key]!)).ok).toBe(true);
   });
 
-  it("3 hours without a touch: its room is given back at once, and begun again it still goes", async () => {
+  it("3 hours after it was begun, touched since or not, its room is given back; begun again it still goes", async () => {
     const fileId = randomUUID();
     const started = await begin("hr", { fileId });
     if (started.state !== "started") throw new Error();
@@ -841,7 +870,7 @@ describe("kept as it was, then cleared up", () => {
     const before = (await fileSpace(as("owner"))).keptBytes;
     const key = (await row(fileId))!.storage_key;
     await aside(
-      "update private.chat_files set touched_at = now() - interval '4 hours' where id = $1",
+      "update private.chat_files set begun_at = now() - interval '4 hours' where id = $1",
       [fileId],
     );
     await runChatFileSweep();
@@ -861,6 +890,38 @@ describe("kept as it was, then cleared up", () => {
     expect((await put(again.url, text("hello"), "text/plain")).ok).toBe(true);
     await finishFile(as("hr"), { fileId });
     expect(await send()).toMatchObject({ ok: true });
+  });
+
+  it("what is put there after it was let go counts, and goes too; the small photo's name stays until it is gone", async () => {
+    const fileId = randomUUID();
+    const started = await begin("hr", { fileId });
+    if (started.state !== "started") throw new Error();
+    const key = (await row(fileId))!.storage_key;
+    const age = (column: string, hours: number) =>
+      aside(
+        `update private.chat_files set ${column} = now() - make_interval(hours => $2) where id = $1`,
+        [fileId, hours],
+      );
+    await age("begun_at", 4);
+    await runChatFileSweep();
+    const before = (await fileSpace(as("owner"))).keptBytes;
+    expect((await put(started.url, text("late"), "text/plain")).ok).toBe(true);
+    expect((await fileSpace(as("owner"))).keptBytes - before).toBe(4);
+    await age("expired_at", 3);
+    await age("touched_at", 4);
+    await runChatFileSweep();
+    expect(await objects(key)).toEqual([]);
+
+    // A small photo that couldn't be deleted: its name is still known, and the next hour finds it.
+    const small = randomUUID();
+    await admin.storage
+      .from(CHAT_FILES_BUCKET)
+      .upload(`${org}/${key}-${small}`, webp, { contentType: "image/webp" });
+    await aside("update private.chat_files set small_key = $2 where id = $1", [fileId, small]);
+    expect(await codeOf(begin("hr", { fileId }))).toBe("MLFIA");
+    await runChatFileSweep();
+    expect(await objects(key)).toEqual([]);
+    expect((await begin("hr", { fileId })).state).toBe("started");
   });
 
   it("given up a moment after a message took it: it keeps its bytes", async () => {

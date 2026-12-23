@@ -159,10 +159,12 @@ export async function openAddresses(
 }
 
 const PASS = 300;
+/** Files, of at most three names each. */
+const GROUP = 33;
 const MAX_PASSES = 20;
 
 /**
- * The hourly job: files begun and not sent for 3 hours; those of messages removed 7 days ago; and the
+ * The hourly job: files begun 3 hours ago and not sent; those of messages removed 7 days ago; and the
  * empty objects left where files were uploaded. Counts only.
  */
 export async function runChatFileSweep(): Promise<{ deleted: number }> {
@@ -172,18 +174,22 @@ export async function runChatFileSweep(): Promise<{ deleted: number }> {
     const { data, error } = await admin.rpc("chat_files_to_sweep", { p_limit: PASS });
     if (error) throw new Error(`Could not list chat files to delete (${error.code})`);
     if (data.length === 0) break;
-    const removed = await bucket().remove(data.flatMap((f) => f.names));
-    if (removed.error) throw new Error(`Could not delete chat files (${removed.error.name})`);
     let done = 0;
-    // Those let go were marked before they were listed.
-    done += data.filter((f) => f.what === "expire").length;
-    for (const what of new Set(data.map((f) => f.what).filter((w) => w !== "expire"))) {
-      const swept = await admin.rpc("chat_files_swept", {
-        p_file_ids: data.filter((f) => f.what === what).map((f) => f.file_id),
-        p_what: what,
-      });
-      if (swept.error) throw new Error(`Could not mark chat files deleted (${swept.error.code})`);
-      done += swept.data;
+    for (const what of new Set(data.map((f) => f.what))) {
+      const due = data.filter((f) => f.what === what);
+      // About 100 names at a time, each group marked before the next: a stop half way loses nothing.
+      for (let i = 0; i < due.length; i += GROUP) {
+        const some = due.slice(i, i + GROUP);
+        const removed = await bucket().remove(some.flatMap((f) => f.names));
+        if (removed.error) throw new Error(`Could not delete chat files (${removed.error.name})`);
+        const swept = await admin.rpc("chat_files_swept", {
+          p_file_ids: some.map((f) => f.file_id),
+          p_what: what,
+        });
+        if (swept.error) throw new Error(`Could not mark chat files deleted (${swept.error.code})`);
+        // Those let go were marked before they were listed.
+        done += what === "expire" ? some.length : swept.data;
+      }
     }
     deleted += done;
     // Nothing moved on: the same ones would come again.

@@ -21,6 +21,7 @@ export function checkerModule() {
     format: "cjs",
     platform: "node",
     target: ["node22"],
+    treeShaking: true,
     // `server-only` is empty on the server.
     conditions: ["react-server"],
     minify: true,
