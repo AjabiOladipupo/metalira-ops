@@ -97,6 +97,11 @@ company's published ones.
     messages they wrote, which HR must never read; whether a private note of whom a report was about (their logins, beside each activity log row on it) may be kept as long as
     the activity log, so that person doesn't see its rows there; and what a person asking for their data is told of reports
     about them.
+    Since 14.7 (23 Dec 2026): the files of messages around a reported one go 30 days after the report is closed, or after 90 days
+    if it stays open; leavers' blocks and notice readings go 12 months after they last used chat; we count, for a login, today's live signals, the bytes of its
+    messages and of the files it opened, never whose or which, for 7 days; and for a day, in which chat a person last reacted, edited or removed
+    something, and when. The notice now names super admins and says a closing or held company's
+    messages can be kept longer: confirm both.
 
 ## What the owner must do
 

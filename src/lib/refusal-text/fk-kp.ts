@@ -36,6 +36,11 @@ export const FK_KP: RefusalEntries = {
     "",
     "Messages still work. Try the file again in a minute.",
   ],
+  MLFIB: [
+    "You've opened 300 MB of chat files today, the most in a day.",
+    "",
+    "Messages still work. Open the file again tomorrow.",
+  ],
   MLFK1: [
     "Metalira support has paused this feature for your company.",
     "Metalira support.",
