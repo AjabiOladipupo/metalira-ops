@@ -107,6 +107,10 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "",
       "Team chat",
       "- Chats aren't in this export: they are private to the people in them.",
+      "",
+      "Morning brief",
+      "- Whether someone reads theirs isn't in this export. Stopping or starting one is in the",
+      "  activity log.",
     );
     if (info.withFiles && info.skippedBuckets.length > 0) {
       lines.push("", "Files left out", ...info.skippedBuckets.map((b) => `- ${b}`));
@@ -126,6 +130,8 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "- data/audit-log.csv: the history of changes to their records (who and when).",
       "- files/...: their payslips, certificates, agreements, relief proofs, clock-in selfies,",
       "  profile picture and photos they added to their own incident reports.",
+      "- Not here: whether they stopped their morning brief, and the last day they opened one. The",
+      "  app keeps both for them alone.",
     );
     if (info.phoneAlerts) lines.push("", "Phone alerts", `- ${info.phoneAlerts}`);
     if (info.withheldIncidents > 0) {
