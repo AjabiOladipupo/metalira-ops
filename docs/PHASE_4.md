@@ -623,9 +623,36 @@ Branch `slice/timesheet-read-speed`, migration `20270110120000_timesheet_read_sp
   `main`: one site's days could be approved with another site on screen). The export buttons show only to people the server makes the file
   for; a finance user who line-manages still has no file. "Export all" stops at 25,000 days, before anything is logged. A decided day that leaves
   the list stays open in the panel, so the next day's Approve never comes under a second click.
-- **Follow-up: the lasting fix (owner, 23 Dec 2026: "Yes, build the lasting speed fix and merge"), its own slice.** Approve clean, bulk adjust and
-  bulk reopen ask `timesheet_can_decide`, and each trigger asks for the session, for every day: about 18 session checks and 20 ms an approved day.
-  It takes: the once-a-call list of people the caller may decide for, with only the day's own checks left per day, in the three
-  functions and any body they share with the single buttons; and, because they write Work Units, a comparison of every row written by the old
-  and the new functions, for every role and every reason a day is skipped, before the money and security reviews.
+- **The lasting fix** is its own slice: "Bulk decisions in one check" below.
 - Tests: `tests/rls/timesheet-read-speed.test.ts` compares both reads with the per-day version for every role, and counts session checks, not seconds.
+
+## Bulk decisions in one check (owner, 23 Dec 2026: "Yes, build the lasting speed fix and merge")
+
+Branch `slice/timesheet-bulk-speed`, migration `20270110130000_timesheet_bulk_speed.sql`.
+
+- **What was slow.** For every day, approve clean, bulk adjust and bulk reopen asked 8 to 17 times who the person is and whose days they may
+  decide. That was about half the time.
+- **What changed.** The answer is worked out once, under the people's locks (`private.timesheet_asked`). Each day asks once whether the session
+  still counts and whether the rows behind the answer are still the same (`private.timesheet_asked_still`; twice when it is adjusted and
+  approved). When they aren't, the answer is worked out again, so a team given to someone else or a session ended in the middle of a call stops
+  it for the days left, as before.
+- **What didn't.** Which days are done or skipped, and why; decisions, corrections, Work Units, log rows and notices. Reopen's pay-run and invoice
+  checks and the log's hiding of fields were left alone (coordinator, 23 Dec 2026). The app still sends 100 days at a time.
+- **The single actions keep their own functions.** Bulk adjust and bulk reopen use copies of the two bodies they shared with them, without the
+  questions about the person: `timesheet_correction_apply_checked` and `timesheet_reopen_apply_checked`. Nobody signed in may call them. A test
+  fails when a body and its copy differ by anything but the lines left out.
+- **Who acted.** The guards on decisions and corrections stamp the signed-in person without asking about the session. It is the same person as
+  before: when the session didn't count, the old guard took that same login next.
+- **Lira's strict card** uses approve clean, so it is faster too. Fill and approve goes a day a call through the single actions: not changed.
+- **Time** (whole call in the database, a busy 4-core machine, the middle of three runs, old and new in turn):
+
+| | 100 days before | 100 now | 500 before | 500 now |
+|---|---|---|---|---|
+| Approve clean | 1.3 s | 0.6 s | 6.2 s | 3.0 s |
+| Lira's strict approve | 1.6 s | 0.9 s | 8.0 s | 3.4 s |
+| Adjust | 1.7 s | 0.6 s | 7.7 s | 3.1 s |
+| Adjust and approve | 2.6 s | 1.2 s | 13.1 s | 5.4 s |
+| Reopen | 2.2 s | 1.2 s | 10.3 s | 5.9 s |
+
+  What is left is mostly the log rows, and reopen's pay-run and invoice checks.
+- Tests: `tests/rls/timesheet-bulk-speed.test.ts`, with the old functions kept in `tests/rls/fixtures/`.
