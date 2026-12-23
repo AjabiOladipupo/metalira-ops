@@ -22,6 +22,7 @@ import {
   roundCoordinate,
   type LatLng,
 } from "@/lib/geofence";
+import { keepForm } from "@/lib/keep-form";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { setGeofenceAction } from "@/server/sites/actions";
@@ -69,6 +70,7 @@ function ModeChoice({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => 
             )}
           >
             <input
+              data-kept
               type="radio"
               name="mode"
               value={o.value}
@@ -203,6 +205,7 @@ export function GeofenceEditor({ siteId, initial }: { siteId: string; initial: G
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Geofence"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
@@ -286,6 +289,7 @@ export function GeofenceEditor({ siteId, initial }: { siteId: string; initial: G
             Corners
           </label>
           <textarea
+            data-kept
             id={outlineId}
             name="outline"
             rows={6}

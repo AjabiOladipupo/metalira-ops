@@ -5,6 +5,7 @@ import { useActionState } from "react";
 
 import { Field } from "@/components/form";
 import { PLANS } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { cn } from "@/lib/utils";
 import { savePlan } from "@/server/identity/company-actions";
 
@@ -34,8 +35,15 @@ export function PlanForm({
     expectedWorkers: fieldValue(state, "expectedWorkers", expectedWorkers),
   };
 
+  const formKey = useFormKey(state, JSON.stringify(defaults));
   return (
-    <form key={JSON.stringify(defaults)} action={action} noValidate className="flex flex-col gap-6">
+    <form
+      key={formKey}
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
         <legend className="mb-3 text-[13px] font-medium">Plan</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">

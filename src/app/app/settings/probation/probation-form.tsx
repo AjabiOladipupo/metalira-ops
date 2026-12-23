@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { PROBATION_PRESETS } from "@/lib/probation";
 import { setProbationPolicyAction } from "@/server/people/probation-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 /**
  * Settings > Probation (slice L2.18): the preset for people added from a date (today at the
@@ -14,10 +15,12 @@ export function ProbationPolicyForm({ current, today }: { current: string; today
   const [state, action] = useActionState(setProbationPolicyAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
+  const formKey = useFormKey(state, JSON.stringify(typed ?? null));
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Probation preset"
       className="flex flex-col gap-4"

@@ -25,7 +25,7 @@ A run has four parts: **Check**, **Approve**, **Pay** and **Payslips**. A tick m
 ## 1. Check (owner, super admin or HR)
 
 1. Open [Payroll run](/app/payroll) and choose **Prepare a payroll run**.
-2. Pick the **Pay period** (it starts on the one with the next pay day) and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.
+2. Pick the **Pay period** (it starts on the one with the next pay day; if you already paid that one outside Metalira, choose the next) and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.
 3. Open **Problems**. Everything under **Must fix** is put right first, for example someone with no pay rate: the link opens that person at the part to fill in. Then **Recalculate**. Look at each one under **Please check**, tick it and choose **Mark selected as checked**, with a note if it helps.
 4. Open **Approve** and choose **Submit to Finance**.
 

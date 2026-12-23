@@ -12,6 +12,7 @@ import {
   removeHolidayAction,
   setWorkWeekAction,
 } from "@/server/people/leave-setup-actions";
+import { keepForm } from "@/lib/keep-form";
 
 import { fieldValue } from "../../../_company/form-footer";
 
@@ -23,6 +24,7 @@ export function AddHolidayForm({ year }: { year: number }) {
     <form
       key={state?.ok ? state.message : "add-holiday"}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add a holiday"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
@@ -68,7 +70,7 @@ export function RemoveHolidayForm({ holidayId, name }: { holidayId: string; name
     null,
   );
   return (
-    <form action={action} className="flex flex-col items-end gap-1">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col items-end gap-1">
       <input type="hidden" name="holidayId" value={holidayId} />
       <Button
         type="submit"
@@ -100,7 +102,12 @@ export function CopyHolidaysForm({
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(copyHolidaysAction, null);
   return (
-    <form action={action} aria-label="Copy holidays" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Copy holidays"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="fromYear" value={fromYear} />
       <input type="hidden" name="toYear" value={toYear} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
@@ -119,6 +126,7 @@ export function WorkWeekForm({ days }: { days: number[] }) {
     <form
       key={state?.ok ? days.join(",") : "work-week"}
       action={action}
+      onReset={keepForm(state)}
       aria-label="Working week"
       className="flex flex-col gap-4"
     >

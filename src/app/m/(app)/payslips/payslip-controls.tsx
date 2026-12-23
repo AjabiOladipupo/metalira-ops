@@ -15,6 +15,7 @@ import {
 import { workerMessages } from "@/lib/messages/worker";
 import { askHrAboutPayslipAction, downloadMyPayslipAction } from "@/server/payroll/payslip-actions";
 import { downloadMyOwnPayslipAction } from "@/server/workforce/my-self-service-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const copy = workerMessages.payslips;
 const BUTTON =
@@ -41,6 +42,7 @@ export function MonthSwitcher({
         {copy.month}
       </label>
       <select
+        data-kept
         id={id}
         value={current}
         onChange={(e) => router.push(`${basePath}?p=${encodeURIComponent(e.target.value)}`)}
@@ -120,7 +122,7 @@ function AskHrForm({ payslipId }: { payslipId: string }) {
     );
   }
   return (
-    <form action={action} noValidate className="flex flex-col gap-3">
+    <form action={action} onReset={keepForm(state)} noValidate className="flex flex-col gap-3">
       <input type="hidden" name="payslipId" value={payslipId} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-sm font-medium">

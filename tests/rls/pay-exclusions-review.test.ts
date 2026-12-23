@@ -1509,6 +1509,42 @@ describe("a run over pay already marked settled outside", () => {
     expect(await status(again)).toBe("approved");
   });
 
+  it("warns about each cycle an undo blocks, whatever another cycle already is (12.8)", async () => {
+    const co = await company("sole-two");
+    const w = await daily(co, "Pseven");
+    await monthly(co, "Bisi");
+    await post(co, first.start);
+    await post(co, second.start);
+    const early = [shift(first.start, 0, 1), shift(first.start, 0, 2)];
+    const late = shift(second.start, 0, 1);
+    for (const d of [...early, late]) await approvedDay(co, w, d);
+    expect((await exclude(co, co.hr, w, current.start)).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_days: [early[0]] })).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_days: [early[1], late] })).error).toBeNull();
+    await asReplica(async () => {
+      await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+        co.owner.orgId,
+        co.finance.id,
+      ]);
+    });
+    const { data } = await admin
+      .from("worker_pay_settlements")
+      .select("id, days")
+      .eq("worker_id", w);
+    const record = (d: string) => data!.find((r) => r.days!.includes(d))!.id;
+    // The owner, the only approver left, knowingly blocks the first cycle.
+    const one = { p_undoes: record(early[0]!) };
+    expect(code(await settle(co, co.owner, w, one))).toBe("MLNPA");
+    expect((await settle(co, co.owner, w, { ...one, p_no_approver_known: true })).error).toBeNull();
+    // The next undo touches that cycle and a second one, which it would block too: said again.
+    const two = { p_undoes: record(late) };
+    const asked = await settle(co, co.owner, w, { ...two, p_dry_run: true });
+    expect(asked.data).toMatchObject({ no_approver: true });
+    expect(code(await settle(co, co.owner, w, two))).toBe("MLNPA");
+    // HR's undo blocks nothing new: the owner can still approve the second cycle.
+    expect((await settle(co, co.hr, w, two)).error).toBeNull();
+  });
+
   it("two days undone by two people: neither can approve", async () => {
     const co = await company("two-undo");
     const w = await daily(co, "Pfive");

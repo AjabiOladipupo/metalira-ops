@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { addDays } from "@/lib/dates";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { MAX_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
 import { setOffboardingPolicyAction } from "@/server/people/offboarding-actions";
 
@@ -17,10 +18,12 @@ export function OffboardingPolicyForm({ current, today }: { current: number; tod
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
   const tomorrow = addDays(today, 1);
+  const formKey = useFormKey(state, JSON.stringify(typed ?? null));
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Notice during probation"
       className="flex flex-col gap-4"

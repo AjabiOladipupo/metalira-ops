@@ -117,6 +117,7 @@ function NewDepositFields({
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex items-center gap-2">
             <input
+              data-kept
               type="radio"
               name="basis"
               value="percent"
@@ -128,6 +129,7 @@ function NewDepositFields({
           </label>
           <label className="flex items-center gap-2">
             <input
+              data-kept
               type="radio"
               name="basis"
               value="amount"

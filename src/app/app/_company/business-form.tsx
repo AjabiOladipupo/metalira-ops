@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 
 import { Field, SelectField } from "@/components/form";
 import { INDUSTRIES, NIGERIAN_STATES, ordinal } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { BUSINESS_TYPES, isBusinessType, type BusinessType } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { saveBusiness } from "@/server/identity/company-actions";
@@ -79,8 +80,15 @@ export function BusinessForm({
   );
   const showPay = businessType === "workforce" || (mode === "settings" && company.modules.payroll);
 
+  const formKey = useFormKey(state, JSON.stringify(defaults));
   return (
-    <form key={JSON.stringify(defaults)} action={action} noValidate className="flex flex-col gap-6">
+    <form
+      key={formKey}
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
         <legend className="mb-3 type-h3">What does your business do?</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -94,6 +102,7 @@ export function BusinessForm({
               )}
             >
               <input
+                data-kept
                 type="radio"
                 name="businessType"
                 value={option.id}

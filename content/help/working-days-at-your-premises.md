@@ -7,13 +7,13 @@ order: 3
 roles: owner, super_admin, admin, hr, finance, ops_manager
 industries: all
 screens: /app/settings/offices, /app/payroll
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 At your own premises, pay counts each person's usual days, for example Monday to Friday. If a place works weekends, you can let the rota decide instead. The owner, a super admin or HR changes it.
 
 ## Usual days or the rota
 
-- **Usual days** (how every place starts): a Saturday on the rota is an extra day, paid on top of the salary.
+- **Usual days** (how every place starts): a day outside someone's usual days, such as Saturday for a Monday to Friday week, is paid as an extra day, on top of the salary.
 - **The rota:** a day with a shift is a normal working day. A day without a shift is a day off, and work on it is paid extra.
 
 For someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦40,000 extra under **Usual days** and nothing extra under **The rota**. Tell people before you change it.

@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { VAT_OFF_BASIS_LABELS, vatOffWording, type VatOffBasis } from "@/lib/billing/vat";
+import { keepForm } from "@/lib/keep-form";
 import { setContractVatOffAction } from "@/server/business/invoicing/billing-settings-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 
@@ -40,14 +41,19 @@ export function ContractVatOffForm({
   const printed = chosen === "none" ? null : vatOffWording(chosen, typedNote.trim() || null);
 
   return (
-    <form action={action} aria-label="Why VAT isn't charged" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Why VAT isn't charged"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="contractId" value={contractId} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4">
         <SelectField
           label="Why VAT isn't charged"
           name="basis"
           options={OPTIONS}
-          defaultValue={chosen}
+          value={chosen}
           onChange={(e) => setChosen(e.currentTarget.value as Choice)}
           error={errors?.basis}
         />

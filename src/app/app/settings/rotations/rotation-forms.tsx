@@ -12,6 +12,7 @@ import {
   setWorkerRotationAction,
   stopWorkerRotationAction,
 } from "@/server/workforce/rotation-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Rotation forms (slice L2.19): add a pattern from a preset or your own, archive one (Settings >
@@ -60,7 +61,12 @@ export function AddPresetPatternForm({
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(createPatternAction, null);
   return (
-    <form action={action} aria-label={`Add ${name}`} className="flex flex-wrap items-center gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Add ${name}`}
+      className="flex flex-wrap items-center gap-3"
+    >
       <input type="hidden" name="name" value={name} />
       <input type="hidden" name="cycle" value={cycle} />
       <Submit pendingLabel="Adding…" variant="outline">
@@ -80,7 +86,12 @@ export function AddPatternForm({
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(createPatternAction, null);
   return (
-    <form action={action} aria-label="Add your own pattern" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Add your own pattern"
+      className="flex flex-col gap-3"
+    >
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4">
         <Field
           label="Name"
@@ -110,7 +121,7 @@ export function AddPatternForm({
 export function ArchivePatternForm({ patternId, inUse }: { patternId: string; inUse: number }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(archivePatternAction, null);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="patternId" value={patternId} />
       <Submit pendingLabel="Archiving…" variant="ghost">
         Archive
@@ -148,7 +159,12 @@ export function SetWorkerRotationForm({
   const pattern = patterns.find((p) => p.id === patternId);
   const postOptions = posts.map((p) => ({ value: p.id, label: p.label }));
   return (
-    <form action={action} aria-label="Set a rotation" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Set a rotation"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4">
         <SelectField
@@ -209,7 +225,12 @@ export function StopWorkerRotationForm({ workerId, today }: { workerId: string; 
     null,
   );
   return (
-    <form action={action} aria-label="Stop the rotation" className="flex flex-wrap items-end gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Stop the rotation"
+      className="flex flex-wrap items-end gap-3"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <Field
         label="Last day"

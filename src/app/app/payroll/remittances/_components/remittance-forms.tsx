@@ -23,6 +23,7 @@ import {
   voidRemittancePaymentAction,
   type RemittanceFormState,
 } from "@/server/payroll/remittance-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-start gap-4";
 
@@ -331,16 +332,18 @@ export function VoidPaymentForm({ paymentId }: { paymentId: string }) {
   const [editedAfter, setEditedAfter] = useState<RemittanceFormState>(null);
   const preview = state?.ok ? state.preview : undefined;
   const confirming = preview !== undefined && editedAfter !== state;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Void the payment record"
       className="flex flex-col gap-3"
       onChange={() => setEditedAfter(state)}
     >
       <input type="hidden" name="paymentId" value={paymentId} />
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
-      <div key={JSON.stringify(state?.values ?? null)} className="contents">
+      <div key={formKey} className="contents">
         <Field
           label="Why is the record wrong?"
           name="reason"
@@ -384,9 +387,15 @@ export function RemitDueDaysForm({
     setRemittanceDueDaysAction,
     null,
   );
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
-    <form action={formAction} aria-label="Remittance due days" className="flex flex-col gap-4">
-      <div key={JSON.stringify(state?.values ?? null)} className={GRID}>
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Remittance due days"
+      className="flex flex-col gap-4"
+    >
+      <div key={formKey} className={GRID}>
         {DUE_FIELDS.map((f) => (
           <Field
             key={f.name}

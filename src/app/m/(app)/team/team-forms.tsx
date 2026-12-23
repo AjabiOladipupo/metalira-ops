@@ -11,6 +11,7 @@ import {
   decideCrewLeaveAction,
   rejectCrewDayAction,
 } from "@/server/workforce/crew-team-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const TEXTAREA =
   "w-full min-w-0 rounded-lg border border-line bg-background px-3 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal";
@@ -48,7 +49,12 @@ export function CrewDayActions({ lineId, running }: { lineId: string; running: b
   }
   if (rejecting) {
     return (
-      <form action={reject} className="flex flex-col gap-3" aria-label="Reject this day">
+      <form
+        action={reject}
+        onReset={keepForm(rejected)}
+        className="flex flex-col gap-3"
+        aria-label="Reject this day"
+      >
         <input type="hidden" name="lineId" value={lineId} />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={id} className="text-sm font-medium">
@@ -78,7 +84,7 @@ export function CrewDayActions({ lineId, running }: { lineId: string; running: b
     <div className="flex flex-col gap-2">
       <FormAlert message={approved && !approved.ok ? approved.message : undefined} />
       <div className="flex gap-2">
-        <form action={approve} className="flex-1">
+        <form action={approve} onReset={keepForm(approved)} className="flex-1">
           <input type="hidden" name="lineId" value={lineId} />
           <SubmitButton size="lg" pendingLabel="Approving…" className="w-full">
             Approve
@@ -113,7 +119,12 @@ export function CrewLeaveActions({
   const certId = useId();
   if (state?.ok) return <Done message={state.message} testId="crew-leave-done" />;
   return (
-    <form action={action} className="flex flex-col gap-3" aria-label="Decide this leave">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-3"
+      aria-label="Decide this leave"
+    >
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="decision" value={declining ? "declined" : "approved"} />
       {needsCertificate && !declining ? (

@@ -75,6 +75,7 @@ function ReportForm({
           Anything to add? You can leave this empty
         </label>
         <textarea
+          data-kept
           id={id}
           value={words.note}
           maxLength={REPORT_NOTE_CHARS}
@@ -85,6 +86,7 @@ function ReportForm({
       </div>
       <label className="flex min-h-11 items-start gap-3 text-sm">
         <input
+          data-kept
           type="checkbox"
           checked={words.around}
           onChange={(event) => setWords({ ...words, around: event.target.checked })}

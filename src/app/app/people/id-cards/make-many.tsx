@@ -6,6 +6,7 @@ import { useActionState, useState } from "react";
 import { FormAlert, SubmitButton } from "@/components/form";
 import { personHref } from "@/lib/person-tabs";
 import { CARDS_AT_ONCE } from "@/lib/id-cards";
+import { keepForm } from "@/lib/keep-form";
 import { makeIdCardsAction } from "@/server/people/id-card-actions";
 
 export interface ReadyPerson {
@@ -30,7 +31,10 @@ export function MakeManyForm({ people }: { people: ReadyPerson[] }) {
       onChange={(e) =>
         setTicked(e.currentTarget.querySelectorAll('input[name="people"]:checked').length)
       }
-      onReset={() => setTicked(0)}
+      onReset={(e) => {
+        keepForm(state)(e);
+        if (!e.defaultPrevented) setTicked(0);
+      }}
     >
       <p className="m-0 max-w-2xl text-sm">
         Look at each picture. Tick it if it is that person and the face is clear. Up to{" "}

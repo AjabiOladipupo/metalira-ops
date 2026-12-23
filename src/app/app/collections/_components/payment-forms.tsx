@@ -11,6 +11,7 @@ import {
   reverseAllocationAction,
   type PaymentFormState,
 } from "@/server/business/collections/payment-actions";
+import { keepForm } from "@/lib/keep-form";
 
 import { TwoStepForm } from "../../invoices/_components/invoice-forms";
 
@@ -59,7 +60,12 @@ export function AcceptMatchForm({
     );
   }
   return (
-    <form action={action} aria-label={label} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="intent" value="save" />
       <input type="hidden" name="lineId" value={lineId} />
       <input type="hidden" name="creditKept" value={creditKept} />

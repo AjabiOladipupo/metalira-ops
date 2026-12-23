@@ -9,6 +9,7 @@ import { FormAlert } from "@/components/form";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
 import { Button } from "@/components/ui/button";
 import { NEAR_REASON_MIN } from "@/lib/bank-name-match";
+import { keepForm } from "@/lib/keep-form";
 import {
   BANK_DISCARD_SENTENCE,
   BANK_STEP_WARNING,
@@ -134,7 +135,13 @@ export function AskDetailsForm({
 }) {
   const [state, action] = useActionState(askForDetailsAction, null);
   return (
-    <form action={action} noValidate aria-label="Ask for details" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Ask for details"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
         <legend className="mb-1 text-[13px] font-medium">What to ask for</legend>
@@ -212,7 +219,7 @@ export function CancelLinkForm({ linkId, workerId }: { linkId: string; workerId:
   const [state, action] = useActionState(cancelDetailLinkAction, null);
   return (
     <div className="flex flex-col gap-1">
-      <form action={action}>
+      <form action={action} onReset={keepForm(state)}>
         <input type="hidden" name="linkId" value={linkId} />
         <input type="hidden" name="workerId" value={workerId} />
         <RowButton pending="Cancelling…">Cancel the link</RowButton>
@@ -316,6 +323,7 @@ function BankCheck({
             Why is this the right account?
           </label>
           <input
+            data-kept
             id={`${linkId}-reason`}
             name="nameCheckReason"
             value={reason}
@@ -371,7 +379,11 @@ export function ApplyDetailsForm({
       (checked.result === "near" && reason.trim().length >= NEAR_REASON_MIN));
   const needsCheck = hasBank && !askedByYou;
   return (
-    <form action={action} className="flex flex-col gap-3 rounded-xl bg-surface p-4 sm:p-5">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-3 rounded-xl bg-surface p-4 sm:p-5"
+    >
       <input type="hidden" name="linkId" value={linkId} />
       <input type="hidden" name="bankLookupId" value={usable ? (checked?.lookupId ?? "") : ""} />
       {closed ? null : (

@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { quickAddClientAction } from "@/server/business/actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { fieldValue } from "../../_company/form-footer";
 
@@ -14,10 +15,12 @@ const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] item
 export function QuickAddClientForm() {
   const [state, action] = useActionState<CompanyFormState, FormData>(quickAddClientAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add client"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"

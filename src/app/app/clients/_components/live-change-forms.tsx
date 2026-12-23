@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { addDays, formatDate } from "@/lib/dates";
 import { HEADCOUNT_UNITS, HEADCOUNT_UNIT_LABELS, WEEKDAYS, WEEKDAY_SHORT } from "@/lib/headcount";
+import { keepForm } from "@/lib/keep-form";
 import {
   describeValues,
   formatWeek,
@@ -53,21 +54,9 @@ export function RequirementFields({
     const days = on ? [...value.days, day] : value.days.filter((d) => d !== day);
     onChange({ ...value, days: [...new Set(days)].sort() });
   }
-  // React resets a form after its action, which puts tick boxes back to how they were first drawn:
-  // after a refusal a Saturday ticked was gone on screen, and saving again left it out (12.8). Drawn
-  // again from what was chosen.
-  const box = useRef<HTMLFieldSetElement>(null);
-  const [resets, setResets] = useState(0);
-  useEffect(() => {
-    const form = box.current?.form;
-    if (!form) return;
-    const again = () => setResets((n) => n + 1);
-    form.addEventListener("reset", again);
-    return () => form.removeEventListener("reset", again);
-  }, []);
   return (
     <>
-      <fieldset ref={box} className="m-0 flex flex-col gap-2 border-0 p-0">
+      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="mb-2 p-0 text-[13px] font-medium">Days</legend>
         <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2 p-0">
           {WEEKDAYS.map((day) => {
@@ -76,7 +65,7 @@ export function RequirementFields({
               <li key={day}>
                 <label className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3 text-[15px]">
                   <input
-                    key={resets}
+                    data-kept
                     type="checkbox"
                     name="days"
                     value={v}
@@ -242,6 +231,7 @@ export function ChangeRequirementForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Change headcount"
       className="flex max-w-[960px] flex-col gap-6"
@@ -371,6 +361,7 @@ export function AddPostForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add post"
       className="flex max-w-[960px] flex-col gap-6"
@@ -518,6 +509,7 @@ export function ClosePostForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Close post"
       className="flex max-w-[720px] flex-col gap-6"
@@ -606,7 +598,11 @@ export function CancelChangeButton({
     );
   }
   return (
-    <form action={action} className="inline-flex flex-wrap items-center gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="inline-flex flex-wrap items-center gap-3"
+    >
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="postId" value={postId} />

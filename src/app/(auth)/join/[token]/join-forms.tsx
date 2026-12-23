@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { acceptTeamInviteAction, signUpForInviteAction } from "@/server/identity/team-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Accept the invite as the signed-in user. After an email link (`needsPassword`), they choose
@@ -22,7 +23,13 @@ export function AcceptForm({
 }) {
   const [state, action] = useActionState(acceptTeamInviteAction, null);
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Accept the invite" noValidate>
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-4"
+      aria-label="Accept the invite"
+      noValidate
+    >
       <input type="hidden" name="token" value={token} />
       <p className="m-0 text-sm text-fg-muted">
         You will join {organisationName} as {role}. You can belong to more than one company and
@@ -68,6 +75,7 @@ export function JoinSignUpForm({ token, email }: { token: string; email: string 
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       className="flex flex-col gap-4"
       noValidate
       aria-label="Create your account"

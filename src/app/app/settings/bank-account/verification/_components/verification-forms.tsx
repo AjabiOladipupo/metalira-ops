@@ -16,6 +16,7 @@ import {
   type DocumentKind,
 } from "@/lib/bank-verification";
 import { DOCUMENT_ACCEPT, DOCUMENT_TYPE_HINT, checkChosenFile } from "@/lib/contract-documents";
+import { keepForm } from "@/lib/keep-form";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import {
   confirmSoloVerificationAction,
@@ -166,6 +167,7 @@ export function VerificationSubmitForm({
         {BUSINESS_TYPES.map((t) => (
           <label key={t} className="flex min-h-11 items-center gap-3 text-[15px]">
             <input
+              data-kept
               type="radio"
               name="businessType"
               value={t}
@@ -280,7 +282,12 @@ export function VerificationDecision({
     );
   }
   return (
-    <form action={action} aria-label="Decide" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Decide"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="verificationId" value={verificationId} />
       <Field
         label="Note"
@@ -334,7 +341,7 @@ export function VerificationWithdraw({ verificationId }: { verificationId: strin
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="verificationId" value={verificationId} />
       <SubmitButton pendingLabel="Withdrawing…" className="self-start sm:w-auto">
         Withdraw
@@ -364,6 +371,7 @@ export function VerificationSoloConfirm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Confirm on your own"
       data-testid="verification-solo"
       className="flex flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"

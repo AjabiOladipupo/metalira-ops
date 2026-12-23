@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { assignShiftAction, removeAssignmentAction } from "@/server/workforce/roster-actions";
 import type { OnLeaveChip, RosterCandidates, TrayCard } from "@/server/workforce/roster-data";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * The roster grid (slice 3.2), as on the Roster board: a row per post, a column per day with
@@ -494,7 +495,7 @@ export function RosterBoard({
                   {canEdit ? (
                     <div className="flex flex-wrap gap-2">
                       {card.suggestion ? (
-                        <form action={assignAction}>
+                        <form action={assignAction} onReset={keepForm(assignState)}>
                           <input type="hidden" name="postId" value={card.postId} />
                           <input type="hidden" name="date" value={card.date} />
                           <input type="hidden" name="workerId" value={card.suggestion.workerId} />

@@ -16,6 +16,7 @@ export function PersonTime({
   leaveReadable,
 }: PersonTabProps & { leaveReadable: boolean }) {
   const active = worker.status !== "ended";
+  const own = viewer.ownWorkerIds.includes(worker.id);
   return (
     <>
       {leaveReadable ? (
@@ -28,7 +29,7 @@ export function PersonTime({
           ctx={ctx}
           workerId={worker.id}
           name={worker.name}
-          own={viewer.ownWorkerIds.includes(worker.id)}
+          own={own}
           workerActive={active}
         />
       </Suspense>
@@ -36,7 +37,7 @@ export function PersonTime({
         <ClockLinkSection ctx={ctx} workerId={worker.id} firstName={worker.firstName} />
       </Suspense>
       <Suspense fallback={LOADING}>
-        <RotationSection ctx={ctx} workerId={worker.id} workerActive={active} />
+        <RotationSection ctx={ctx} workerId={worker.id} workerActive={active} self={own} />
       </Suspense>
     </>
   );

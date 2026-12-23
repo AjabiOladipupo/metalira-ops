@@ -8,6 +8,7 @@ import {
   verifyTotpEnrolAction,
   type TotpEnrolment,
 } from "@/server/admin/actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Slice AP.1: the authenticator set-up. The QR code and the key come from Supabase Auth for this
@@ -59,7 +60,7 @@ export function EnrolTotp() {
           {enrolment.secret}
         </code>
       </div>
-      <form action={action} className="flex flex-col gap-4" noValidate>
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="factorId" value={enrolment.factorId} />
         <Field
           label="Code"

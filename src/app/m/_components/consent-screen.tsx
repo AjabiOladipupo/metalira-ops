@@ -12,6 +12,7 @@ import {
   agreeMyNoticeAction,
   withdrawMyNoticeAction,
 } from "@/server/workforce/my-self-service-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** Slice MC.2: the worker app's actions, or a linked manager's (the notices page under My time). */
 type Variant = "worker" | "manager";
@@ -126,7 +127,7 @@ function ConsentCard({ state, variant }: { state: ConsentCardState; variant: Var
           {paragraph}
         </p>
       ))}
-      <form action={action} className="flex flex-col gap-2 pt-1">
+      <form action={action} onReset={keepForm(result)} className="flex flex-col gap-2 pt-1">
         <input type="hidden" name="kind" value={state.kind} />
         {agreed ? (
           <PendingButton variant="outline" pending={copy.withdrawPending}>

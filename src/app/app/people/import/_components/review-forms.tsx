@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ImportPath } from "@/lib/people-import";
 import { applyImportFix, cancelImport, commitImport } from "@/server/people/imports/actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** One-click fix on a held row: the button carries the fix the check suggested. */
 export function FixButton({
@@ -19,7 +20,7 @@ export function FixButton({
 }) {
   const [state, action, pending] = useActionState(applyImportFix, null);
   return (
-    <form action={action} className="flex flex-col items-start gap-1">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col items-start gap-1">
       <input type="hidden" name="batchId" value={batchId} />
       <input type="hidden" name="rowNumber" value={rowNumber} />
       <input type="hidden" name="fixLabel" value={label} />
@@ -44,7 +45,7 @@ export function CommitForm({ batchId, count }: { batchId: string; count: number 
       ? "Nothing ready to import"
       : `Import ${count} ${count === 1 ? say("{employee}") : say("{employees}")}`;
   return (
-    <form action={action} className="flex flex-col items-start gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col items-start gap-2">
       <input type="hidden" name="batchId" value={batchId} />
       <input type="hidden" name="expected" value={count} />
       <Button type="submit" className="h-11 rounded-lg px-5" disabled={pending || count === 0}>
@@ -66,7 +67,7 @@ export function CommitForm({ batchId, count }: { batchId: string; count: number 
 export function CancelForm({ batchId, returnTo }: { batchId: string; returnTo: ImportPath }) {
   const [state, action, pending] = useActionState(cancelImport, null);
   return (
-    <form action={action} className="flex flex-col items-start gap-1">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col items-start gap-1">
       <input type="hidden" name="batchId" value={batchId} />
       <input type="hidden" name="returnTo" value={returnTo} />
       <Button type="submit" variant="ghost" className="h-11 rounded-lg px-4" disabled={pending}>

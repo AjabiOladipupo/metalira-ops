@@ -8,6 +8,7 @@ import { StatusDot } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { publishRosterAction, resendPublishNoticesAction } from "@/server/workforce/roster-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const notSent = (state: CompanyFormState) => Number(state?.values?.notSent ?? 0) > 0;
 
@@ -37,7 +38,12 @@ function ResendNotices({ siteId, weekStart }: { siteId: string; weekStart: strin
     <div className="flex flex-col gap-3">
       {state?.ok ? <Result message={state.message} testId="resend-result" /> : null}
       {!state?.ok || notSent(state) ? (
-        <form action={action} aria-label="Send notices again" className="flex flex-col gap-3">
+        <form
+          action={action}
+          onReset={keepForm(state)}
+          aria-label="Send notices again"
+          className="flex flex-col gap-3"
+        >
           <input type="hidden" name="siteId" value={siteId} />
           <input type="hidden" name="weekStart" value={weekStart} />
           <FormAlert message={state && !state.ok ? state.formError : undefined} />
@@ -89,7 +95,12 @@ export function PublishWeekForm({
     );
   }
   return (
-    <form action={action} aria-label="Publish rota" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Publish rota"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="siteId" value={siteId} />
       <input type="hidden" name="weekStart" value={weekStart} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />

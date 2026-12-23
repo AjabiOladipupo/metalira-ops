@@ -101,6 +101,7 @@ export function BankPicker({
       </label>
       <input type="hidden" name={name} value={value} />
       <input
+        data-kept
         id={id}
         type="text"
         role="combobox"

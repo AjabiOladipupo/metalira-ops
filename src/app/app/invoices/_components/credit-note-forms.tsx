@@ -9,6 +9,7 @@ import {
   sendCreditNoteAction,
   type CreditFormState,
 } from "@/server/business/collections/credit-note-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { PreviewCard } from "./invoice-forms";
 
@@ -49,16 +50,18 @@ export function CreditInvoiceForm({
   const preview = state?.ok ? state.preview : undefined;
   const confirming = preview !== undefined && editedAfter !== state;
   const whole = valueOf(state, "whole") === "on";
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Credit this invoice"
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
     >
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
-      <div key={JSON.stringify(state?.values ?? null)} className="contents">
+      <div key={formKey} className="contents">
         {confirming && state?.values?.expectedTotal ? (
           <input type="hidden" name="expectedTotal" value={state.values.expectedTotal} />
         ) : null}
@@ -181,7 +184,12 @@ export function SendCreditNoteForm({
   const [state, formAction] = useActionState<CreditFormState, FormData>(sendCreditNoteAction, null);
   const preview = state?.ok ? state.preview : undefined;
   return (
-    <form action={formAction} aria-label={label} className="flex flex-col gap-2">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="creditNoteId" value={creditNoteId} />
       <input type="hidden" name="intent" value={preview ? "save" : "preview"} />
       {preview ? <PreviewCard preview={preview} testId="credit-send-preview" /> : null}

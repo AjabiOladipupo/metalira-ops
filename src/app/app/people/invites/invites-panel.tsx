@@ -251,6 +251,7 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
         // A 44px hit area around the box, for thumbs.
         <label className="-mx-2 -my-2.5 flex size-11 cursor-pointer items-center justify-center">
           <input
+            data-kept
             type="checkbox"
             aria-label={`Choose ${w.firstName} ${w.lastName}`}
             checked={selected.has(w.id)}
@@ -313,6 +314,7 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
           <label className="flex min-w-48 flex-col gap-1.5 text-[13px] font-medium">
             {say("{Site}")}
             <select
+              data-kept
               value={site}
               onChange={(event) => setSite(event.target.value)}
               className="h-11 rounded-lg border border-line bg-background px-3 text-[15px] font-normal"

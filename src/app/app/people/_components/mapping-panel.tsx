@@ -1,5 +1,6 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useActionState, useId, useState, useSyncExternalStore } from "react";
@@ -189,9 +190,7 @@ function MappingForm({
     <form
       action={action}
       onSubmit={() => setEdited(false)}
-      // React resets a form once its action is done, which blanked the chosen values on screen; saving
-      // again then took the person off their branch (12.8).
-      onReset={(e) => e.preventDefault()}
+      onReset={keepForm(state)}
       noValidate
       aria-labelledby={titleId}
       data-testid="mapping-form"
@@ -278,6 +277,7 @@ function MappingForm({
                   className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm"
                 >
                   <input
+                    data-kept
                     type="checkbox"
                     name="projectIds"
                     value={project.value}

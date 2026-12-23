@@ -6,6 +6,7 @@ import { FormAlert, SubmitButton } from "@/components/form";
 import type { LiraPickRow } from "@/lib/lira";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { applyRotationsAction } from "@/server/workforce/rotation-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Roster > Rotations, step two (slice L2.19): the people listed, each ticked; untick anyone, then
@@ -28,7 +29,12 @@ export function ApplyRotationsForm({
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(applyRotationsAction, null);
   return (
-    <form action={action} aria-label="Apply rotations" className="flex flex-col gap-4">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Apply rotations"
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="from" value={from} />
       <input type="hidden" name="weeks" value={String(weeks)} />
       <input type="hidden" name="siteId" value={siteId ?? ""} />

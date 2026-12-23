@@ -7,6 +7,7 @@ import { useActionState, useId } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { NIGERIAN_STATES } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
@@ -62,10 +63,12 @@ export function SiteDetailsForm({
   const value = (name: string, saved: string | null | undefined) => fieldValue(state, name, saved);
   const addressId = useId();
   const addressNote = errors?.address ?? "Where your people report. Shown to them in the app.";
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={
         mode === "create"
@@ -168,7 +171,7 @@ export function SiteStatusForm({
   const [state, action] = useActionState<CompanyFormState, FormData>(setSiteStatusAction, null);
   const next = status === "active" ? "archived" : "active";
   return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="siteId" value={siteId} />
       <input type="hidden" name="status" value={next} />
       <SubmitButton
@@ -188,10 +191,12 @@ export function SiteStatusForm({
 export function AddCheckpointForm({ siteId }: { siteId: string }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(addCheckpointAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add checkpoint"
       className="flex flex-col gap-3"
@@ -254,11 +259,13 @@ export function CheckpointRow({
     (retireState && !retireState.ok ? retireState.formError : undefined) ??
     (moveState && !moveState.ok ? moveState.formError : undefined) ??
     (state?.ok ? state.message : state?.formError);
+  const formKey = useFormKey(state, JSON.stringify({ state, name: checkpoint.name }));
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0" data-testid="checkpoint-row">
       <form
-        key={JSON.stringify({ state, name: checkpoint.name })}
+        key={formKey}
         action={rename}
+        onReset={keepForm(state)}
         noValidate
         aria-label={`Checkpoint ${checkpoint.position}: ${checkpoint.name}`}
         className="flex flex-wrap items-end gap-3"

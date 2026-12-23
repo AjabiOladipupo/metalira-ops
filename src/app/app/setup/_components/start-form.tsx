@@ -4,6 +4,7 @@ import { useActionState, useState, useSyncExternalStore } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { NIGERIAN_STATES } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import type { Sections } from "@/lib/modules";
 import {
   CLIENT_ANSWERS,
@@ -71,6 +72,7 @@ function YesNo({
         {(["yes", "no"] as const).map((option) => (
           <label key={option} className={PILL}>
             <input
+              data-kept
               type="radio"
               name={name}
               value={option}
@@ -122,10 +124,12 @@ export function StartForm({
     runsPayroll: fieldValue(state, "runsPayroll", null),
   };
 
+  const formKey = useFormKey(state, JSON.stringify(defaults));
   return (
     <form
-      key={JSON.stringify(defaults)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       data-testid="start-form"
       data-ready={hydrated ? "true" : "false"}
@@ -210,6 +214,7 @@ function StartFields({
           {SETUP_INDUSTRIES.map((option) => (
             <label key={option.id} className={CARD}>
               <input
+                data-kept
                 type="radio"
                 name="industry"
                 value={option.id}
@@ -234,6 +239,7 @@ function StartFields({
           {STAFF_BANDS.map((option) => (
             <label key={option.id} className={cn(CARD, "justify-center")}>
               <input
+                data-kept
                 type="radio"
                 name="staffBand"
                 value={option.id}
@@ -259,6 +265,7 @@ function StartFields({
           {CLIENT_ANSWERS.map((option) => (
             <label key={option.id} className={CARD}>
               <input
+                data-kept
                 type="radio"
                 name="clients"
                 value={option.id}

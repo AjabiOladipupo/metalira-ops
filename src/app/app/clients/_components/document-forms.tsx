@@ -14,6 +14,7 @@ import {
   checkChosenFile,
   type DocumentKind,
 } from "@/lib/contract-documents";
+import { keepForm } from "@/lib/keep-form";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import {
   confirmContractDocumentUpload,
@@ -226,6 +227,7 @@ export function RemoveDocumentForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={`Remove ${title}`}
       className="flex w-full flex-col gap-3 rounded-xl border border-line bg-surface p-4"
