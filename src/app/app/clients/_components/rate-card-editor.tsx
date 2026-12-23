@@ -123,11 +123,14 @@ function moreFilled(line: RateLineInput, businessType: BusinessType): boolean {
   );
 }
 
-/** What it is set to, so a closed line still says how it will be billed and what tax is withheld. */
-function moreSummary(line: RateLineInput): string {
+/**
+ * What it is set to, so a closed line still says how it will be billed and what tax is withheld. A
+ * blank WHT box saves the service type's usual rate (`parseRateLine`), so that is what it says.
+ */
+export function moreSummary(line: RateLineInput): string {
   const type = (line.serviceType || "services") as ServiceType;
   const wht = line.whtRate.trim();
-  return `${SERVICE_TYPE_LABELS[type] ?? type}, WHT ${wht === "" ? "not set" : `${wht}%`}${
+  return `${SERVICE_TYPE_LABELS[type] ?? type}, WHT ${wht === "" ? `${usualWht(type)}% (usual)` : `${wht}%`}${
     line.otMultiplier.trim() ? `, overtime × ${line.otMultiplier.trim()}` : ""
   }`;
 }

@@ -19,7 +19,7 @@ import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-da
 import { getPageSession } from "@/server/identity/session";
 import { pausedFeatures } from "@/server/identity/platform-notices";
 import { getTodayList } from "@/server/home/page";
-import { liraConnected } from "@/server/lira/config";
+import { liraConnected, liraSupervisorsOn } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
 import { getBillChecklist, getPayrollChecklist, getSetupChecklist } from "@/server/setup/page";
 
@@ -123,7 +123,12 @@ async function LiraOffer() {
     connected: liraConnected() || (await liraTestModelActive()),
   });
   if (!shows || (await pausedFeatures(active.organisationId)).includes("lira")) return null;
-  return <LiraOfferCard id={`${active.organisationId}:${session.user.id}`} />;
+  return (
+    <LiraOfferCard
+      id={`${active.organisationId}:${session.user.id}`}
+      supervisors={liraSupervisorsOn()}
+    />
+  );
 }
 
 /** Holds the list's place while its reads run. */

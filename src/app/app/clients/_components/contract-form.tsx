@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { MoreFields } from "@/components/more-fields";
@@ -81,6 +81,9 @@ export function ContractForm({
     ["responseMinutes", contract?.responseMinutes],
     ["slaNotes", contract?.slaNotes],
   ].some(([name, saved]) => value(name as string, saved) !== "" || errors?.[name as string]);
+  // The closed line names the terms that will apply, as they are chosen now.
+  const [termsDays, setTermsDays] = useState(value("billingTermsDays", contract?.billingTermsDays));
+  const termsLabel = terms.find((t) => t.value === termsDays)?.label ?? companyTermsLabel;
   const cancelHref = contract
     ? `/app/clients/${clientId}/contracts/${contract.id}`
     : `/app/clients/${clientId}?tab=contracts`;
@@ -193,7 +196,7 @@ export function ContractForm({
       <MoreFields
         open={moreOpen}
         attempt={state}
-        summary="reference, payment terms and service level"
+        summary={`payment terms, ${termsLabel}; reference and service level`}
       >
         <div className={GRID}>
           {mode === "create" ? (
@@ -214,6 +217,7 @@ export function ContractForm({
             placeholder={companyTermsLabel}
             options={terms}
             defaultValue={value("billingTermsDays", contract?.billingTermsDays)}
+            onChange={(event) => setTermsDays(event.currentTarget.value)}
             error={errors?.billingTermsDays}
           />
         </div>

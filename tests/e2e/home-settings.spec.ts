@@ -271,6 +271,7 @@ test("a draft contract leads with its next part, and More keeps what most leave 
   const more = form.getByTestId("more-fields");
   const coverage = form.getByRole("textbox", { name: "Coverage target (%)" });
   await expect(more).toBeVisible(NAV);
+  await expect(more.locator("summary")).toContainText("payment terms, Company terms (");
   await expect(coverage).toBeHidden();
   await form.getByRole("textbox", { name: "Contract name" }).fill("Coastline guarding");
   await more.locator("summary").click();
@@ -340,7 +341,9 @@ test("a draft contract leads with its next part, and More keeps what most leave 
   await expect(wht).toBeHidden();
   await page.getByRole("button", { name: "Review" }).click();
   await expect(wht).toBeVisible();
-  await wht.fill("2");
+  // Left blank it saves the usual rate, and the closed line says so.
+  await wht.fill("");
+  await expect(line.locator("summary")).toContainText("WHT 2% (usual)");
   await line.locator("summary").click();
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page.getByTestId("rate-preview-summary")).toContainText("Adds the rate card from");
@@ -474,6 +477,7 @@ test("Home offers an owner Lira once, says what it reads, and never switches it 
   await expect(offer).toContainText("the same records and screens they can open");
   await expect(offer).toContainText("external AI processor (OpenRouter) hosted outside Nigeria");
   await expect(offer).toContainText("Never your bank, NIN, BVN");
+  await expect(offer).toContainText("Crew supervisors can ask about their own crew");
   await expectNoHorizontalScroll(page);
 
   await offer.getByRole("link", { name: "Open the Lira setting" }).click();

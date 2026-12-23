@@ -8,7 +8,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
-import { liraConnected } from "@/server/lira/config";
+import { liraConnected, liraSupervisorsOn } from "@/server/lira/config";
 import { loadMonthUsage } from "@/server/lira/usage";
 import { workerLiraGate } from "@/server/lira/worker/config";
 import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
@@ -54,6 +54,7 @@ async function LiraSettings() {
           enabled={company.liraEnabled}
           canSwitch={isOwner(session.active.access)}
           connected={liraConnected()}
+          supervisors={liraSupervisorsOn()}
           usage={liraUsage}
         />
         <WorkerLiraForm

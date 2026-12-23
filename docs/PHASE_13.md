@@ -369,6 +369,10 @@ Choices made under the owner's delegation (23 Dec 2026):
 6. "Plan" on Company details now says it is for setting up, and that paying is on Your Metalira plan.
 7. The database's own sentences still say "Settings > Subscription" in a few places; the app shows its own wording for each of those refusals.
 
+**Review fixes** (security and money look, 23 Dec 2026; no High or Medium, four Lows on wording, all fixed): a blank WHT box says the usual rate that will be saved
+("WHT 2% (usual)"); the closed "More" on a contract names the payment terms that will apply; a deposit says "Any VAT is charged on it now"; the Lira points
+add that crew supervisors can ask about their own crew, where that is on.
+
 How to check on the preview (390px and 1440px): a new company that sends invoices and runs payroll, with a client and a person added, shows the three
 checklists; open each. Import a bank statement and look at Home as Finance, then as an operations manager. Open New invoice as Finance. Open a draft contract, then
 Add contract: type 400 as the coverage target, close More and save. Open `/app/settings/company#lira`. As an owner with Lira off, look at the end of Home.

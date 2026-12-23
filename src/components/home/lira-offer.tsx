@@ -23,7 +23,7 @@ function readHidden(): string[] {
  * and company (`id`), as an announcement is dismissed; drawn only once that is known, so a hidden
  * one never flashes. The other button opens the setting: this card changes nothing.
  */
-export function LiraOfferCard({ id }: { id: string }) {
+export function LiraOfferCard({ id, supervisors }: { id: string; supervisors: boolean }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     // Read once after mount (localStorage is browser-only).
@@ -44,7 +44,7 @@ export function LiraOfferCard({ id }: { id: string }) {
         An assistant that answers managers&apos; questions in plain English, with a link to the
         screen that shows the full answer. Only an owner can turn it on.
       </p>
-      <LiraFacts />
+      <LiraFacts supervisors={supervisors} />
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" className="h-11 px-4">
           <Link href={LIRA_SETTINGS_HREF}>Open the Lira setting</Link>

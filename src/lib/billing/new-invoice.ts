@@ -44,7 +44,7 @@ export function newInvoiceRoutes(f: NewInvoiceFacts): NewInvoiceRoute[] {
     routes.push({
       id: "deposit",
       title: "Deposit invoice",
-      when: "For an advance the client pays before the work. VAT is on it now.",
+      when: "For an advance the client pays before the work. Any VAT is charged on it now.",
       href: "/app/invoices/new-deposit",
     });
     if (f.depositPosted && f.opensReadyToBill) {

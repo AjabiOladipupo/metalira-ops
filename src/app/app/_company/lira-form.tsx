@@ -17,10 +17,13 @@ export function LiraForm({
   canSwitch,
   connected,
   usage,
+  supervisors,
 }: {
   enabled: boolean;
   canSwitch: boolean;
   connected: boolean;
+  /** Whether crew supervisors may ask too, while Lira is on. */
+  supervisors: boolean;
   /** This month's questions and tokens, for owner and admin. */
   usage: { questions: number; tokens: number } | null;
 }) {
@@ -39,7 +42,7 @@ export function LiraForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <LiraFacts />
+      <LiraFacts supervisors={supervisors} />
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-4">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
