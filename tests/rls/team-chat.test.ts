@@ -1326,6 +1326,24 @@ describe("signals", () => {
     expect(await seen("supervisor")).toBeLessThan(60);
     await back(11);
     expect(await told()).toEqual([]);
+    // Someone taken out is told all the same, so that their screen closes, and so is one who lost chat.
+    const alwaysTold = async (sql: string, params: unknown[]) => {
+      await db.query("delete from realtime.messages where topic like 'chat:%'");
+      await db.query(sql, params);
+      const { rows } = await db.query<{ topic: string }>(
+        "select topic from realtime.messages where topic like 'chat:%'",
+      );
+      return rows.map((r) => r.topic);
+    };
+    await db.query("delete from private.chat_people_here");
+    expect(
+      await alwaysTold("select private.chat_signal($1, $2, array[$3::uuid])", [org, chat, U.hr]),
+    ).toEqual([`chat:${U.hr}`]);
+    expect(
+      await alwaysTold("select private.chat_signal_people($1, array[$2::uuid])", [org, U.bola]),
+    ).toEqual([`chat:${U.bola}`]);
+    // Opening chat gives everything, last read or not.
+    expect((await list("supervisor"))[0]).toMatchObject({ last_body: "Are you there?" });
     // Nobody reads who was here.
     expect(await codeOf(as("owner", "select * from private.chat_people_here"))).toBe("42501");
   });

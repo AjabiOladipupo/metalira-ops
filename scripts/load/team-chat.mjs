@@ -675,8 +675,35 @@ async function jobs() {
     3,
   );
   await clock("daily: phone alerts' tidy", () => db.query("select private.phone_alert_tidy()"));
+  if (process.argv[3] !== "plans") return;
+  for (const [name, sql, params] of [
+    [
+      "published shifts of a company",
+      `select * from private.brief_shift_days($1, ${everyone}, ${morning} - 14, ${morning} + 14)`,
+      [BIG],
+    ],
+    [
+      "the brief's alerts, a round",
+      `select * from private.phone_alert_claim_briefs($1, 100, (${morning} + 7 + time '07:30') at time zone 'Africa/Lagos')`,
+      [KEY],
+    ],
+  ]) {
+    const seen = [];
+    const keep = (n) => seen.push(n.message);
+    await db.query("set auto_explain.log_min_duration = 20");
+    await db.query("set auto_explain.log_analyze = on");
+    await db.query("set auto_explain.log_nested_statements = on");
+    await db.query("set client_min_messages = log");
+    db.on("notice", keep);
+    await db.query(sql, params);
+    db.off("notice", keep);
+    await db.query("reset client_min_messages");
+    console.log(`plans: ${name}`);
+    for (const text of seen) console.log(text.slice(0, 5000), "\n-----");
+  }
 }
 
+/** `tidy [many]`: also a night with this many messages due, as after a job that didn't run for weeks. */
 async function tidy() {
   const old = async () =>
     (
@@ -688,6 +715,24 @@ async function tidy() {
   await clock("nightly: 12 months, an ordinary night", () => db.query("call private.chat_tidy()"));
   console.log("left:", await old());
   await clock("nightly: again, nothing to do", () => db.query("call private.chat_tidy()"));
+  const many = Number(process.argv[3] ?? 0);
+  if (!many) return;
+  await db.query("begin");
+  const { rows: always } = await db.query(
+    "select quote_ident(tgname) as g from pg_trigger where tgrelid = 'public.chat_messages'::regclass and tgenabled = 'A'",
+  );
+  await db.query("alter table public.chat_messages disable trigger user");
+  await db.query(
+    `update public.chat_messages set created_at = now() - interval '13 months' where id in (
+       select id from public.chat_messages order by created_at limit $1)`,
+    [many],
+  );
+  await db.query("alter table public.chat_messages enable trigger user");
+  for (const { g } of always)
+    await db.query(`alter table public.chat_messages enable always trigger ${g}`);
+  await db.query("commit");
+  await clock(`nightly: ${await old()} messages due`, () => db.query("call private.chat_tidy()"));
+  console.log("left:", await old());
 }
 
 const work = { seed, reads, busy, jobs, tidy }[process.argv[2]];
