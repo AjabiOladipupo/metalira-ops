@@ -16,6 +16,7 @@ import {
   planFingerprint,
   planRotations,
   rotationBadgesFor,
+  SKIP_TEXT,
   ROTATION_PRESETS,
   type PlanState,
   type RotationVersion,
@@ -182,6 +183,15 @@ describe("planRotations", () => {
     expect(plan!.shifts).toHaveLength(5);
     expect(plan!.shifts.every((s) => s.date < addDays(FROM, 7))).toBe(true);
     expect(plan!.skipped.map((s) => s.reason)).toEqual(Array(5).fill("no_clock_in"));
+  });
+
+  it("leaves the viewer's own shifts out with the reason, and plans everyone else's (12.8d)", () => {
+    const [plan] = planRotations(state({ ownWorkerIds: ["w1"] }));
+    expect(plan!.shifts).toEqual([]);
+    expect(plan!.skipped).toHaveLength(10);
+    expect(new Set(plan!.skipped.map((s) => s.reason))).toEqual(new Set(["own"]));
+    expect(SKIP_TEXT.own).toBe("your own shifts, so someone else adds them");
+    expect(planRotations(state({ ownWorkerIds: ["w2"] }))[0]!.shifts).toHaveLength(10);
   });
 
   it("skips approved leave, and never plans it", () => {

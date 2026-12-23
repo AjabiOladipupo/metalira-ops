@@ -7,7 +7,7 @@ order: 1
 roles: owner, super_admin, admin, ops_manager, hr, line_manager
 industries: all
 screens: /app/roster, /app/roster/publish, /app/roster/copy
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, see [Clients and contracts](/app/help/clients-and-contracts).
 
@@ -16,6 +16,8 @@ Shifts come from posts. A client site's posts come from an active contract; an o
 1. Open [Rota](/app/roster) and pick the site and the week.
 2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.
 3. Someone on leave shows **On leave** and isn't suggested.
+
+**Your own shifts at a client's site** are someone else's to change, also when you're sick: an admin, another operations manager or your line manager adds, moves or removes them. Copying a week and applying rotations leave yours out and say so. You can still publish a week you're on.
 
 To start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.
 
