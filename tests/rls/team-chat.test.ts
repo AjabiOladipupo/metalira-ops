@@ -1170,6 +1170,9 @@ describe("limits", () => {
       everyone_a_day: CHAT_LIMITS.everyoneADay,
       reactions_a_minute: CHAT_LIMITS.reactionsAMinute,
       reaction_signal_people: CHAT_LIMITS.reactionSignalPeople,
+      reactions_a_day: CHAT_LIMITS.reactionsADay,
+      signal_pause_seconds: CHAT_LIMITS.signalPauseSeconds,
+      file_bytes_opened_a_day: CHAT_LIMITS.fileBytesOpenedADay,
     });
   });
 

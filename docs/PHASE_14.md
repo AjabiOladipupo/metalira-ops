@@ -759,7 +759,7 @@ could read them. No screen, help page or notice may say or suggest otherwise.
   23 Dec 2026, as the coordinator passed it on: "Yes to both", this and who a worker can't block.) That link holds the person's logins, and is kept as long as the log: for the lawyer.
 
 **Files in a report** (14.4a). The report keeps the file as long as it is kept itself, whatever happens to the message: `private.chat_file_held` tells
-the hourly job to leave it. Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
+the hourly job to leave it (14.7: files of the messages around it go sooner, below). Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
 sender removed is still there for 7 days; reported later, the report says there was one. A message a handler removed reads "Removed by your company", so
 nobody thinks its writer took it back; it says nothing of a report. A quoted answer (14.4b) is copied as its own words only, in reports and downloads.
 
@@ -790,6 +790,41 @@ let go of what they hold.
 3. 7 days to report after leaving a group.
 4. The reporter isn't told what was decided, only that someone looked.
 5. Someone whose employment ended can't download their messages, because they can't sign in. A question for the lawyer.
+
+## 14.7 review fixes
+
+23 Dec 2026, on `slice/14-7-fixes`, migration `20270110100000_chat_review_fixes.sql`. The whole phase was reviewed for security: 1 High, 3 Medium, 4 Low.
+
+- **H1, live signals fill the shared database.** Each signal is a row of `realtime.messages`, kept 3 days: 408 bytes with
+  its indexes (100,000 measured on the local stack, 23 Dec 2026). Before, one login could cause in a day: about 1 million rows, 410 MB, with reactions; as
+  many by adding people one by one to a large group; and with ordinary messages alone (1,000 in groups of 100) 100,000 rows, 41 MB, more in a larger group.
+  Now one login causes at most 10,000 a day over all its chats and companies (4 MB), one company at most 15,000, the app's own group job among them, and everyone together 30,000: 12 MB
+  a day, 37 MB over the 3 days kept, and inside the free plan's 2 million Realtime messages a month even if somebody receives every one
+  (`private.chat_may_tell`, one line of SQL to raise: docs/OPERATIONS.md). Past that nothing is lost but speed: an open screen reads by itself every 2
+  minutes, the menu's number too. A reaction, an edit or a removal tells a chat at most once in 10 seconds a person; the last change shows at that same reading.
+  A person changes 300 reactions a day.
+- **M1, a block and small groups.** Two people with a block between them can't put each other in a group they make or run, with the words for anyone
+  they can't message, so it says nothing of the block. Groups they share, and the app's own, stay.
+- **M2, the brief's switch:** 20 changes an hour; a press that changes nothing isn't counted or logged.
+- **M3, files opened:** 300 MB a login a day, by the size of what is opened, small photos too. Files in a report aren't counted.
+- **L1, files in a report.** The reported message's file stays as long as the report. Those around it go 30 days after it is closed, or 90 days after it was
+  made if it stays open. What reports keep takes none of a company's 100 MB and has 100 MB of its own: past it, the files around go, the oldest reports' first,
+  never the reported one.
+- **L2, leavers.** An empty chat of two people who both left goes 12 months after its last message; blocks, and readings of the notice, once someone has left and used
+  no chat for 12 months.
+- **L3, the notice** says that a closing or held company's messages can be kept longer, and names super admins. It stays version 0.4: chat was off for
+  every company, so nobody had read it.
+- **L4, trials:** every company in its trial together keeps at most 100 MB of chat files.
+- **When 200 people are online** (the free plan's most), the next one's live channel is refused. Their open chat then reads every 15 seconds and
+  tries the channel again, up to every 30 seconds.
+
+The admin portal shows today's figures and warns at 80%, for everyone and for the busiest company.
+
+**A large group uses them fast:** one message to 1,000 people is 1,000 signals, so 15 such messages end a company's day. Raise the numbers with the plan before
+selling to a company that size.
+
+**Accepted:** three logins in two companies can use up everyone's 30,000 signals for a day: chat then shows new messages within 2 minutes instead of at once, for everyone, until midnight UTC. Phone alerts
+are unaffected.
 
 ## Risks
 

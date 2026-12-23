@@ -157,6 +157,8 @@ export async function openFiles(
   const { data, error } = await ctx.supabase.rpc("chat_files_open", {
     p_organisation_id: ctx.organisationId,
     p_file_ids: input.fileIds,
+    // What is opened is counted by its size (slice 14.7).
+    ...(input.small ? { p_small: true } : {}),
   });
   if (error) throw chatError(error, "open the files");
   return fileLinks(ctx, data, input.small);

@@ -486,10 +486,40 @@ day Supabase Pro is on (100 GB included when this was written; check its page), 
 select private.set_chat_file_limits(40000, 2000, 80000, 200);
 ```
 
+Two more numbers can follow: what every company in its trial keeps together (100 MB now) and what the reports of one company keep
+(100 MB now). Left out, they stay as they are.
+
 Keep the third under what the plan includes. It works at once, with no deploy.
 
 An hourly job (`/api/cron/chat-files`, "Chat files clean-up" on the System page) lets go of files nobody sent for 3 hours and deletes those of
 messages removed 7 days ago. If it stops, unfinished files pile up and new ones are refused; messages still work.
+
+## Team chat: what to watch on the free plan (slice 14.7)
+
+Read in Supabase's documentation on 23 Dec 2026; read it again before relying on a number.
+
+| What | Free | Pro | What uses it | What happens at the limit |
+|---|---|---|---|---|
+| Database size | 500 MB, then read-only: **the whole app stops saving** | see the page | Everything. Live signals stay 3 days (`realtime.messages`) | Raise the plan before it is near |
+| Realtime messages a month | 2 million | 5 million | One for each signal, and one for each open screen that receives it | Chat reads every 15 seconds instead |
+| People online at once | 200 | 500 | One connection for each open screen with Chat | The next person's chat reads every 15 seconds, and tries again |
+| Transfer a month | 5 GB, and 5 GB cached | see the page | Files opened (300 MB a login a day at most), pages, exports | See Supabase, Usage |
+
+Look at Supabase, Organization, Usage once a week while on the free plan. How many live signals went today, and from how many logins (nothing says to whom):
+
+```sql
+select count(distinct user_id) as logins, sum(sent) as signals, max(sent) as most_by_one
+from private.chat_signal_days where day = (now() at time zone 'UTC')::date;
+```
+
+The admin portal, System, "Chat files" shows the same, with a warning at 80% there and on the overview.
+
+Most a day now: 10,000 for one login, 15,000 for one company, 30,000 for everyone together (12 MB a day). Past that chat still works, and
+open screens read every 2 minutes. On Pro, one line raises them:
+
+```sql
+select private.set_chat_signal_limits(10000, 40000, 75000);
+```
 
 ## Follow-up: row-level security on older private tables
 

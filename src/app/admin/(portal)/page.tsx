@@ -22,11 +22,15 @@ import {
   type CustomerRow,
 } from "@/server/admin/customers";
 import { loadActivationFunnel } from "@/server/admin/activation";
-import { chatFilesNearlyFull, loadChatFilesHealth } from "@/server/admin/platform";
+import {
+  chatFilesNearlyFull,
+  chatSignalsNearlyOut,
+  loadChatFilesHealth,
+} from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
 import { ActivationFunnel } from "./_components/activation";
-import { ChatFilesAlert } from "./_components/chat-files-alert";
+import { ChatFilesAlert, ChatSignalsAlert } from "./_components/chat-files-alert";
 import { HealthBadge } from "./customers/_components/health-badge";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -254,6 +258,9 @@ async function OverviewInner() {
         description={`${s.total} customer ${s.total === 1 ? "company" : "companies"}. Counts only, no personal data.`}
       />
       {chatFiles && chatFilesNearlyFull(chatFiles) ? <ChatFilesAlert c={chatFiles} link /> : null}
+      {chatFiles && chatSignalsNearlyOut(chatFiles) ? (
+        <ChatSignalsAlert c={chatFiles} link />
+      ) : null}
       <div
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3"
         data-testid="admin-status-tiles"

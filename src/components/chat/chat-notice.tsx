@@ -58,17 +58,17 @@ const POINTS = [
   ...(SHOW_READ_MARKS
     ? ["When you read a message, the people in that chat can see that you have read it."]
     : []),
-  "Owners and HR can't open a chat they aren't in. They read a message only when someone who could read it reports it.",
+  "Owners, super admins and HR can't open a chat they aren't in. They read a message only when someone who could read it reports it.",
   "Some groups fill themselves from your team, place of work, department or project. Everyone in one sees your name.",
   "Phone alerts are off until you turn them on. They say who wrote, never the words. A manager can mark a message urgent, and it can ring outside your hours.",
-  "If you report a message, owners and HR see its words and file, what it said before any change, and your name. You choose whether to add the messages around it, with their files, which can be other people's. The person it is about isn't told. If the message is removed, they see that your company removed it.",
+  "If you report a message, owners, super admins and HR see its words and file, what it said before any change, and your name. You choose whether to add the messages around it, with their files, which can be other people's. The person it is about isn't told. If the message is removed, they see that your company removed it.",
   "If you are taken out of a group, or chat is turned off, you can report someone who wrote there for 7 days. You choose whether to add what others wrote.",
   "Messages are encrypted on their way and where they are stored, but not end to end: Metalira Ops stores them and could read them.",
   "You can edit a message for 15 minutes and remove it at any time. The words before are kept with it, and are read only in a report.",
-  "Messages are deleted after 12 months. A report is deleted 12 months after it is closed.",
+  "Messages are deleted after 12 months. A report is deleted 12 months after it is closed. If your company closes its account or is on hold, they can be kept longer.",
   "You can send photos, documents and voice notes. A voice note is a recording of your voice. Everyone in the chat can play, open and save what you send, and a copy they saved stays with them.",
   "Photos are sent without where they were taken. Nobody turns a voice note into text, and files aren't scanned for viruses.",
-  "When you remove a message, nobody can open its file any more. It is kept for 7 days in case it is reported, then deleted. A reported file is kept as long as its report.",
+  "When you remove a message, nobody can open its file any more. It is kept for 7 days in case it is reported, then deleted. A reported file is kept as long as its report; files added with it from the messages around it go sooner.",
   "Don't send a BVN, NIN, bank account number, PIN or password.",
 ];
 
