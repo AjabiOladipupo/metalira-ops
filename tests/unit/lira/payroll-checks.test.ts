@@ -357,6 +357,8 @@ interface CompanyOptions {
   ruleSets?: RuleSetRow[];
   /** Workers the run leaves out: paid outside Metalira (slice 12.4). */
   leftOut?: number[];
+  /** Workers the last posted run left out. */
+  leftOutBefore?: number[];
 }
 
 const leftOutRow = (n: number) => ({
@@ -435,12 +437,13 @@ function company(opts: CompanyOptions = {}) {
           ? { data: rawInputs(PERIOD.start, thisRun) }
           : { data: rawInputs("2026-10-20", lastRun) },
       payroll_left_out: (args) => {
+        const now = args.p_run_id === RUN;
         expect(args).toEqual({
           p_organisation_id: ORG,
-          p_period_start: PERIOD.start,
-          p_run_id: RUN,
+          p_period_start: now ? PERIOD.start : "2026-10-20",
+          p_run_id: now ? RUN : PREV,
         });
-        return { data: (opts.leftOut ?? []).map(leftOutRow) };
+        return { data: ((now ? opts.leftOut : opts.leftOutBefore) ?? []).map(leftOutRow) };
       },
       lira_run_sign_in_counts: (args) => {
         expect(args).toEqual({ p_organisation_id: ORG, p_run_id: RUN });
@@ -812,6 +815,26 @@ describe("loadRunVariance", () => {
     expectNothingPersonal(r);
   });
 
+  it("lists who is paid here again apart, never as having joined (12.8c)", async () => {
+    // Worker 4 was left out last time; worker 3 is new.
+    const { client } = company({ leftOutBefore: [4] });
+    const r = await loadRunVariance(client, ORG, undefined, { seePay: true });
+    expect(r.headcount).toEqual({
+      before: 3,
+      after: 4,
+      joined: 1,
+      left: 1,
+      inBoth: 2,
+      paidHereAgain: 1,
+    });
+    expect(r.people?.joined.people).toEqual([{ ...CHIDI, netPayKobo: 9_000_000n }]);
+    expect(r.people?.paidHereAgain).toEqual({
+      people: [{ ...DAYO, netPayKobo: 9_000_000n }],
+      more: 0,
+    });
+    expectNothingPersonal(r);
+  });
+
   it("adds each joiner's and leaver's net pay for a reader who sees pay", async () => {
     const { client } = company();
     const r = await loadRunVariance(client, ORG, undefined, { seePay: true });
@@ -1135,7 +1158,10 @@ function worstCompany() {
           ? { data: rawInputs(PERIOD.start, thisRun) }
           : { data: rawInputs("2026-10-20", thisRun.slice(0, 60)) },
       // Half of the 30 no longer paid left; the other half are paid outside Metalira now.
-      payroll_left_out: () => ({ data: ids.slice(0, 15).map(leftOutRow) }),
+      // Of the 30 new ones, half were paid outside before.
+      payroll_left_out: (args) => ({
+        data: (args.p_run_id === RUN ? ids.slice(0, 15) : ids.slice(60, 75)).map(leftOutRow),
+      }),
       lira_run_sign_in_counts: () => ({ data: { workers: 60, never_signed_in: 59 } }),
       lira_run_never_signed_in: (args) => ({
         data: {

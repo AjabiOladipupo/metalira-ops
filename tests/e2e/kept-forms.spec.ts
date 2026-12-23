@@ -42,7 +42,7 @@ test("a refused contract keeps its sites, type and billing as chosen", async ({ 
   const form = page.getByRole("form", { name: "Add contract" });
   const yard = form.getByRole("checkbox", { name: "Tin Can Yard" });
   const warehouse = form.getByRole("checkbox", { name: "Apapa Warehouse 3" });
-  const often = form.getByLabel("Billing frequency");
+  const often = form.getByLabel("Invoice", { exact: true });
   await warehouse.check();
   await yard.uncheck();
   const chosen = await often.locator("option").last().getAttribute("value");
