@@ -255,6 +255,16 @@ describe("across companies", () => {
     expect(await claim("10:00")).toEqual(["ann"]);
   });
 
+  it("the company where fewest were told today comes first, in the next call too", async () => {
+    for (const name of ["ann", "ben", "cee"]) await turnOn(name, big);
+    await turnOn("sue", small);
+    const order: string[] = [];
+    // One at a time: after its first, the big company waits for the small one's.
+    for (let i = 0; i < 4; i += 1) order.push(...(await claim("10:00", 1)));
+    expect(order.slice(0, 2)).toContain("sue");
+    expect(order).toHaveLength(4);
+  });
+
   it("two runs at the same moment tell nobody twice", async () => {
     for (const name of ["ann", "ben", "cee"]) await turnOn(name, big);
     const other = await pgClient();

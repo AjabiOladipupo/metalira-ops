@@ -66,6 +66,8 @@ Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device*
 
 Press the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.
 
+Urgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.
+
 ## Change or remove a message
 
 Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days.

@@ -34,10 +34,15 @@ export function PhoneAlerts({
   me,
   publicKey,
   initial,
+  chat,
+  brief,
 }: {
   app: AlertApp;
   me: AlertsMe;
   publicKey: string;
+  /** What they have now to be told about; with neither, alerts can only be turned off. */
+  chat: boolean;
+  brief: boolean;
   initial: AlertsState;
 }) {
   const { organisationId, userId } = me;
@@ -98,7 +103,7 @@ export function PhoneAlerts({
             Turn off
           </Button>
         </div>
-      ) : stands === "none" ? (
+      ) : !chat && !brief ? null : stands === "none" ? (
         <Button
           className="h-12 w-full text-base sm:w-fit sm:px-6"
           disabled={busy}
@@ -141,8 +146,17 @@ export function PhoneAlerts({
         />
       ) : null}
       <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg-muted">
-        <li>An alert says who wrote, never what they wrote.</li>
-        <li>You get 1 alert for a chat until you read it.</li>
+        {chat ? (
+          <>
+            <li>An alert says who wrote, never what they wrote.</li>
+            <li>You get 1 alert for a chat until you read it.</li>
+          </>
+        ) : (
+          <li>
+            If you get Chat later, its alerts come here too, on every device with alerts on. They
+            show who wrote unless you untick Show who wrote.
+          </li>
+        )}
         {state.manager ? null : (
           <li>
             {
@@ -150,10 +164,12 @@ export function PhoneAlerts({
             }
           </li>
         )}
-        <li>
-          A manager can mark a message Urgent. That can ring at any time, at most 3 times a day
-          outside your hours.
-        </li>
+        {chat ? (
+          <li>
+            A manager can mark a message Urgent. That can ring at any time, at most 3 times a day
+            outside your hours. It is not an emergency alarm.
+          </li>
+        ) : null}
         <li>
           {state.manager
             ? "Signing out signs you out everywhere, and turns alerts off on all your devices."

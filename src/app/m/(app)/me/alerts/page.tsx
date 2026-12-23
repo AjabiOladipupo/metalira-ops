@@ -25,14 +25,14 @@ async function Alerts() {
   const { organisationId, userId } = page.ctx;
   return (
     <>
-      <p className="m-0 text-[15px] text-fg-muted">
-        Know when {page.about} while the app is closed.
-      </p>
+      <p className="m-0 text-[15px] text-fg-muted">{page.about}</p>
       <PhoneAlerts
         app="m"
         me={{ organisationId, userId }}
         publicKey={page.key.publicKey}
         initial={alerts}
+        chat={page.chat}
+        brief={page.brief}
       />
     </>
   );

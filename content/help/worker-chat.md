@@ -41,7 +41,7 @@ You can also write. Your message says **Waiting for network** and is saved on yo
 Open [Me](/m/me), then **Phone alerts**, and turn them on. Your phone then tells you when someone writes, with the app closed. If you get a morning brief it tells you once a day that it is ready; you can untick that.
 
 - An alert says who wrote, never what they wrote. You can hide the name too.
-- Alerts come around your shifts and while you are clocked in. A message your manager marks **Urgent** can come at any time, at most 3 times a day outside your hours.
+- Alerts come around your shifts and while you are clocked in. A message your manager marks **Urgent** can come at any time, at most 3 times a day outside your hours. It is not an emergency alarm: if someone's safety depends on it, phone.
 - On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.
 
 ## Do you share the phone?

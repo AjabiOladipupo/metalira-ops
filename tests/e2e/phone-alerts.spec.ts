@@ -305,6 +305,18 @@ test("a manager is told once that their morning brief is ready, and reading it c
   await expect(seen(page, "brief-headline")).toBeVisible(NAV);
   await expect(seen(page, "brief-alerts-link")).toBeVisible(NAV);
   await expect.poll(() => shown(page, "/app/"), NAV).toEqual([]);
+
+  // With the brief off too there is nothing to tell them, and the device can still be turned off.
+  const later = await pgClient();
+  await later.query("update public.organisations set brief_mode = 'off' where id = $1", [
+    owner.orgId,
+  ]);
+  await later.end();
+  await page.goto("/app/settings/account");
+  await expect(page.getByText("There is nothing to tell you about now").first()).toBeVisible(NAV);
+  await seen(page, "phone-alerts").getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect(seen(page, "alerts-on")).toHaveCount(0, NAV);
+  await expect(seen(page, "alerts-turn-on")).toHaveCount(0);
   await push.stop();
 });
 
