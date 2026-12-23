@@ -3,8 +3,14 @@ import "fake-indexeddb/auto";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-const chats = vi.hoisted(() => ({ drop: (): Promise<void> => Promise.resolve() }));
-vi.mock("@/lib/offline/chat-store", () => ({ dropChatCopies: () => chats.drop() }));
+const chats = vi.hoisted(() => ({
+  drop: (): Promise<void> => Promise.resolve(),
+  dropFiles: vi.fn((): Promise<void> => Promise.resolve()),
+}));
+vi.mock("@/lib/offline/chat-store", () => ({
+  dropChatCopies: () => chats.drop(),
+  dropWaitingFiles: () => chats.dropFiles(),
+}));
 
 import { deleteQueueDb, queueDb } from "@/lib/offline/db";
 import { enqueue } from "@/lib/offline/queue";
@@ -25,5 +31,19 @@ it.each([
   const begun = Date.now();
   const item = await enqueue(db, { kind: "test_ping", payload: { note: "a" } });
   expect(Date.now() - begun).toBeLessThan(4_000);
+  expect(await db.punchQueue.get(item.client_event_id)).toBeDefined();
+});
+
+it("still no room: photos waiting to be sent go too, and only then", async () => {
+  chats.drop = () => Promise.resolve();
+  const db = queueDb(owner);
+  const full = () => new DOMException("full", "QuotaExceededError");
+  const save = vi.spyOn(db, "transaction");
+  save.mockRejectedValueOnce(full());
+  await enqueue(db, { kind: "test_ping", payload: { note: "b" } });
+  expect(chats.dropFiles).not.toHaveBeenCalled();
+  save.mockRejectedValueOnce(full()).mockRejectedValueOnce(full());
+  const item = await enqueue(db, { kind: "test_ping", payload: { note: "c" } });
+  expect(chats.dropFiles).toHaveBeenCalledOnce();
   expect(await db.punchQueue.get(item.client_event_id)).toBeDefined();
 });

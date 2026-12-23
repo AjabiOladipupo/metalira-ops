@@ -31,6 +31,34 @@ const jobSchema = z.object({
   unfinished_7: count,
 });
 
+const chatFilesSchema = z.object({
+  files: count,
+  bytes: count,
+  removed_bytes: count,
+  most_bytes: count,
+  company_most_bytes: count,
+  trial_most_bytes: count,
+  going: count,
+  all_bytes: count,
+  all_stop_bytes: count,
+  companies_near: count,
+});
+export type ChatFilesHealth = z.output<typeof chatFilesSchema>;
+
+/** 80% of either: time to raise the limits, or to ask why (docs/OPERATIONS.md "Chat files"). */
+export const chatFilesNearlyFull = (c: ChatFilesHealth) =>
+  c.bytes >= c.most_bytes * 0.8 || c.all_bytes >= c.all_stop_bytes * 0.8;
+
+/** Slice 14.4a: for the overview's alert. Null when it can't be read, and the page goes on without. */
+export async function loadChatFilesHealth(): Promise<ChatFilesHealth | null> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("platform_admin_chat_files");
+  const read = error ? null : chatFilesSchema.safeParse(data);
+  if (read?.success) return read.data;
+  console.error("admin.chat_files_read_failed:", error?.code ?? "shape");
+  return null;
+}
+
 const healthSchema = z.object({
   today: z.string(),
   now: ts,
@@ -82,6 +110,8 @@ const healthSchema = z.object({
       }),
     ),
   }),
+  /** Slice 14.4a. Missing between a deploy and its migration. */
+  chat_files: chatFilesSchema.optional(),
   maintenance: z.object({
     active: z.boolean(),
     message: z.string().nullable(),

@@ -51,6 +51,7 @@ export function BriefView({
   mine,
   brief,
   home,
+  alertsHref,
   onSwitch,
   onSeen,
 }: {
@@ -59,6 +60,8 @@ export function BriefView({
   mine: { userId: string; organisationId: string; name: string | null; state: BriefState } | null;
   brief: Brief | null;
   home: "/app" | "/m";
+  /** Where they set phone alerts (slice ML.2); null while there are none to set. */
+  alertsHref: string | null;
   onSwitch: (input: { on: boolean }) => Promise<BriefActionResult>;
   onSeen: OnBriefSeen;
 }) {
@@ -150,6 +153,14 @@ export function BriefView({
       </FromLira>
       <div className="flex flex-col gap-3 pl-14">
         <p className="m-0 text-sm text-fg-muted">{BRIEF_NOTE}</p>
+        {alertsHref && !state.stopped ? (
+          <p className="m-0 text-[15px]">
+            <Link href={alertsHref} data-testid="brief-alerts-link">
+              Phone alerts
+            </Link>{" "}
+            can tell you when it is ready.
+          </p>
+        ) : null}
         <BriefSwitch key={String(state.stopped)} stopped={state.stopped} action={onSwitch} />
       </div>
     </div>

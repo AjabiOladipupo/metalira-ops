@@ -3,6 +3,7 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { inAppWords } from "@/lib/db-words";
 import { isoWeekday } from "@/lib/headcount";
 import { hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
@@ -75,7 +76,7 @@ export const copyLastWeekSchema = z.object({
     .refine((v) => isoWeekday(v) === 1, "A rota week starts on a Monday"),
 });
 
-/** The database's own 42501 lines that say whose roster a site is (slice HO.2). */
+/** The database's own 42501 lines that say whose rota a site is (slice HO.2), in the app's words. */
 const SCOPE_REFUSALS = new Set([
   "You can change only your team's office rotas. Ask HR.",
   "HR changes office rotas only. Ask ops about a client's site.",
@@ -89,9 +90,10 @@ export function fromRosterDbError(error: PostgrestError): never {
   if (error.code === "42501") {
     // Slice HO.2: the database says which roster is whose ("HR changes office rosters only. Ask
     // ops about a client's site."); other refusals keep the general line.
+    const said = inAppWords(error.message);
     throw new MutationError(
       "forbidden",
-      SCOPE_REFUSALS.has(error.message) ? error.message : "Your role can't change rosters.",
+      SCOPE_REFUSALS.has(said) ? said : "Your role can't change rotas.",
     );
   }
   if (error.code === "P0002") {
@@ -100,7 +102,7 @@ export function fromRosterDbError(error: PostgrestError): never {
   if (error.code === "40P01" || error.code === "40001") {
     throw new MutationError(
       "invalid",
-      "Someone else changed this roster at the same time. Try again.",
+      "Someone else changed this rota at the same time. Try again.",
     );
   }
   if (error.code === "23P01") {
@@ -231,7 +233,7 @@ export function toCopyWeekResult(value: unknown, weekStart: string): CopyWeekRes
         workerId: String(s.worker_id ?? ""),
         workerName: String(s.worker_name ?? ""),
         code: String(s.code ?? ""),
-        reason: String(s.reason ?? ""),
+        reason: inAppWords(String(s.reason ?? "")),
       };
     }),
   };

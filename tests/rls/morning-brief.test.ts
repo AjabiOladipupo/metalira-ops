@@ -5,7 +5,8 @@
  * - A person reads and changes only their own, in the company they name.
  * - Working days: published shifts by the day they start (a night shift too), days off after one,
  *   leave, holidays, usual days, and people who don't clock in.
- * - morning_briefs_ready: once a person, never someone who stopped or saw theirs; secret key only.
+ * - private.briefs_ready_on (ML.2): whose brief is ready on a day, never someone who stopped or saw
+ *   theirs; for the app's own functions only. When each is told is brief-alerts.test.ts.
  */
 import { randomUUID } from "node:crypto";
 
@@ -183,11 +184,10 @@ const seen = async (name: string, on: string, company = org) =>
       on,
     ])
   )[0]!.ok;
-const readyBetween = async (from: string, to: string) => {
-  const { rows } = await db.query<{ user_id: string; brief_on: string; is_manager: boolean }>(
-    `select user_id::text, brief_on::text, is_manager
-     from private.morning_briefs_ready($1, $2) where organisation_id = $3`,
-    [from, to, org],
+const readyOn = async (day: string) => {
+  const { rows } = await db.query<{ user_id: string }>(
+    "select user_id::text from private.briefs_ready_on($1, $2)",
+    [org, day],
   );
   return rows.map((r) => Object.keys(U).find((k) => U[k] === r.user_id)).sort();
 };
@@ -332,10 +332,10 @@ describe("the company's switch", () => {
       "select private.brief_state_at($1, $2, now()) as s",
       [org, U.hr],
     );
-    const { rows: ready } = await db.query(
-      "select 1 from private.morning_briefs_ready($1, $2) where organisation_id = $3",
-      [`${mon}T05:00:00Z`, `${mon}T07:00:00Z`, org],
-    );
+    const { rows: ready } = await db.query("select 1 from private.briefs_ready_on($1, $2)", [
+      org,
+      mon,
+    ]);
     await db.query("rollback");
     expect(rows[0]!.s).toEqual({ state: "held" });
     expect(ready).toEqual([]);
@@ -592,24 +592,17 @@ describe("leave_request_list", () => {
   });
 });
 
-describe("whose brief became ready", () => {
-  const [before, after] = [
-    (day: string) => `${day}T05:59:00Z`,
-    (day: string) => `${day}T06:00:00Z`,
-  ];
-
-  it("names each person once, on their working days, at the company's time", async () => {
+describe("whose brief is ready on a day", () => {
+  it("names each person once, on their working days", async () => {
     const sat = addDays(mon, 5);
-    const names = await readyBetween(before(mon), after(mon));
+    const names = await readyOn(mon);
     expect(names).toEqual(expect.arrayContaining(["owner", "superadmin", "hr", "two", "office"]));
     for (const not of ["weekend", "leaver", "soon", "stranger", "away"]) {
       expect(names, not).not.toContain(not);
     }
-    expect(await readyBetween(after(mon), `${mon}T12:00:00Z`)).toEqual([]);
-    expect(await readyBetween(before(sat), after(sat))).toContain("weekend");
-    expect(await readyBetween(before(sat), after(sat))).not.toContain("office");
-    // Asked again from where the last ask ended, across a midnight: nobody is missed.
-    expect(await readyBetween(`${mon}T20:00:00Z`, after(addDays(mon, 1)))).toContain("hr");
+    expect(await readyOn(sat)).toContain("weekend");
+    expect(await readyOn(sat)).not.toContain("office");
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it("leaves out who stopped theirs or has seen it, and everyone when it is off", async () => {
@@ -618,14 +611,14 @@ describe("whose brief became ready", () => {
       `insert into private.morning_brief_people (organisation_id, user_id, seen_on) values ($1, $2, $3)`,
       [org, U.superadmin, mon],
     );
-    const names = await readyBetween(before(mon), after(mon));
+    const names = await readyOn(mon);
     expect(names).toContain("owner");
     expect(names).not.toContain("hr");
     expect(names).not.toContain("superadmin");
     await mode("managers");
-    expect(await readyBetween(before(mon), after(mon))).not.toContain("office");
+    expect(await readyOn(mon)).not.toContain("office");
     await mode("off");
-    expect(await readyBetween(before(mon), after(mon))).toEqual([]);
+    expect(await readyOn(mon)).toEqual([]);
   });
 
   it("answers quickly for a company of 1,000", async () => {
@@ -644,10 +637,7 @@ describe("whose brief became ready", () => {
       );
       await db.query("analyze public.workers");
       const from = Date.now();
-      const { rows } = await db.query(
-        "select 1 from private.morning_briefs_ready($1, $2) where organisation_id = $3",
-        [before(mon), after(mon), org],
-      );
+      const { rows } = await db.query("select 1 from private.briefs_ready_on($1, $2)", [org, mon]);
       expect(rows.length).toBeGreaterThan(1000);
       expect(Date.now() - from).toBeLessThan(3_000);
       const one = Date.now();
@@ -658,14 +648,14 @@ describe("whose brief became ready", () => {
     }
   });
 
-  it("is the secret key's only, a day at most", async () => {
-    const sql = "select * from public.morning_briefs_ready($1, $2)";
-    expect(await codeOf(as("owner", sql, [before(mon), after(mon)]))).toBe("42501");
-    await db.query("begin");
-    await db.query("set local role service_role");
-    expect(await codeOf(db.query(sql, [before(mon), after(mon)]))).toBe("none");
-    expect(await codeOf(db.query(sql, [before(mon), after(addDays(mon, 2))]))).toBe("22023");
-    await db.query("rollback");
+  it("is nobody's to ask: not a signed-in person's, nor the secret key's", async () => {
+    const { rows } = await db.query(
+      `select r from unnest(array['anon', 'authenticated', 'service_role']) r
+       where has_function_privilege(r, 'private.briefs_ready_on(uuid, date, uuid[])', 'execute')`,
+    );
+    expect(rows).toEqual([]);
+    const left = await db.query("select 1 from pg_proc where proname = 'morning_briefs_ready'");
+    expect(left.rows).toEqual([]);
   });
 });
 

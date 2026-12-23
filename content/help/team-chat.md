@@ -41,6 +41,18 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - If a message says **Not sent**, press **Try again** or **Delete**.
 - The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.
 
+## Photos, files and voice notes
+
+1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.
+2. Look at what you chose, write some words if you want, and send.
+3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.
+
+- A file can be up to 10 MB. Photos are made smaller by themselves and lose where they were taken.
+- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.
+- Files aren't scanned for viruses. Download only what you expected.
+- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.
+- Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
+
 ## Phone alerts
 
 Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.
@@ -54,9 +66,11 @@ Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device*
 
 Press the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.
 
+Urgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.
+
 ## Change or remove a message
 
-Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed.
+Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days.
 
 ## Who sees what
 

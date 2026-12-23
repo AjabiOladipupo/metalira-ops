@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { BriefSkeleton, BriefView } from "@/components/brief/brief-view";
 import { PageHeader } from "@/components/page-header";
+import { managerPageAlerts } from "@/server/alerts/page";
 import { markBriefSeenAction, setMyBriefAction } from "@/server/brief/actions";
 import { managerPageBrief, managerPageBriefText } from "@/server/brief/page";
 import { getActiveCompany } from "@/server/identity/company-data";
@@ -20,6 +21,7 @@ async function MyBrief() {
       mine={mine}
       brief={on ? await managerPageBriefText() : null}
       home="/app"
+      alertsHref={(await managerPageAlerts()) ? "/app/settings/account#phone-alerts" : null}
       onSwitch={setMyBriefAction}
       onSeen={markBriefSeenAction}
     />

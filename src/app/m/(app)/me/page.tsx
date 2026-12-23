@@ -14,8 +14,7 @@ import { maskAccount } from "@/lib/mask";
 import { workerMessages } from "@/lib/messages/worker";
 import { myProfileSections, type ProfileSection } from "@/lib/worker-profile";
 import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
-import { alertKey } from "@/server/alerts/keys";
-import { workerPageChat } from "@/server/chat/page";
+import { workerPageAlerts } from "@/server/alerts/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
@@ -420,9 +419,9 @@ async function MeBriefLink() {
   );
 }
 
-/** Me -> Phone alerts (slice 14.5), while the server can send any and there is chat to tell about. */
+/** Me -> Phone alerts (slices 14.5 and ML.2), while there is something to be told about. */
 async function MeAlertsLink() {
-  if (!alertKey() || !(await workerPageChat())?.state.canRead) return null;
+  if (!(await workerPageAlerts())) return null;
   return (
     <Link
       href="/m/me/alerts"
@@ -431,7 +430,7 @@ async function MeAlertsLink() {
     >
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">Phone alerts</span>
-        <span className="text-sm text-fg-muted">Know when someone writes to you</span>
+        <span className="text-sm text-fg-muted">Know when the app has something for you</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

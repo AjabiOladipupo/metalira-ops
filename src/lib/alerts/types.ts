@@ -10,6 +10,10 @@ export interface AlertsState {
   from: string;
   to: string;
   days: number[];
+  /** Tells them when their morning brief is ready (slice ML.2). */
+  brief: boolean;
+  /** They have one at all: the company has it on and they haven't stopped it. */
+  hasBrief: boolean;
 }
 
 export type AlertsReply<T> = { ok: true; data: T } | { ok: false; message: string };
