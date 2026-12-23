@@ -2,7 +2,18 @@ import type { Metadata } from "next";
 
 import { ClockInPhone } from "@/components/marketing/clock-in-phone";
 import { MarketingEffects } from "@/components/marketing/effects";
-import { HeroStage } from "@/components/marketing/hero-stage";
+import { FrameSidebar, FrameTopBar } from "@/components/marketing/landing/app-frame";
+import { NigeriaMap } from "@/components/marketing/landing/nigeria-map";
+import { ProductTabs, type ProductTab } from "@/components/marketing/landing/product-tabs";
+import {
+  AttendanceScreen,
+  HomeScreen,
+  InvoicesScreen,
+  PayrollScreen,
+  ProfitScreen,
+  RotaScreen,
+  TimesheetsScreen,
+} from "@/components/marketing/landing/screens";
 import { LIRA } from "@/components/marketing/lira";
 import { LiraStaticCards } from "@/components/marketing/lira-demo";
 import { LiraShowcase } from "@/components/marketing/lira-showcase";
@@ -23,6 +34,17 @@ export const metadata: Metadata = {
     "A workforce and business operations platform for Nigerian organisations. Staff records, attendance, leave and payroll in one record, with contracts, invoices, payments and margins if you bill clients.",
   alternates: { canonical: "/" },
 };
+
+/** The product picture's tabs, and the item of the app's menu each one lights. */
+const SCREENS: readonly ProductTab[] = [
+  { id: "home", label: "Home", section: "home" },
+  { id: "rota", label: "Rota", section: "rota" },
+  { id: "clock-in", label: "Clock-in", section: "rota" },
+  { id: "timesheets", label: "Timesheets", section: "rota" },
+  { id: "payroll", label: "Payroll", section: "pay" },
+  { id: "invoices", label: "Invoices", section: "billing" },
+  { id: "profit", label: "Profit by site", section: "money" },
+];
 
 const WORKFORCE = [
   "Staff records with departments, line managers and certificates",
@@ -183,40 +205,55 @@ const FAQ = [
 export default function LandingPage() {
   return (
     <>
-      <section aria-labelledby="hero-title" data-glow className="relative isolate overflow-x-clip">
-        <div aria-hidden="true" className="dot-field absolute inset-0 -z-10" />
-        <div aria-hidden="true" className="cursor-glow -z-10">
-          <div className="dot-field absolute inset-0" />
-        </div>
-        <Container className="grid items-center gap-10 pt-10 pb-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)] lg:gap-12 lg:pt-16 lg:pb-20">
-          <div className="flex flex-col gap-5 lg:gap-[22px]">
-            <span className="type-label text-fg-muted">
-              Workforce and business operations for any organisation
-            </span>
-            <h1 id="hero-title" className="m-0 type-mkt-h2 sm:type-mkt-h1 lg:type-display">
-              Your people, pay and business in one place.
+      <section aria-labelledby="hero-title" className="relative isolate overflow-x-clip">
+        <Container className="relative pt-10 pb-24 sm:pt-16 lg:pt-20 lg:pb-16">
+          <div className="hero-map" aria-hidden="true">
+            <NigeriaMap />
+          </div>
+          <div className="relative flex max-w-[640px] flex-col gap-6">
+            <h1 id="hero-title" className="m-0 type-hero">
+              Your people, pay and business <span className="text-signal">in one place.</span>
             </h1>
-            <p className="m-0 max-w-[560px] text-[17px] leading-normal text-fg-muted sm:type-lead">
-              Staff records, attendance, leave and payroll for Nigerian organisations. If you bill
-              clients, add contracts, invoices and payments, and see what each site earns after pay.
+            <p className="m-0 max-w-[540px] text-[17px] leading-[1.55] text-pretty text-fg-muted sm:text-[19px]">
+              Workforce and business operations for any organisation in Nigeria: staff records,
+              attendance, leave and payroll, with contracts and invoices if you bill clients.
             </p>
-            <div data-sticky-start-hide className="flex flex-wrap gap-3">
-              <CtaLink href="/sign-up" className="shadow-soft">
+            <div data-sticky-start-hide className="flex flex-wrap gap-2 pt-1 sm:gap-3">
+              <CtaLink href="/sign-up" className="max-sm:px-4">
                 Set up your organisation
               </CtaLink>
-              <CtaLink href="#how-it-works" variant="outline">
+              <CtaLink href="#how-it-works" variant="outline" className="max-sm:px-4">
                 How it works
               </CtaLink>
             </div>
-            <p className="m-0 text-sm text-fg-muted">
+            <p className="m-0 max-w-[150px] text-sm text-fg-muted sm:max-w-none">
               Free during the pilot. Import your staff from a spreadsheet.
             </p>
           </div>
-          <HeroStage />
         </Container>
+        <div id="product" className="mx-auto w-full max-w-[1200px] scroll-mt-28 pb-16 sm:px-4 lg:px-6 lg:pb-28">
+          <ProductTabs
+            label="Screens of Metalira Ops"
+            tabs={SCREENS}
+            sidebar={<FrameSidebar />}
+            topBar={<FrameTopBar />}
+            screens={[
+              <HomeScreen key="home" />,
+              <RotaScreen key="rota" />,
+              <AttendanceScreen key="clock-in" />,
+              <TimesheetsScreen key="timesheets" />,
+              <PayrollScreen key="payroll" />,
+              <InvoicesScreen key="invoices" />,
+              <ProfitScreen key="profit" />,
+            ]}
+          />
+          <p className="m-0 mt-5 px-4 text-[13px] text-fg-muted sm:px-0 lg:text-right">
+            The app as it is today, with a made-up company in it.
+          </p>
+        </div>
       </section>
 
-      <Section id="product" tone="surface" aria-labelledby="product-title">
+      <Section id="what" tone="surface" aria-labelledby="product-title">
         <SectionHeading
           id="product-title"
           eyebrow="Product"

@@ -267,3 +267,197 @@
     transition: none;
   }
 }
+
+/* ======================================================== the landing (LP.4)
+   One dot grid: the page's faint dots, the country drawn in them, the brand mark. Signal is used
+   for part of a heading, the active tab, the product frame's edge and one accent a picture
+   (docs/DESIGN_SYSTEM.md "Marketing pages"). Black, white and grey otherwise. */
+
+.mkt {
+  --tint: color-mix(in oklab, var(--signal) 9%, var(--bg));
+}
+
+/* Headings of the landing: medium weight, tight, in two tones. */
+.type-hero {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 10.4vw, 72px);
+  line-height: 1.02;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.type-section {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.6vw, 46px);
+  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* Beside the headline from lg; on smaller screens, small, beside the pilot line. */
+.hero-map {
+  position: absolute;
+  z-index: -1;
+  top: 44px;
+  right: -36px;
+  width: 560px;
+}
+@media (width < 64rem) {
+  .hero-map {
+    top: auto;
+    right: 16px;
+    bottom: 20px;
+    width: clamp(168px, 47vw, 240px);
+  }
+  .hero-map :is(.map-label, .map-field) {
+    display: none;
+  }
+  .hero-map .map-dot {
+    r: 10px;
+  }
+  .hero-map .map-ring {
+    r: 22px;
+  }
+}
+
+/* Nigeria in dots, with the clock-ins that light up in turn. */
+.nigeria-map {
+  display: block;
+  overflow: visible;
+  color: var(--fg);
+}
+.map-field {
+  opacity: 0.26;
+}
+.map-dot {
+  fill: var(--signal);
+  stroke: var(--bg);
+  stroke-width: 2.5;
+}
+.map-ring {
+  fill: var(--signal);
+  opacity: 0.18;
+}
+.map-label rect {
+  fill: var(--bg);
+  stroke: var(--bg);
+  stroke-width: 4;
+}
+.map-label text {
+  fill: var(--fg);
+  font:
+    600 11.5px var(--font-sans);
+}
+.map-label tspan {
+  fill: var(--fg-muted);
+  font-weight: 400;
+}
+
+/* Without motion every pin is lit and three carry their label, clear of each other. */
+.map-pin:nth-of-type(n + 5) .map-label {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-ring {
+    animation: map-ring 12s ease-out infinite both;
+    animation-delay: calc(var(--i) * 2s);
+  }
+  .map-pin .map-label,
+  .map-pin:nth-of-type(n + 5) .map-label {
+    animation: map-label 12s ease infinite both;
+    animation-delay: calc(var(--i) * 2s);
+  }
+}
+
+@keyframes map-ring {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.35);
+  }
+  12% {
+    opacity: 0.16;
+    transform: scale(1);
+  }
+  36%,
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes map-label {
+  0% {
+    opacity: 0;
+  }
+  3%,
+  30% {
+    opacity: 1;
+  }
+  35%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The big product picture: the real app, straight and legible, in one purple edge. */
+.product-frame {
+  display: flex;
+  height: 640px;
+  overflow: hidden;
+  border: 1.5px solid var(--signal);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 7px color-mix(in oklab, var(--signal) 10%, var(--bg)),
+    0 40px 80px -48px rgb(0 0 0 / 0.35);
+}
+@media (width >= 64rem) {
+  .product-frame {
+    height: 700px;
+  }
+}
+.product-frame[data-section="home"] [data-nav="home"],
+.product-frame[data-section="rota"] [data-nav="rota"],
+.product-frame[data-section="pay"] [data-nav="pay"],
+.product-frame[data-section="billing"] [data-nav="billing"],
+.product-frame[data-section="money"] [data-nav="money"] {
+  background: var(--surface);
+  color: var(--signal);
+}
+/* A screen longer than the frame runs under a short fade, like a page you could scroll. */
+.product-screen {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 56px);
+  mask-image: linear-gradient(to top, transparent, #000 56px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .product-screen:not([hidden]) {
+    animation: screen-in 160ms ease both;
+  }
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.tab-row {
+  scrollbar-width: none;
+}
+.tab-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* ----------------------------------------------------------- framed header */
+
+/* The bar floats: the page shows on either side of it, so the header itself takes no clicks. */
+.site-header {
+  pointer-events: none;
+}
+.site-bar {
+  pointer-events: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
