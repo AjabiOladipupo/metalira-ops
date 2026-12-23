@@ -76,7 +76,7 @@ test("a shop picks outlet and staff, and its screens and phone app say so", asyn
     NAV,
   );
   await checklist.getByTestId("setup-words").getByRole("link").click();
-  await expect(page).toHaveURL(/\/app\/settings\/company/, NAV);
+  await expect(page).toHaveURL(/\/app\/settings\/app/, NAV);
 
   // Settings offers the pair for a shop; nothing is chosen until the owner says so.
   const form = page.getByTestId("words-form").filter({ visible: true });

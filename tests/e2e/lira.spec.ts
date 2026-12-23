@@ -46,9 +46,9 @@ test("the owner turns Lira on, and the panel says it isn't connected yet", async
   await askLira(page).click();
   const panel = page.getByTestId("lira-panel");
   await expect(panel.getByText("Lira is off for your company.", { exact: false })).toBeVisible();
-  await panel.getByRole("link", { name: "Open company settings" }).click();
+  await panel.getByRole("link", { name: "Open Lira settings" }).click();
 
-  await expect(page).toHaveURL(/\/app\/settings\/company/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/settings\/lira/, { timeout: 15_000 });
   const section = page.getByRole("region", { name: "Lira" });
   await expect(section.getByTestId("lira-state")).toHaveText("Lira is off");
   await section.getByRole("button", { name: "Turn Lira on" }).click();

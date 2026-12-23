@@ -41,7 +41,7 @@ test("Finance sees VAT 7.5% with the accountant line, previews and saves a versi
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
   await page.goto("/app/settings");
-  await page.getByRole("link", { name: /Billing/ }).click();
+  await page.getByRole("link", { name: /^Invoice settings/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Invoice settings" })).toBeVisible();
   await expect(page.getByTestId("accountant-line")).toContainText(ACCOUNTANT);
   await expect(page.getByTestId("vat-in-force")).toContainText("7.5% · From 1 Jan 2026");
