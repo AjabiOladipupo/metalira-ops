@@ -19,6 +19,7 @@ import { countLeaveDays } from "@/lib/leave/days";
 import { prorateEntitlement } from "@/lib/leave/entitlements";
 import type { Database } from "@/types/db";
 
+import { needsLeaveRoom } from "./helpers/leave-room";
 import {
   adminClient,
   anonClient,
@@ -109,11 +110,11 @@ async function workerSession(workerId: string, orgId = owner.orgId, inviter?: Te
   return client;
 }
 
-/** The next Monday at least `weeks` weeks ahead, inside this year (or null). */
-function mondayAhead(weeks: number): string {
+/** The next Monday. */
+function mondayAhead(): string {
   const d = new Date(`${today}T00:00:00Z`);
   const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
-  d.setUTCDate(d.getUTCDate() + (8 - dow) + 7 * weeks);
+  d.setUTCDate(d.getUTCDate() + 8 - dow);
   return d.toISOString().slice(0, 10);
 }
 
@@ -139,7 +140,6 @@ let noLm: string;
 let noLmClient: Client;
 let lmOwnWorker: string;
 let start: string;
-let roomInYear = true;
 
 beforeAll(async () => {
   admin = adminClient();
@@ -175,8 +175,7 @@ beforeAll(async () => {
   );
   today = rows[0]!.today;
   year = Number(today.slice(0, 4));
-  start = mondayAhead(1);
-  roomInYear = plus(start, 30).slice(0, 4) === String(year);
+  start = mondayAhead();
 
   me = await addWorker({ line_manager_worker_id: lmOwnWorker });
   noLm = await addWorker();
@@ -226,8 +225,8 @@ describe("the working-day count", () => {
 describe("asking, deciding and the balance", () => {
   let requestId: string;
 
-  it("the worker asks for 3 days; the balance doesn't drop yet", async () => {
-    if (!roomInYear) return;
+  it("the worker asks for 3 days; the balance doesn't drop yet", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const before = await balance(staff.hr.client, me, annual);
     const { data, error } = await meClient.rpc("request_leave", {
       p_organisation_id: owner.orgId,
@@ -246,8 +245,8 @@ describe("asking, deciding and the balance", () => {
     expect(after.available).toBe(before.balance - 3);
   });
 
-  it("refuses an overlap, a past start and someone else's worker", async () => {
-    if (!roomInYear) return;
+  it("refuses an overlap, a past start and someone else's worker", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const overlap = await meClient.rpc("request_leave", {
       p_organisation_id: owner.orgId,
       p_leave_type_id: sick,
@@ -271,8 +270,8 @@ describe("asking, deciding and the balance", () => {
     expect(manager.error).not.toBeNull();
   });
 
-  it("HR can't decide step 1 for a worker with a line manager, nor step 2 before it", async () => {
-    if (!roomInYear) return;
+  it("HR can't decide step 1 for a worker with a line manager, nor step 2 before it", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const step1 = await staff.hr.client.rpc("decide_leave_line_manager", {
       p_organisation_id: owner.orgId,
       p_request_id: requestId,
@@ -287,8 +286,8 @@ describe("asking, deciding and the balance", () => {
     expect(step2.error?.code).toBe("MLLQ4");
   });
 
-  it("the worker can't decide; another company's line manager can't either", async () => {
-    if (!roomInYear) return;
+  it("the worker can't decide; another company's line manager can't either", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const own = await meClient.rpc("decide_leave_line_manager", {
       p_organisation_id: owner.orgId,
       p_request_id: requestId,
@@ -303,8 +302,8 @@ describe("asking, deciding and the balance", () => {
     expect(foreign.error).not.toBeNull();
   });
 
-  it("the line manager approves step 1 but can't decide step 2", async () => {
-    if (!roomInYear) return;
+  it("the line manager approves step 1 but can't decide step 2", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const step1 = await staff.lineManager.client.rpc("decide_leave_line_manager", {
       p_organisation_id: owner.orgId,
       p_request_id: requestId,
@@ -319,8 +318,8 @@ describe("asking, deciding and the balance", () => {
     expect(step2.error?.code).toBe("42501");
   });
 
-  it("HR approves and the balance drops by 3; cancelling gives them back", async () => {
-    if (!roomInYear) return;
+  it("HR approves and the balance drops by 3; cancelling gives them back", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const before = await balance(staff.hr.client, me, annual);
     const dry = await staff.hr.client.rpc("decide_leave_hr", {
       p_organisation_id: owner.orgId,
@@ -356,13 +355,13 @@ describe("asking, deciding and the balance", () => {
     expect((await balance(staff.hr.client, me, annual)).balance).toBe(before.balance);
   });
 
-  it("a line manager can't decide their own leave", async () => {
-    if (!roomInYear) return;
+  it("a line manager can't decide their own leave", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const { rows } = await db.query<{ id: string }>(
       `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
          start_date, end_date, days)
        values ($1, $2, $3, $4, $5, $5, 1) returning id`,
-      [owner.orgId, lmOwnWorker, sick, year, plus(start, 21)],
+      [owner.orgId, lmOwnWorker, sick, year, plus(start, 3)],
     );
     const decided = await staff.lineManager.client.rpc("decide_leave_line_manager", {
       p_organisation_id: owner.orgId,
@@ -372,13 +371,13 @@ describe("asking, deciding and the balance", () => {
     expect(decided.error?.code).toBe("MLLQ6");
   });
 
-  it("with no line manager, the ops manager decides step 1 and reads no reason otherwise", async () => {
-    if (!roomInYear) return;
+  it("with no line manager, the ops manager decides step 1 and reads no reason otherwise", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 3));
     const { data, error } = await noLmClient.rpc("request_leave", {
       p_organisation_id: owner.orgId,
       p_leave_type_id: annual,
-      p_start_date: plus(start, 7),
-      p_end_date: plus(start, 7),
+      p_start_date: plus(start, 3),
+      p_end_date: plus(start, 3),
       p_reason: "Wedding",
     });
     expect(error).toBeNull();
@@ -405,8 +404,8 @@ describe("asking, deciding and the balance", () => {
     expect(decided.error).toBeNull();
   });
 
-  it("refuses a request longer than the balance", async () => {
-    if (!roomInYear) return;
+  it("refuses a request longer than the balance", async (ctx) => {
+    needsLeaveRoom(ctx, today, plus(start, 7));
     const paternity = (
       await admin
         .from("leave_types")
@@ -415,14 +414,14 @@ describe("asking, deciding and the balance", () => {
         .eq("code", "paternity")
         .single()
     ).data!.id;
-    // Paternity is 5 working days; ask for two weeks.
+    // Paternity is 5 working days; ask for 6, Monday to Monday.
     const { error } = await meClient.rpc("request_leave", {
       p_organisation_id: owner.orgId,
       p_leave_type_id: paternity,
-      p_start_date: plus(start, 28),
-      p_end_date: plus(start, 39),
+      p_start_date: start,
+      p_end_date: plus(start, 7),
     });
-    expect(["MLLQ2", "MLLQ8"]).toContain(error?.code);
+    expect(error?.code).toBe("MLLQ2");
   });
 });
 

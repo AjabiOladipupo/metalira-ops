@@ -256,6 +256,25 @@ describe("everyone who touched a run (security review round 2, L1)", () => {
       .update({ annual_rent_declared_kobo: 36_000_000 })
       .eq("id", worker.workerId);
     expect(rent.error).toBeNull();
+    // Set just now; the run is October 2026's, and only what was set in its tax year counts.
+    // The stamp is nobody's to write, so its guard stands aside for this one statement.
+    await db.query("begin");
+    try {
+      await db.query("alter table public.workers disable trigger workers_rent_declared_guard");
+      const dated = await db.query(
+        `update public.workers set rent_declared_at = '2026-10-15T09:00:00Z'
+         where id = $1 and rent_declared_by = $2 returning rent_declared_at`,
+        [worker.workerId, c.hr4.id],
+      );
+      expect(dated.rowCount).toBe(1);
+      await db.query(
+        "alter table public.workers enable always trigger workers_rent_declared_guard",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
   });
 
   it("names the opening recorder, relief declarer and proof uploader, verifier and rent setter", async () => {

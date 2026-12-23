@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 import { accessFromRole } from "@/lib/access";
 import {
   approvalsLeftWithoutApprover,
+  leaveLeftText,
   ownersLeftForLeave,
+  ownersLeftWithout,
   type ApproverCandidate,
   type WaitingBankApproval,
 } from "@/lib/area-approvers";
@@ -180,6 +182,23 @@ describe("roles that hide Leave (owner, 23 Dec 2026)", () => {
     const books = member("b", ["hr"], "books", ["people"]);
     expect(ownersLeftForLeave("desk", [owner, desk, books])).toBe(1);
     expect(ownersLeftForLeave("desk", [owner, desk, member("f", ["finance"], null, null)])).toBe(1);
+  });
+
+  it("ownersLeftWithout: only when the last person in HR who decides leave goes", () => {
+    const hr = member("h", ["hr"], null, null);
+    const top = member("s", ["super_admin", "admin", "hr"], null, null);
+    const books = member("b", ["hr"], "books", ["people"]);
+    expect(ownersLeftWithout("h", [owner, hr])).toBe(1);
+    expect(ownersLeftWithout("h", [owner, top, hr])).toBe(2);
+    expect(ownersLeftWithout("h", [owner, hr, desk])).toBeNull();
+    // Someone who never decided it, and someone not there.
+    expect(ownersLeftWithout("b", [owner, books])).toBeNull();
+    expect(ownersLeftWithout("x", [owner, hr])).toBeNull();
+    // The second of two owners or super admins, with nobody else in HR.
+    expect(ownersLeftWithout("s", [owner, top])).toBe(1);
+    expect(ownersLeftWithout("s", [owner, top, hr])).toBeNull();
+    expect(leaveLeftText(1)).toContain("nobody could decide the owner's own");
+    expect(leaveLeftText(2)).not.toContain("own.");
   });
 
   it("aren't emailed about a request for HR, and an owner is when they were the only ones", async () => {

@@ -27,6 +27,7 @@ import {
 } from "@/server/workforce/timesheet-bulk";
 import type { Database } from "@/types/db";
 
+import { needsLeaveRoom } from "./helpers/leave-room";
 import {
   adminClient,
   anonClient,
@@ -57,7 +58,6 @@ let annual: string;
 let sick: string;
 let today: string;
 let start: string;
-let roomInYear = true;
 let counter = 0;
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId, workerId?: string) {
@@ -130,11 +130,11 @@ function plus(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The next Monday at least a week ahead. */
+/** The next Monday. */
 function mondayAhead(): string {
   const d = new Date(`${today}T00:00:00Z`);
   const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
-  d.setUTCDate(d.getUTCDate() + (8 - dow) + 7);
+  d.setUTCDate(d.getUTCDate() + 8 - dow);
   return d.toISOString().slice(0, 10);
 }
 
@@ -332,8 +332,6 @@ beforeAll(async () => {
   );
   today = rows[0]!.today;
   start = mondayAhead();
-  // Every request here sits within 10 days of `start`, inside this leave year.
-  roomInYear = plus(start, 10).slice(0, 4) === today.slice(0, 4);
 });
 
 afterAll(async () => {
@@ -341,8 +339,8 @@ afterAll(async () => {
 });
 
 describe("bulk approve leave", () => {
-  it("approves the line manager's step for reportees and skips their own leave and others'", async () => {
-    if (!roomInYear) return;
+  it("approves the line manager's step for reportees and skips their own leave and others'", async (test) => {
+    needsLeaveRoom(test, today, plus(start, 2));
     const a = await addWorker({ line_manager_worker_id: lmOwnWorker });
     const b = await addWorker({ line_manager_worker_id: lmOwnWorker });
     const outsider = await addWorker();
@@ -389,12 +387,12 @@ describe("bulk approve leave", () => {
     expect(await auditCount("leave.bulk_approved")).toBe(batchesBefore + 1);
   });
 
-  it("approves HR's step and skips a certificate nobody has seen and a step HR doesn't decide", async () => {
-    if (!roomInYear) return;
+  it("approves HR's step and skips a certificate nobody has seen and a step HR doesn't decide", async (test) => {
+    needsLeaveRoom(test, today, plus(start, 2));
     const w = await addWorker();
     const client = await workerSession(w);
     const annualReq = await requestLeave(client, annual, start, plus(start, 1));
-    const sickReq = await requestLeave(client, sick, plus(start, 7), plus(start, 7));
+    const sickReq = await requestLeave(client, sick, plus(start, 2), plus(start, 2));
     // No line manager: an ops manager decides step 1 for both.
     const step1 = await bulkLeave(staff.ops.client, [annualReq, sickReq]);
     expect(step1.error).toBeNull();
@@ -416,8 +414,8 @@ describe("bulk approve leave", () => {
     expect(await leaveStatus(sickReq)).toBe("pending_hr");
   });
 
-  it("skips what the single decision refuses (a short balance) and approves the rest", async () => {
-    if (!roomInYear) return;
+  it("skips what the single decision refuses (a short balance) and approves the rest", async (test) => {
+    needsLeaveRoom(test, today, plus(start, 4));
     const short = await addWorker();
     const fine = await addWorker();
     const shortReq = await requestLeave(await workerSession(short), annual, start, plus(start, 4));
@@ -449,8 +447,8 @@ describe("bulk approve leave", () => {
     expect(await leaveStatus(fineReq)).toBe("approved");
   });
 
-  it("refuses another company's ids, and nothing changes", async () => {
-    if (!roomInYear) return;
+  it("refuses another company's ids, and nothing changes", async (test) => {
+    needsLeaveRoom(test, today, start);
     const otherPreset = await other.client.rpc("apply_leave_preset", {
       p_organisation_id: other.orgId,
       p_preset: "B",
@@ -486,8 +484,8 @@ describe("bulk approve leave", () => {
     ).rejects.toBeInstanceOf(NotInList);
   });
 
-  it("refuses a confirm whose selection or act set isn't the preview's (the digest guard)", async () => {
-    if (!roomInYear) return;
+  it("refuses a confirm whose selection or act set isn't the preview's (the digest guard)", async (test) => {
+    needsLeaveRoom(test, today, start);
     const ctx = {
       supabase: owner.client,
       organisationId: owner.orgId,
@@ -532,8 +530,8 @@ describe("bulk approve leave", () => {
     expect(await leaveStatus(xReq)).toBe("pending_hr");
   });
 
-  it("never approves requests the preview skipped, even once they pass (security review M1)", async () => {
-    if (!roomInYear) return;
+  it("never approves requests the preview skipped, even once they pass (security review M1)", async (test) => {
+    needsLeaveRoom(test, today, start);
     const ctx = {
       supabase: staff.hr.client,
       organisationId: owner.orgId,
@@ -594,8 +592,8 @@ describe("bulk approve leave", () => {
     expect(await leaveStatus(sickB)).toBe("pending_hr");
   });
 
-  it("skips a request the caller can't read as not found, with no details (security review L1)", async () => {
-    if (!roomInYear) return;
+  it("skips a request the caller can't read as not found, with no details (security review L1)", async (test) => {
+    needsLeaveRoom(test, today, start);
     const stranger = await addWorker();
     const req = await requestLeave(await workerSession(stranger), annual, start, start);
     const res = await bulkLeave(staff.lineManager.client, [req], true);

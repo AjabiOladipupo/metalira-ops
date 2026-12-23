@@ -12,13 +12,17 @@ import https from "node:https";
  */
 export type Answer = number | "silent" | "unreached";
 
+/** A run's own connections, kept open between its sends; `destroy()` it when the run ends. */
+export const pushAgent = (): http.Agent => new https.Agent({ keepAlive: true });
+
 export function postOnce(
   url: string,
   {
     headers,
     body,
     timeoutMs,
-  }: { headers: Record<string, string>; body: Buffer; timeoutMs: number },
+    agent,
+  }: { headers: Record<string, string>; body: Buffer; timeoutMs: number; agent: http.Agent },
 ): Promise<Answer> {
   return new Promise((resolve) => {
     // Plain http is the browser tests' own push service on this machine (send.ts, sendTo).
@@ -29,6 +33,8 @@ export function postOnce(
       {
         method: "POST",
         headers: { ...headers, "content-length": String(body.length) },
+        // The tests' plain http has no use for a TLS agent.
+        agent: secure ? agent : undefined,
         signal: AbortSignal.timeout(timeoutMs),
       },
       (response) => {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import type { Agent } from "node:http";
 
 import { suppressTracing } from "@sentry/nextjs";
 
@@ -17,7 +18,7 @@ import { configuredAppOrigin } from "@/server/identity/origin";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { alertKey, type AlertKey } from "./keys";
-import { postOnce, type Answer } from "./post";
+import { postOnce, pushAgent, type Answer } from "./post";
 import { encryptPush, pushKeysOk, vapidHeader } from "./web-push";
 
 /**
@@ -62,9 +63,10 @@ interface Target {
 /**
  * `unclear`: the push service was asked and didn't say, so the alert may have arrived. It counts as
  * sent and is never sent again: one missed is better than two. Something urgent is the exception, once
- * (runTurns). `unreached`: it was never asked, so nothing can have arrived; as `failed`.
+ * (runTurns). `unreached`: it was never asked, so nothing can have arrived; as `failed`. `skipped`:
+ * not begun, for want of time or because its push service had stopped answering.
  */
-type Outcome = "sent" | "gone" | "failed" | "unreached" | "unclear";
+type Outcome = "sent" | "gone" | "failed" | "unreached" | "skipped" | "unclear";
 
 /**
  * The browser tests' own push service on this machine, only in the test build
@@ -78,8 +80,7 @@ function sendTo(endpoint: string): string {
 
 async function sendOne(
   target: Target,
-  key: AlertKey,
-  contact: string,
+  { key, contact, agent }: Run,
   timeoutMs: number,
 ): Promise<Outcome> {
   // A device nothing can be encrypted for is as good as gone.
@@ -101,7 +102,7 @@ async function sendOne(
     };
     // Out of traces: a span would hold the address.
     answer = await suppressTracing(() =>
-      postOnce(sendTo(target.endpoint), { headers, body, timeoutMs }),
+      postOnce(sendTo(target.endpoint), { headers, body, timeoutMs, agent }),
     );
   } catch {
     // Before anything was sent.
@@ -114,16 +115,23 @@ async function sendOne(
   return answer === 502 || answer === 504 ? "unclear" : "failed";
 }
 
+/** What the sends of one run share. */
+interface Run {
+  key: AlertKey;
+  contact: string;
+  until: number;
+  /** Its own connections: one kept from an earlier run may have gone stale while the server slept. */
+  agent: Agent;
+}
+
 /**
- * Sends to each, some at once. Whatever hasn't begun when the time is up has failed, and so has
- * whatever is for a push service that stopped answering (`silent` counts, by host, over a run): a
- * slow one never takes the time of the others.
+ * Sends to each, some at once. Whatever hasn't begun when the time is up is skipped, and so is
+ * whatever is for a push service that stopped answering (`silent` counts, by host): a slow one never
+ * takes the time of the others.
  */
 async function sendAll(
   targets: readonly Target[],
-  key: AlertKey,
-  contact: string,
-  until: number,
+  run: Run,
   silent: Map<string, number>,
 ): Promise<Map<Target, Outcome>> {
   const outcomes = new Map<Target, Outcome>();
@@ -132,12 +140,12 @@ async function sendAll(
   await Promise.all(
     Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
-        const left = until - Date.now();
+        const left = run.until - Date.now();
         const host = new URL(next.endpoint).host;
         const skip = left < LEAST_MS || (silent.get(host) ?? 0) >= SILENT_MOST;
         const outcome = skip
-          ? "failed"
-          : await sendOne(next, key, contact, Math.min(left, SEND_TIMEOUT_MS));
+          ? "skipped"
+          : await sendOne(next, run, Math.min(left, SEND_TIMEOUT_MS));
         if (outcome === "unclear" || outcome === "unreached")
           silent.set(host, (silent.get(host) ?? 0) + 1);
         outcomes.set(next, outcome);
@@ -174,13 +182,10 @@ async function runTurns(
   const key = alertKey();
   if (!key) return 0;
   const admin = createAdminSupabase();
-  const contact = pushContact();
-  const gone: string[] = [];
-  const reached = new Set<string>();
-  const missed = new Map<string, Target>();
+  const run: Run = { key, contact: pushContact(), until, agent: pushAgent() };
   const silent = new Map<string, number>();
-  const unanswered: Target[] = [];
-  let [all, failed, unclear] = [0, 0, 0];
+  const outcomes = new Map<Target, Outcome>();
+  let reached = new Set<string>();
   let finished = false;
   try {
     while (until - Date.now() >= LEAST_MS) {
@@ -189,31 +194,46 @@ async function runTurns(
         finished = true;
         break;
       }
-      all += targets.length;
-      for (const [target, outcome] of await sendAll(targets, key, contact, until, silent)) {
-        if (outcome === "gone") gone.push(target.deviceId);
-        else if (outcome === "failed" || outcome === "unreached") {
-          failed += 1;
-          missed.set(personOf(target), target);
-        } else {
-          if (outcome === "unclear") {
-            unclear += 1;
-            if (target.alert.urgent) unanswered.push(target);
-          }
-          reached.add(personOf(target));
-        }
+      for (const [target, outcome] of await sendAll(targets, run, silent)) {
+        outcomes.set(target, outcome);
       }
     }
-    // Something urgent is worth a second ring: once more, with the same tag, when everyone has had
-    // their first. Whatever comes of it, nobody is given back.
-    if (unanswered.length > 0) await sendAll(unanswered, key, contact, until, new Map());
+    // Something urgent is worth a second try, once everyone has had their first: with no answer (the
+    // same tag, so at worst a second ring), never reached, or skipped.
+    const again = [...outcomes].filter(
+      ([target, outcome]) =>
+        target.alert.urgent && ["unclear", "unreached", "skipped"].includes(outcome),
+    );
+    if (again.length > 0) {
+      const second = await sendAll(
+        again.map(([target]) => target),
+        run,
+        new Map(),
+      );
+      for (const [target, outcome] of second) {
+        // What may have arrived the first time still may have.
+        const settled = outcome === "sent" || outcome === "gone" || outcome === "unclear";
+        if (settled || outcomes.get(target) !== "unclear") outcomes.set(target, outcome);
+      }
+    }
   } finally {
+    run.agent.destroy();
     // Also when a claim failed: those already claimed are given back all the same.
-    if (failed > 0) console.warn(`phone_alerts.${what}_not_sent: ${failed} of ${all}`);
-    if (unclear > 0) console.warn(`phone_alerts.${what}_no_answer: ${unclear} of ${all}`);
+    const of = (...which: Outcome[]) =>
+      [...outcomes].filter(([, outcome]) => which.includes(outcome)).map(([target]) => target);
+    const failed = of("failed", "unreached", "skipped");
+    const unclear = of("unclear").length;
+    const gone = of("gone").map((t) => t.deviceId);
+    reached = new Set(of("sent", "unclear").map(personOf));
+    if (failed.length > 0) {
+      console.warn(`phone_alerts.${what}_not_sent: ${failed.length} of ${outcomes.size}`);
+    }
+    if (unclear > 0) console.warn(`phone_alerts.${what}_no_answer: ${unclear} of ${outcomes.size}`);
     if (!finished && until - Date.now() < LEAST_MS) {
       console.warn(`phone_alerts.${what}_stopped_early: ${reached.size} people reached`);
     }
+    // Each person once, however many of their devices failed.
+    const missed = new Map(failed.map((t) => [personOf(t), t]));
     const people = [...missed].filter(([person]) => !reached.has(person)).map(([, t]) => t);
     if (gone.length > 0 || people.length > 0) {
       const { error } = await admin.rpc("phone_alert_result", {

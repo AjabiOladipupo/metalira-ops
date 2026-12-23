@@ -45,7 +45,6 @@ let counter = 0;
 let annual: string;
 let today: string;
 let start: string;
-let sameYear = true;
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId, workerId?: string) {
   const { data, error } = await admin
@@ -213,7 +212,9 @@ beforeAll(async () => {
   const d = new Date(`${today}T00:00:00Z`);
   const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
   start = plus(today, 8 - dow);
-  sameYear = plus(start, 6).slice(0, 4) === today.slice(0, 4);
+  // Late in December, two weeks back: the requests are written straight into the table, and who may
+  // decide them doesn't depend on the date. They only have to lie inside this year.
+  if (plus(start, 6).slice(0, 4) !== today.slice(0, 4)) start = plus(start, -14);
 });
 
 afterAll(async () => {
@@ -244,7 +245,6 @@ describe("my_reportees for every manager role", () => {
 
 describe("leave step 1", () => {
   it("each manager decides their own reportee's step 1", async () => {
-    if (!sameYear) return;
     for (const who of ["owner", "hr", "finance", "ops"] as const) {
       const id = await pendingLeave(W[who]);
       const { data, error } = await decideStep1(clientOf(who), id);
@@ -260,7 +260,6 @@ describe("leave step 1", () => {
   });
 
   it("refuses another manager's reportee, and the old fallback once a line manager is named", async () => {
-    if (!sameYear) return;
     const hrs = await pendingLeave(W.hr, 1);
     // The finance line manager isn't hr's reportee's line manager.
     expect((await decideStep1(staff.finance.client, hrs)).error?.code).toBe("42501");
@@ -276,7 +275,6 @@ describe("leave step 1", () => {
   });
 
   it("lists step 1 as decidable only for the caller's reportees", async () => {
-    if (!sameYear) return;
     const { data, error } = await staff.finance.client.rpc("leave_request_list", {
       p_organisation_id: owner.orgId,
     });
@@ -304,7 +302,6 @@ describe("leave step 1", () => {
 
 describe("the two-person rules", () => {
   it("never lets a line manager decide their own leave", async () => {
-    if (!sameYear) return;
     // Finance's own request (their worker record reports to the line_manager login).
     const id = await pendingLeave(W.financeOwn, 2);
     const own = await decideStep1(staff.finance.client, id);
@@ -316,7 +313,6 @@ describe("the two-person rules", () => {
   });
 
   it("keeps step 2 with owner, admin and hr", async () => {
-    if (!sameYear) return;
     const id = await pendingLeave(W.ops, 3);
     expect((await decideStep1(staff.ops.client, id)).error).toBeNull();
     expect((await decideStep2(staff.ops.client, id)).error?.code).toBe("42501");
@@ -326,7 +322,6 @@ describe("the two-person rules", () => {
   });
 
   it("lets an hr line manager decide step 2 after step 1, as an owner may today", async () => {
-    if (!sameYear) return;
     // Nothing refuses one person deciding both steps when they hold both rights: today an owner
     // decides step 1 for a worker with no line manager and then step 2. An hr line manager is
     // the same (flagged in the PR for the owner).
@@ -386,9 +381,7 @@ describe("My team's reads", () => {
       .select("worker_id")
       .eq("organisation_id", owner.orgId);
     expect(rows.error).toBeNull();
-    expect(new Set(rows.data!.map((r) => r.worker_id))).toEqual(
-      sameYear ? new Set([W.finance, W.financeOwn]) : new Set(),
-    );
+    expect(new Set(rows.data!.map((r) => r.worker_id))).toEqual(new Set([W.finance, W.financeOwn]));
   });
 
   it("refuses a manager role nobody reports to, as before", async () => {

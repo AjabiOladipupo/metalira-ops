@@ -347,16 +347,23 @@ export async function loadRunsWaiting(
 // What a holiday change touches: days worked and leave on those dates
 // ---------------------------------------------------------------------------------------------
 
-/** Leave requests a change in Settings touches: numbers only (public.leave_change_counts). */
+/**
+ * Leave requests a change in Settings touches: numbers only (public.leave_change_counts). Nulls when
+ * the person's role hides Leave: the function gives such a role no row.
+ */
 async function leaveCounts(
   ctx: ReadCtx,
   of: { p_leave_type_id?: string; p_dates?: string[]; p_from?: string; p_to?: string },
-): Promise<{ waiting: number; approved: number } | null> {
+): Promise<{ waiting: number | null; approved: number | null; all: number | null } | null> {
   const { data, error } = await ctx.supabase.rpc("leave_change_counts", {
     p_organisation_id: ctx.organisationId,
     ...of,
   });
-  return error ? null : (data?.[0] ?? null);
+  if (error || !data) return null;
+  const [row] = data;
+  return row
+    ? { ...row, all: row.waiting + row.approved }
+    : { waiting: null, approved: null, all: null };
 }
 
 export interface DateEffects {
@@ -364,8 +371,8 @@ export interface DateEffects {
   workedDays: number;
   /** Of those, days already approved. */
   approvedDays: number;
-  /** Leave requests of working-day types, waiting or approved, that cover one of the dates. */
-  leaveRequests: number;
+  /** Leave requests of working-day types, waiting or approved, that cover one of the dates; null when the role hides Leave. */
+  leaveRequests: number | null;
 }
 
 /** Counts only, as the person reads them. Null when a read is refused or fails. */
@@ -390,7 +397,7 @@ export async function loadDateEffects(
   return {
     workedDays: worked.length,
     approvedDays: worked.filter((l) => l.status === "approved").length,
-    leaveRequests: leave.waiting + leave.approved,
+    leaveRequests: leave.all,
   };
 }
 
@@ -403,8 +410,8 @@ export interface WorkWeekEffects {
   followers: number;
   /** Their timesheet days in the period, worked with no shift, on a weekday the change moves. */
   unrosteredDays: number;
-  /** Leave requests (working-day types, waiting or approved) overlapping the period. */
-  leaveRequests: number;
+  /** Leave requests (working-day types, waiting or approved) overlapping the period; null when the role hides Leave. */
+  leaveRequests: number | null;
 }
 
 export async function loadWorkWeekEffects(
@@ -450,7 +457,7 @@ export async function loadWorkWeekEffects(
   return {
     followers: followers.size,
     unrosteredDays: unrostered.length,
-    leaveRequests: leave.waiting + leave.approved,
+    leaveRequests: leave.all,
   };
 }
 
@@ -475,10 +482,10 @@ export async function loadLeaveSetupState(ctx: ReadCtx): Promise<LeaveSetupState
 export interface LeaveTypeEffects {
   /** Active employees: each gets a balance of an active type. */
   activeWorkers: number;
-  /** Requests of the type still waiting for a decision. */
-  waiting: number;
+  /** Requests of the type still waiting for a decision; null, as the next, when the role hides Leave. */
+  waiting: number | null;
   /** Approved requests of the type that end on or after the date. */
-  approvedFrom: number;
+  approvedFrom: number | null;
 }
 
 /** Counts only. Null when a read is refused or fails. */

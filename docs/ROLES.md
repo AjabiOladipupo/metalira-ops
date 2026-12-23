@@ -701,8 +701,19 @@ took its pages away, while a role with Admin, HR or Operations work still reache
   leaves nobody in HR, an admin or owner is. The morning email counts only their own team's first step.
 - **Who is left.** The role's form says so when hiding Leave leaves only owners and super admins for HR's decision, and that with a
   single one nobody could decide that person's own leave. It doesn't stop the change: an owner always sees Leave.
-- **Still visible, on purpose.** With Payroll shown, leave deductions and leave pay on payslips and runs stay: that is pay. An Admin role still
-  reads the activity log, notes on leave decisions included, as "What CR.4 built" says (filtering it by part is later).
+- **Still visible, on purpose.** With Payroll shown, leave deductions and leave pay on payslips and runs stay: that is pay.
+
+**Follow-up**, 23 Dec 2026 (`slice/leave-hidden-role-2`, migration `20270109115000_leave_hidden_followup.sql`), from the security review of #303 (no High,
+1 Medium, 4 Low; no company had a custom role yet):
+
+- **M1.** Counts by type and by day, put beside `leave_dates`, told whose leave was of which type. `leave_change_counts` gives a role that
+  hides Leave no row, and Lira's holiday, working week and leave type cards say "Your role doesn't show Leave" in place of the number.
+- **L1.** `leave_dates` answers for at most 62 days a call, and by a request's id only when it is approved. **L2.** `leave_request_pay` keeps
+  one's own rows. **L3.** `leave_day_count` follows the own-team rule.
+- **L4.** Settings, Team says who is left to decide leave before the last person in HR who does is removed or given a role that doesn't.
+- **The activity log.** An Admin role that hides Leave no longer reads its rows about leave requests, decisions, balances, leave pay and answers about leave days: they
+  carry reasons and notes, and most don't say whose they are, so they are left out whole, the role's own team's too. The rows stay in the
+  log for everyone else. A person's data copy built by an HR role that hides Leave leaves the same rows out.
 
 ## CR.5 (Lira per role)
 
