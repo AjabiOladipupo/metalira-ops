@@ -518,6 +518,75 @@ async function post2(c: { start: string }) {
   await approve(runId, owner, "owner");
 }
 
+describe("how long it takes to say who can approve", () => {
+  it("stays quick with 600 people, all switched and on a new rotation, 120 of them on leave", async () => {
+    await company("many", { finance: "finance" });
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      const [team, pattern] = [randomUUID(), randomUUID()];
+      await db.query(
+        "insert into public.departments (id, organisation_id, name) values ($1, $2, 'Guards')",
+        [team, org()],
+      );
+      await db.query(
+        "insert into public.rotation_patterns (id, organisation_id, name, cycle) values ($1, $2, 'Every day', 'D')",
+        [pattern, org()],
+      );
+      await db.query(
+        `with people as (
+           insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type,
+             start_date, department_id)
+           select $1, 'MANY-' || n, 'Musa', 'Ibrahim', 'permanent', '2025-01-06', $2
+           from generate_series(1, 600) n returning id, staff_id
+         ),
+         rates as (
+           insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo, housing_kobo,
+             transport_kobo, other_allowances_kobo, effective_from)
+           select $1, id, 'monthly', 20000000, 0, 0, 0, '2025-01-06' from people
+         ),
+         mapped as (
+           insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
+           select $1, id, $3, '2025-01-06' from people
+         ),
+         turns as (
+           insert into public.worker_rotations (organisation_id, worker_id, pattern_id, post_id, anchor_date,
+             effective_from, created_by)
+           select $1, id, $4, $5, $6, $6, $7 from people
+         ),
+         shifts as (
+           insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id,
+             starts_at, ends_at, status, assigned_at)
+           select $1, gen_random_uuid(), $3, d::date, id, d + time '08:00', d + time '17:00', 'assigned', $6::date - 30
+           from people cross join generate_series($6::date, $6::date + 14, interval '1 day') d
+         ),
+         away as (
+           insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year, start_date,
+             end_date, days, status, decided_at)
+           select $1, id, $8, extract(year from $6::date), $6::date + 15, $6::date + 19, 5, 'approved', now()
+           from people where substr(staff_id, 6)::integer <= 120
+         )
+         insert into public.attendance_settings (organisation_id, version, scope, department_id, department_name,
+           attendance, effective_from, created_by)
+         values ($1, 1, 'department', $2, 'Guards', 'off', $6::date + 20, $7)`,
+        [org(), team, place.site, pattern, place.day, B.start, owner.id, unpaid],
+      );
+      await db.query("set local session_replication_role = origin");
+      // As for a company the database has no statistics for (20270110143000).
+      const started = performance.now();
+      const { rows } = await db.query<{ a: string }>(
+        "select private.pay_change_authors($1, null, 'regular', $2, $3, null)::text as a",
+        [org(), B.start, B.end],
+      );
+      const took = performance.now() - started;
+      expect(rows.map((r) => r.a)).toEqual([owner.id]);
+      expect(took).toBeLessThan(4_000);
+    } finally {
+      await db.query("rollback");
+    }
+  }, 60_000);
+});
+
 describe("whoever switches clocking in can't approve the pay it affects", () => {
   const setting = async (
     by: string,

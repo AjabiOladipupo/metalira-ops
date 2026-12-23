@@ -187,11 +187,8 @@ begin
       'w', n.worker_id, 'd', n.day, 'source', n.source, 'id', n.source_id
     )) into v_diff
     from now_ n
-    where n.off <> (
-      select w.off from was w
-      where w.worker_id = n.worker_id and (v_group.last_end is not null or w.day = n.day)
-      limit 1
-    );
+    join was w on w.worker_id = n.worker_id and (v_group.last_end is not null or w.day = n.day)
+    where n.off <> w.off;
     continue when v_diff is null;
 
     return query
@@ -343,6 +340,8 @@ declare
   v_absent date[];
   v_days date[];
   v_off date[];
+  v_asks boolean;
+  v_found uuid[] := '{}';
 begin
   for v_person in
     select p.*, w.start_date, w.end_date,
@@ -379,38 +378,15 @@ begin
           and (k.effective_to is null or k.effective_to >= p_start)
       )
   loop
-    -- The rotation that run went by, if any.
-    v_kept := null;
-    if v_person.last_end is not null then
-      select r.id into v_kept
+    -- Everyone who could count for this person already does: many people changed by one person is one
+    -- calculation, not one each.
+    continue when not exists (
+      select 1
       from public.worker_rotations r
+      cross join lateral (values (r.created_by), (r.closed_by)) x(author)
       where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-        and r.created_at <= v_person.last_approved_at and r.effective_from <= v_person.last_end
-        and (r.effective_to is null or r.effective_to >= v_person.last_end
-          or r.closed_at > v_person.last_approved_at)
-      order by r.effective_from desc
-      limit 1;
-    end if;
-    v_lo := p_start - 98;
-    v_hi := p_end + 98;
-    select coalesce(jsonb_object_agg(k.day::text, jsonb_build_object('on', k.on_day, 'here', k.here)), '{}')
-    into v_now
-    from private.rotation_days_known(
-      p_organisation_id, v_person.worker_id, v_lo, v_hi, p_approved_at, null
-    ) k;
-    select coalesce(jsonb_object_agg(k.day::text, jsonb_build_object('on', k.on_day, 'here', k.here)), '{}')
-    into v_was
-    from (
-      select k.* from private.rotation_days_known(
-        p_organisation_id, v_person.worker_id, v_lo, coalesce(v_person.last_end, v_lo - 1),
-        v_person.last_approved_at, null
-      ) k
-      union all
-      select k.* from private.rotation_days_known(
-        p_organisation_id, v_person.worker_id, v_person.last_end + 1, v_hi, null, v_kept
-      ) k
-      where v_kept is not null
-    ) k;
+        and x.author is not null and not (x.author = any (v_found))
+    );
     v_days := '{}';
     v_absent := '{}';
 
@@ -443,15 +419,51 @@ begin
           where q.organisation_id = p_organisation_id and q.worker_id = v_person.worker_id
             and q.status = 'approved' and x.work_date between q.start_date and q.end_date
         );
-      v_days := array(
-        select d from unnest(v_absent) d where (v_now ? d::text) <> (v_was ? d::text)
-      );
     end if;
+    -- Leave days with no shift matter to pay when leave takes something off, when the cycle's working days
+    -- split a joiner's or leaver's salary, or when they share a day's deduction.
+    v_asks := v_person.on_leave and (v_person.pay_taken or v_person.start_date > p_start
+      or coalesce(v_person.end_date < p_end, false) or cardinality(v_absent) > 0);
+    -- Most people: nothing a rotation could change.
+    continue when not v_asks and cardinality(v_absent) = 0;
 
-    -- Leave days with no shift. They matter to pay when leave takes something off, when the cycle's
-    -- working days split a joiner's or leaver's salary, or when they share a day's deduction.
-    if v_person.on_leave and (v_person.pay_taken or v_person.start_date > p_start
-      or v_person.end_date < p_end or cardinality(v_absent) > 0) then
+    -- The rotation that run went by, if any.
+    v_kept := null;
+    if v_person.last_end is not null then
+      select r.id into v_kept
+      from public.worker_rotations r
+      where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
+        and r.created_at <= v_person.last_approved_at and r.effective_from <= v_person.last_end
+        and (r.effective_to is null or r.effective_to >= v_person.last_end
+          or r.closed_at > v_person.last_approved_at)
+      order by r.effective_from desc
+      limit 1;
+    end if;
+    v_lo := p_start - 98;
+    v_hi := p_end + 7;
+    select coalesce(jsonb_object_agg(k.day::text, jsonb_build_object('on', k.on_day, 'here', k.here)), '{}')
+    into v_now
+    from private.rotation_days_known(
+      p_organisation_id, v_person.worker_id, v_lo, v_hi, p_approved_at, null
+    ) k;
+    select coalesce(jsonb_object_agg(k.day::text, jsonb_build_object('on', k.on_day, 'here', k.here)), '{}')
+    into v_was
+    from (
+      select k.* from private.rotation_days_known(
+        p_organisation_id, v_person.worker_id, v_lo, coalesce(v_person.last_end, v_lo - 1),
+        v_person.last_approved_at, null
+      ) k
+      union all
+      select k.* from private.rotation_days_known(
+        p_organisation_id, v_person.worker_id, v_person.last_end + 1, v_hi, null, v_kept
+      ) k
+      where v_kept is not null
+    ) k;
+    v_days := array(
+      select d from unnest(v_absent) d where (v_now ? d::text) <> (v_was ? d::text)
+    );
+
+    if v_asks then
       v_leave := private.leave_no_shift_data(
         p_organisation_id, v_person.worker_id, p_start, p_end, 'own_premises', p_approved_at
       );
@@ -463,10 +475,7 @@ begin
         full join (
           select d.* from private.rotation_leave_days(v_leave, v_was, p_start, p_end) d
         ) b on b.day = a.day
-        where (a.how, a.working) is distinct from (b.how, b.working)
-          and (coalesce(a.working, false) <> coalesce(b.working, false)
-            -- Nobody can tell on one side: the run asks, or no longer does.
-            or 'unclear' in (a.how, b.how))
+        where coalesce(a.working, false) <> coalesce(b.working, false)
           and private.leave_no_shift_applies(
             p_organisation_id, v_person.worker_id, coalesce(a.day, b.day)
           );
@@ -474,34 +483,36 @@ begin
       end if;
     end if;
 
-    return query
-    select distinct coalesce(
-      (
-        select r.created_by
-        from public.worker_rotations r
-        where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-          and r.effective_from <= x.d
-          and (p_approved_at is null or r.created_at <= p_approved_at)
-          and (r.effective_to is null or r.effective_to >= x.d or r.closed_at > p_approved_at)
-          -- One that run already went by isn't a change.
-          and (v_person.last_end is null or r.created_at > v_person.last_approved_at
-            or r.effective_from > v_person.last_end)
-        order by r.effective_from desc
-        limit 1
-      ),
-      (
-        select r.closed_by
-        from public.worker_rotations r
-        where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-          and r.effective_to < x.d and (p_approved_at is null or r.closed_at <= p_approved_at)
-          and (v_person.last_end is null or r.closed_at > v_person.last_approved_at
-            or r.effective_to >= v_person.last_end)
-        order by r.effective_to desc
-        limit 1
+    v_found := v_found || array(
+      select distinct coalesce(
+        (
+          select r.created_by
+          from public.worker_rotations r
+          where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
+            and r.effective_from <= x.d
+            and (p_approved_at is null or r.created_at <= p_approved_at)
+            and (r.effective_to is null or r.effective_to >= x.d or r.closed_at > p_approved_at)
+            -- One that run already went by isn't a change.
+            and (v_person.last_end is null or r.created_at > v_person.last_approved_at
+              or r.effective_from > v_person.last_end)
+          order by r.effective_from desc
+          limit 1
+        ),
+        (
+          select r.closed_by
+          from public.worker_rotations r
+          where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
+            and r.effective_to < x.d and (p_approved_at is null or r.closed_at <= p_approved_at)
+            and (v_person.last_end is null or r.closed_at > v_person.last_approved_at
+              or r.effective_to >= v_person.last_end)
+          order by r.effective_to desc
+          limit 1
+        )
       )
-    )
-    from unnest(v_days) x(d);
+      from unnest(v_days) x(d)
+    );
   end loop;
+  return query select distinct a from unnest(v_found) a where a is not null;
 end;
 $$;
 
