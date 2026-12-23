@@ -13,6 +13,8 @@ import {
 } from "@/lib/person-tabs";
 import { cn } from "@/lib/utils";
 
+import { PanelOpen } from "./panel-open";
+
 /** How long a link to a section keeps finding it while the sections above it are still loading. */
 const SETTLE_MS = 6000;
 
@@ -131,7 +133,7 @@ export function PersonPanels({
               tab === current && "flex",
             )}
           >
-            {panel}
+            <PanelOpen value={tab === current}>{panel}</PanelOpen>
           </div>
         );
       })}

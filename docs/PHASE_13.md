@@ -349,7 +349,8 @@ line manager email, and the same start day: the day after, or their start date i
 - A tab shows only when the viewer has something in it: a line manager has no Pay and bank, an operations manager has no More. Each section still
   checks its own roles and areas. `tests/unit/people/person-tabs.test.ts` compares the tab rules with the sections' own lists.
 - The server reads only the open tab. Bank changes, the HR file and sign-in are no longer read to show Overview.
-- A tab already opened stays on the page, hidden, so a half-filled form is still there on return. No warning is needed.
+- A tab already opened stays on the page, hidden, so a half-filled form is still there on return. No warning is needed. A bank number, NIN or
+  RSA PIN someone chose to Show isn't kept: it is masked again once its tab or the page is left, and showing it again is logged again.
 - **Old links:** the browser doesn't send the part after `#`, so the page opens the right tab once loaded (`#bank`, `#hr-file`, Lira's
   `#query-draft=…`, which still never reaches the server). Links the app makes name the tab, so they open at once: use `personHref(id, "bank")`.
 - **A new section needs a row in `PERSON_SECTIONS`**, and in `personTabsFor` if its roles are new. The unit test fails without the first.

@@ -240,6 +240,56 @@ test("each tab holds its sections, and a half-filled form waits for you", async 
   await expect(tab(page, "More")).toHaveAttribute("aria-current", "page");
 });
 
+test("a number someone chose to show is masked again once its tab or page is left", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const NIN = "12345678901";
+  const owner = await createOwner("tabs-show", `Shown Once ${uniqueSuffix()}`);
+  const musa = await addWorker(owner);
+  await signIn(page, owner);
+  await page.goto(`/app/people/${musa}/edit`);
+  await page.getByLabel("NIN", { exact: true }).fill(NIN);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/people/${musa}$`), NAV);
+
+  const reveals = async () =>
+    (
+      await adminClient()
+        .from("audit_log")
+        .select("id")
+        .eq("organisation_id", owner.orgId)
+        .eq("action", "pii.reveal")
+    ).data?.length;
+  const show = page.getByRole("button", { name: "Show NIN" }).filter({ visible: true });
+  await tab(page, "Pay and bank").click();
+  // Something half typed on the same tab stays, unlike the number.
+  await page.getByLabel("Basic monthly").filter({ visible: true }).fill("90,000");
+  await show.click();
+  await expect(page.getByText(NIN)).toBeVisible(NAV);
+  expect(await reveals()).toBe(1);
+
+  await tab(page, "Overview").click();
+  await expect(tab(page, "Overview")).toHaveAttribute("aria-current", "page", NAV);
+  // Not even hidden on the page.
+  await expect(page.getByText(NIN)).toHaveCount(0);
+  await tab(page, "Pay and bank").click();
+  await expect(show).toBeVisible(NAV);
+  await expect(page.getByText(NIN)).toHaveCount(0);
+  await expect(page.getByLabel("Basic monthly").filter({ visible: true })).toHaveValue("90,000");
+
+  // Seeing it again is a new row in the log.
+  await show.click();
+  await expect(page.getByText(NIN)).toBeVisible(NAV);
+  expect(await reveals()).toBe(2);
+  // Another page, and Back: masked too.
+  await page.getByRole("link", { name: "All bank changes" }).click();
+  await expect(page).toHaveURL(/\/app\/people\/approvals$/, NAV);
+  await page.goBack();
+  await expect(show).toBeVisible(NAV);
+  await expect(page.getByText(NIN)).toHaveCount(0);
+});
+
 test("links from before the tabs open the right one", async ({ page, browser, baseURL }) => {
   test.setTimeout(240_000);
   const owner = await createOwner("tabs-links", `Old Links ${uniqueSuffix()}`);
@@ -267,14 +317,17 @@ test("links from before the tabs open the right one", async ({ page, browser, ba
   }
 
   // Lira's drafted query rides after the #, so it never reaches the server on its way to More.
+  const draft = "eyJhIjoxfQ";
   const asked: string[] = [];
-  page.on("request", (r) => asked.push(r.url()));
+  page.on("request", (r) => asked.push(`${r.url()} ${JSON.stringify(r.headers())}`));
   await page.goto("about:blank");
-  await page.goto(`/app/people/${musa}#query-draft=eyJhIjoxfQ.1796380000.${"A".repeat(43)}`);
+  await page.goto(`/app/people/${musa}#query-draft=${draft}.1796380000.${"A".repeat(43)}`);
   await expect(seen(page, "hr-query-draft-notice")).toBeVisible(NAV);
   await expect(tab(page, "More")).toHaveAttribute("aria-current", "page");
   expect(new URL(page.url()).hash).toBe("#hr-file");
-  expect(asked.filter((url) => new URL(url).search.includes("query-draft"))).toEqual([]);
+  // Neither in an address nor in a header (Next sends the page's own address in some).
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter((sent) => sent.includes("query-draft") || sent.includes(draft))).toEqual([]);
 
   // An operations manager has no More: the link opens the page at Overview.
   const context = await browser.newContext({ baseURL, viewport: page.viewportSize() ?? undefined });
