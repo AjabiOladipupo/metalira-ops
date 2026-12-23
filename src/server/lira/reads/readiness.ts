@@ -189,7 +189,7 @@ export async function invoicesReadiness(
   // The queue is the Unbilled screen's: the same role check as `unbilled.summary`.
   const unbilledRead = lookup("unbilled.summary");
   if (!unbilledRead || !(await mayRead(ctx, unbilledRead))) {
-    throw new MutationError("forbidden", "Your role can't see unbilled work.");
+    throw new MutationError("forbidden", "Your role can't see work not yet billed.");
   }
   const today = await todayOf(ctx);
   const [{ inputs, queue }, clients] = await Promise.all([

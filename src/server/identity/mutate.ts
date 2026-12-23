@@ -11,6 +11,7 @@ import {
   type Access,
   type GateArea,
 } from "@/lib/access";
+import { inAppWords } from "@/lib/db-words";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { WRONG_COMPANY } from "@/lib/company-check";
 import { moduleName, type ModuleId } from "@/lib/modules";
@@ -45,12 +46,18 @@ export class MutationError extends Error {
   constructor(
     readonly code: MutationErrorCode,
     message: string,
-    readonly fieldErrors: Partial<Record<string, string>> = {},
+    fieldErrors: Partial<Record<string, string>> = {},
     options?: { cause?: unknown; forModel?: string },
   ) {
-    super(message, options);
+    // Shown to a person, and some are the database's own words (src/lib/db-words.ts).
+    super(inAppWords(message), options);
+    this.fieldErrors = Object.fromEntries(
+      Object.entries(fieldErrors).map(([field, said]) => [field, said && inAppWords(said)]),
+    );
     this.forModel = options?.forModel;
   }
+
+  readonly fieldErrors: Partial<Record<string, string>>;
 
   /** What Lira's model is told instead, when the message names people it shouldn't be sent. */
   readonly forModel: string | undefined;
