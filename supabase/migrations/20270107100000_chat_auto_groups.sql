@@ -9,7 +9,7 @@
 -- 3. private.chat_sync_groups(company): makes the missing groups, ends the stays of people who no
 --    longer belong and starts those of newcomers at the next message, so nobody reads what was said
 --    while they were away. Triggers only add one row a transaction to private.chat_group_work; a job
---    empties it each minute, so an import never waits for chat. Each hour every company with groups
+--    empties it each minute, one company a transaction, so an import never waits for chat. Each hour every company with groups
 --    is asked for, for dates that pass by themselves. A company that fails is left aside and counted
 --    (private.chat_group_problems, platform_admin_chat_groups_health).
 -- 4. public.chat_mutes: a chat a person has muted for themselves. Only they read it.
@@ -133,7 +133,10 @@ as $$
   ),
   bosses as materialized (
     select s.id as staff_id, s.department_id, b.user_id
-    from staff s join who b on b.worker_id = s.line_manager_worker_id
+    from staff s
+    join who b on b.worker_id = s.line_manager_worker_id
+    -- Their own employment too, for a manager's login that outlives it.
+    join staff e on e.id = b.worker_id
     union all
     select s.id, s.department_id, b.user_id
     from staff s join who b on b.membership_id = s.line_manager_membership_id
@@ -205,7 +208,9 @@ as $$
       select a.source_id, b.user_id, true from bosses b join above a on a.department_id = b.department_id
       union all
       select d.id, w.user_id, true
-      from public.departments d join who w on w.worker_id = d.head_worker_id
+      from public.departments d
+      join who w on w.worker_id = d.head_worker_id
+      join staff e on e.id = w.worker_id
       where d.organisation_id = p_organisation_id
     ) t
     where coalesce(p_kind, 'department') = 'department'
@@ -236,8 +241,11 @@ $$;
 
 revoke all on function private.chat_group_places(uuid, uuid, text, uuid, boolean) from public, anon, authenticated;
 
--- The group's name today, from its record. Two active sites with one name also say whose each is.
-create function private.chat_group_title(p_organisation_id uuid, p_kind text, p_source_id uuid)
+-- The group's name today, from its record. Two active sites with one name also say whose each is to a
+-- manager, and to anyone else only the state each is in.
+create function private.chat_group_title(
+  p_organisation_id uuid, p_kind text, p_source_id uuid, p_to_manager boolean default false
+)
 returns text
 language sql
 stable
@@ -249,11 +257,11 @@ as $$
       select w.first_name || ' ' || w.last_name || '''s team' from public.workers w
       where w.organisation_id = p_organisation_id and w.id = p_source_id)
     when 'site' then (
-      select s.name || case when c.name is not null and exists (
+      select s.name || case when exists (
           select 1 from public.sites o
           where o.organisation_id = p_organisation_id and o.id <> s.id and o.status = 'active'
             and lower(o.name) = lower(s.name)
-        ) then ' (' || c.name || ')' else '' end
+        ) then coalesce(' (' || case when p_to_manager then c.name else s.state end || ')', '') else '' end
       from public.sites s
       left join public.clients c on c.organisation_id = s.organisation_id and c.id = s.client_id
       where s.organisation_id = p_organisation_id and s.id = p_source_id)
@@ -266,7 +274,7 @@ as $$
   end
 $$;
 
-revoke all on function private.chat_group_title(uuid, text, uuid) from public, anon, authenticated;
+revoke all on function private.chat_group_title(uuid, text, uuid, boolean) from public, anon, authenticated;
 
 -- Everyone writes here, or only its managers and supervisors: the owner's choice, and always so above
 -- the size of a group people make themselves.
@@ -325,6 +333,35 @@ $$;
 
 revoke all on function private.chat_stays_now(uuid, uuid) from public, anon, authenticated;
 
+-- Who a message in this chat is for now: its open stays, and in a group the app made only those who
+-- belong in it. The one rule for a live signal here and a phone alert (14.5).
+create function private.chat_recipients(p_organisation_id uuid, p_conversation_id uuid)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_chat public.chat_conversations;
+begin
+  select c.* into v_chat from public.chat_conversations c
+  where c.organisation_id = p_organisation_id and c.id = p_conversation_id;
+  if v_chat.source_id is null then
+    return query select s.user_id from public.chat_members s
+      where s.conversation_id = p_conversation_id and s.organisation_id = p_organisation_id
+        and s.left_at is null;
+  else
+    return query select s.user_id
+      from private.chat_group_places(p_organisation_id, null, v_chat.kind, v_chat.source_id) g
+      join public.chat_members s
+        on s.conversation_id = p_conversation_id and s.user_id = g.user_id and s.left_at is null;
+  end if;
+end;
+$$;
+
+revoke all on function private.chat_recipients(uuid, uuid) from public, anon, authenticated;
+
 create or replace function private.my_chat_ids()
 returns setof uuid
 language sql
@@ -351,6 +388,48 @@ as $$
   cross join lateral private.chat_stays_now(o, (select private.session_uid())) s
   where s.from_seq = 1
 $$;
+
+-- Those of the caller's groups that hold too many people to list, as chat_conversation says.
+create function private.my_big_chat_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.conversation_id
+  from public.chat_members c
+  join public.chat_conversations v on v.id = c.conversation_id and v.source_id is not null
+  where c.left_at is null and c.conversation_id in (select private.my_chat_ids())
+  group by c.conversation_id
+  having count(*) > private.chat_limit('group_people')
+$$;
+
+revoke all on function private.my_big_chat_ids() from public, anon;
+grant execute on function private.my_big_chat_ids() to authenticated;
+
+-- 14.0 gave every stay in a chat, and how far everyone who was ever in it read. Now only who is in it,
+-- and not in a big one: when someone was moved is theirs and their managers' to know.
+alter policy chat_members_select on public.chat_members
+  using (
+    conversation_id in (select private.my_chat_ids())
+    and (
+      user_id = (select private.session_uid())
+      or (left_at is null and conversation_id not in (select private.my_big_chat_ids()))
+    )
+  );
+alter policy chat_reads_select on public.chat_reads
+  using (
+    conversation_id in (select private.my_chat_ids())
+    and (
+      user_id = (select private.session_uid())
+      or exists (
+        select 1 from public.chat_members m
+        where m.conversation_id = chat_reads.conversation_id and m.user_id = chat_reads.user_id
+          and m.left_at is null
+      )
+    )
+  );
 
 create policy chat_mutes_select on public.chat_mutes for select to authenticated
   using (user_id = (select private.session_uid()) and conversation_id in (select private.my_chat_ids()));
@@ -388,6 +467,9 @@ declare
   v_in uuid[];
   v_changed jsonb;
 begin
+  -- The company's row before its chats, as a send and the owner's switch meet it: the new stays look at
+  -- it, and one waiting there while holding a chat could wait for someone who waits for that chat.
+  perform 1 from public.organisations o where o.id = p_organisation_id for key share;
   -- The stays to end, and the groups to join.
   v_out := array(
     select s.id
@@ -491,8 +573,9 @@ begin
     where o.id = p_organisation_id and o.chat_groups <> '{}'::jsonb) then
     return;
   end if;
-  v_want := array(select g from private.chat_group_places(p_organisation_id, p_uid) g);
+  -- Read holding the lock: what was read before it could be older than the job's last answer.
   if pg_try_advisory_xact_lock(hashtextextended('metalira:chat_groups:' || p_organisation_id::text, 0)) then
+    v_want := array(select g from private.chat_group_places(p_organisation_id, p_uid) g);
     perform private.chat_settle_stays(p_organisation_id, v_want, p_uid);
   end if;
 end;
@@ -588,55 +671,62 @@ create trigger organisations_chat_groups after update on public.organisations
   )
   execute function private.chat_groups_changed();
 
--- The job: the companies that have waited longest, 20 a run and for about 10 seconds. One that fails is
--- put back and left for longer each time (2 minutes, up to an hour), and the rest go on. Nothing
--- waiting costs one look at an empty table.
-create function private.chat_catch_up_groups(p_companies integer default 20)
-returns integer
+-- The job: the companies that have waited longest, 20 a run, starting none after 10 seconds. Each has its own
+-- transaction, so nothing one company holds waits for another (a procedure that commits: it can't be
+-- a definer or have settings of its own, so nobody but the job's owner may call it, and every name in
+-- it is written out). The try is saved first, with when to try again (2 minutes, then longer, up to
+-- an hour), so a company that is refused, or is cut off at its 30 seconds and the job with it, is out of
+-- the way of the others at the next run. Nothing waiting costs one look at an empty table.
+create procedure private.chat_catch_up_groups(p_companies integer default 20)
 language plpgsql
-volatile
-security definer
-set search_path = ''
-set lock_timeout = '2s'
 as $$
 declare
   v_org uuid;
-  v_done integer := 0;
-  v_begun timestamptz := clock_timestamp();
+  v_failed text;
+  v_begun timestamptz := pg_catalog.clock_timestamp();
 begin
-  if not exists (select 1 from private.chat_group_work) then
-    return 0;
-  end if;
-  for v_org in
-    select w.organisation_id
+  for v_turn in 1..p_companies loop
+    exit when pg_catalog.clock_timestamp() - v_begun > interval '10 seconds';
+    v_org := null;
+    -- A company with no chat for now (paused, on hold, its plan) keeps its row until it has.
+    select w.organisation_id into v_org
     from private.chat_group_work w
     left join private.chat_group_problems p on p.organisation_id = w.organisation_id
-    where p.next_try_at is null or p.next_try_at <= clock_timestamp()
-    group by w.organisation_id
-    order by min(w.asked_at)
-    limit p_companies
-  loop
-    exit when clock_timestamp() - v_begun > interval '10 seconds';
+    where (p.next_try_at is null or p.next_try_at <= pg_catalog.clock_timestamp())
+      and private.chat_company_state(w.organisation_id) in ('on', 'read_only')
+    order by w.asked_at
+    limit 1;
+    exit when v_org is null;
+
+    insert into private.chat_group_problems as p (organisation_id, tries, code, next_try_at)
+    values (v_org, 1, 'running', pg_catalog.clock_timestamp() + interval '2 minutes')
+    on conflict (organisation_id) do update
+    set tries = p.tries + 1, code = excluded.code, failed_at = pg_catalog.clock_timestamp(),
+      next_try_at = pg_catalog.clock_timestamp()
+        + pg_catalog.make_interval(mins => least(60, 2 ^ least(p.tries + 1, 6))::integer);
+    commit;
+
+    perform pg_catalog.set_config('lock_timeout', '2s', true);
+    -- Counted from here for this transaction alone; statement_timeout would count the whole job.
+    perform pg_catalog.set_config('transaction_timeout', '30s', true);
+    v_failed := null;
     begin
       -- First, so a change saved from here on asks again.
       delete from private.chat_group_work w where w.organisation_id = v_org;
       perform private.chat_sync_groups(v_org);
       delete from private.chat_group_problems p where p.organisation_id = v_org;
-      v_done := v_done + 1;
-    -- query_canceled: the job's own time limit, when one company alone is too much for it.
     exception when query_canceled or others then
-      insert into private.chat_group_problems as p (organisation_id, tries, code, next_try_at)
-      values (v_org, 1, sqlstate, clock_timestamp() + interval '2 minutes')
-      on conflict (organisation_id) do update
-      set tries = p.tries + 1, code = excluded.code, failed_at = clock_timestamp(),
-        next_try_at = clock_timestamp() + make_interval(mins => least(60, 2 ^ least(p.tries + 1, 6))::integer);
+      v_failed := sqlstate;
     end;
+    if v_failed is not null then
+      update private.chat_group_problems p set code = v_failed where p.organisation_id = v_org;
+    end if;
+    commit;
   end loop;
-  return v_done;
 end;
 $$;
 
-revoke all on function private.chat_catch_up_groups(integer) from public, anon, authenticated;
+revoke all on procedure private.chat_catch_up_groups(integer) from public, anon, authenticated, service_role;
 
 create function private.chat_ask_all_groups()
 returns void
@@ -653,12 +743,13 @@ $$;
 
 revoke all on function private.chat_ask_all_groups() from public, anon, authenticated;
 
-select cron.schedule('chat-groups', '* * * * *',
-  $$set statement_timeout = '30s'; select private.chat_catch_up_groups()$$);
+-- The only statement: a procedure can't commit beside another.
+select cron.schedule('chat-groups', '* * * * *', $$call private.chat_catch_up_groups()$$);
 select cron.schedule('chat-groups-hourly', '3 * * * *', $$select private.chat_ask_all_groups()$$);
--- pg_cron keeps a row for every run of every job for ever.
+-- pg_cron keeps a row for every run of every job for ever. Those that failed stay 90 days.
 select cron.schedule('prune-job-history', '27 3 * * *',
-  $$delete from cron.job_run_details where start_time < now() - interval '3 days'$$);
+  $$delete from cron.job_run_details where start_time < now() - interval '90 days'
+    or (status = 'succeeded' and start_time < now() - interval '3 days')$$);
 
 -- For the admin portal's system page: counts, no company's name.
 create function private.platform_admin_chat_groups_health()
@@ -671,9 +762,13 @@ as $$
 begin
   perform private.platform_admin_assert('read');
   return jsonb_build_object(
-    'waiting', (select count(distinct w.organisation_id) from private.chat_group_work w),
-    'oldest_at', (select min(w.asked_at) from private.chat_group_work w),
-    'stuck', (select count(*) from private.chat_group_problems p)
+    'waiting', (select count(distinct w.organisation_id) from private.chat_group_work w
+      where private.chat_company_state(w.organisation_id) in ('on', 'read_only')),
+    'oldest_at', (select min(w.asked_at) from private.chat_group_work w
+      where private.chat_company_state(w.organisation_id) in ('on', 'read_only')),
+    -- 'running' for long is one the job was cut off in.
+    'stuck', (select count(*) from private.chat_group_problems p
+      where p.code <> 'running' or p.failed_at < clock_timestamp() - interval '1 minute')
   );
 end;
 $$;
@@ -861,22 +956,12 @@ volatile
 security definer
 set search_path = ''
 as $$
-declare
-  v_users uuid[] := array(select c.user_id from public.chat_members c
-    where c.conversation_id = p_conversation_id and c.left_at is null);
-  v_chat public.chat_conversations;
 begin
-  -- 14.3: a group the app made tells only those who belong in it now.
-  select v.* into v_chat from public.chat_conversations v where v.id = p_conversation_id;
-  if v_chat.source_id is not null then
-    v_users := array(
-      select g.user_id
-      from private.chat_group_places(p_organisation_id, null, v_chat.kind, v_chat.source_id) g
-      where g.user_id = any (v_users));
-  end if;
   perform realtime.send(
     jsonb_build_object('conversation_id', p_conversation_id), 'chat', 'chat:' || p.user_id::text, true)
-  from private.chat_people(p_organisation_id, p_also || v_users) p;
+  from private.chat_people(
+    -- 14.3
+    p_organisation_id, p_also || array(select private.chat_recipients(p_organisation_id, p_conversation_id))) p;
 end;
 $$;
 
@@ -975,8 +1060,10 @@ as $$
 #variable_conflict use_column
 declare
   v_uid uuid := private.chat_caller(p_organisation_id, false);
+  v_manager boolean; -- 14.3
 begin
   perform private.chat_settle_mine(p_organisation_id, v_uid); -- 14.3
+  select p.is_manager into v_manager from private.chat_people(p_organisation_id, array[v_uid]) p; -- 14.3
   return query
     with page as materialized (
       select c.id, c.kind, c.title, c.source_id, c.active_at, c.last_seq, s.from_seq,
@@ -1001,7 +1088,7 @@ begin
       select n.user_id, n.name from private.chat_names(p_organisation_id, array(
         select x.other_id from shown x union select x.sender_user_id from shown x)) n
     )
-    select x.id, x.kind, coalesce(x.title, o.name, private.chat_group_title(p_organisation_id, x.kind, x.source_id)), x.other_id, x.active_at, x.last_seq, x.unread,
+    select x.id, x.kind, coalesce(x.title, o.name, private.chat_group_title(p_organisation_id, x.kind, x.source_id, v_manager)), x.other_id, x.active_at, x.last_seq, x.unread,
       x.sender_user_id, w.name, x.body, x.removed_at is not null,
       exists (select 1 from public.chat_mutes q where q.conversation_id = x.id and q.user_id = v_uid) -- 14.3
     from shown x
@@ -1054,7 +1141,8 @@ begin
       and not private.chat_leads(v_chat, v_uid) then 'leaders' end;
   return jsonb_build_object(
     'id', v_chat.id, 'kind', v_chat.kind, 'title',
-      coalesce(v_chat.title, private.chat_group_title(p_organisation_id, v_chat.kind, v_chat.source_id)),
+      coalesce(v_chat.title, private.chat_group_title(
+        p_organisation_id, v_chat.kind, v_chat.source_id, v_manager)),
     -- 14.3
     'people_count', v_count, 'muted', exists (
       select 1 from public.chat_mutes q where q.conversation_id = v_chat.id and q.user_id = v_uid),

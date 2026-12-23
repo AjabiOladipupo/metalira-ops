@@ -132,7 +132,7 @@ const turnOn = (groups: Record<string, string>, who = "owner", extra: Extra = {}
   as(who, "select public.set_company_chat_groups($1, $2)", [org, JSON.stringify(groups)], extra);
 const mode = (value: string) => as("owner", "select public.set_company_chat($1, $2)", [org, value]);
 /** The job, as pg_cron runs it. */
-const job = () => db.query("select private.chat_catch_up_groups(1000)");
+const job = () => db.query("call private.chat_catch_up_groups(1000)");
 
 const groupOf = async (kind: string, source: string) =>
   (
@@ -207,8 +207,16 @@ async function shut(who: string, chat: string) {
   ).toBe(false);
 }
 
+/** The minute's own job would take work out of these tests' hands. */
+const schedule = (on: boolean) =>
+  db.query(
+    "select cron.alter_job(jobid, active := $1) from cron.job where jobname = 'chat-groups'",
+    [on],
+  );
+
 beforeAll(async () => {
   db = await pgClient();
+  await schedule(false);
   org = randomUUID();
   await db.query("insert into public.organisations (id, name) values ($1, 'Groups Test Ltd')", [
     org,
@@ -263,6 +271,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  if (db) await schedule(true);
   await db?.end();
 });
 
@@ -382,7 +391,11 @@ describe("who is in each", () => {
        returning id::text`,
       [org],
     );
-    expect(await titles("ada")).toContain("Harbour gate (Coastline)");
+    // Whose it is only for a manager; a worker gets the state, when it is known.
+    expect(await titles("sule")).toContain("Harbour gate");
+    expect(await titles("hr")).toContain("Harbour gate (Coastline)");
+    await db.query("update public.sites set state = 'Lagos' where id = $1", [S.gate]);
+    expect(await titles("ada")).toContain("Harbour gate (Lagos)");
     await db.query("update public.sites set status = 'archived' where id = $1", [twin]);
     expect(await titles("ada")).toContain("Harbour gate");
   });
@@ -419,29 +432,44 @@ describe("who is in each", () => {
     );
   });
 
-  it("someone on leave looks no different", async () => {
+  it("someone on leave, or with a query, looks no different", async () => {
     const team = (await groupOf("team", W.sule!))!;
     const before = await open("ada", team);
-    await db.query("begin");
+    // With the guards and keys aside: what the rows say is what matters here.
+    const aside = async (...steps: [sql: string, params: unknown[]][]) => {
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      let rows = 0;
+      for (const [sql, params] of steps) rows += (await db.query(sql, params)).rowCount ?? 0;
+      await db.query("commit");
+      return rows;
+    };
+    expect(
+      await aside(
+        [
+          `insert into public.leave_requests
+             (organisation_id, worker_id, leave_type_id, leave_year, start_date, end_date, days, status)
+           select $1, $2, gen_random_uuid(), extract(year from d)::int, d, d, 1, 'approved'
+           from private.org_today($1) d`,
+          [org, W.bola],
+        ],
+        [
+          `insert into public.staff_queries
+             (organisation_id, worker_id, raised_by, raised_by_name, kind, subject, body, reply_by)
+           values ($1, $2, $3, 'hr Manager', 'lateness', 'Late', 'Why were you late?', private.org_today($1) + 3)`,
+          [org, W.bola, U.hr],
+        ],
+      ),
+    ).toBe(2);
     try {
-      const type = await db.query<{ id: string }>(
-        "select id::text from public.leave_types where organisation_id = $1 limit 1",
-        [org],
-      );
-      if (type.rows[0]) {
-        await db.query("set local session_replication_role = replica");
-        await db
-          .query(
-            `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, start_date, end_date, status)
-           values ($1, $2, $3, private.org_today($1), private.org_today($1), 'approved')`,
-            [org, W.bola, type.rows[0].id],
-          )
-          .catch(() => {});
-      }
+      expect(await open("ada", team)).toEqual(before);
+      expect(await open("line", team)).toMatchObject({ people_count: 4 });
     } finally {
-      await db.query("rollback");
+      await aside(
+        ["delete from public.leave_requests where organisation_id = $1", [org]],
+        ["delete from public.staff_queries where organisation_id = $1", [org]],
+      );
     }
-    expect(await open("ada", team)).toEqual(before);
   });
 });
 
@@ -496,6 +524,27 @@ describe("moving", () => {
     expect((await page("bola", gate)).map((m) => m.body)).toEqual(["Welcome back"]);
   });
 
+  it("the tables say who is in a group now, never who was there, when, or how far they read", async () => {
+    const gate = (await groupOf("site", S.gate!))!;
+    const wharf = (await groupOf("site", S.wharf!))!;
+    await as("bola", "select public.chat_mark_read($1, $2, 99)", [org, gate]);
+    const seen = async (who: string, chat: string, table: string) =>
+      (
+        await as<{ user_id: string }>(
+          who,
+          `select user_id::text from public.${table} where conversation_id = $1`,
+          [chat],
+        )
+      )
+        .map((r) => nameOf(r.user_id))
+        .sort();
+    // Bola was at the wharf and left; at the gate they have two stays.
+    expect(await seen("dayo", wharf, "chat_members")).toEqual(["chidi", "dayo", "line"]);
+    expect(await seen("dayo", wharf, "chat_reads")).not.toContain("bola");
+    expect(await seen("ada", gate, "chat_members")).toEqual(["ada", "bola", "hr", "sule"]);
+    expect(await seen("bola", gate, "chat_members")).toEqual(["ada", "bola", "bola", "hr", "sule"]);
+  });
+
   it("opening the list joins one's own groups before the job runs, and ends the old ones", async () => {
     await unmap("ada");
     await mapTo("ada", "wharf");
@@ -529,6 +578,27 @@ describe("moving", () => {
        where id = $1`,
       [W.ada, D.night, W.sule],
     );
+    await job();
+  });
+
+  it("a manager whose own employment ended heads nothing, though they still sign in", async () => {
+    await worker("hadiza", {}, false);
+    await db.query("update public.memberships set worker_id = $2 where id = $1", [M.hr, W.hadiza]);
+    await db.query("update public.departments set head_worker_id = $2 where id = $1", [
+      D.stores,
+      W.hadiza,
+    ]);
+    await job();
+    expect(await stays("department", D.stores!)).toContain("hr");
+    await db.query("update public.workers set end_date = private.org_today($2) - 1 where id = $1", [
+      W.hadiza,
+      org,
+    ]);
+    await shut("hr", (await groupOf("department", D.stores!))!);
+    await job();
+    expect(await stays("department", D.stores!)).not.toContain("hr");
+    await db.query("update public.departments set head_worker_id = null where id = $1", [D.stores]);
+    await db.query("update public.memberships set worker_id = null where id = $1", [M.hr]);
     await job();
   });
 
@@ -739,13 +809,20 @@ describe("muting", () => {
 });
 
 describe("the job", () => {
-  const waiting = async () =>
+  const waitingFor = async (company: string) =>
     (
       await db.query<{ n: number }>(
         "select count(*)::int n from private.chat_group_work where organisation_id = $1",
-        [org],
+        [company],
       )
     ).rows[0]!.n;
+  const waiting = () => waitingFor(org);
+  const secondCompany = () =>
+    id(
+      `insert into public.organisations (id, name, chat_mode, chat_groups)
+       values (gen_random_uuid(), 'Second Ltd', 'everyone', '{"site":"everyone"}') returning id::text`,
+      [],
+    );
 
   it("is asked for once a transaction, only where groups are on, and undone with it", async () => {
     await job();
@@ -783,52 +860,122 @@ describe("the job", () => {
     await db.query("rollback");
   });
 
-  it("one company that fails is left for later and counted; the others go on", async () => {
-    const other = randomUUID();
-    await db.query("begin");
+  it("one company that is stuck is left for later and counted; nobody else waits for it", async () => {
+    const other = await secondCompany();
+    const stuck = await pgClient();
+    const running = await pgClient();
     try {
+      // The second company's groups are held by someone else.
+      await stuck.query("begin");
+      await stuck.query("select private.chat_lock_groups($1)", [other]);
+      const team = (await groupOf("team", W.sule!))!;
+      // Something to change in the first company, so its job takes every lock it can.
+      await db.query("update public.workers set line_manager_worker_id = null where id = $1", [
+        W.bola,
+      ]);
+      await db.query("delete from private.chat_group_work where organisation_id = $1", [org]);
       await db.query(
-        `insert into public.organisations (id, name, chat_mode, chat_groups)
-         values ($1, 'Second Ltd', 'everyone', '{"site":"everyone"}')`,
+        `insert into private.chat_group_work (organisation_id, asked_at)
+         values ($1, now() - interval '2 minutes'), ($2, now() - interval '1 minute')`,
+        [org, other],
+      );
+      const job = running.query("call private.chat_catch_up_groups()");
+      // The job is now waiting for the second company.
+      await expect
+        .poll(
+          async () =>
+            (
+              await db.query(
+                `select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like 'call private.chat_catch_up%'`,
+              )
+            ).rowCount,
+          { interval: 20 },
+        )
+        .toBe(1);
+      expect(await stays("team", W.sule!)).toEqual(["ada", "line", "sule"]);
+      // The first company's people go on: a send, someone's last day, and the row itself.
+      await db.query("set lock_timeout = '300ms'");
+      expect(await codeOf(send("ada", team, "Nobody waits"))).toBe("none");
+      await db.query(
+        "update public.workers set end_date = private.org_today($2) - 1 where id = $1",
+        [W.chidi, org],
+      );
+      await db.query("begin");
+      await db.query("select 1 from public.organisations where id = $1 for update", [org]);
+      await db.query("rollback");
+      await db.query("reset lock_timeout");
+      await job;
+      const { rows } = await db.query(
+        `select p.tries, p.code, p.next_try_at > now() + interval '1 minute' as later,
+           (select count(*)::int from private.chat_group_work w where w.organisation_id = p.organisation_id) as waiting
+         from private.chat_group_problems p where p.organisation_id = $1`,
         [other],
       );
-      await db.query("insert into private.chat_group_work (organisation_id) values ($1), ($2)", [
-        org,
-        other,
-      ]);
-      // The first company's sync fails.
+      expect(rows).toEqual([{ tries: 1, code: "55P03", later: true, waiting: 1 }]);
+      // Free again, but not tried before its time; then done, and no longer counted.
+      await stuck.query("rollback");
+      await db.query("call private.chat_catch_up_groups()");
+      expect(await waitingFor(other)).toBe(1);
       await db.query(
-        `alter function private.chat_sync_groups(uuid) rename to chat_sync_groups_real`,
+        "update private.chat_group_problems set next_try_at = now() where organisation_id = $1",
+        [other],
       );
-      await db.query(
-        `create function private.chat_sync_groups(p uuid) returns integer language plpgsql as $f$
-         begin if p = '${org}' then raise exception 'boom' using errcode = '55P03'; end if; return 0; end $f$`,
-      );
-      expect((await db.query("select private.chat_catch_up_groups() n")).rows[0].n).toBe(1);
-      const left = await db.query("select organisation_id::text from private.chat_group_work");
-      expect(left.rows).toEqual([{ organisation_id: org }]);
-      const problem = await db.query(
-        "select organisation_id::text, tries, code from private.chat_group_problems",
-      );
-      expect(problem.rows).toEqual([{ organisation_id: org, tries: 1, code: "55P03" }]);
-      // Not tried again until its time comes.
-      expect((await db.query("select private.chat_catch_up_groups() n")).rows[0].n).toBe(0);
-      expect((await db.query("select tries from private.chat_group_problems")).rows[0].tries).toBe(
-        1,
-      );
+      await db.query("call private.chat_catch_up_groups()");
+      expect(await waitingFor(other)).toBe(0);
+      expect(
+        (
+          await db.query("select 1 from private.chat_group_problems where organisation_id = $1", [
+            other,
+          ])
+        ).rowCount,
+      ).toBe(0);
     } finally {
-      await db.query("rollback");
+      await db.query("reset lock_timeout");
+      await db.query("update public.workers set end_date = null where id = $1", [W.chidi]);
+      await stuck.query("rollback");
+      await stuck.end();
+      await running.end();
+      await db.query("update public.workers set line_manager_worker_id = $2 where id = $1", [
+        W.bola,
+        W.sule,
+      ]);
+      await db.query("update public.organisations set chat_mode = 'off' where id = $1", [other]);
+      await job();
     }
+  });
+
+  it("a company whose chat is paused keeps its place in the queue", async () => {
+    const other = await secondCompany();
+    await db.query("insert into private.chat_group_work (organisation_id) values ($1)", [other]);
+    await db.query("update public.organisations set chat_mode = 'off' where id = $1", [other]);
+    await job();
+    expect(await waitingFor(other)).toBe(1);
+    await db.query("update public.organisations set chat_mode = 'everyone' where id = $1", [other]);
+    await job();
+    expect(await waitingFor(other)).toBe(0);
+    await db.query("update public.organisations set chat_mode = 'off' where id = $1", [other]);
   });
 
   it("is scheduled, keeps three days of history, and only platform admins see its counts", async () => {
     const { rows } = await db.query(
-      "select jobname, schedule from cron.job where jobname in ('chat-groups', 'chat-groups-hourly', 'prune-job-history') order by 1",
+      "select jobname, schedule, command from cron.job where jobname in ('chat-groups', 'chat-groups-hourly', 'prune-job-history') order by 1",
     );
     expect(rows).toEqual([
-      { jobname: "chat-groups", schedule: "* * * * *" },
-      { jobname: "chat-groups-hourly", schedule: "3 * * * *" },
-      { jobname: "prune-job-history", schedule: "27 3 * * *" },
+      {
+        jobname: "chat-groups",
+        schedule: "* * * * *",
+        command: "call private.chat_catch_up_groups()",
+      },
+      {
+        jobname: "chat-groups-hourly",
+        schedule: "3 * * * *",
+        command: "select private.chat_ask_all_groups()",
+      },
+      {
+        jobname: "prune-job-history",
+        schedule: "27 3 * * *",
+        command: expect.stringContaining("status = 'succeeded'"),
+      },
     ]);
     expect(await codeOf(as("owner", "select public.platform_admin_chat_groups_health()"))).not.toBe(
       "none",
@@ -1027,6 +1174,11 @@ describe("speed", () => {
           ]);
           expect(seen[0].c.people_count).toBe(500);
           expect(seen[0].c.people.length).toBeLessThan(60);
+          const { rows: listed } = await db.query(
+            "select user_id::text from public.chat_members where conversation_id = $1",
+            [guards],
+          );
+          expect(listed).toHaveLength(1);
         } else {
           // Over 100 people: only those who lead write.
           await db.query("savepoint refused");
