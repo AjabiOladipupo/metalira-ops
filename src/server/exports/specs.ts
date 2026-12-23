@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { type Access, type AppArea } from "@/lib/access";
-import { lagosToday } from "@/lib/dates";
+import { lagosToday, todayIn } from "@/lib/dates";
 import { canReadPay, PAYROLL_READERS } from "@/lib/pay-access";
 import type { ModuleId } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
@@ -27,6 +27,7 @@ import { LEAVE_READERS } from "@/server/people/leave-requests";
 import { listClientSites } from "@/server/sites/sites-data";
 import { BOARD_READERS, loadAttendanceBoard } from "@/server/workforce/attendance-board";
 import { loadPeriodDays } from "@/server/workforce/timesheet-bulk";
+import { daysOnTheList } from "@/server/workforce/timesheet-list";
 import { TIMESHEET_READERS } from "@/server/workforce/timesheets";
 
 import {
@@ -64,6 +65,11 @@ export interface ListExport {
 }
 
 const ids = idsSchema(LIST_EXPORT_LIMIT);
+/**
+ * "Export all" on a list: the rows come from the server's own read, not from the browser. The limit
+ * keeps the file inside what one response of the host may hold (4.5 MB).
+ */
+export const EXPORT_ALL_LIMIT = 25_000;
 
 export const LIST_EXPORTS = [
   "clients",
@@ -212,18 +218,43 @@ export const exportAttendanceSpec = spec({
 
 export const exportTimesheetsSpec = spec({
   list: "timesheets",
-  schema: z.object({
-    list: z.literal("timesheets"),
-    period: z.iso.date("Choose a period"),
-    ids,
-  }),
+  // Ticked days, or every day the list holds for its filters: a long list shows 200 at a time.
+  schema: z.union([
+    z.object({
+      list: z.literal("timesheets"),
+      period: z.iso.date("Choose a period"),
+      ids,
+    }),
+    z.object({
+      list: z.literal("timesheets"),
+      period: z.iso.date("Choose a period"),
+      all: z.literal(true),
+      /** The filters as the list's URL has them. */
+      filters: z.string().max(2000),
+    }),
+  ]),
   roles: TIMESHEET_READERS,
   // The timesheet functions' own switch (security review L4).
   module: "shifts",
   audit: { action: "timesheets.exported", entity: "timesheet_lines" },
-  build: async ({ supabase, organisationId, data }) => {
-    const { timeZone, days } = await loadPeriodDays(supabase, organisationId, data.period);
-    const rows = pickRows(days, (d) => d.id, data.ids);
+  build: async ({ supabase, organisationId, access, data }) => {
+    const { timeZone, period, days } = await loadPeriodDays(supabase, organisationId, data.period);
+    const rows =
+      "ids" in data
+        ? pickRows(days, (d) => d.id, data.ids)
+        : await daysOnTheList(supabase, organisationId, access, days, {
+            query: Object.fromEntries(new URLSearchParams(data.filters)),
+            period,
+            today: todayIn(timeZone),
+          });
+    if (rows.length === 0) {
+      throw new MutationError("invalid", "Nothing to export.", { selection: "Nothing to export." });
+    }
+    if (rows.length > EXPORT_ALL_LIMIT) {
+      // Thrown before the log row is written: no file, no "exported".
+      const message = `One file holds up to ${EXPORT_ALL_LIMIT.toLocaleString("en-NG")} days, and this list has ${rows.length.toLocaleString("en-NG")}. Choose fewer dates or one department, then export.`;
+      throw new MutationError("invalid", message, { selection: message });
+    }
     return { csv: timesheetsCsv(rows, timeZone), count: rows.length };
   },
 });

@@ -125,6 +125,8 @@ export type CleanActionState = {
   ok: boolean;
   message?: string;
   formError?: string;
+  /** It failed for no reason of its own: the same press may work the next time. */
+  again?: boolean;
   /** The dry run's answer, shown before the person confirms. */
   preview?: CleanResult;
   /** What was approved and refused, after confirming. */
@@ -133,7 +135,9 @@ export type CleanActionState = {
 
 /**
  * "Approve N clean". `mode=preview` runs the dry run (what would be approved and what is refused,
- * by name); `mode=apply` approves. Both through the same checks as one approval.
+ * by name); `mode=apply` approves. Both through the same checks as one approval. The screen sends 100
+ * days at a time (src/lib/timesheets/clean-chunks.ts); `more` says that another part follows, and the
+ * list is drawn again after the last.
  */
 export async function approveCleanTimesheetLinesAction(
   _prev: CleanActionState,
@@ -152,7 +156,7 @@ export async function approveCleanTimesheetLinesAction(
       return { ok: true, preview: result };
     }
     const result = await mutate(approveCleanSpec, fields);
-    revalidatePath(TIMESHEETS_PATH);
+    if (fields.more !== "1") revalidatePath(TIMESHEETS_PATH);
     return {
       ok: true,
       result,
@@ -163,7 +167,7 @@ export async function approveCleanTimesheetLinesAction(
     };
   } catch (error) {
     const state = refusal(error);
-    return { ok: false, formError: state?.formError ?? FAILED };
+    return { ok: false, formError: state?.formError ?? FAILED, again: state?.status === 500 };
   }
 }
 

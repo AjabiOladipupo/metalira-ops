@@ -1,14 +1,14 @@
-/** Slice 13.10: "Approve N clean" past 500 days, and which days may hide approved leave. */
+/** Slice 13.10: "Approve N clean" and "Approve selected" in parts of 100 days, and which days may hide approved leave. */
 import { describe, expect, it, vi } from "vitest";
 
 import {
   cleanInChunks,
   cleanRunText,
   cleanStoppedText,
-  cleanUnconfirmedText,
+  partDoneText,
 } from "@/lib/timesheets/clean-chunks";
 import { mayHideLeave } from "@/server/workforce/attendance-reasons";
-import { approveCleanSchema } from "@/server/workforce/timesheet-approval";
+import { approveCleanInParts, approveCleanSchema } from "@/server/workforce/timesheet-approval";
 import type { ReviewDay } from "@/server/workforce/timesheet-review-data";
 
 vi.mock("server-only", () => ({}));
@@ -18,69 +18,103 @@ const ids = Array.from(
   (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
 );
 
-describe("approving more clean days than one request takes", () => {
-  it("sends every day once, in requests the server accepts", async () => {
+describe("approving clean days in parts of 100", () => {
+  it("sends every day once, in requests the server accepts, and says which is the last", async () => {
     const sent: string[][] = [];
-    const run = await cleanInChunks(ids, async (chunk) => {
-      expect(approveCleanSchema.safeParse({ lineIds: chunk.join(",") }).success).toBe(true);
-      sent.push(chunk);
-      return { approved: chunk.slice(1), refused: chunk.slice(0, 1) };
-    });
-    expect(sent.map((c) => c.length)).toEqual([500, 500, 201]);
+    const lasts: boolean[] = [];
+    const progress: number[] = [];
+    const run = await cleanInChunks(
+      ids,
+      async (part, last) => {
+        expect(
+          approveCleanSchema.safeParse({ lineIds: part.join(","), runId: ids[0] }).success,
+        ).toBe(true);
+        sent.push(part);
+        lasts.push(last);
+        return { approved: part.slice(1), refused: part.slice(0, 1) };
+      },
+      (days) => progress.push(days),
+    );
+    expect(sent.map((c) => c.length)).toEqual([...Array<number>(12).fill(100), 1]);
     expect(sent.flat()).toEqual(ids);
-    expect(run).toMatchObject({ notDone: 0, error: null });
+    expect(lasts).toEqual([...Array<boolean>(12).fill(false), true]);
+    expect(progress.at(-1)).toBe(1201);
+    expect(cleanStoppedText(run, ids.length)).toBeNull();
     expect(cleanRunText({ approved: run.approved.length, refused: run.refused.length })).toBe(
-      "1,198 days approved · 3 left for you to decide",
+      "1,188 days approved · 13 left for you to decide",
     );
   });
 
-  it("stops at a refused request, keeps what went and says how many didn't", async () => {
+  const stopAt = (n: number, failure: { error: string; again: boolean } | null) => {
     let calls = 0;
-    const run = await cleanInChunks(ids, async (chunk) => {
+    return cleanInChunks(ids.slice(0, 500), async (part) => {
       calls += 1;
-      return calls === 2 ? { error: "Try again." } : { approved: chunk, refused: [] };
+      if (calls < n) return { approved: part, refused: [] };
+      if (!failure) throw new Error("network");
+      return failure;
     });
-    expect(calls).toBe(2);
-    expect(run.approved).toHaveLength(500);
-    expect(run.notDone).toBe(701);
-    expect(run.unconfirmed).toBe(0);
-    expect(
-      cleanStoppedText({ approved: run.approved.length, notDone: run.notDone, error: run.error! }),
-    ).toBe("500 days approved, then it stopped. 701 days not approved: Try again.");
-    expect(cleanStoppedText({ approved: 0, notDone: 1201, error: "Try again." })).toBe(
-      "Try again.",
+  };
+
+  it("stops at a part that fails, keeps what went and asks for another press", async () => {
+    const run = await stopAt(4, { error: "That was not saved.", again: true });
+    expect(run.approved).toHaveLength(300);
+    expect(cleanStoppedText(run, 500)).toBe("300 of 500 days approved. Press again to finish.");
+    const none = await stopAt(1, { error: "That was not saved.", again: true });
+    expect(cleanStoppedText(none, 500)).toBe("That was not saved.");
+  });
+
+  it("says why when another press wouldn't help", async () => {
+    const run = await stopAt(2, { error: "Your role can't decide timesheets.", again: false });
+    expect(cleanStoppedText(run, 500)).toBe(
+      "100 of 500 days approved, then it stopped: Your role can't decide timesheets.",
+    );
+  });
+
+  it("never claims the days of a part whose answer was lost", async () => {
+    expect(cleanStoppedText(await stopAt(4, null), 500)).toBe(
+      "At least 300 of 500 days approved. Press again to finish.",
+    );
+    expect(cleanStoppedText(await stopAt(1, null), 500)).toBe(
+      "We couldn't confirm that. Press again to finish.",
     );
   });
 });
 
-describe("a request whose answer never comes back", () => {
-  const lostAt = (n: number) => {
-    let calls = 0;
-    return cleanInChunks(ids, async (chunk) => {
-      calls += 1;
-      if (calls === n) throw new Error("network");
-      return { approved: chunk, refused: [] };
-    });
-  };
-
-  it("counts only confirmed days, and stops without calling the rest refused", async () => {
-    const run = await lostAt(2);
-    expect(run.approved).toHaveLength(500);
-    expect(run).toMatchObject({ unconfirmed: 500, notDone: 201, error: null });
-    expect(cleanUnconfirmedText({ ...run, approved: run.approved.length })).toBe(
-      "500 days approved. We couldn't confirm the last 500 days. Reload to check. 201 days not sent.",
-    );
+describe("Approve selected, in the same parts", () => {
+  const answer = (part: string[]) => ({
+    dryRun: false,
+    approved: part.map((lineId) => ({ lineId }) as never),
+    refused: [],
   });
 
-  it("says the same when it is the first or the last request", async () => {
-    const last = await lostAt(3);
-    expect(cleanUnconfirmedText({ ...last, approved: last.approved.length })).toBe(
-      "1,000 days approved. We couldn't confirm the last 201 days. Reload to check.",
+  it("goes in order, and comes back whole", async () => {
+    const parts: string[][] = [];
+    const { result, notDone, failure } = await approveCleanInParts(
+      ids.slice(0, 250),
+      false,
+      async (part) => {
+        parts.push(part);
+        return answer(part);
+      },
     );
-    const first = await lostAt(1);
-    expect(first.approved).toEqual([]);
-    expect(cleanUnconfirmedText({ approved: 0, unconfirmed: 1, notDone: 0 })).toBe(
-      "We couldn't confirm the last 1 day. Reload to check.",
+    expect(parts.map((p) => p.length)).toEqual([100, 100, 50]);
+    expect(result.approved).toHaveLength(250);
+    expect([notDone, failure]).toEqual([[], null]);
+  });
+
+  it("stops at a part that fails: the parts before it stand, and the rest come back", async () => {
+    let calls = 0;
+    const { result, notDone, failure } = await approveCleanInParts(ids, false, async (part) => {
+      calls += 1;
+      if (calls === 3) throw new Error("57014");
+      return answer(part);
+    });
+    expect(calls).toBe(3);
+    expect(result.approved).toHaveLength(200);
+    expect(notDone).toEqual(ids.slice(200));
+    expect(failure).toBeInstanceOf(Error);
+    expect(partDoneText(200, 1201, "approved")).toBe(
+      "200 of 1,201 days approved. Press again to finish.",
     );
   });
 });

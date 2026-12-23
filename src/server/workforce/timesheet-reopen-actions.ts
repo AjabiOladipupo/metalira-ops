@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { bulkSummary, NOT_IN_PREVIEW } from "@/lib/bulk-approve";
 import { REOPEN_SKIP_TEXT } from "@/lib/timesheets/reopen";
+import { partDoneText } from "@/lib/timesheets/clean-chunks";
 import { listBulkRefusal, type ListBulkResult } from "@/server/identity/bulk-action-result";
 import { mutate } from "@/server/identity/mutate";
 
@@ -32,12 +33,10 @@ export async function bulkReopenTimesheetAction(
     const result = await mutate(bulkReopenSpec, input);
     revalidatePath("/app/timesheets");
     if (result.notDone.length > 0) {
-      const total = result.selection.act.length;
-      const saved = total - result.notDone.length;
       return {
         ok: true,
         value: result,
-        message: `Reopened ${saved.toLocaleString("en-NG")} of ${total.toLocaleString("en-NG")} days. Try the rest again.`,
+        message: partDoneText(result.done.length, result.selection.act.length, "reopened"),
       };
     }
     return {

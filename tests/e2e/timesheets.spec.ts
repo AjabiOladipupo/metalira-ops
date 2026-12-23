@@ -425,3 +425,179 @@ test("see who came, who was late and who was missed, by dates and site", async (
   await expect(page.getByTestId("timesheet-row")).toHaveCount(1);
   await expectNoHorizontalScroll(page);
 });
+
+test("a long list shows 200 days at a time, and everything else still counts every day", async ({
+  page,
+}) => {
+  // Owner, 23 Dec 2026: "Yes, show 200 days at a time".
+  test.setTimeout(180_000);
+  const owner = await createOwner("ts-long", `Long List ${uniqueSuffix()}`);
+  const [client, site, contract, post, shift] = Array.from({ length: 5 }, () => randomUUID());
+  const db = await pgClient();
+  try {
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "insert into public.clients (id, organisation_id, name) values ($1, $2, 'Coastline Logistics')",
+      [client, owner.orgId],
+    );
+    await db.query(
+      "insert into public.sites (id, organisation_id, client_id, name) values ($1, $2, $3, 'Apapa Warehouse 3')",
+      [site, owner.orgId, client],
+    );
+    await db.query(
+      `insert into public.contracts (id, organisation_id, client_id, reference, name, type, start_date, vat_applies, status)
+       values ($1, $2, $3, 'LONG-1', 'Guarding', 'manned_post', '2025-01-01', false, 'active')`,
+      [contract, owner.orgId, client],
+    );
+    await db.query(
+      `insert into public.posts (id, organisation_id, contract_id, site_id, name, role, band, unit, opened_on)
+       values ($1, $2, $3, $4, 'Gate A', 'Guard', 'Day', 'shift', $5)`,
+      [post, owner.orgId, contract, site, DAY],
+    );
+    await db.query(
+      `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, 200)`,
+      [shift, owner.orgId, post, contract, site, DAY, at("07:00"), at("19:00")],
+    );
+    // 250 people on one day: 120 never clocked out and come first, so 50 of the 130 clean days
+    // are past the first 200.
+    await db.query(
+      `with people as (
+         insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+         select $1, 'LL-' || lpad(g::text, 3, '0'), 'Person', lpad(g::text, 3, '0'), 'permanent', '2025-01-06'
+         from generate_series(1, 250) g returning id, staff_id
+       ), placed as (
+         insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
+         select $1, $2, $3, $4, id, $5, $6 from people returning id, worker_id
+       )
+       insert into public.punches (organisation_id, worker_id, kind, recorded_by_user, client_event_id,
+         shift_assignment_id, site_id, device_time, received_at, recorded_at, time_source,
+         clock_drift_seconds, geofence_result, distance_m, flags, payload_hash)
+       select $1, p.worker_id, k.kind, gen_random_uuid(), gen_random_uuid(), p.id, $3, k.at, k.at, k.at,
+         'elapsed', 0, 'inside', 18, '{}', md5(gen_random_uuid()::text)
+       from placed p join people w on w.id = p.worker_id
+       cross join lateral (values ('in', $5::timestamptz), ('out', $6::timestamptz)) k (kind, at)
+       where k.kind = 'in' or right(w.staff_id, 3)::integer > 120`,
+      [owner.orgId, shift, site, DAY, at("07:00"), at("19:00")],
+    );
+    await db.query("commit");
+  } finally {
+    await db.end();
+  }
+
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  const rows = page.getByTestId("timesheet-row");
+  const shown = page.getByTestId("days-shown");
+  await expect(rows).toHaveCount(200);
+  await expect(shown).toContainText("Showing 200 of 250 days");
+  await expect(page.getByTestId("timesheets-headline")).toHaveText("250 timesheets to decide");
+  await expect(page.getByTestId("approve-clean")).toHaveText("Approve 130 clean");
+  await expect(page.getByTestId("card-waiting").filter({ visible: true })).toContainText("250");
+  await expectNoHorizontalScroll(page);
+
+  // Ticking them all says which: never the 50 that aren't drawn.
+  const bar = page.getByTestId("selection-bar");
+  const all = page.getByRole("checkbox", { name: "Select the 200 days shown" });
+  await all.check();
+  await expect(bar).toContainText("200 shown days selected");
+  await expect(bar).not.toContainText("250");
+  await all.uncheck();
+  await page.getByRole("checkbox", { name: /^Select Person 001/ }).check();
+  await expect(bar).toContainText("1 selected");
+
+  // The rest: the page keeps its place and the tick, and nobody comes twice.
+  const more = page.getByTestId("show-more-days");
+  await more.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => window.scrollY);
+  expect(place).toBeGreaterThan(1_000);
+  await more.click();
+  await expect(rows).toHaveCount(250);
+  await expect(shown).toContainText("Showing 250 of 250 days");
+  await expect(more).toHaveCount(0);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - place)).toBeLessThan(200);
+  await expect(page.getByRole("checkbox", { name: /^Select Person 001/ })).toBeChecked();
+  const names = (await rows.allInnerTexts()).map((t) => /Person \d{3}/.exec(t)![0]);
+  expect(new Set(names).size).toBe(250);
+  await page.reload();
+  await expect(rows).toHaveCount(250);
+
+  // Every day in one file.
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export all 250 days" }).click();
+  await download;
+  await expect(page.getByText("Exported 250 days.")).toBeVisible();
+
+  // A day approved from the short list goes to its end: what was said about it stays on screen.
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  await rows.filter({ hasText: "Person 121" }).click();
+  const detail = page.getByTestId("timesheet-detail");
+  await expect(detail).toContainText("Person 121");
+  await detail.getByTestId("approve-day").click();
+  await expect(detail.getByTestId("decision-result")).toContainText("Approved");
+  await expect(detail.getByTestId("detail-moved")).toBeVisible();
+  await expect(rows).toHaveCount(200);
+  await expect(rows.filter({ hasText: "Person 121" })).toHaveCount(0);
+  await expect(shown).toContainText("Showing 200 of 250 days");
+  await expect(page.getByTestId("timesheets-headline")).toHaveText("249 timesheets to decide");
+
+  // Under a filter the decided day leaves the list: the panel stays with it, and the next day's
+  // Approve never lands under a second click. The open day was never clicked here.
+  await page.goto(`/app/timesheets?period=${DAY}&day=pending&q=LL-13`);
+  await expect(rows).toHaveCount(10);
+  await expect(detail).toContainText("Person 130");
+  await detail.getByTestId("approve-day").dblclick();
+  await expect(detail.getByTestId("detail-moved")).toContainText("no longer in the days shown");
+  await expect(rows).toHaveCount(9);
+  await expect(detail).toContainText("Person 130");
+  await expect(detail.getByTestId("approve-day")).toHaveCount(0);
+
+  // A filter finds a day past the first 200, whoever's it is.
+  await page.goto(`/app/timesheets?period=${DAY}&q=LL-240`);
+  await expect(rows).toHaveCount(1);
+  await expect(shown).toHaveCount(0);
+
+  // "Approve N clean" takes every clean day, shown or not.
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  const clean = page.getByTestId("approve-clean");
+  await clean.click();
+  await expect(page.getByTestId("clean-preview")).toContainText("Approves 128 days.", {
+    timeout: 20_000,
+  });
+
+  // Another list on screen is another question: the open confirmation doesn't come along.
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  await clean.click();
+  await expect(page.getByTestId("clean-preview")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("link", { name: "By site" }).click();
+  await expect(page.getByTestId("site-attendance")).toBeVisible();
+  await expect(page.getByTestId("clean-preview")).toHaveCount(0);
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  await clean.click();
+  await expect(page.getByTestId("clean-preview")).toContainText("Approves 128 days.", {
+    timeout: 20_000,
+  });
+
+  // They go 100 at a time. The connection drops on the second part: the first 100 stay approved,
+  // the page says so, and pressing again does the 28 that are left and no day twice.
+  let parts = 0;
+  await page.route("**/app/timesheets*", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    parts += 1;
+    return parts === 2 ? route.abort() : route.fallback();
+  });
+  await page.getByTestId("confirm-clean").click();
+  await expect(
+    page.getByText("At least 100 of 128 days approved. Press again to finish."),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(clean).toHaveText("Approve 28 clean");
+  await expect(page.getByTestId("timesheets-headline")).toHaveText("148 timesheets to decide");
+  await clean.click();
+  await page.getByTestId("confirm-clean").click();
+  await expect(page.getByTestId("clean-result")).toHaveText("28 days approved", {
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId("timesheets-headline")).toHaveText("120 timesheets to decide");
+});

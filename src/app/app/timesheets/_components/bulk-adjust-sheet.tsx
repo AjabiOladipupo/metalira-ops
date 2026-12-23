@@ -124,7 +124,8 @@ export function BulkAdjustSheet({
 }: {
   period: string;
   ids: readonly string[];
-  onDone: (message: string) => void;
+  /** `partly`: it stopped part way, so the days stay ticked for another press. */
+  onDone: (message: string, partly: boolean) => void;
 }) {
   const say = useSay();
   const [open, setOpen] = useState(false);
@@ -396,7 +397,7 @@ export function BulkAdjustSheet({
                       }
                       close();
                       setValues(START);
-                      onDone(result.message ?? "Done.");
+                      onDone(result.message ?? "Done.", result.value.notDone.length > 0);
                     })
                   }
                 >

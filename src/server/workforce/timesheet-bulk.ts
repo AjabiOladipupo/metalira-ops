@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -21,6 +23,7 @@ import type { Database } from "@/types/db";
 import {
   TIMESHEET_DECIDERS,
   fromApprovalDbError,
+  approveCleanInParts,
   runApproveClean,
   type CleanResult,
 } from "./timesheet-approval";
@@ -73,7 +76,11 @@ export async function loadPeriodDays(
   supabase: Client,
   organisationId: string,
   date: string,
-): Promise<{ timeZone: string; days: ReviewDay[] }> {
+): Promise<{
+  timeZone: string;
+  period: { start: string; end: string };
+  days: ReviewDay[];
+}> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const period = periodFor(date, settings.payCycleStartDay);
   // Every day the list shows, past the 1,000 rows one answer holds (slice 13.10).
@@ -83,6 +90,7 @@ export async function loadPeriodDays(
   ]);
   return {
     timeZone: settings.timeZone,
+    period,
     days: rows.map((row) => toReviewDay(row, offices)),
   };
 }
@@ -92,6 +100,8 @@ export interface BulkTimesheetResult extends CleanResult {
   selection: PreviewedSet;
   /** On a confirm: ticked days the preview skipped, left alone. */
   notInPreview: string[];
+  /** On a confirm that stopped part way: the previewed days not sent or not saved. */
+  notDone: string[];
 }
 
 export const previewBulkTimesheetSpec: MutationSpec<
@@ -105,12 +115,17 @@ export const previewBulkTimesheetSpec: MutationSpec<
   run: async ({ supabase, organisationId, userId, data }) => {
     const { days } = await loadPeriodDays(supabase, organisationId, data.period);
     const ids = resolveSelection(data.lineIds, idSet(days.map((d) => d.id)));
-    const result = await runApproveClean(supabase, organisationId, ids, true);
+    // The preview in the same parts as the confirm; any failure fails the preview.
+    const { result, failure } = await approveCleanInParts(ids, true, (part) =>
+      runApproveClean(supabase, organisationId, part, true),
+    );
+    if (failure) throw failure;
     const act = result.approved.map((a) => a.lineId);
     return {
       ...result,
       selection: previewedSet({ action: ACTION, userId, organisationId }, ids, act),
       notInPreview: [],
+      notDone: [],
     };
   },
 };
@@ -134,12 +149,19 @@ export const bulkApproveTimesheetSpec: MutationSpec<
       data.expectedDigest,
     );
     // Only the days the preview said it would approve reach the database.
-    const result = await runApproveClean(supabase, organisationId, plan.act, false);
+    // They go in parts that share one run id (each part's log row carries it).
+    const runId = randomUUID();
+    const { result, notDone, failure } = await approveCleanInParts(plan.act, false, (part) =>
+      runApproveClean(supabase, organisationId, part, false, runId),
+    );
+    // Nothing saved: the plain refusal, as before.
+    if (failure && result.approved.length + result.refused.length === 0) throw failure;
     return {
       ...result,
       selection: previewedSet(scope, plan.ids, plan.act),
       notInPreview: plan.rest,
+      notDone,
     };
   },
-  // The function writes the decisions, Work Units and the batch's audit row in its transaction.
+  // Each part's call writes its decisions, Work Units and log row in its own transaction.
 };

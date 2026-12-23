@@ -50,20 +50,22 @@ function plan(value: BulkTimesheetResult) {
  * The timesheet list's action bar (slice U.2): "Adjust hours" (slice TS.1) and "Approve
  * selected" for the roles that correct and decide days (each day passes the single action's
  * checks; the rest are skipped with the reason), "Reopen selected" (slice TS.3) for the roles
- * that reopen days, and "Export CSV" for every reader.
+ * that reopen days, and "Export CSV" for those the server makes the file for.
  */
 export function TimesheetBulkBar({
   period,
   canDecide,
   canReopen = false,
+  canExport,
 }: {
   period: string;
   canDecide: boolean;
   canReopen?: boolean;
+  canExport: boolean;
 }) {
   const router = useRouter();
   return (
-    <ListSelectionBar params={{ list: "timesheets", period }} noun={DAYS}>
+    <ListSelectionBar params={canExport ? { list: "timesheets", period } : null} noun={DAYS}>
       {(ids, done) =>
         canDecide || canReopen ? (
           <>
@@ -72,8 +74,8 @@ export function TimesheetBulkBar({
                 <BulkAdjustSheet
                   period={period}
                   ids={ids}
-                  onDone={(message) => {
-                    done(message);
+                  onDone={(message, partly) => {
+                    done(message, partly);
                     router.refresh();
                   }}
                 />
@@ -88,8 +90,8 @@ export function TimesheetBulkBar({
                     bulkApproveTimesheetAction({ period, lineIds: ids, ...signed })
                   }
                   plan={plan}
-                  onDone={(message) => {
-                    done(message);
+                  onDone={(message, value) => {
+                    done(message, value.notDone.length > 0);
                     router.refresh();
                   }}
                 />
@@ -99,8 +101,8 @@ export function TimesheetBulkBar({
               <BulkReopenSheet
                 period={period}
                 ids={ids}
-                onDone={(message) => {
-                  done(message);
+                onDone={(message, partly) => {
+                  done(message, partly);
                   router.refresh();
                 }}
               />

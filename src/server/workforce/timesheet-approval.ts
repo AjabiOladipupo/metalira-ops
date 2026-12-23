@@ -6,7 +6,7 @@ import { z } from "zod";
 import { formatDate } from "@/lib/dates";
 import type { ManagerRole } from "@/lib/roles";
 import type { CleanRefusal } from "@/lib/timesheets/approval";
-import { CLEAN_BATCH_MAX } from "@/lib/timesheets/clean-chunks";
+import { CLEAN_PART } from "@/lib/timesheets/clean-chunks";
 import { correctionReasonOk, formatMinutes } from "@/lib/timesheets/minutes";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { OwnContext } from "@/server/people/own-requests";
@@ -50,7 +50,8 @@ export const TIMESHEET_REOPENERS: readonly ManagerRole[] = [
 ];
 
 /** At most this many days in one request of "Approve N clean". */
-export { CLEAN_BATCH_MAX };
+/** At most this many days in one call to the database; the screen sends CLEAN_PART at a time. */
+export const CLEAN_BATCH_MAX = 500;
 
 const reasonField = (required: boolean) => {
   const text = z
@@ -92,6 +93,8 @@ export const approveCleanSchema = z.object({
       .min(1, "Choose at least one day")
       .max(CLEAN_BATCH_MAX, `At most ${CLEAN_BATCH_MAX} days at a time`),
   ),
+  /** One press of "Approve N clean", when it goes in parts: a label in the activity log only. */
+  runId: z.uuid().optional(),
 });
 
 /** The 42501 refusals the timesheet functions raise themselves (migrations 4.2 and 4.3). */
@@ -343,14 +346,40 @@ export async function runApproveClean(
   organisationId: string,
   lineIds: string[],
   dryRun: boolean,
+  /** Ties the activity log rows of one press together, when it goes in parts. */
+  runId?: string,
 ): Promise<CleanResult> {
   const { data, error } = await supabase.rpc("approve_clean_timesheet_lines", {
     p_organisation_id: organisationId,
     p_line_ids: lineIds,
     p_dry_run: dryRun,
+    ...(runId ? { p_run_id: runId } : {}),
   });
   if (error) fromApprovalDbError(error);
   return parseCleanResult(data);
+}
+
+/**
+ * The same for "Approve selected", in parts of 100, each its own transaction and log row. A part that
+ * fails stops the run: the parts before it stay approved, and its days and all later ones come back as
+ * `notDone` with the error. Asking for them again is safe: a day already decided is refused as `decided`.
+ */
+export async function approveCleanInParts(
+  ids: readonly string[],
+  dryRun: boolean,
+  send: (part: string[]) => Promise<CleanResult>,
+): Promise<{ result: CleanResult; notDone: string[]; failure: unknown }> {
+  const result: CleanResult = { dryRun, approved: [], refused: [] };
+  for (let start = 0; start < ids.length; start += CLEAN_PART) {
+    try {
+      const part = await send(ids.slice(start, start + CLEAN_PART));
+      result.approved.push(...part.approved);
+      result.refused.push(...part.refused);
+    } catch (failure) {
+      return { result, notDone: ids.slice(start), failure };
+    }
+  }
+  return { result, notDone: [], failure: null };
 }
 
 /**
@@ -379,7 +408,7 @@ export const approveCleanSpec: MutationSpec<typeof approveCleanSchema, CleanResu
   schema: approveCleanSchema,
   roles: TIMESHEET_DECIDERS,
   run: ({ supabase, organisationId, data }) =>
-    runApproveClean(supabase, organisationId, data.lineIds, false),
+    runApproveClean(supabase, organisationId, data.lineIds, false, data.runId),
 };
 
 export interface CorrectionPreview {

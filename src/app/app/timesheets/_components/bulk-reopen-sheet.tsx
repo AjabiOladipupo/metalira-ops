@@ -111,7 +111,8 @@ export function BulkReopenSheet({
 }: {
   period: string;
   ids: readonly string[];
-  onDone: (message: string) => void;
+  /** `partly`: it stopped part way, so the days stay ticked for another press. */
+  onDone: (message: string, partly: boolean) => void;
 }) {
   const say = useSay();
   const [open, setOpen] = useState(false);
@@ -274,7 +275,7 @@ export function BulkReopenSheet({
                       }
                       close();
                       setReason("");
-                      onDone(result.message ?? "Done.");
+                      onDone(result.message ?? "Done.", result.value.notDone.length > 0);
                     })
                   }
                 >

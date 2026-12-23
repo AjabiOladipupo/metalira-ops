@@ -44,6 +44,7 @@ interface RowSelectionState {
   rowIds: readonly string[];
   matchingCount: number;
   noun: { one: string; many: string };
+  shownOnly: boolean;
   selected: ReadonlySet<string>;
   allMatching: boolean;
   /** How many rows the selection covers. */
@@ -72,11 +73,14 @@ export function RowSelection({
   rowIds,
   matchingCount,
   noun = { one: "row", many: "rows" },
+  shownOnly = false,
   children,
 }: {
   rowIds: readonly string[];
   matchingCount: number;
   noun?: { one: string; many: string };
+  /** The list goes on past these rows: a full tick says "200 shown days selected". */
+  shownOnly?: boolean;
   children: React.ReactNode;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -113,8 +117,8 @@ export function RowSelection({
 
   const value = useMemo<RowSelectionValue | null>(() => {
     if (allMatching) return { mode: "all", count: matchingCount };
-    if (selected.size === 0) return null;
-    return { mode: "ids", ids: rowIds.filter((id) => selected.has(id)) };
+    const ids = rowIds.filter((id) => selected.has(id));
+    return ids.length === 0 ? null : { mode: "ids", ids };
   }, [allMatching, matchingCount, rowIds, selected]);
 
   const state = useMemo<RowSelectionState>(
@@ -122,9 +126,11 @@ export function RowSelection({
       rowIds,
       matchingCount,
       noun,
+      shownOnly,
       selected,
       allMatching,
-      count: allMatching ? matchingCount : selected.size,
+      // As `value`: a ticked row that has left the list since isn't acted on, nor counted.
+      count: value === null ? 0 : value.mode === "all" ? value.count : value.ids.length,
       value,
       isSelected: (id) => allMatching || selected.has(id),
       toggle,
@@ -136,6 +142,7 @@ export function RowSelection({
       rowIds,
       matchingCount,
       noun,
+      shownOnly,
       selected,
       allMatching,
       value,
@@ -216,18 +223,20 @@ export function SelectionBar({
     allMatching,
     matchingCount,
     noun,
+    shownOnly,
     selectAllMatching,
     clear,
   } = useRowSelection();
   const pageTicked = rowIds.length > 0 && rowIds.every((id) => selected.has(id));
   const offerAll = !allMatching && pageTicked && matchingCount > rowIds.length;
   const word = (n: number) => (n === 1 ? noun.one : noun.many);
+  const picked = `${count.toLocaleString("en-NG")} ${shownOnly && pageTicked ? `shown ${word(count)} ` : ""}selected`;
 
   return (
     <>
       {/* Announced politely whenever the count changes; empty while nothing is ticked. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {value ? `${count.toLocaleString("en-NG")} selected` : ""}
+        {value ? picked : ""}
       </p>
       {value ? (
         <div
@@ -241,8 +250,13 @@ export function SelectionBar({
             className,
           )}
         >
-          <p className="m-0 mr-1 text-sm font-semibold tabular-nums">
-            {count.toLocaleString("en-NG")} selected
+          <p
+            className={cn(
+              "m-0 mr-1 text-sm font-semibold tabular-nums",
+              shownOnly && pageTicked && "w-full lg:w-auto",
+            )}
+          >
+            {picked}
             {allMatching ? (
               <span className="font-normal text-fg-muted"> · all {word(count)} matching</span>
             ) : null}
