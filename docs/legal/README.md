@@ -61,7 +61,7 @@ company's published ones.
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
    each person has read) and messages not yet sent (7 days once someone else uses the phone). Groups the
    app makes (14.3) show a person's name, and who supervises, to everyone in their team, place of work,
-   department or project; who muted a
+   department or project; people in a chat can also read when each of the others joined it; who muted a
    chat is kept and shown to nobody else.
 
 ## What the owner must do

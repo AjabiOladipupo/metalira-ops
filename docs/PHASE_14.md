@@ -390,7 +390,7 @@ switch the phone to flight mode, send, and switch it back.
   session that ended by itself, deletes the copy; the waiting messages stay for their writer for 7 days, never shown to, counted for or sent
   by anyone else, and are then deleted. Accepting an invite on the phone clears the last person's copy and ID card too.
 - **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open, or look at again, with a network. Taken out of one
-  group: that chat goes when they next open Chat with a network. A read that failed isn't a no, and deletes nothing.
+  group: that chat goes when they next open Chat with a network, or as soon as a message of theirs to it is refused (added in 14.3). A read that failed isn't a no, and deletes nothing.
 - **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
   (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never
   hidden.
@@ -471,6 +471,13 @@ without it; the job took 130 ms when every group was new and 30 ms when nothing 
 own groups read while holding the lock (L3); the tables give who is in a chat now, not who was and when, nor how far they had read, and in a group of
 over 100 only oneself (L4); no client's name for workers (L5); failed runs kept 90 days (L6). A manager's login that outlives their own employment no
 longer counts as a head or a boss. `private.chat_recipients` is the one rule for who a message is for.
+
+**Two bugs from 14.2 fixed here,** found through a browser test that failed twice in CI:
+
+- Someone taken out of a group, whose waiting message was then refused, kept that group's saved words on the phone until the chat list was next
+  read, up to 3 days with no network. The refusal now takes the chat off the phone at once, and so does the list the server draws with the page.
+- Looking whether a phone has a store used `Dexie.exists`, which opens a missing store and then deletes it, and with it one being made at that
+  moment: a message just written could go. Chat and the saved ID card now look the name up. The clock-in queue never used it.
 
 **How to check on the preview.** Settings, Company, Team chat, "Groups the app makes": turn on Places of work. As someone mapped to an office, open Chat: the
 office is at the foot of the list. Map them somewhere else and open Chat again: the old one is gone and the new one is there.

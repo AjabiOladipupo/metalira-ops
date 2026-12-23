@@ -53,7 +53,8 @@ comment on table private.chat_group_work is
   'Slice 14.3: companies whose groups may have changed. No unique key, so two writers never wait for each other.';
 
 create table private.chat_group_problems (
-  organisation_id uuid primary key references public.organisations (id),
+  -- No foreign key: the job would wait here for whoever holds the company's row.
+  organisation_id uuid primary key,
   tries integer not null,
   code text not null,
   failed_at timestamptz not null default clock_timestamp(),
@@ -333,8 +334,9 @@ $$;
 
 revoke all on function private.chat_stays_now(uuid, uuid) from public, anon, authenticated;
 
--- Who a message in this chat is for now: its open stays, and in a group the app made only those who
--- belong in it. The one rule for a live signal here and a phone alert (14.5).
+-- Who may read a message in this chat now: its open stays who can use chat, and in a group the app made
+-- only those who belong in it. The one rule for a live signal here and a phone alert (14.5). It holds
+-- the sender, and people who muted the chat: leaving those out is the alert's job.
 create function private.chat_recipients(p_organisation_id uuid, p_conversation_id uuid)
 returns setof uuid
 language plpgsql
@@ -348,10 +350,13 @@ begin
   select c.* into v_chat from public.chat_conversations c
   where c.organisation_id = p_organisation_id and c.id = p_conversation_id;
   if v_chat.source_id is null then
-    return query select s.user_id from public.chat_members s
+    return query select p.user_id from private.chat_people(p_organisation_id, array(
+      select s.user_id from public.chat_members s
       where s.conversation_id = p_conversation_id and s.organisation_id = p_organisation_id
-        and s.left_at is null;
+        and s.left_at is null
+    )) p;
   else
+    -- Only people who can use chat have a place.
     return query select s.user_id
       from private.chat_group_places(p_organisation_id, null, v_chat.kind, v_chat.source_id) g
       join public.chat_members s
@@ -467,9 +472,6 @@ declare
   v_in uuid[];
   v_changed jsonb;
 begin
-  -- The company's row before its chats, as a send and the owner's switch meet it: the new stays look at
-  -- it, and one waiting there while holding a chat could wait for someone who waits for that chat.
-  perform 1 from public.organisations o where o.id = p_organisation_id for key share;
   -- The stays to end, and the groups to join.
   v_out := array(
     select s.id
@@ -495,6 +497,9 @@ begin
   if cardinality(v_out) = 0 and cardinality(v_in) = 0 then
     return 0;
   end if;
+  -- The company's row before its chats, as a send and the owner's switch meet it: the new stays look at
+  -- it, and one waiting there while holding a chat could wait for someone who waits for that chat.
+  perform 1 from public.organisations o where o.id = p_organisation_id for key share;
   perform 1 from public.chat_conversations c
   where c.id = any (v_in) or c.id in (select s.conversation_id from public.chat_members s where s.id = any (v_out))
   order by c.id
@@ -690,7 +695,10 @@ begin
     v_org := null;
     -- A company with no chat for now (paused, on hold, its plan) keeps its row until it has.
     select w.organisation_id into v_org
-    from private.chat_group_work w
+    from (
+      select q.organisation_id, min(q.asked_at) as asked_at
+      from private.chat_group_work q group by q.organisation_id
+    ) w
     left join private.chat_group_problems p on p.organisation_id = w.organisation_id
     where (p.next_try_at is null or p.next_try_at <= pg_catalog.clock_timestamp())
       and private.chat_company_state(w.organisation_id) in ('on', 'read_only')
@@ -735,6 +743,13 @@ volatile
 security definer
 set search_path = ''
 as $$
+  -- One row a company is enough, and a company whose chat is paused only gathers them. The newest is
+  -- kept: the job may be taking the older ones at this moment.
+  delete from private.chat_group_work w
+  where exists (
+    select 1 from private.chat_group_work n where n.organisation_id = w.organisation_id and n.id > w.id);
+  delete from private.chat_group_problems p
+  where not exists (select 1 from public.organisations o where o.id = p.organisation_id);
   insert into private.chat_group_work (organisation_id)
   select o.id from public.organisations o
   where o.chat_groups <> '{}'::jsonb and o.chat_mode <> 'off'
@@ -768,7 +783,8 @@ begin
       where private.chat_company_state(w.organisation_id) in ('on', 'read_only')),
     -- 'running' for long is one the job was cut off in.
     'stuck', (select count(*) from private.chat_group_problems p
-      where p.code <> 'running' or p.failed_at < clock_timestamp() - interval '1 minute')
+      where (p.code <> 'running' or p.failed_at < clock_timestamp() - interval '1 minute')
+        and exists (select 1 from public.organisations o where o.id = p.organisation_id))
   );
 end;
 $$;
@@ -959,9 +975,12 @@ as $$
 begin
   perform realtime.send(
     jsonb_build_object('conversation_id', p_conversation_id), 'chat', 'chat:' || p.user_id::text, true)
-  from private.chat_people(
-    -- 14.3
-    p_organisation_id, p_also || array(select private.chat_recipients(p_organisation_id, p_conversation_id))) p;
+  -- 14.3: private.chat_recipients decides.
+  from (
+    select r as user_id from private.chat_recipients(p_organisation_id, p_conversation_id) r
+    union
+    select a.user_id from private.chat_people(p_organisation_id, p_also) a
+  ) p;
 end;
 $$;
 

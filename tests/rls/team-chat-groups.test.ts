@@ -946,14 +946,49 @@ describe("the job", () => {
 
   it("a company whose chat is paused keeps its place in the queue", async () => {
     const other = await secondCompany();
-    await db.query("insert into private.chat_group_work (organisation_id) values ($1)", [other]);
+    for (let i = 0; i < 3; i += 1) {
+      await db.query("insert into private.chat_group_work (organisation_id) values ($1)", [other]);
+    }
     await db.query("update public.organisations set chat_mode = 'off' where id = $1", [other]);
     await job();
+    expect(await waitingFor(other)).toBe(3);
+    // Each hour what has gathered becomes one row.
+    await db.query("select private.chat_ask_all_groups()");
     expect(await waitingFor(other)).toBe(1);
     await db.query("update public.organisations set chat_mode = 'everyone' where id = $1", [other]);
     await job();
     expect(await waitingFor(other)).toBe(0);
     await db.query("update public.organisations set chat_mode = 'off' where id = $1", [other]);
+  });
+
+  it("a message is for those who can read it now, in every kind of chat", async () => {
+    const recipients = async (chat: string) =>
+      (
+        await db.query<{ u: string }>("select private.chat_recipients($1, $2)::text as u", [
+          org,
+          chat,
+        ])
+      ).rows
+        .map((r) => nameOf(r.u))
+        .sort();
+    const [direct] = await as<{ id: string }>(
+      "line",
+      "select public.chat_start_direct($1, $2) as id",
+      [org, U.gozi],
+    );
+    expect(await recipients(direct!.id)).toEqual(["gozi", "line"]);
+    expect(await recipients((await groupOf("team", W.sule!))!)).toEqual([
+      "ada",
+      "bola",
+      "line",
+      "sule",
+    ]);
+    // With their employment over, gozi's side of a one-to-one chat stays open but reads nothing.
+    await db.query(
+      "update public.workers set status = 'ended', end_date = private.org_today($2) where id = $1",
+      [W.gozi, org],
+    );
+    expect(await recipients(direct!.id)).toEqual(["line"]);
   });
 
   it("is scheduled, keeps three days of history, and only platform admins see its counts", async () => {
