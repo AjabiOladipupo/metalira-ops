@@ -72,7 +72,7 @@ function MappingStatus({ row, say }: { row: PeopleRow; say: Say }) {
   return row.missing.length === 0 ? (
     <Status tone="done">Mapped</Status>
   ) : (
-    <Status tone="pending" className="font-semibold">
+    <Status tone="pending" className="font-semibold whitespace-normal">
       {notSetText(row.missing, say)}
     </Status>
   );

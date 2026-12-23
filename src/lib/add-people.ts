@@ -18,22 +18,22 @@ const WAYS: Record<AddPeopleWay, { label: string; when: string; href: string }> 
   },
   onboard: {
     label: "Onboard someone new",
-    when: "They aren't on the list yet. They fill in their own details by link, and you check them.",
+    when: "New people fill in their own details by link.",
     href: "/app/people/onboarding",
   },
   details: {
     label: "Ask for missing details",
-    when: "They are on the list, but you need their bank account, NIN or next of kin. Answers to check are here too.",
+    when: "People on the list fill in the rest. Check answers here.",
     href: "/app/people/details",
   },
   app: {
     label: "Invite to the worker app",
-    when: "They are on the list and will use the app on their phone.",
+    when: "People on the list get it on their phone.",
     href: "/app/people/invites",
   },
   manager: {
     label: "Invite a manager",
-    when: "Someone who runs things with you, such as HR, finance or a line manager.",
+    when: "HR, finance or anyone who runs things with you.",
     href: "/app/settings/team",
   },
 };

@@ -23,7 +23,11 @@ export function AddPeopleMenu({ ways }: { ways: ReturnType<typeof addPeopleWays>
           <ChevronDown strokeWidth={1.75} aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-2rem))]">
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={16}
+        className="w-[min(24rem,calc(100vw-2rem))]"
+      >
         {ways.map(({ way, label, when, href }) => (
           <DropdownMenuItem key={way} asChild>
             <Link

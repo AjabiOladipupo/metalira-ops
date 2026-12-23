@@ -109,8 +109,8 @@ async function PersonHeader({
             className="-my-3 inline-flex min-h-11 items-center text-foreground"
             data-testid="not-set"
           >
-            <Status tone="pending" className="font-semibold">
-              {notSet}
+            <Status tone="pending" className="font-semibold whitespace-normal">
+              <span className="underline underline-offset-4">{notSet}</span>
             </Status>
           </Link>
         ) : (
