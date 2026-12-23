@@ -5,6 +5,7 @@ import { endLiveChat } from "./chat-live";
 import { ChatOutbox } from "./chat-outbox";
 import type { ChatPhone, OpenChatPhone } from "./chat-phone";
 import type { ThreadMemory } from "./chat-read";
+import { forgetSeenBriefs } from "@/components/brief/brief-seen";
 import { endChatUnread } from "./chat-unread";
 
 /**
@@ -93,7 +94,12 @@ export function chatSession(base: string, me: ChatMe, openPhone?: OpenChatPhone)
   current?.end();
   const phone = openPhone?.(base, me) ?? null;
   const outbox = new ChatOutbox(
-    (input) => chatCall<SentMessage>(base, me, "send", input),
+    async (input) => {
+      const result = await chatCall<SentMessage>(base, me, "send", input);
+      // Taken out of the chat: its saved copy goes now, not when the list is next read.
+      if (!result.ok) phone?.sendRefused(input.conversationId, result.code);
+      return result;
+    },
     () => navigator.onLine,
     phone,
   );
@@ -127,6 +133,7 @@ export function endChat() {
   current?.end();
   current = null;
   endChatUnread();
+  forgetSeenBriefs(); // ML.1
 }
 
 /** Asks first when that would lose a message. True to go on. */

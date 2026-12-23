@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Users } from "lucide-react";
+import { Building2, ChevronLeft, FolderKanban, MapPin, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { PhotoFace } from "@/components/profile-photo";
@@ -9,6 +9,12 @@ import { chatInitials } from "@/lib/chat-view";
 import { cn } from "@/lib/utils";
 
 import { useFace } from "./chat-faces";
+
+const MARKS: Partial<Record<ChatKind, typeof Users>> = {
+  site: MapPin,
+  department: Building2,
+  project: FolderKanban,
+};
 
 /**
  * A person's picture when the reader may see it, else their initials; the people mark for a group.
@@ -24,6 +30,7 @@ export function ChatFace({
   userId?: string | null;
 }) {
   const photo = useFace(kind === "direct" ? userId : null);
+  const Mark = MARKS[kind] ?? Users;
   if (photo) return <PhotoFace src={photo} size={44} className="border border-line" />;
   return (
     <span
@@ -33,15 +40,21 @@ export function ChatFace({
       {kind === "direct" ? (
         chatInitials(name)
       ) : (
-        <Users strokeWidth={1.75} className="size-5" aria-hidden />
+        <Mark strokeWidth={1.75} className="size-5" aria-hidden />
       )}
     </span>
   );
 }
 
 /** Under a person's name: whether it is a manager's login, as another person may share the name. */
-export function personDetail(person: { isManager: boolean; jobTitle: string | null }): string {
-  return [person.isManager ? "Manager" : null, person.jobTitle].filter(Boolean).join(" · ");
+export function personDetail(person: {
+  isManager: boolean;
+  leads?: boolean;
+  jobTitle: string | null;
+}): string {
+  return [person.isManager ? "Manager" : person.leads ? "Supervisor" : null, person.jobTitle]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**

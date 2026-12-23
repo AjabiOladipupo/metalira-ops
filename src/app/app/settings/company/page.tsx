@@ -24,7 +24,15 @@ import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
-import { loadChatMode, loadChatSwitchPreview } from "@/server/chat/settings";
+import { alertKey } from "@/server/alerts/keys";
+import {
+  loadAlertHours,
+  loadChatGroups,
+  loadChatGroupsPreview,
+  loadChatMode,
+  loadChatSwitchPreview,
+} from "@/server/chat/settings";
+import { loadCompanyBrief } from "@/server/brief/state";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 import { APP_MODE_SETTERS } from "@/lib/app-mode";
 
@@ -33,7 +41,10 @@ import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { AppModeForm } from "../../_company/app-mode-form";
+import { AlertHoursForm } from "../../_company/alert-hours-form";
+import { BriefForm } from "../../_company/brief-form";
 import { ChatForm } from "../../_company/chat-form";
+import { ChatGroupsForm } from "../../_company/chat-groups-form";
 import { LiraForm } from "../../_company/lira-form";
 import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
@@ -89,20 +100,31 @@ async function CompanySettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const approved = legalDocsApproved();
-  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira, projectTools, chatMode] =
-    await Promise.all([
-      loadCollectionRails(supabase, company.id, session.active.access),
-      loadAttendanceSettings(company.id),
-      listOffices(supabase, company.id),
-      clientsPageContext(),
-      loadMonthUsage(supabase, company.id, lagosMonthStart()),
-      loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
-      loadWorkerLiraSettings(supabase, company.id),
-      loadProjectTools(supabase, company.id),
-      loadChatMode(supabase, company.id),
-    ]);
+  const [
+    rails,
+    attendance,
+    offices,
+    ctx,
+    liraUsage,
+    dpa,
+    workerLira,
+    projectTools,
+    chatMode,
+    brief,
+  ] = await Promise.all([
+    loadCollectionRails(supabase, company.id, session.active.access),
+    loadAttendanceSettings(company.id),
+    listOffices(supabase, company.id),
+    clientsPageContext(),
+    loadMonthUsage(supabase, company.id, lagosMonthStart()),
+    loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
+    loadWorkerLiraSettings(supabase, company.id),
+    loadProjectTools(supabase, company.id),
+    loadChatMode(supabase, company.id),
+    loadCompanyBrief(supabase, company.id),
+  ]);
   const ownsChat = isOwner(session.active.access);
-  const [mapped, chatPreview] = await Promise.all([
+  const [mapped, chatPreview, chatGroups, chatGroupsPreview, alertHours] = await Promise.all([
     countPeopleAtSites(
       supabase,
       company.id,
@@ -110,6 +132,10 @@ async function CompanySettings() {
       ctx.today,
     ),
     ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
+    chatMode === "off" ? {} : loadChatGroups(supabase, company.id),
+    ownsChat && chatMode !== "off" ? loadChatGroupsPreview(supabase, company.id) : null,
+    // Slice 14.5: only while the server can send phone alerts.
+    chatMode === "everyone" && alertKey() ? loadAlertHours(supabase, company.id) : null,
   ]);
 
   return (
@@ -263,6 +289,23 @@ async function CompanySettings() {
         description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in."
       >
         <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} />
+        {chatMode === "off" ? null : (
+          <ChatGroupsForm
+            key={chatMode}
+            groups={chatGroups}
+            canSwitch={ownsChat}
+            preview={chatGroupsPreview}
+          />
+        )}
+        {alertHours ? <AlertHoursForm {...alertHours} canChange={ownsChat} /> : null}
+      </Section>
+
+      <Section
+        id="morning-brief"
+        title="Morning brief"
+        description="Lira tells each person what their day looks like, on the days they work. The app puts it together from what each person can already see. No AI writes it, and it uses none of your Lira questions."
+      >
+        <BriefForm mode={brief.mode} time={brief.time} canSwitch={ownsChat} />
       </Section>
 
       <Section

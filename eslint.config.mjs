@@ -121,5 +121,6 @@ export default defineConfig([
     "next-env.d.ts",
     "src/types/db.ts",
     "public/sw.js",
+    "public/alerts-sw.js",
   ]),
 ]);

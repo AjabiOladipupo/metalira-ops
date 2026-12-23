@@ -19,6 +19,7 @@ import {
   CHAT_PAGE,
   chatTitle,
   mergeMessages,
+  peopleIn,
   sentLine,
   stillGoing,
   timeline,
@@ -46,6 +47,7 @@ export function ChatThread({
   me,
   worker,
   paused,
+  canUrgent,
   today,
   session,
   titleHint,
@@ -55,6 +57,7 @@ export function ChatThread({
   onBack,
   onLeft,
   onRead,
+  onMuted,
 }: {
   id: string;
   base: string;
@@ -62,6 +65,8 @@ export function ChatThread({
   worker: boolean;
   /** The company is read-only: every chat reads and none sends. */
   paused: boolean;
+  /** A manager, who may mark a message urgent (slice 14.5). */
+  canUrgent: boolean;
   today: string;
   session: ChatSession;
   /** The name from the list, shown until the chat itself is read. */
@@ -73,6 +78,7 @@ export function ChatThread({
   onBack: () => void;
   onLeft: () => void;
   onRead: (id: string) => void;
+  onMuted: (id: string, muted: boolean) => void;
 }) {
   const { organisationId, userId } = me;
   const { memory, drafts, outbox } = session;
@@ -217,6 +223,7 @@ export function ChatThread({
               createdAt: saved.createdAt,
               editedAt: null,
               removedAt: null,
+              ...(sent.urgent ? { urgent: true } : {}),
             },
           ]),
         };
@@ -253,7 +260,10 @@ export function ChatThread({
   }, [away, call, id, newestSeq, onRead, readSeq]);
 
   // A read brings no signal, so one's own newest message asks now and then who has read it.
-  const wait = newest?.mine === true && !!chat && waitingForReaders(chat.people, userId, newestSeq);
+  const wait =
+    newest?.mine === true &&
+    !!chat &&
+    waitingForReaders(chat.people, userId, newestSeq, peopleIn(chat));
   useEffect(() => {
     if (!wait) return;
     const timer = setInterval(() => {
@@ -350,7 +360,7 @@ export function ChatThread({
     setDraft(drafts.get(id) ?? "");
   }
 
-  async function submit(text: string) {
+  async function submit(text: string, urgent: boolean) {
     setNotice(null);
     if (!editing) {
       stick.current = true;
@@ -362,6 +372,7 @@ export function ChatThread({
         body: text,
         afterSeq: newestSeq,
         at: new Date().toISOString(),
+        ...(urgent ? { urgent } : {}),
       });
       return;
     }
@@ -400,7 +411,7 @@ export function ChatThread({
         ? ""
         : chat.kind === "direct"
           ? personDetail(chat.people.find((p) => p.userId !== userId) ?? NOBODY)
-          : `${chat.people.length} people`;
+          : `${peopleIn(chat)} people`;
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
 
@@ -413,6 +424,10 @@ export function ChatThread({
           chat={chat}
           onBack={() => onPeople(false)}
           onChanged={refresh}
+          onMuted={(muted) => {
+            onMuted(id, muted);
+            refresh();
+          }}
           onLeft={() => {
             session.forget(id);
             onLeft();
@@ -531,7 +546,9 @@ export function ChatThread({
                 />
               ))}
               {going.length === 0 && newest?.mine && newest.removedAt === null && chat ? (
-                <StatusLine>{sentLine(chat.kind, chat.people, userId, newest.seq)}</StatusLine>
+                <StatusLine>
+                  {sentLine(chat.kind, chat.people, userId, newest.seq, peopleIn(chat))}
+                </StatusLine>
               ) : null}
             </div>
           </div>
@@ -563,13 +580,16 @@ export function ChatThread({
             ? "You can read your chats. Sending is paused until the subscription is paid."
             : chat.closed === "no_manager"
               ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
-              : "You can read this chat, but not send in it now."}
+              : chat.closed === "leaders"
+                ? "Only managers and supervisors write in this group."
+                : "You can read this chat, but not send in it now."}
         </p>
       ) : (
         <ChatComposer
           draft={draft}
           onDraft={changeDraft}
-          onSend={(text) => void submit(text)}
+          onSend={(text, urgent) => void submit(text, urgent)}
+          canUrgent={canUrgent}
           editing={editing !== null}
           onCancelEdit={stopEditing}
           busy={saving}

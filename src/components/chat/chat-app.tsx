@@ -1,12 +1,28 @@
 "use client";
 
-import { SquarePen } from "lucide-react";
+import { BellOff, SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
+import { clearAlert } from "@/components/alerts/this-device";
 import { Button } from "@/components/ui/button";
+import { chatTag } from "@/lib/alerts/alert";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
-import { chatListTime, chatPreview, chatSavedTime, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import {
+  chatListTime,
+  chatPreview,
+  chatSavedTime,
+  FIRST_CHATS,
+  mergeChats,
+  sumUnread,
+} from "@/lib/chat-view";
 import type { SavedCopy, SavedThread } from "@/lib/offline/chat-store";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -20,7 +36,7 @@ import type { OpenChatPhone } from "./chat-phone";
 import { isRefusal, type ThreadMemory } from "./chat-read";
 import { chatSession, type ChatSession } from "./chat-session";
 import { ChatThread } from "./chat-thread";
-import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
+import { setChatUnread, UnreadBadge } from "./chat-unread";
 import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
 import { usePaced, useChatSignals, useRetries } from "./use-chat-signals";
@@ -91,6 +107,8 @@ interface ChatAppProps {
   openPhone?: OpenChatPhone;
   /** The phone's copy, when the page was opened with no network. */
   saved?: SavedCopy;
+  /** ML.1: a line above the chats that isn't one, as the page drew it. */
+  pinned?: ReactNode;
 }
 
 function Chats({
@@ -100,6 +118,7 @@ function Chats({
   initial,
   today: firstToday,
   saved,
+  pinned,
   session,
 }: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
@@ -122,6 +141,7 @@ function Chats({
   const [checkedAt, setCheckedAt] = useState(saved?.checkedAt ?? null);
   const now = useRef(chats);
   const { phone } = session;
+  const fromPhone = saved !== undefined;
   /**
    * Chats a signal named since the phone was last told, or all when signals were missed: also at
    * first, since those heard on other pages of the app told the phone nothing.
@@ -218,10 +238,13 @@ function Chats({
   });
   useEffect(() => {
     if (now.current) setChatUnread(sumUnread(now.current));
+    if (phone && !fromPhone && now.current && now.current.length < FIRST_CHATS) {
+      phone.keepOnly(now.current.map((c) => c.id));
+    }
     // A page the browser kept looks like one just drawn, so what goes on the phone is asked for
     // here: its time is then the server's answer, never the page being looked at again.
     if (phone || !now.current) refresh();
-  }, [refresh, phone]);
+  }, [refresh, phone, fromPhone]);
   useEffect(() => {
     if (read) onPhone();
   }, [read, onPhone]);
@@ -286,10 +309,12 @@ function Chats({
 
   const onRead = useCallback(
     (id: string) => {
+      // Slice 14.5: read here, so its alert goes from the lock screen.
+      void clearAlert(worker ? "m" : "app", chatTag(id));
       const list = now.current;
       if (list) show(list.map((c) => (c.id === id && c.unread > 0 ? { ...c, unread: 0 } : c)));
     },
-    [show],
+    [show, worker],
   );
 
   // The page behind a chat that fills a phone's screen doesn't scroll.
@@ -363,6 +388,7 @@ function Chats({
           ) : null}
           <UnsentMessages outbox={session.outbox} shown={new Set(chats?.map((c) => c.id))} />
           <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+            {term ? null : pinned}
             {found === null || found === undefined ? (
               error ? null : (
                 <ListRowsSkeleton />
@@ -406,7 +432,9 @@ function Chats({
                           <span
                             className={cn(
                               "min-w-0 flex-1 truncate text-sm",
-                              chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
+                              chat.unread > 0 && !chat.muted
+                                ? "font-medium text-foreground"
+                                : "text-fg-muted",
                             )}
                           >
                             <bdi>
@@ -415,7 +443,14 @@ function Chats({
                                 : chatPreview(chat, userId)}
                             </bdi>
                           </span>
-                          <UnreadBadge count={chat.unread} />
+                          {chat.muted ? (
+                            <BellOff
+                              strokeWidth={1.75}
+                              className="size-4 shrink-0 text-fg-muted"
+                              aria-label="Muted"
+                            />
+                          ) : null}
+                          <UnreadBadge count={chat.unread} muted={chat.muted} />
                         </span>
                       </span>
                     </a>
@@ -470,11 +505,16 @@ function Chats({
             me={me}
             worker={worker}
             paused={!state.canSend}
+            canUrgent={!worker && state.canMakeGroups}
             today={today}
             session={session}
             savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}
             titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
             showPeople={showPeople}
+            onMuted={(id, muted) => {
+              const list = now.current;
+              if (list) show(list.map((c) => (c.id === id ? { ...c, muted } : c)));
+            }}
             onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}
             onBack={() => back()}
             onLeft={() => {

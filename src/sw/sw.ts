@@ -27,6 +27,8 @@ import {
   staticAssetsIn,
 } from "../lib/offline/sw-routes";
 
+import { listenForAlerts } from "./alerts";
+
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
@@ -151,3 +153,6 @@ self.addEventListener("sync", (event) => {
 });
 
 serwist.addEventListeners();
+
+// Slice 14.5: phone alerts, shown only to whoever's phone this is now.
+listenForAlerts(self, "m");

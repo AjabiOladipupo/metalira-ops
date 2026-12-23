@@ -7,7 +7,7 @@ order: 7
 roles: owner, super_admin, admin, hr, finance, ops_manager, line_manager
 industries: all
 screens: /app/chat
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 Chat is in the menu once an owner turns it on in [Settings](/app/settings), under Company. It can be on for managers only, or for everyone.
 
@@ -19,12 +19,42 @@ Chat is in the menu once an owner turns it on in [Settings](/app/settings), unde
 
 You can also type a name in the search box on the chat list.
 
+## Groups the app makes
+
+An owner can turn these on in [Settings](/app/settings), under Company, Team chat. They fill themselves from your records:
+
+- **Teams:** a supervisor and everyone who reports to them.
+- **Places of work:** everyone who works there today.
+- **Departments:** everyone in the department and those under it.
+- **Projects:** the project's manager, its members and everyone working on it.
+
+The people they report to are in them too. When someone moves or leaves, they stop reading the old group at once. In the new one they read what is sent from then on.
+
+You can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.
+
+Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu.
+
 ## Write a message
 
 - On a computer, Enter sends and Shift with Enter starts a new line.
 - With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.
 - If a message says **Not sent**, press **Try again** or **Delete**.
 - The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.
+
+## Phone alerts
+
+Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.
+
+- An alert says who wrote, never what they wrote. You can hide the name too.
+- You get 1 alert for a chat until you read it.
+- Choose the hours and days alerts may come. What comes in outside them waits in Chat.
+- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.
+
+## Urgent messages
+
+Press the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.
+
+Urgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.
 
 ## Change or remove a message
 

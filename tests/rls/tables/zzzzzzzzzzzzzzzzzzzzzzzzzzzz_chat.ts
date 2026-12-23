@@ -42,6 +42,10 @@ async function seed(side: TenantUser) {
        values ($1, $2, $3, 1)`,
       [side.orgId, conversation, side.id],
     );
+    await db.query(
+      `insert into public.chat_mutes (organisation_id, conversation_id, user_id) values ($1, $2, $3)`,
+      [side.orgId, conversation, side.id],
+    );
     const made = { conversation, member: member.rows[0]!.id, message: message.rows[0]!.id };
     chats.set(side.orgId, made);
     return made;
@@ -113,5 +117,18 @@ export const tables: TableSpec[] = [
       read_seq: 1,
     }),
     patch: { read_seq: 9 },
+  },
+  {
+    ...base,
+    table: "chat_mutes",
+    readAsOwner: true,
+    key: "conversation_id",
+    rowOf: async ({ side }) => (await seed(side)).conversation,
+    attackInsert: ({ victim, attacker }) => ({
+      organisation_id: victim.orgId,
+      conversation_id: chats.get(victim.orgId)?.conversation ?? randomUUID(),
+      user_id: attacker.id,
+    }),
+    patch: { muted_at: "2026-01-01T00:00:00Z" },
   },
 ];

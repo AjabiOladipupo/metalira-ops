@@ -26,6 +26,9 @@ const AREA_FREE: Record<string, string> = {
   "src/app/app/switch-company/route.ts POST": "auth",
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
+  // Slice ML.1: the person's own morning brief, in either app; the database takes only their own.
+  "src/server/brief/actions.ts setWorkerBriefAction": "worker app",
+  "src/server/brief/actions.ts markBriefSeenAction": "the person's own mark",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
   "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",
   "src/server/people/id-card-actions.ts removeWorkerIdCardPictureAction": "worker app",
@@ -87,6 +90,9 @@ const AREA_FREE: Record<string, string> = {
   // the database checks the caller is in the chat, or may message the person, on every call.
   "src/app/app/chat/api/[op]/route.ts POST": "team chat",
   "src/app/m/(app)/chat/api/[op]/route.ts POST": "team chat",
+  // Slice 14.5: a person's own phone alerts, on their own devices.
+  "src/app/app/alerts/api/[op]/route.ts POST": "the person's own",
+  "src/app/m/(app)/alerts/api/[op]/route.ts POST": "the person's own",
   // Always refuses: only Lira's card runs it, and its spec names Roster.
   "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
   // Role parity HR (security review L1 of PR #147): only the card adds; the action refuses.
@@ -274,6 +280,7 @@ const AREA_NULL_SPECS: Record<
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
+  "src/server/brief/settings.ts setMyBriefSpec": "own setting", // ML.1
   // Slice ID.1: one's own ID card notice, and taking one's own card picture away.
   "src/server/people/id-cards.ts readIdCardNoticeSpec": "own record",
   "src/server/people/id-cards.ts removeMyIdCardPictureSpec": "own record",
