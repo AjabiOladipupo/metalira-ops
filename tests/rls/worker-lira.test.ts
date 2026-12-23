@@ -18,6 +18,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { checkedNothing } from "./helpers/leave-room";
 import {
   adminClient,
   anonClient,
@@ -348,14 +349,15 @@ describe("a worker's questions", () => {
     expect(state.data).toMatchObject({ used_today: 5 });
   });
 
-  it("stop at 30 a month", async () => {
+  it("stop at 30 a month", async (ctx) => {
     expect((await choose(mate, owner.orgId, "notice_read", "1.0")).error).toBeNull();
     const { rows } = await db.query<{ day_start: Date; month_start: Date }>(
       "select day_start, month_start from private.worker_lira_day_month($1)",
       [owner.orgId],
     );
     const { day_start: dayStart, month_start: monthStart } = rows[0]!;
-    if (dayStart.getTime() === monthStart.getTime()) return; // The 1st: no earlier day this month.
+    // On the 1st there is no earlier day this month to have asked on.
+    if (dayStart.getTime() === monthStart.getTime()) checkedNothing(ctx, "today is the 1st");
     await db.query(
       `insert into public.lira_usage (organisation_id, user_id, model, audience, created_at, status)
        select $1, $2, 'test/model', 'worker', $3::timestamptz + interval '1 minute', 'answered'
