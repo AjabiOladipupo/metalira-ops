@@ -82,6 +82,12 @@ interface SectionSpec<T> {
 
 const sum = (...values: number[]) => values.reduce((s, v) => s + v, 0);
 
+type NoRateYet = ReturnType<typeof summariseQueue>["noRateAgreedYet"][number];
+
+/** Approved days, or calendar days when the client pays by the month. */
+const noRateDays = (w: NoRateYet) =>
+  "calendarDaysWaiting" in w ? w.calendarDaysWaiting : w.approvedDaysWaiting;
+
 function spec<T>(s: SectionSpec<T>): SectionSpec<unknown> {
   return s as SectionSpec<unknown>;
 }
@@ -182,8 +188,16 @@ export const BRIEF_SECTIONS: readonly SectionSpec<unknown>[] = [
       invoicesToCreate: d.invoicesToCreate,
       heldOutWorkUnits: d.heldOutWorkUnits,
       pendingTimesheetDays: d.pendingDays,
+      // Slice 13.7: said only when there is some, so a 0 above never reads as nothing to bill.
+      ...(d.noRateAgreedYet?.length
+        ? {
+            clientsWithNoRateAgreedYet: new Set(d.noRateAgreedYet.map((w) => w.client)).size,
+            daysWithNoRateAgreedYet: sum(...d.noRateAgreedYet.map(noRateDays)),
+          }
+        : {}),
     }),
-    needsAttention: (d) => sum(d.invoicesToCreate, d.heldOutWorkUnits) > 0,
+    needsAttention: (d) =>
+      sum(d.invoicesToCreate, d.heldOutWorkUnits, ...(d.noRateAgreedYet ?? []).map(noRateDays)) > 0,
   }),
   spec<Loaded<typeof loadInvoiceSummary>>({
     key: "invoices",

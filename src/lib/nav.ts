@@ -1030,6 +1030,17 @@ export const EXTRA_PAGES: readonly {
     href: "/app/clients/[id]/contracts/[id]/end",
     roles: ["owner", "super_admin", "admin", "ops_manager"],
   },
+  // Slice 13.7: starting a rota before rates are agreed, and agreeing them later.
+  {
+    href: "/app/roster/start",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    module: "shifts",
+    areas: ["roster", "clients"],
+  },
+  {
+    href: "/app/clients/[id]/contracts/[id]/agree",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
   // Slice 2.8: changes to a live contract. A post's history page follows Clients (finance reads).
   {
     href: "/app/clients/[id]/contracts/[id]/posts/new",

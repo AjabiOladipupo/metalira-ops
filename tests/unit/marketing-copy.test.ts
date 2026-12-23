@@ -221,8 +221,9 @@ describe("Lira (live, owner 16 Dec 2026, slice LP.1)", () => {
     }
     const landing = FILES.find((f) => f.name === "src/app/(marketing)/page.tsx")!.text;
     expect(landing).toContain('id="lira"');
-    expect(landing).toContain("<LiraShowcase />");
-    expect(landing).toContain("<LiraStaticCards />");
+    // Slice LP.4: one component, with or without motion; the still cards went with the animation.
+    expect(landing).toContain("<LiraShowcase");
+    expect(landing).toContain("{LIRA.status}");
     const rolePage = FILES.find((f) => f.name === "src/components/marketing/role-page.tsx")!.text;
     expect(rolePage).toContain("{LIRA.status}");
     expect(SECTION_LINKS).toContainEqual({ href: "/#lira", label: "Lira" });

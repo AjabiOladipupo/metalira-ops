@@ -13,13 +13,13 @@ const roleLinks = ROLES.map(({ href, nav }) => ({ href, nav }));
 
 /**
  * Landing header (docs/design/prototype/Landing.dc.html): logo, section links, the "For" menu,
- * Sign in and Start setup. Below 1024px the links fold into the menu button. Sticky and frosted
- * (slice LP.1: white, black and grey glass; solid where the browser can't blur).
+ * Sign in and Start setup. Below 1024px the links fold into the menu button. A framed bar
+ * that floats over the page (slice LP.4); the space beside it takes no clicks.
  */
 export function SiteHeader() {
   return (
-    <header className="glass-header sticky top-0 z-40 border-b border-line">
-      <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-4 lg:gap-6 lg:px-6">
+    <header className="pointer-events-none sticky top-0 z-40 mx-auto w-full max-w-[1200px] px-4 pt-3 lg:px-6 lg:pt-5">
+      <div className="pointer-events-auto relative flex rounded-xl border border-line bg-background items-center gap-3 py-2 pr-2 pl-4 lg:gap-8 lg:pl-5">
         <Link href="/" aria-label="Metalira Ops home" className="shrink-0 no-underline">
           {/* Below 400px the wordmark leaves no room for Start setup, theme and menu. */}
           <LogoMark size={28} className="text-foreground min-[400px]:hidden" />
@@ -40,7 +40,7 @@ export function SiteHeader() {
           <CtaLink href="/sign-up" className="h-11 px-3 sm:px-4">
             Start setup
           </CtaLink>
-          <span className="flex items-center lg:-mx-3">
+          <span className="flex items-center lg:-ml-4">
             <ThemeButton />
             <MobileMenu roles={roleLinks} className="lg:hidden" />
           </span>

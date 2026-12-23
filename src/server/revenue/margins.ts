@@ -22,12 +22,15 @@ import {
   overheadParts,
   revenueParts,
   summarise,
+  unpricedDaysOf,
+  unpricedParts,
   type Figure,
   type LabourTotalInput,
   type MarginPart,
   type MarginRow,
   type Measure,
   type RevenueLineInput,
+  type UnpricedDaysInput,
 } from "@/lib/revenue/margins";
 import { monthsWithPay, payStates, type PayState } from "@/lib/revenue/pay-state";
 import { allocateOverhead, type PoolPart } from "@/lib/revenue/overhead";
@@ -172,6 +175,84 @@ export async function loadRevenueLines(
       description: r.description,
       amountKobo: r.amount_kobo,
     }));
+}
+
+/**
+ * Slice 13.7: worked days with no agreed price, or that won't be billed, by month, contract and
+ * site. Only contracts that started without rates have any. Read with the invoices' own rule, so it
+ * is empty where revenue isn't seen.
+ */
+export async function loadUnpricedDays(
+  supabase: Client,
+  organisationId: string,
+  from: Month,
+  to: Month,
+): Promise<UnpricedDaysInput[]> {
+  // In pages, past the API's 1,000 rows: by month, contract and site, which name one row. A contract
+  // charged by the month has one row a month, with no site.
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      const q = supabase
+        .rpc("unpriced_days", {
+          p_organisation_id: organisationId,
+          p_from: from,
+          p_to: lastDay(to),
+        })
+        .order("month")
+        .order("contract_id")
+        .order("site_id")
+        .limit(limit);
+      if (after === null) return q;
+      const [month, contract, site] = after.split("|");
+      return q.or(
+        [
+          `month.gt.${month}`,
+          `and(month.eq.${month},contract_id.gt.${contract})`,
+          ...(site ? [`and(month.eq.${month},contract_id.eq.${contract},site_id.gt.${site})`] : []),
+        ].join(","),
+      );
+    },
+    (r) => `${r.month}|${r.contract_id}|${(r.site_id as string | null) ?? ""}`,
+  );
+  if (error) {
+    // Clients and billing switched off: there is nobody to bill.
+    if (error.code === "MLAR1" || error.code === "42501") return [];
+    throw new Error(`Could not read days with no rate (${error.code})`);
+  }
+  const rows = data;
+  // The generated type can't say it: a contract charged by the month has no single site.
+  const siteOf = (r: (typeof rows)[number]) => r.site_id as string | null;
+  const monthly = [...new Set(rows.filter((r) => siteOf(r) === null).map((r) => r.contract_id))];
+  const sites = new Map<string, string[]>();
+  // A hundred contracts at a time, so the address stays short.
+  for (let i = 0; i < monthly.length; i += 100) {
+    const ids = monthly.slice(i, i + 100);
+    const read = await readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("contract_sites")
+          .select("id, contract_id, site_id")
+          .eq("organisation_id", organisationId)
+          .in("contract_id", ids);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (r) => r.id,
+    );
+    if (read.error) throw new Error(`Could not read a contract's sites (${read.error.code})`);
+    for (const s of read.data) {
+      sites.set(s.contract_id, [...(sites.get(s.contract_id) ?? []), s.site_id]);
+    }
+  }
+  return rows.map((r) => ({
+    month: r.month,
+    clientId: r.client_id,
+    contractId: r.contract_id,
+    siteId: siteOf(r),
+    siteIds: sites.get(r.contract_id) ?? [],
+    waitingDays: r.waiting_days,
+    writtenOffDays: r.written_off_days,
+  }));
 }
 
 const totalsResult = z.object({
@@ -348,22 +429,24 @@ export async function loadMargins(
 ): Promise<MarginsResult> {
   const { from, to } = input;
   const months = monthList(from, to);
-  const [revenue, labour, totals, costs, movements, rules, basis, names] = await Promise.all([
-    seen.revenue ? loadRevenueLines(supabase, organisationId, from, to) : null,
-    seen.labour === "full"
-      ? loadLabourCost(supabase, organisationId, { from, to: lastDay(to) })
-      : null,
-    seen.labour === "totals" ? loadSiteLabourTotals(supabase, organisationId, from, to) : null,
-    seen.costs ? loadCostLines(supabase, organisationId, { from, to }) : null,
-    seen.materials ? loadMaterialMovements(supabase, organisationId, from, to) : null,
-    loadOverheadRules(supabase, organisationId),
-    loadOverheadBasis(supabase, organisationId, from, to),
-    readNames(supabase, organisationId, {
-      workers: seen.labour === "full",
-      costs: seen.costs,
-      materials: seen.materials,
-    }),
-  ]);
+  const [revenue, unpricedDays, labour, totals, costs, movements, rules, basis, names] =
+    await Promise.all([
+      seen.revenue ? loadRevenueLines(supabase, organisationId, from, to) : null,
+      seen.revenue ? loadUnpricedDays(supabase, organisationId, from, to) : [],
+      seen.labour === "full"
+        ? loadLabourCost(supabase, organisationId, { from, to: lastDay(to) })
+        : null,
+      seen.labour === "totals" ? loadSiteLabourTotals(supabase, organisationId, from, to) : null,
+      seen.costs ? loadCostLines(supabase, organisationId, { from, to }) : null,
+      seen.materials ? loadMaterialMovements(supabase, organisationId, from, to) : null,
+      loadOverheadRules(supabase, organisationId),
+      loadOverheadBasis(supabase, organisationId, from, to),
+      readNames(supabase, organisationId, {
+        workers: seen.labour === "full",
+        costs: seen.costs,
+        materials: seen.materials,
+      }),
+    ]);
 
   // Offices (from the names read): their costs and materials are overhead (7.7 review M1).
   const officeSiteIds = new Set(
@@ -431,6 +514,7 @@ export async function loadMargins(
 
   const parts: MarginPart[] = [
     ...revenueParts(revenue ?? []),
+    ...unpricedParts(unpricedDays),
     ...labourParts(
       (labour?.lines ?? []).map((l) => ({
         workerId: l.workerId,
@@ -581,6 +665,7 @@ export async function loadPayStates(
 const figureForRead = (f: Figure) => ({
   kobo: f.kobo === null ? null : f.kobo.toString(),
   estimate: f.estimate,
+  ...(f.noRate ? { noRateAgreedYet: true } : {}),
 });
 
 const rowForRead = (r: MarginRow) => ({
@@ -612,6 +697,19 @@ export function marginNotes(result: Pick<MarginsResult, "seen" | "parts" | "unpr
     notes.push({
       id: "revenue",
       text: "Invoices are hidden for your role, so revenue and the margins are not shown.",
+    });
+  }
+  const unpriced = unpricedDaysOf(result.parts);
+  if (unpriced.waitingDays > 0) {
+    notes.push({
+      id: "no_rate",
+      text: `${unpriced.waitingDays} ${unpriced.waitingDays === 1 ? "day has" : "days have"} no rate agreed yet in the months shown. Their wages count; what they will bill doesn't until the rates are agreed and the invoice is posted.`,
+    });
+  }
+  if (unpriced.writtenOffDays > 0) {
+    notes.push({
+      id: "written_off",
+      text: `${unpriced.writtenOffDays} ${unpriced.writtenOffDays === 1 ? "day" : "days"} in the months shown won't be billed. Their wages count as a cost.`,
     });
   }
   if (seen.labour === "none") {

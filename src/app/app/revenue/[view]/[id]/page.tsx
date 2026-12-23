@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { NO_RATE_YET } from "@/lib/billing/waiting-rates";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatQuantity } from "@/lib/materials/stock";
 import { formatNaira } from "@/lib/money";
@@ -53,7 +54,10 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-const amount = (p: MarginPart) => (p.amountKobo === null ? NOT_SHOWN : formatNaira(p.amountKobo));
+const amount = (p: MarginPart) => {
+  if (p.ref.kind === "unpriced") return p.ref.waitingDays > 0 ? NO_RATE_YET : "Not billed";
+  return p.amountKobo === null ? NOT_SHOWN : formatNaira(p.amountKobo);
+};
 
 interface StatementLine {
   key: string;
@@ -130,6 +134,27 @@ async function LinesTable({
             ) : null}
           </span>
         );
+      case "unpriced": {
+        const { waitingDays, writtenOffDays, calendar } = ref;
+        const what = calendar ? "calendar" : "approved";
+        return (
+          <span className="inline-flex flex-col">
+            <Link href={`/app/clients/${p.clientId}/contracts/${p.contractId}?tab=rates`}>
+              {names.contracts.get(p.contractId ?? "")?.name ?? "Contract"}
+            </Link>
+            <span className="type-caption text-fg-muted">
+              {[
+                waitingDays > 0 &&
+                  `${waitingDays} ${what} ${waitingDays === 1 ? "day" : "days"} with no rate agreed`,
+                writtenOffDays > 0 &&
+                  `${writtenOffDays} ${writtenOffDays === 1 ? "day" : "days"} that won't be billed`,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </span>
+          </span>
+        );
+      }
       case "labour_hidden":
         return "Pay is not shown to your role";
       case "cost":
@@ -245,7 +270,7 @@ async function Pnl({
   );
   const parts = partsFor(result.parts, view, key, month);
   const pay = (await loadPayStates(supabase, organisationId, result, access, thisMonth)).get(month);
-  const row = markPay(marginRow(key, parts, result.hidden), pay);
+  const row = markPay(marginRow(key, parts, result.hidden, view !== "month"), pay);
   const payNote =
     pay && (payReason(pay) ?? (pay.waiting === "unknown" ? APPROVED_DAYS_ONLY : null));
   const say = await pageSay();

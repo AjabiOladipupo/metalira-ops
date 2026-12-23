@@ -6,10 +6,18 @@ group: Rota and attendance
 order: 1
 roles: owner, super_admin, admin, ops_manager, hr, line_manager
 industries: all
-screens: /app/roster, /app/roster/publish, /app/roster/copy
+screens: /app/roster, /app/roster/publish, /app/roster/copy, /app/roster/start
 updated: 2026-12-23
 ---
 Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, add them on an office's page in [Your offices](/app/settings/offices), or for clients see [Clients and contracts](/app/help/clients-and-contracts).
+
+## Start a client's rota before rates are agreed
+
+You don't need a price to start. On [Rota](/app/roster), choose **Start a client's rota** and enter the site, who is needed, the shift times, how many people and the first day. Owners, super admins, admins and operations managers can. The site needs its circle on the map, because clocking in uses it.
+
+Say how the client will pay: a fixed amount a month, per shift, per hour or per visit. If you choose **I don't know yet**, we treat it as a fixed monthly amount until you change it. You can change it on the contract until a price is agreed.
+
+People clock in and are paid as usual. The days wait as **No rate agreed yet** and are never invoiced. When you have a price, see [Clients and contracts](/app/help/clients-and-contracts).
 
 ## Fill the week
 

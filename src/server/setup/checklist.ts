@@ -227,8 +227,9 @@ async function loadNeedsStep(
   }
   return {
     kind: "contract",
-    detail: "Add a contract with the people it needs, their days and hours, and your rates.",
-    href: `/app/clients/${client.id}/contracts/new`,
+    // Slice 13.7: rates can be agreed later, so this is the shortest way to a rota.
+    detail: "Say which site, the shift times and how many people. Rates can wait.",
+    href: "/app/roster/start",
   };
 }
 

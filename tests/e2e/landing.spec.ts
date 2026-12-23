@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 const PAGES = [
-  // The landing hero is the shaded 3D crew (slice LP.1), not an ink scene.
+  // The landing hero is Nigeria in dots and the app itself (slice LP.4), not an ink scene.
   { path: "/", heading: "Your people, pay and business in one place.", scene: null },
   {
     path: "/for/owners",
@@ -41,16 +41,16 @@ for (const { path, heading, scene } of PAGES) {
   test(`${path} renders with its scene and no horizontal scroll`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-    // One ink scene per role page; the landing uses the shaded figures instead (slice LP.1).
+    // One ink scene per role page; the landing has the map and the app's own screens (slice LP.4).
     const illustrations = page.locator("main svg[data-illustration]");
     if (scene) {
       await expect(illustrations).toHaveCount(1);
       await expect(page.locator(`svg[data-illustration="${scene}"]`)).toBeVisible();
     } else {
       await expect(illustrations).toHaveCount(0);
-      const stage = page.getByTestId("hero-stage");
-      await expect(stage).toBeVisible();
-      await expect(stage.locator("svg[data-figure]")).toHaveCount(5);
+      await expect(page.getByTestId("nigeria-map")).toBeVisible();
+      await expect(page.getByRole("tablist", { name: "Screens of Metalira Ops" })).toBeVisible();
+      await expect(page.locator("main svg[data-figure]")).toHaveCount(0);
     }
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
@@ -135,6 +135,11 @@ test("the Lira section presents Lira as live, with the four abilities, and fits 
   await expect(lira.getByRole("tabpanel")).toContainText("Check November payroll");
   await expect(lira).toContainText("waits for you to confirm");
   await expect(lira).toContainText("It never moves money.");
+  // Nothing happens until Confirm is pressed, as in the app.
+  const panel = lira.getByRole("tabpanel");
+  await expect(panel).toContainText("Nothing changes until you press Confirm.");
+  await panel.getByRole("button", { name: "Confirm" }).click();
+  await expect(panel).toContainText("Submitted. Waiting for a second approver.");
   const text = await lira.innerText();
   // Amounts in the demo are sample payroll and invoice figures, never a price for Metalira.
   expect(text).not.toMatch(/NGN|\b20\d\d\b|\bsms\b|whatsapp|paystack|flutterwave|monnify/i);
@@ -193,7 +198,6 @@ test("every Start setup and Set up your organisation link goes to sign-up", asyn
 test("the pilot section shows no prices and the header links to it", async ({ page }, testInfo) => {
   await page.goto("/");
   const pilot = page.locator("#pilot");
-  await expect(pilot.getByText("Pilot", { exact: true })).toBeVisible();
   await expect(pilot.getByRole("heading", { level: 2 })).toHaveText(
     "Pay for the people who worked",
   );
@@ -259,38 +263,48 @@ test("dark mode renders the landing and role pages", async ({ page }) => {
     }));
     expect(colours).toEqual({ body: "rgb(10, 10, 10)", heading: "rgb(250, 250, 250)" });
     await expect(
-      scene ? page.locator(`svg[data-illustration="${scene}"]`) : page.getByTestId("hero-stage"),
+      scene ? page.locator(`svg[data-illustration="${scene}"]`) : page.getByTestId("nigeria-map"),
     ).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   }
 });
 
-test("the hero figures never cover the dashboard's text, and skin stays dark in both themes (slice LP.1)", async ({
+test("the product tabs show the app's own screens, one at a time, by click and by keyboard (slice LP.4)", async ({
   page,
 }) => {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.goto("/");
-    const stage = page.getByTestId("hero-stage");
-    await stage.scrollIntoViewIfNeeded();
-    const gap = await stage.evaluate((el) => {
-      const rows = [...el.querySelectorAll("figure tr, figure dl > div")];
-      const textBottom = Math.max(...rows.map((r) => r.getBoundingClientRect().bottom));
-      const tops = [...el.querySelectorAll("svg[data-figure]")].map((svg) => {
-        const box = svg.getBoundingClientRect();
-        // The tallest headwear starts about 4/240 of the way down the figure.
-        return box.top + (box.height * 4) / 240;
-      });
-      return Math.min(...tops) - textBottom;
-    });
-    expect(gap, scheme).toBeGreaterThan(0);
-    // Skin is a fixed dark warm-neutral: it never follows the theme.
-    const skin = await page
-      .locator('svg[data-figure] radialGradient[id$="-head"] stop')
-      .first()
-      .evaluate((stop) => getComputedStyle(stop).stopColor);
-    expect(skin, scheme).toBe("rgb(122, 111, 104)");
-  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const product = page.locator("#product");
+  const tabs = product.getByRole("tab");
+  await expect(tabs).toHaveText([
+    "Rota",
+    "Clock-in",
+    "Timesheets",
+    "Payroll",
+    "Invoices",
+    "Profit by site",
+    "Home",
+  ]);
+  const panel = product.getByRole("tabpanel");
+  await expect(panel).toHaveCount(1);
+  await expect(panel).toContainText("Week of 23 Nov 2026");
+  const height = (await product.locator(".product-frame").boundingBox())!.height;
+  await tabs.first().focus();
+  await expect(async () => {
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(tabs.last()).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass();
+  await expect(tabs.last()).toBeFocused();
+  await expect(panel).toContainText("Needs you today");
+  await tabs.nth(3).click();
+  await expect(panel).toContainText("Run November 2026 payroll");
+  await expect(panel).toContainText("A different person must approve it");
+  // The frame keeps its height, so nothing below it moves, and the page never scrolls sideways.
+  expect((await product.locator(".product-frame").boundingBox())!.height).toBe(height);
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  // It is a picture: nothing in it takes focus.
+  await expect(panel.locator("[inert]")).toHaveCount(1);
 });
 
 test("the footer has who it's for, product and legal columns, and the company line (slice LP.1)", async ({

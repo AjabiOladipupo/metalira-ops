@@ -18,7 +18,14 @@ import { cn } from "@/lib/utils";
  * shown" with no bar, and the scale is worked out without it. Long names wrap; on a phone the name
  * sits above its bar. Pass the rows through `pickBars` first (src/lib/charts.ts).
  */
-type RowWords = { key: string; label: string; estimate?: boolean; href?: string };
+type RowWords = {
+  key: string;
+  label: string;
+  estimate?: boolean;
+  href?: string;
+  /** Said when there is no amount, instead of "Not shown" (slice 13.7: "No rate agreed yet"). */
+  missing?: string;
+};
 
 export type BarRow = RowWords & {
   /** Null: not shown to the reader. */
@@ -48,7 +55,8 @@ const exactText = (words: ChartWords, value: bigint) =>
 function roomFor(rows: readonly Drawn[], words: ChartWords, startOf: (r: Drawn) => number): number {
   return rows.reduce((room, r) => {
     const at = startOf(r) / 100;
-    const text = (r.value === null ? "Not shown" : shortText(words, r.value)).length + 3;
+    const text =
+      (r.value === null ? (r.missing ?? "Not shown") : shortText(words, r.value)).length + 3;
     return at <= 0 ? room : Math.max(room, Math.ceil((text - NARROWEST * (1 - at)) / at));
   }, 0);
 }
@@ -129,7 +137,7 @@ export function BarChart({
                 style={{ left: start }}
               >
                 {r.value === null ? (
-                  <span className="font-normal text-fg-muted">Not shown</span>
+                  <span className="font-normal text-fg-muted">{r.missing ?? "Not shown"}</span>
                 ) : (
                   <>
                     <span className="sr-only">

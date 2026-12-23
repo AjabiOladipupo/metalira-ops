@@ -4,7 +4,6 @@ import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { Illustration } from "@/components/illustration";
 
-import { MarketingEffects } from "./effects";
 import { LIRA, LIRA_FOR_ROLE } from "./lira";
 import { Container, CtaLink, DotList, Section, SectionHeading, StatusChip } from "./primitives";
 import { roleBySlug, type RoleSlug } from "./roles";
@@ -149,7 +148,6 @@ export function RolePage({ slug }: { slug: RoleSlug }) {
           </>
         )}
       </Section>
-      <MarketingEffects />
     </>
   );
 }

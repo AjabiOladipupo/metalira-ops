@@ -166,6 +166,8 @@ export interface ContractQueue {
   type: ContractType;
   billingFrequency: BillingFrequency;
   vatApplies: boolean;
+  /** Slice 13.7: false while the contract has no rate card at all ("No rate agreed yet"). */
+  ratesAgreed: boolean;
   siteNames: string[];
   drafts: DraftPreview[];
   /** Units not priced: no rate line that day, or dated outside the contract's dates. */
@@ -520,6 +522,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       type: contract.type,
       billingFrequency: contract.billingFrequency,
       vatApplies: contract.vatApplies,
+      ratesAgreed: cards.length > 0,
       siteNames: visibleSiteNames(contract.sites),
       drafts,
       heldOut,
