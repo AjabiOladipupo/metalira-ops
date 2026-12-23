@@ -95,6 +95,7 @@ export function BriefForm({
         <label className="flex flex-wrap items-center gap-3 text-[15px] font-medium">
           Ready at
           <select
+            data-kept
             value={current.time}
             disabled={!canSwitch || pending}
             onChange={(event) =>

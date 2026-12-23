@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { cancelRateCardVersionAction } from "@/server/business/contract-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm } from "@/lib/keep-form";
 
 /** Cancels a scheduled rate card version (one that hasn't started); the one before reopens. */
 export function CancelVersionButton({
@@ -21,7 +22,11 @@ export function CancelVersionButton({
     null,
   );
   return (
-    <form action={action} className="inline-flex flex-wrap items-center gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="inline-flex flex-wrap items-center gap-2"
+    >
       <input type="hidden" name="rateCardId" value={id} />
       <input type="hidden" name="clientId" value={clientId} />
       <Button

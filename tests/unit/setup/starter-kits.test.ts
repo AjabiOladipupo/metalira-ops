@@ -1,5 +1,6 @@
-// Slice 11.6: the starter kits are guidance only. Each industry has one example setup, its guide
-// prints every named example, no kit carries a rate, pay or tax figure, "Other" has none, and
+// Slices 11.6 and 12.8: the starter kits are guidance only. Each kind of organisation has one example
+// setup, its guide prints every named example, no kit carries a rate, pay or tax figure, an office and
+// "Other" have none, the ones for a company without clients never mention any, and
 // Home's checklist shows the guide only to a role that can open Help.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,15 +43,20 @@ const build = (a: SetupAnswers, canOpen: (href: string) => boolean = () => true)
   });
 
 describe("kit definitions", () => {
-  it("has a kit for security, cleaning and facility management, and none for the other five kinds", () => {
-    expect(KIT_INDUSTRIES.sort()).toEqual(["cleaning", "facility", "security"]);
-    expect(SETUP_INDUSTRIES.map((i) => i.id).filter((i) => !starterKitFor(i))).toEqual([
+  it("has a kit for every kind but an office and Other", () => {
+    expect([...KIT_INDUSTRIES].sort()).toEqual([
       "charity",
-      "retail",
+      "cleaning",
+      "facility",
       "factory",
+      "retail",
+      "security",
+    ]);
+    expect(SETUP_INDUSTRIES.map((i) => i.id).filter((i) => !starterKitFor(i))).toEqual([
       "office",
       "other",
     ]);
+    expect(starterKitFor("toString")).toBeNull();
     expect(starterKitFor("other")).toBeNull();
     expect(starterKitFor("anything")).toBeNull();
     expect(starterKitFor(null)).toBeNull();
@@ -108,7 +114,8 @@ describe("each guide", () => {
           expect(text).toContain(
             `Starts ${p.starts}, Ends ${p.ends}, ${p.people} ${p.people === 1 ? "person" : "people"}`,
           );
-          expect(text).toContain(p.role);
+          if (p.role) expect(text).toContain(p.role);
+          if (p.days) expect(text).toContain(`**${p.post}**: ${p.days}, Starts`);
         }
       }
       for (const extra of kit.extras) expect(text).toContain(extra);
@@ -126,7 +133,21 @@ describe("each guide", () => {
     },
   );
 
-  it("the start-here page links all three guides", () => {
+  it.each(["charity", "retail", "factory"] as const)(
+    "%s: has no clients, in one page",
+    (industry) => {
+      const kit = STARTER_KITS[industry];
+      const text = guideText(kit.guideSlug);
+      // "leave the client … columns empty" is the one time a shop meets the word, in its own file.
+      expect(text.replace("leave the client, project and site columns empty", "")).not.toMatch(
+        /\b(clients?|contracts?|invoices?|rate cards?|billing|schools?|clinics?|hospitals?)\b/i,
+      );
+      expect(text.split("---").at(-1)!.split(/\s+/).length).toBeLessThan(700);
+      expect(kit.sites.flatMap((s) => s.posts).every((p) => p.role === undefined)).toBe(true);
+    },
+  );
+
+  it("the start-here page links every guide", () => {
     const text = guideText("set-up-your-company");
     for (const industry of KIT_INDUSTRIES) {
       expect(text).toContain(`(/app/help/${STARTER_KITS[industry].guideSlug})`);

@@ -5,6 +5,7 @@ import { useActionState, useId } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import type { AppNotice } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
+import { keepForm } from "@/lib/keep-form";
 
 import { acceptInvite } from "./accept-invite";
 
@@ -27,7 +28,7 @@ export function AcceptInviteForm({
   const noticeId = useId();
   const noticeError = state?.fieldErrors?.notice;
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <input type="hidden" name="token" value={token} />
       <Field
         label={copy.pin}

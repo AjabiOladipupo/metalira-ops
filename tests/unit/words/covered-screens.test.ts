@@ -116,7 +116,7 @@ const STAYS: readonly { file: string; text: string; why: string }[] = [
   },
   {
     file: "src/components/home/setup-checklist.tsx",
-    text: "Shop, plant or branch?",
+    text: "Branch, outlet or plant?",
     why: "Examples of words to choose, shown before any is chosen.",
   },
 ];

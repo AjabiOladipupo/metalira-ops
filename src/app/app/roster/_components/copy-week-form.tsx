@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { FormAlert, SubmitButton } from "@/components/form";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { copyLastWeekAction } from "@/server/workforce/roster-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** "Copy last week", step two: confirm the preview. The database checks each row again. */
 export function CopyWeekForm({
@@ -18,7 +19,12 @@ export function CopyWeekForm({
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(copyLastWeekAction, null);
   return (
-    <form action={action} aria-label="Copy last week" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Copy last week"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="siteId" value={siteId} />
       <input type="hidden" name="weekStart" value={weekStart} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />

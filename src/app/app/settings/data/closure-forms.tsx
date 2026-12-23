@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { CLOSURE_REASONS, CLOSURE_REASON_LABELS } from "@/lib/closure-reasons";
 import { RETENTION_MONTHS } from "@/lib/data-export";
+import { keepForm } from "@/lib/keep-form";
 import { closeCompanyAction, reopenCompanyAction } from "@/server/data-export/closure-actions";
 
 /**
@@ -16,7 +17,13 @@ export function CloseAccountForm({ deletionDue }: { deletionDue: string }) {
   const [state, action] = useActionState(closeCompanyAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={action} noValidate aria-label="Close the account" className="flex flex-col gap-4">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Close the account"
+      className="flex flex-col gap-4"
+    >
       <div
         role="note"
         data-testid="close-account-warning"
@@ -88,6 +95,7 @@ export function ReopenAccountForm() {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Reopen the account"
       className="flex flex-col gap-4"

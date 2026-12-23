@@ -834,12 +834,14 @@ export function totalsChange(before: RunTotals, after: RunTotals): Record<TotalK
 
 /**
  * Who is paid in one run and not the other, by worker id (counts out). `paidOutside`: how many of
- * those no longer paid are still here but paid outside Metalira (slice 12.8); said only when there are.
+ * those no longer paid are still here but paid outside Metalira (slice 12.8), and `paidHereAgain` how many of the new ones the
+ * run before left out for that (12.8c); each said only when there are.
  */
 export function headcountChange(
   beforeIds: Iterable<string>,
   afterIds: Iterable<string>,
   paidOutside = 0,
+  paidHereAgain = 0,
 ): {
   before: number;
   after: number;
@@ -847,6 +849,7 @@ export function headcountChange(
   left: number;
   inBoth: number;
   paidOutside?: number;
+  paidHereAgain?: number;
 } {
   const b = new Set(beforeIds);
   const a = new Set(afterIds);
@@ -855,10 +858,11 @@ export function headcountChange(
   return {
     before: b.size,
     after: a.size,
-    joined: a.size - inBoth,
+    joined: a.size - inBoth - paidHereAgain,
     left: b.size - inBoth - paidOutside,
     inBoth,
     ...(paidOutside > 0 ? { paidOutside } : {}),
+    ...(paidHereAgain > 0 ? { paidHereAgain } : {}),
   };
 }
 

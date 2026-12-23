@@ -16,6 +16,7 @@ import {
   removeManualLineAction,
   type InvoiceFormState,
 } from "@/server/business/invoicing/invoice-actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 /**
  * The draft invoice's forms (slice 6.2). Every change takes two presses: the first shows the
@@ -82,9 +83,11 @@ export function TwoStepForm({
   const [editedAfter, setEditedAfter] = useState<InvoiceFormState>(null);
   const preview = state?.ok ? state.preview : undefined;
   const confirming = preview !== undefined && editedAfter !== state;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={label}
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
@@ -93,7 +96,7 @@ export function TwoStepForm({
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
-      <div key={JSON.stringify(state?.values ?? null)} className="contents">
+      <div key={formKey} className="contents">
         {children?.(state)}
       </div>
       {confirming && preview ? <PreviewCard preview={preview} /> : null}
@@ -220,7 +223,12 @@ export function SendInvoiceForm({
 export function MakePdfForm({ invoiceId }: { invoiceId: string }) {
   const [state, action] = useActionState<InvoiceFormState, FormData>(makeInvoicePdfAction, null);
   return (
-    <form action={action} aria-label="Make the PDF" className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Make the PDF"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       {state?.ok && state.message ? (

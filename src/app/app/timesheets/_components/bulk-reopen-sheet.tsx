@@ -178,6 +178,7 @@ export function BulkReopenSheet({
             <label className="flex flex-col gap-1.5 text-[13px] font-medium">
               Why reopen these days?
               <textarea
+                data-kept
                 name="reason"
                 required
                 maxLength={500}

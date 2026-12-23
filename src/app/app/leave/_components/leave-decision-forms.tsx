@@ -11,6 +11,7 @@ import {
   decideLeaveHrAction,
   decideLeaveLineManagerAction,
 } from "@/server/people/leave-request-actions";
+import { keepForm } from "@/lib/keep-form";
 
 function Done({ state }: { state: CompanyFormState }) {
   if (!state?.ok) return null;
@@ -68,6 +69,7 @@ export function DecideLeaveForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={step === "line_manager" ? "Line manager decision" : "HR decision"}
       className="flex flex-col gap-3"
     >
@@ -145,7 +147,12 @@ export function CancelLeaveForm({ requestId, approved }: { requestId: string; ap
   if (state?.ok) return <Done state={state} />;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={action} aria-label="Cancel leave" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Cancel leave"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="requestId" value={requestId} />
       <Field
         label="Reason"
@@ -183,7 +190,12 @@ export function AdjustBalanceForm({
   );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={action} aria-label="Adjust balance" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Adjust balance"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <input type="hidden" name="year" value={year} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-start gap-3">

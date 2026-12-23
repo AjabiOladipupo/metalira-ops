@@ -9,6 +9,7 @@ import {
   reversePayoutMatchAction,
 } from "@/server/business/collections/payout-match-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Forms for payroll payout debits (slice 6.9): accept a suggested match, reverse a match, and
@@ -74,7 +75,12 @@ export function ConfirmPayoutMatchForm({
   );
   if (state?.ok) return <Done message={state.message} />;
   return (
-    <form action={action} aria-label={`Match to ${label}`} className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Match to ${label}`}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="lineId" value={lineId} />
       <input type="hidden" name="basis" value={basis} />
       <input type="hidden" name="targetId" value={targetId} />
@@ -101,7 +107,12 @@ export function ReversePayoutMatchForm({ groupId, runId }: { groupId: string; ru
   );
   if (state?.ok) return <Done message={state.message} />;
   return (
-    <form action={action} aria-label="Reverse this match" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Reverse this match"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="groupId" value={groupId} />
       <input type="hidden" name="runId" value={runId} />
       <ReasonField label="Why it is reversed" error={state?.fieldErrors?.reason} />
@@ -138,6 +149,7 @@ export function MarkPaidOutsideForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Record as paid outside the file"
       className="flex flex-col gap-3"
     >

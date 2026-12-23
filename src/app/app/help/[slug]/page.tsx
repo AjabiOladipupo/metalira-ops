@@ -27,7 +27,11 @@ async function HelpArticle({ params }: { params: PageProps<"/app/help/[slug]">["
   const roles = page.roles.filter(isHelpRole).map((r) => HELP_ROLE_LABELS[r]);
   const industries = page.industries.includes("all")
     ? []
-    : page.industries.filter(isHelpIndustry).map((i) => HELP_INDUSTRY_LABELS[i]);
+    : page.industries
+        .filter(isHelpIndustry)
+        .map((i) => HELP_INDUSTRY_LABELS[i])
+        // "charity or NGO": only the first letter goes small.
+        .map((l) => l.charAt(0).toLowerCase() + l.slice(1));
   const screens = page.screens.filter((s) => !s.includes("["));
 
   return (
@@ -42,8 +46,8 @@ async function HelpArticle({ params }: { params: PageProps<"/app/help/[slug]">["
         <div className="flex max-w-2xl flex-col gap-3 border-t border-line pt-4 text-sm text-fg-muted">
           <p className="m-0">
             For {roles.length ? roles.join(", ") : "every role"}
-            {industries.length ? `. Written for ${industries.join(", ").toLowerCase()}` : ""}.
-            Checked against the app on {page.updated}.
+            {industries.length ? `. Written for ${industries.join(", ")}` : ""}. Checked against the
+            app on {page.updated}.
           </p>
           {screens.length > 0 ? (
             <div className="flex flex-wrap gap-2">

@@ -14,6 +14,7 @@ import {
   type Modules,
 } from "@/lib/modules";
 import { saveModules } from "@/server/identity/company-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Settings > Company > Modules (slice 3.0): one switch per part of the app with one plain
@@ -46,6 +47,7 @@ export function ModulesForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       onSubmit={(event) => {
         // Turning a part off goes through the confirm step first.
         if (off.length > 0 && !confirming) {
@@ -60,6 +62,7 @@ export function ModulesForm({
           <li key={m.id}>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4">
               <input
+                data-kept
                 type="checkbox"
                 name={m.id}
                 checked={next[m.id]}

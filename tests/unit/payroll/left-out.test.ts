@@ -110,6 +110,45 @@ describe("people not paid here (slice 12.4)", () => {
     expect(owed.body).not.toContain("pay it yourself");
   });
 
+  it("late leave to check by hand, and a leaver's, say what to do (12.8c)", () => {
+    const detail = {
+      request_id: ID,
+      period_start: "2026-09-20",
+      period_end: "2026-10-19",
+      from: "2026-10-05",
+      to: "2026-10-09",
+      older: true,
+      corrected: false,
+    };
+    const older = describeAnomaly("leave_by_hand", detail, "Musa Ibrahim");
+    expect(older.title).toBe("Late leave to check · Musa Ibrahim");
+    expect(older.body).toContain("doesn't take this one back by itself");
+    const both = describeAnomaly(
+      "leave_by_hand",
+      {
+        ...detail,
+        older: false,
+        corrected: true,
+        correction_kobo: "5000000",
+        correction_runs: ["2026-10-20/2026-11-19"],
+      },
+      "Musa Ibrahim",
+    );
+    expect(both.body).toContain(
+      "takes it back by itself, and someone also added a deduction of ₦50,000.00",
+    );
+    expect(both.body).toContain("on the run for 20 Oct to 19 Nov 2026");
+    const pending = (extra: Record<string, unknown>) =>
+      describeAnomaly(
+        "leave_correction_pending",
+        { arrears: 1, refunds: 0, ...extra },
+        "Musa Ibrahim",
+      ).body;
+    expect(pending({ final_pay: true })).toContain("settle it outside payroll");
+    expect(pending({ final_pay: true })).not.toContain("correction run");
+    expect(pending({})).toContain("Settle it with a correction run");
+  });
+
   const back = (over: Record<string, unknown> = {}) =>
     broughtBackSchema.parse([
       {

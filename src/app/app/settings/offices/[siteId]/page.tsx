@@ -85,7 +85,7 @@ async function OfficePage({
           site.checkpoints.length,
           "checkpoint",
           "checkpoints",
-        )} · {staff} here are overhead`}
+        )}${billingOff(ctx.access) ? "" : say(" · {staff} here are overhead")}`}
         actions={
           site.status === "archived" ? (
             <Status tone="pending">Archived</Status>

@@ -234,7 +234,7 @@ describe("a company that said it works for no other organisation (slice 12.1)", 
       "clock_in",
     ]);
     expect(list.next.title).toBe("Add your first branch");
-    expect(list.guide).toBeNull();
+    expect(list.guide?.href).toBe("/app/help/set-up-a-shop");
     expect(JSON.stringify(list)).not.toMatch(BILLING_WORDS);
   });
 

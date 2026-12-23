@@ -433,6 +433,7 @@ export function ClockFlow({ selfieConsent, sites, shiftSiteId, lastPunch }: Cloc
               <label className="flex flex-col gap-1.5 text-sm font-medium">
                 {copy.noteLabel}
                 <textarea
+                  data-kept
                   value={note}
                   maxLength={NOTE_MAX}
                   rows={2}

@@ -7,6 +7,7 @@ import { useActionState, useState, useTransition } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { DOCUMENT_ACCEPT, DOCUMENT_TYPE_HINT, checkChosenFile } from "@/lib/contract-documents";
+import { keepForm } from "@/lib/keep-form";
 import { formatNaira, toKobo } from "@/lib/money";
 import { SET_OFF_KINDS, SET_OFF_KIND_LABELS, type SetOffKind } from "@/lib/payroll/set-off";
 import { createBrowserSupabase } from "@/lib/supabase/client";
@@ -164,7 +165,7 @@ export function SetOffAgreementForm({
           name="workerId"
           required
           placeholder={say("Choose {a worker}")}
-          defaultValue={workerId}
+          value={workerId}
           onChange={(e) => setWorkerId(e.target.value)}
           options={workers.map((w) => ({ value: w.id, label: w.name }))}
           error={fieldError("workerId")}
@@ -172,7 +173,7 @@ export function SetOffAgreementForm({
         <SelectField
           label="Covers"
           name="kind"
-          defaultValue={kind}
+          value={kind}
           onChange={(e) => setKind(e.target.value as SetOffKind)}
           options={SET_OFF_KINDS.map((k) => ({ value: k, label: SET_OFF_KIND_LABELS[k] }))}
         />
@@ -291,7 +292,12 @@ export function VoidSetOffAgreementForm({ agreementId }: { agreementId: string }
   );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Void the agreement" className="flex flex-col gap-2">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Void the agreement"
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="agreementId" value={agreementId} />
       <Field
         label="Why it is voided"
@@ -347,7 +353,7 @@ function SetOffFields({
           name="workerId"
           required
           placeholder={say("Choose {a worker}")}
-          defaultValue={workerId}
+          value={workerId}
           onChange={(e) => {
             setWorkerId(e.target.value);
             setSeriesId("");
@@ -358,7 +364,7 @@ function SetOffFields({
         <SelectField
           label="What is set off"
           name="seriesId"
-          defaultValue={seriesId}
+          value={seriesId}
           onChange={(e) => setSeriesId(e.target.value)}
           options={[
             { value: "", label: "Company property" },

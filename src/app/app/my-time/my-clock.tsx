@@ -324,6 +324,7 @@ export function MyClock(props: MyClockProps) {
             <label className="flex flex-col gap-1.5 text-sm font-medium sm:max-w-md">
               Tell the reviewer more (optional)
               <textarea
+                data-kept
                 value={note}
                 maxLength={NOTE_MAX}
                 rows={2}

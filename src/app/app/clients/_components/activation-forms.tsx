@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { planEndContract, type ActivationCode } from "@/lib/activation";
+import { keepForm } from "@/lib/keep-form";
 import { activateContractAction, endContractAction } from "@/server/business/activation-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 
@@ -49,6 +50,7 @@ export function ActivateContractForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Activate contract"
       className="flex flex-col gap-4 rounded-xl border border-line p-4"
     >
@@ -125,6 +127,7 @@ export function EndContractForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="End contract"
       className="flex flex-col gap-4 rounded-xl border border-line p-4"
     >

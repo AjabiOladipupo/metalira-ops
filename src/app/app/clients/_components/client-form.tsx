@@ -6,6 +6,7 @@ import { useActionState, useId } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { NIGERIAN_STATES, paymentTermsLabel } from "@/lib/company";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { cn } from "@/lib/utils";
 import { createClientAction, updateClientAction } from "@/server/business/actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -94,10 +95,12 @@ export function ClientForm({
     fieldValue(state, name, saved);
   const cancelHref = client ? `/app/clients/${client.id}` : "/app/clients";
 
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={mode === "create" ? "Add client" : "Edit client"}
       className="flex max-w-[880px] flex-col gap-6"

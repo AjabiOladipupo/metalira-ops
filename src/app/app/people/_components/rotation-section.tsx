@@ -110,17 +110,20 @@ export async function RotationSection({
         </p>
       ) : null}
       {canEdit ? (
-        open.length === 0 ? (
+        billingOff(ctx.access) && posts.length === 0 ? (
+          // 12.8: said first, so nobody makes a pattern they can't use.
+          <p className="m-0 text-sm text-fg-muted">
+            {say(
+              "Rotations don't run at {offices} yet. Plan their weeks on the Rota and copy them forward.",
+            )}
+          </p>
+        ) : open.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
             Add a pattern in Settings &gt; Rotation patterns first.
           </p>
         ) : posts.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
-            {billingOff(ctx.access)
-              ? say(
-                  "Rotations don't run at {offices} yet. Plan their weeks on the Rota and copy them forward.",
-                )
-              : "Rotations run at clients' sites. Add an open post at a client's site first."}
+            {"Rotations run at clients' sites. Add an open post at a client's site first."}
           </p>
         ) : (
           <SetWorkerRotationForm

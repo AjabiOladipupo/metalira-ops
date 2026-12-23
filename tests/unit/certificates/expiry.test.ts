@@ -12,7 +12,7 @@ import {
   numberLast4,
   windowFrom,
 } from "@/lib/certificates/expiry";
-import { CERTIFICATE_PRESETS, findPreset } from "@/lib/certificates/presets";
+import { CERTIFICATE_PRESETS, findPreset, presetsFor } from "@/lib/certificates/presets";
 
 const TODAY = "2026-12-04";
 
@@ -153,5 +153,20 @@ describe("starter lists", () => {
       expect(preset.note.length, preset.id).toBeGreaterThan(10);
     }
     expect(findPreset("nope")).toBeUndefined();
+  });
+
+  it("shows a charity, a shop and a factory their own list first, and claims no law (12.8)", () => {
+    for (const kind of ["charity", "retail", "factory"]) {
+      const lists = presetsFor(kind);
+      expect(lists[0]!.id).toBe(kind);
+      expect(lists).toHaveLength(CERTIFICATE_PRESETS.length);
+      expect(new Set(lists).size).toBe(lists.length);
+      const text = JSON.stringify(lists[0]);
+      expect(text).not.toMatch(/\b(law|legal|legally|must|required|regulation|act|compulsory)\b/i);
+    }
+    expect(presetsFor("cleaning")[0]!.id).toBe("facility");
+    for (const kind of [null, undefined, "other", "security_facility"]) {
+      expect(presetsFor(kind)).toEqual(CERTIFICATE_PRESETS);
+    }
   });
 });

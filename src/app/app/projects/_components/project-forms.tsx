@@ -26,6 +26,7 @@ import {
   setProjectWorkAction,
   updateProjectAction,
 } from "@/server/projects/actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * The Projects forms (slice 8.0, docs/PHASE_8.md "What 8.0 built"): add or edit a project, add
@@ -166,6 +167,7 @@ export function ProjectForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={editing ? "Project details" : "Add a project"}
       data-testid={editing ? "project-edit-form" : "project-add-form"}
       className="flex flex-col gap-4"
@@ -317,6 +319,7 @@ export function AddMemberForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Add a member"
       className="flex flex-col gap-3"
       data-testid="add-member-form"
@@ -356,7 +359,7 @@ export function RemoveMemberButton({
     null,
   );
   return (
-    <form action={formAction} className="flex flex-col items-end gap-1">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col items-end gap-1">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="membershipId" value={membershipId} />
       <input type="hidden" name="remove" value="yes" />
@@ -399,6 +402,7 @@ export function TagWorkForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Tag work"
       className="flex flex-col gap-3"
       data-testid="tag-work-form"

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { IdCardActionState } from "@/lib/id-card-state";
 import { KEEP_OLD_CARD_DAYS } from "@/lib/id-cards";
+import { keepForm } from "@/lib/keep-form";
 import { startCrop, type Crop } from "@/lib/profile-photos";
 import {
   giveIdCardNoticeAction,
@@ -37,6 +38,7 @@ export function GiveNoticeForm({
   return (
     <form
       action={submit}
+      onReset={keepForm(state)}
       className="flex max-w-xl flex-col gap-2"
       data-testid="give-id-card-notice"
     >
@@ -193,6 +195,7 @@ export function MakeCardForm({
             ).map(([value, text]) => (
               <label key={value} className="flex min-h-11 items-center gap-3">
                 <input
+                  data-kept
                   type="radio"
                   name="kind"
                   value={value}
@@ -259,7 +262,7 @@ export function StopCardForm({
   return (
     <details data-testid="stop-id-card">
       <summary className={SUMMARY}>Lost, or stop this card</summary>
-      <form action={submit} className="flex max-w-xl flex-col gap-3 pt-1">
+      <form action={submit} onReset={keepForm(state)} className="flex max-w-xl flex-col gap-3 pt-1">
         <input type="hidden" name="cardId" value={cardId} />
         <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm">
           <legend className="sr-only">What happened</legend>

@@ -418,7 +418,7 @@ export function payrollChecklistItems(input: PayrollInput): CardItem[] | null {
     "rsa_pins",
     "Add an RSA PIN for everyone",
     "no RSA PIN yet",
-    "Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+    "Needed for the pension schedule. A run can still pay someone without one.",
     facts.people.missingRsaPin,
     "tax",
     // A missing RSA PIN doesn't stop a run (the readiness check says so): shown, never required.

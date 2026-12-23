@@ -172,6 +172,7 @@ export function SelectAllCheckbox({ label = "Select all on this page" }: { label
   return (
     <label className="-m-2 inline-flex size-11 items-center justify-center">
       <input
+        data-kept
         ref={ref}
         type="checkbox"
         className={BOX}
@@ -191,6 +192,7 @@ export function RowCheckbox({ rowId, label }: { rowId: string; label: string }) 
   return (
     <label className="-m-2 inline-flex size-11 items-center justify-center">
       <input
+        data-kept
         type="checkbox"
         data-row-select
         className={BOX}
@@ -250,12 +252,7 @@ export function SelectionBar({
             className,
           )}
         >
-          <p
-            className={cn(
-              "m-0 mr-1 text-sm font-semibold tabular-nums",
-              shownOnly && pageTicked && "w-full lg:w-auto",
-            )}
-          >
+          <p className="m-0 mr-1 w-full text-sm font-semibold tabular-nums lg:w-auto">
             {picked}
             {allMatching ? (
               <span className="font-normal text-fg-muted"> · all {word(count)} matching</span>

@@ -27,6 +27,7 @@ import {
   saveKpiAction,
   updateRiskAction,
 } from "@/server/projects/kpi-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * A project's KPI and risk log forms (slice 8.3, docs/PHASE_8.md "What 8.3 built"). Each posts to
@@ -124,6 +125,7 @@ export function KpiForm({ projectId, kpi }: { projectId: string; kpi?: KpiFormVa
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={kpi ? `Change ${kpi.name}` : "Add a target"}
       data-testid={kpi ? "kpi-edit-form" : "kpi-add-form"}
       className="flex flex-col gap-3"
@@ -212,7 +214,7 @@ export function RetireKpiButton({
     null,
   );
   return (
-    <form action={formAction} className="flex flex-col items-start gap-1">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col items-start gap-1">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="kpiId" value={kpiId} />
       <Button
@@ -256,6 +258,7 @@ export function ReadingForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={correctsId ? `Correct a reading of ${kpiName}` : `Record a reading of ${kpiName}`}
       data-testid={correctsId ? "kpi-correct-form" : "kpi-reading-form"}
       className="flex flex-col gap-3"
@@ -366,6 +369,7 @@ export function RiskForm({ projectId, owners }: { projectId: string; owners: Opt
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Add a risk or problem"
       data-testid="risk-log-form"
       className="flex flex-col gap-3"
@@ -459,6 +463,7 @@ export function RiskUpdateForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={`Update ${risk.title}`}
       data-testid="risk-update-form"
       className="flex flex-col gap-3"

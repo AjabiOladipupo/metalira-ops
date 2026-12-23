@@ -7,7 +7,7 @@ order: 3
 roles: owner, super_admin, admin, hr
 industries: all
 screens: /app/people, /app/people/new, /app/people/import, /app/people/onboarding
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 ## Import a file (fastest for more than a few people)
 
@@ -44,7 +44,7 @@ Set it on the person's form, in the last column of the import file, or when you 
 
 ## Map them to a site
 
-A worker can be put on the rota at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.
+A worker can be put on the rota at a site only when they are mapped to it. On the person's page, choose **Change department, line manager or site**. For several people, tick them on [People](/app/people) and choose **Map to a site**, or **Map to site and project** if you run projects. An import maps people to a client's site for you; put people at your own offices or branches from People. A new place starts the next day.
 
 ## Next
 

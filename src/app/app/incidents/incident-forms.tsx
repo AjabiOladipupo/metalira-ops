@@ -15,6 +15,7 @@ import {
   SEVERITY_LABELS,
   TITLE_MAX,
 } from "@/lib/incidents";
+import { keepForm } from "@/lib/keep-form";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
   addIncidentKindAction,
@@ -112,7 +113,12 @@ export function LogIncidentForm({
   const v = state?.values ?? {};
   const e = state?.fieldErrors ?? {};
   return (
-    <form action={action} className="flex max-w-xl flex-col gap-4" data-testid="log-incident-form">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex max-w-xl flex-col gap-4"
+      data-testid="log-incident-form"
+    >
       <SelectField
         label={say("{Site}")}
         name="siteId"
@@ -213,6 +219,7 @@ export function NoteForm({
     <form
       ref={formRef}
       action={action}
+      onReset={keepForm(state)}
       className="flex flex-col gap-3"
       data-testid={`incident-${kind}-form`}
     >
@@ -350,6 +357,7 @@ export function AddKindForm() {
     <form
       ref={formRef}
       action={action}
+      onReset={keepForm(state)}
       className="flex flex-wrap items-start gap-3"
       data-testid="add-kind-form"
     >
@@ -380,7 +388,12 @@ export function EditKindForm({
 }) {
   const [state, action] = useActionState(updateIncidentKindAction, null);
   return (
-    <form action={action} className="flex flex-wrap items-start gap-3" data-testid="edit-kind-form">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-wrap items-start gap-3"
+      data-testid="edit-kind-form"
+    >
       <input type="hidden" name="kindId" value={kind.id} />
       <Field
         label={kind.status === "archived" ? "Name (archived)" : "Name"}

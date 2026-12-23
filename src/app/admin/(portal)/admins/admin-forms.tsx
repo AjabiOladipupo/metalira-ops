@@ -10,6 +10,7 @@ import {
   ADMIN_ROLE_LABELS,
   type AdminRole,
 } from "@/lib/admin/roles";
+import { keepForm } from "@/lib/keep-form";
 import {
   addAdminAction,
   cancelAdminInviteAction,
@@ -42,7 +43,7 @@ function Result({ state }: { state: AdminActionState }) {
 export function AddAdminForm() {
   const [state, action] = useActionState(addAdminAction, null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
         <Field
           label="Email"
@@ -86,7 +87,7 @@ function ButtonForm({
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
-    <form action={formAction} className="flex flex-col gap-2">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col gap-2">
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -101,13 +102,14 @@ function ButtonForm({
 export function ChangeRoleForm({ userId, role }: { userId: string; role: AdminRole }) {
   const [state, action, pending] = useActionState(changeAdminRoleAction, null);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="userId" value={userId} />
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-[13px] font-medium">
           New role
           <select
             name="role"
+            key={role}
             defaultValue={role}
             className="h-8 rounded-lg border border-line bg-background px-2 text-sm"
           >

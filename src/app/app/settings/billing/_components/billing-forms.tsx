@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { SMALL_BUSINESS_CONDITIONS } from "@/lib/billing/small-business";
+import { keepForm } from "@/lib/keep-form";
 import {
   addVatVersionAction,
   confirmAccountantAction,
@@ -28,6 +29,7 @@ export function SmallBusinessDeclarationForm() {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Small-business declaration"
       className="flex flex-col gap-3"
       key={state?.ok ? "saved" : "editing"}
@@ -92,6 +94,7 @@ export function AddVatVersionForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Add a version of the VAT rate"
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
@@ -176,6 +179,7 @@ export function ConfirmAccountantForm() {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Record your accountant's confirmation"
       className="flex flex-col gap-3"
     >
@@ -211,7 +215,12 @@ export function RemindersForm({ enabled }: { enabled: boolean }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(setRemindersAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={action} aria-label="Invoice reminders" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Invoice reminders"
+      className="flex flex-col gap-3"
+    >
       <div className={GRID}>
         <SelectField
           label="Reminders"

@@ -6,6 +6,7 @@ import { useActionState, useId, useMemo, useState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import type { BusinessType } from "@/lib/modules";
 import {
   DEFAULT_WHT_BPS,
@@ -135,6 +136,7 @@ function LineEditor({
             Per
           </label>
           <select
+            data-kept
             id={unitId}
             value={line.unit}
             onChange={set("unit")}
@@ -174,6 +176,7 @@ function LineEditor({
             Service type
           </label>
           <select
+            data-kept
             id={serviceId}
             value={line.serviceType || "services"}
             onChange={(event) => {
@@ -374,6 +377,7 @@ export function RateCardEditor({
       ) : (
         <form
           action={action}
+          onReset={keepForm(state)}
           aria-label={mode === "change" ? "Confirm rate change" : "Confirm rate card"}
           className="flex flex-col gap-5"
         >

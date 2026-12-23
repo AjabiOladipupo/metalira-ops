@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import {
   createDraftsAction,
   type InvoiceFormState,
@@ -82,6 +83,7 @@ function PeriodPicker({
       <label className="flex flex-col gap-1.5 text-[13px] font-medium">
         <span>Period</span>
         <select
+          data-kept
           name="upTo"
           value={value}
           onChange={(e) => setValue(e.currentTarget.value)}
@@ -147,7 +149,12 @@ function DraftForm({
   const label =
     count === 0 ? "Pick a client" : `Draft ${count} ${count === 1 ? "invoice" : "invoices"}`;
   return (
-    <form action={formAction} aria-label="Draft invoices" className="flex flex-col gap-3">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Draft invoices"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="upTo" value={upTo} />
       <input type="hidden" name="billToToday" value={billToToday ? "on" : ""} />
       <input type="hidden" name="reason" value={reason} />
@@ -412,6 +419,7 @@ export function UnbilledBoard({
                 >
                   <label className="flex cursor-pointer items-center gap-3 border-b border-line p-4">
                     <input
+                      data-kept
                       type="checkbox"
                       checked={on}
                       disabled={client.invoiceCount === 0}

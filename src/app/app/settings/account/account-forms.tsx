@@ -11,6 +11,7 @@ import {
   unlinkGoogleAction,
   type AccountState,
 } from "@/server/identity/google-actions";
+import { keepForm } from "@/lib/keep-form";
 
 function Result({ state }: { state: AccountState }) {
   if (!state) return null;
@@ -26,7 +27,7 @@ function Result({ state }: { state: AccountState }) {
 export function SetPasswordButton() {
   const [state, action] = useActionState(sendPasswordSetupLinkAction, null);
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3">
       <SubmitButton pendingLabel="Sending…" className="w-auto self-start px-5">
         Set a password
       </SubmitButton>
@@ -41,6 +42,7 @@ export function ChangePasswordForm() {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       className="flex max-w-md flex-col gap-4"
       aria-label="Change your password"
       noValidate
@@ -73,7 +75,7 @@ export function ChangePasswordForm() {
 export function UnlinkGoogleButton({ allowed }: { allowed: boolean }) {
   const [state, action] = useActionState(unlinkGoogleAction, null);
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3">
       <SubmitButton
         pendingLabel="Unlinking…"
         className="w-auto self-start px-5"
@@ -97,6 +99,7 @@ export function ReenableGoogleForm() {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       className="flex max-w-md flex-col gap-4"
       aria-label="Turn Google back on"
       noValidate
@@ -123,7 +126,12 @@ export function ReenableGoogleForm() {
 export function DailyEmailForm({ on }: { on: boolean }) {
   const [state, action] = useActionState(setDailyEmailAction, null);
   return (
-    <form action={action} className="flex flex-col gap-3" aria-label="Morning email">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-3"
+      aria-label="Morning email"
+    >
       <input type="hidden" name="on" value={on ? "off" : "on"} />
       <SubmitButton pendingLabel="Saving…" className="w-auto self-start px-5">
         {on ? "Stop the morning email" : "Send me the morning email"}

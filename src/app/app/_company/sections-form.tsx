@@ -6,6 +6,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { waitingLines, type BillingWaiting } from "@/lib/billing-waiting";
+import { keepForm } from "@/lib/keep-form";
 import {
   ALL_MODULES_ON,
   SECTIONS,
@@ -84,6 +85,7 @@ export function SectionsForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       data-testid="sections-form"
       onSubmit={(event) => {
         if (off.length > 0 && !confirming) {
@@ -98,6 +100,7 @@ export function SectionsForm({
           <li key={s.id}>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4">
               <input
+                data-kept
                 type="checkbox"
                 name={s.id}
                 checked={next[s.id]}

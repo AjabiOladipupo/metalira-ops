@@ -8,6 +8,7 @@ import {
   pauseRemindersAction,
   resumeRemindersAction,
 } from "@/server/business/collections/reminder-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Pause and resume payment reminders (slice 6.8) for a client, or for one invoice when
@@ -33,7 +34,12 @@ export function PauseRemindersForm({
   }
   const error = state?.fieldErrors?.reason;
   return (
-    <form action={action} aria-label={label} className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="clientId" value={clientId} />
       {invoiceId ? <input type="hidden" name="invoiceId" value={invoiceId} /> : null}
       <div className="flex flex-col gap-1.5">
@@ -78,7 +84,12 @@ export function ResumeRemindersForm({
     );
   }
   return (
-    <form action={action} aria-label={label} className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="clientId" value={clientId} />
       {invoiceId ? <input type="hidden" name="invoiceId" value={invoiceId} /> : null}
       {state?.formError ? <FormAlert message={state.formError} /> : null}

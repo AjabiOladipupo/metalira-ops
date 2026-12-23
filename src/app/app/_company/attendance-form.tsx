@@ -6,6 +6,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { AttendanceEffect } from "@/components/pay-rule-effect";
 import { LATE_GRACE, NO_SHOW_AFTER, type AttendanceSettings } from "@/lib/attendance";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { saveAttendanceStep, type AttendanceFormState } from "@/server/identity/attendance-actions";
 
 import { fieldValue } from "./form-footer";
@@ -33,10 +34,12 @@ export function AttendanceForm({ settings }: { settings: AttendanceSettings }) {
     noShowAfterMinutes: typed?.noShowAfterMinutes ?? defaults.noShowAfterMinutes,
   };
 
+  const formKey = useFormKey(state, JSON.stringify(state?.ok && state.effect ? shown : defaults));
   return (
     <form
-      key={JSON.stringify(state?.ok && state.effect ? shown : defaults)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       className="flex flex-col gap-6"
       onChange={() => setEditedAfter(state)}

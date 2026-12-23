@@ -314,6 +314,7 @@ export function CrewFlow({
         <label className="flex flex-col gap-1 px-4 pt-2 text-[13px] text-fg-muted">
           {copy.sitePicker}
           <select
+            data-kept
             value={site.id}
             onChange={(e) => {
               setSiteId(e.target.value);
@@ -393,6 +394,7 @@ export function CrewFlow({
                     <span className="truncate text-xs text-fg-muted">{memberNote(m, now)}</span>
                   </span>
                   <input
+                    data-kept
                     type="checkbox"
                     className="size-6 shrink-0 accent-foreground"
                     aria-label={mode === "in" ? copy.markPresent(name) : copy.markOut(name)}

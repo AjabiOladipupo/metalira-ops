@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
 import { requestMyDataCopyAction } from "@/server/data-export/request-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * "Your data" on the worker app's Me page (slice 9.2, NDPA): ask for a copy of the personal data
@@ -35,7 +36,7 @@ export function DataRequestForm({ status }: { status: string | null }) {
           {state.message}
         </p>
       ) : (
-        <form action={action} className="flex flex-col gap-2">
+        <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
           <FormAlert message={state && !state.ok ? state.formError : undefined} />
           <SubmitButton pendingLabel="Sending…" className="h-11 rounded-lg">
             Ask for a copy of my data

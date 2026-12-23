@@ -12,6 +12,7 @@ import { WorkerAvatar } from "@/components/worker-avatar";
 import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { workerMessages } from "@/lib/messages/worker";
+import { withoutOverhead } from "@/lib/office-sites";
 import { myProfileSections, type ProfileSection } from "@/lib/worker-profile";
 import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
 import { workerPageAlerts } from "@/server/alerts/page";
@@ -238,7 +239,8 @@ async function ProfilePanel() {
     {
       departmentName: profile.departmentName,
       lineManager: { isSet: me.hasLineManager, name: profile.lineManagerName },
-      siteNames: profile.siteNames,
+      // The office's name alone: "overhead" is a word for managers (12.8).
+      siteNames: profile.siteNames.map(withoutOverhead),
       projectNames: session.projectsEnabled ? profile.projectNames : null,
       startDate: profile.startDate,
       employmentType: profile.employmentType,

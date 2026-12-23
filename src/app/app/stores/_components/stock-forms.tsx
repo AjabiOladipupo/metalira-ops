@@ -15,6 +15,7 @@ import {
   saveStoreAction,
   seedItemsAction,
 } from "@/server/materials/stock-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4";
 
@@ -82,7 +83,12 @@ export function MovementForm({
   const siteChoices = kind === "return" ? [...sites, ...returnSites] : sites;
   const projectChoices = kind === "return" ? [...projects, ...returnProjects] : projects;
   return (
-    <form action={formAction} aria-label="Record a movement" className="flex flex-col gap-4">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Record a movement"
+      className="flex flex-col gap-4"
+    >
       <div className={GRID}>
         <SelectField
           label="What happened"
@@ -217,7 +223,12 @@ export function CountForm({
   const [state, formAction] = useActionState<CompanyFormState, FormData>(postCountAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Count the store" className="flex flex-col gap-4">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Count the store"
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="storeId" value={storeId} />
       <div className={GRID}>
         {lines.map((l) => (
@@ -273,7 +284,12 @@ export function AddStoreForm({
   const [state, formAction] = useActionState<CompanyFormState, FormData>(saveStoreAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Add a store" className="flex flex-col gap-3">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Add a store"
+      className="flex flex-col gap-3"
+    >
       <div className={GRID}>
         <Field label="Store name" name="name" required maxLength={80} error={errors?.name} />
         <SelectField
@@ -317,7 +333,11 @@ export function StoreSettingsForm({
   const [keeper, setKeeper] = useState(keeperMembershipId ?? "");
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <form action={formAction} className="flex flex-wrap items-end gap-2">
+      <form
+        action={formAction}
+        onReset={keepForm(state)}
+        className="flex flex-wrap items-end gap-2"
+      >
         <input type="hidden" name="storeId" value={storeId} />
         <input type="hidden" name="clearKeeper" value={keeper === "" ? "yes" : "no"} />
         <SelectField
@@ -331,7 +351,7 @@ export function StoreSettingsForm({
           Save keeper
         </Button>
       </form>
-      <form action={formAction}>
+      <form action={formAction} onReset={keepForm(state)}>
         <input type="hidden" name="storeId" value={storeId} />
         <input type="hidden" name="archived" value={archived ? "no" : "yes"} />
         <Button type="submit" variant="outline" size="sm">
@@ -358,7 +378,12 @@ export function AddItemForm({ categories }: { categories: readonly Option[] }) {
   const [state, formAction] = useActionState<CompanyFormState, FormData>(saveItemAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Add an item" className="flex flex-col gap-3">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      aria-label="Add an item"
+      className="flex flex-col gap-3"
+    >
       <div className={GRID}>
         <Field label="Item name" name="name" required maxLength={80} error={errors?.name} />
         <SelectField
@@ -424,7 +449,11 @@ export function ItemSettingsForm({
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
     <div className="flex flex-col gap-2">
-      <form action={formAction} className="flex flex-wrap items-end gap-2">
+      <form
+        action={formAction}
+        onReset={keepForm(state)}
+        className="flex flex-wrap items-end gap-2"
+      >
         <input type="hidden" name="itemId" value={itemId} />
         <input type="hidden" name="clearCategory" value={category === "" ? "yes" : "no"} />
         <Field
@@ -446,7 +475,7 @@ export function ItemSettingsForm({
           Save
         </Button>
       </form>
-      <form action={formAction}>
+      <form action={formAction} onReset={keepForm(state)}>
         <input type="hidden" name="itemId" value={itemId} />
         <input type="hidden" name="archived" value={archived ? "no" : "yes"} />
         <Button type="submit" variant="outline" size="sm">
@@ -467,7 +496,7 @@ export function ItemSettingsForm({
 export function SeedItemsForm() {
   const [state, formAction] = useActionState<CompanyFormState, FormData>(seedItemsAction, null);
   return (
-    <form action={formAction} className="flex flex-col items-start gap-2">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col items-start gap-2">
       <SubmitButton pendingLabel="Adding…" className="sm:w-auto sm:px-5">
         Add the suggested items
       </SubmitButton>

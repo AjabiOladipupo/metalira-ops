@@ -7,6 +7,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { createDepartmentAction, updateDepartmentAction } from "@/server/people/actions";
 import type { DepartmentSummary, Option } from "@/server/people/people-data";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { fieldValue } from "../../_company/form-footer";
 
@@ -21,10 +22,12 @@ export function AddDepartmentForm({ heads, parents }: { heads: Option[]; parents
     headWorkerId: fieldValue(state, "headWorkerId", ""),
     parentId: fieldValue(state, "parentId", ""),
   };
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add department"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
@@ -93,10 +96,12 @@ export function DepartmentRowForm({
     headWorkerId: fieldValue(state, "headWorkerId", department.headWorkerId),
     parentId: fieldValue(state, "parentId", department.parentId),
   };
+  const formKey = useFormKey(state, JSON.stringify(defaults));
   return (
     <form
-      key={JSON.stringify(defaults)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={`Department ${department.name}`}
       className="flex flex-col gap-3 border-t border-line pt-5"

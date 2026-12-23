@@ -10,6 +10,7 @@ import {
   WORKER_CATEGORY_OPTIONS,
 } from "@/lib/people";
 import { approveOnboardingAction } from "@/server/people/self-onboarding-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const EMPLOYMENT_OPTIONS = Object.entries(EMPLOYMENT_TYPE_LABELS).map(([value, label]) => ({
   value,
@@ -54,6 +55,7 @@ export function ApproveOnboardingForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Approve"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"

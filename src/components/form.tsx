@@ -28,6 +28,7 @@ export function Field({ label, hint, error, inputSize = "md", className, ...inpu
       </label>
       <Input
         id={id}
+        data-kept={input.value !== undefined ? "" : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? noteId : undefined}
         className={cn(
@@ -77,7 +78,11 @@ export function SelectField({
         {label}
       </label>
       <select
+        // React sets a select's first choice only once: drawn again when the saved one changes, or it
+        // would go back to the old one after a save (12.8).
+        key={select.value === undefined ? String(select.defaultValue ?? "") : undefined}
         id={id}
+        data-kept={select.value !== undefined ? "" : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? noteId : undefined}
         className="h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-foreground"

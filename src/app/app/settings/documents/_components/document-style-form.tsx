@@ -20,6 +20,7 @@ import {
   type DocumentStyleName,
 } from "@/lib/pdf-theme";
 import { setDocumentStyleAction } from "@/server/pdf/document-style-actions";
+import { keepForm } from "@/lib/keep-form";
 
 import { DocumentPreview } from "./document-preview";
 
@@ -68,6 +69,7 @@ function ColourField({
       </p>
       <div className="flex items-center gap-2">
         <input
+          data-kept
           type="color"
           aria-label={`${label} colour picker`}
           value={isHexColour(value) ? normaliseHex(value).toLowerCase() : "#000000"}
@@ -158,6 +160,7 @@ export function DocumentStyleForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="PDF style and colours"
       className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]"
@@ -175,6 +178,7 @@ export function DocumentStyleForm({
                 }`}
               >
                 <input
+                  data-kept
                   type="radio"
                   name="style"
                   value={style}

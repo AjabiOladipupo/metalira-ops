@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { AppNotice } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { readAppNoticeAction } from "@/server/workforce/app-notice-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const copy = workerMessages.appNotice;
 
@@ -58,7 +59,7 @@ export function AppNoticeScreen({ notice }: { notice: AppNotice }) {
           {notice.fullNotice.label}
         </a>
       </p>
-      <form action={action} className="flex flex-col gap-2 pt-1">
+      <form action={action} onReset={keepForm(result)} className="flex flex-col gap-2 pt-1">
         <ReadButton label={notice.acknowledge} />
         <p role="status" className="m-0 min-h-5 text-sm text-fg-muted">
           {result && !result.ok ? result.message : null}

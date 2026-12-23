@@ -8,6 +8,7 @@ import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { APP_AREAS, AREA_LABELS, type AppArea } from "@/lib/access";
 import { leaveLeftText } from "@/lib/area-approvers";
+import { keepForm } from "@/lib/keep-form";
 import { areaOpenedBy } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
 import {
@@ -221,6 +222,7 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
     <form
       key={state?.ok ? state.message : "create-role"}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Create a role"
       onChange={(e) => setPacks(tickedPacks(e.currentTarget))}
@@ -292,6 +294,7 @@ function EditCustomRoleForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={`Edit ${role.name}`}
       onChange={(e) => setPacks(tickedPacks(e.currentTarget))}
@@ -409,7 +412,12 @@ function ArchiveForm({ role }: { role: CustomRoleRow }) {
     );
   }
   return (
-    <form action={action} aria-label={`Archive ${role.name}`} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Archive ${role.name}`}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="customRoleId" value={role.id} />
       <p className="m-0 text-sm">
         Archive {role.name}?

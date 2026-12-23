@@ -153,7 +153,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
           name="workerId"
           required
           placeholder={say("Choose {a worker}")}
-          defaultValue={workerId}
+          value={workerId}
           onChange={(e) => {
             const id = e.target.value;
             setWorkerId(id);
@@ -173,7 +173,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
           label="Item"
           name="itemType"
           required
-          defaultValue={type}
+          value={type}
           onChange={(e) => {
             const t = isFinalPayItemType(e.target.value) ? e.target.value : "leave_in_lieu";
             setType(t);
@@ -245,7 +245,8 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
           <input
             type="checkbox"
             name="partOfSettlement"
-            defaultChecked={settlement}
+            data-kept
+            checked={settlement}
             onChange={(e) => setSettlement(e.target.checked)}
             className="size-4 accent-foreground"
           />

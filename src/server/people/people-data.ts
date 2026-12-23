@@ -196,18 +196,22 @@ async function loadMyProjectNames(
 
 /**
  * Site names as a person's mapping shows them: an office reads "Head office · overhead" (slice
- * 6.11), so pay there is plainly overhead rather than a client's labour cost.
+ * 6.11), so pay there is plainly overhead rather than a client's labour cost. Only the name while
+ * Clients and billing is off (12.8).
  */
 async function loadSiteNames(supabase: Client, organisationId: string) {
-  const rows = await readAll<NamedRow & { kind: string }>("sites", (from, to) =>
-    supabase
-      .from("sites")
-      .select("id, name, kind")
-      .eq("organisation_id", organisationId)
-      .order("id")
-      .range(from, to),
-  );
-  return new Map(rows.map((r) => [r.id, isOffice(r.kind) ? siteLabel(r) : r.name]));
+  const [clientSites, rows] = await Promise.all([
+    clientSitesOffered(supabase, organisationId),
+    readAll<NamedRow & { kind: string }>("sites", (from, to) =>
+      supabase
+        .from("sites")
+        .select("id, name, kind")
+        .eq("organisation_id", organisationId)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  return new Map(rows.map((r) => [r.id, isOffice(r.kind) ? siteLabel(r, clientSites) : r.name]));
 }
 
 interface AssignmentRow {
@@ -701,11 +705,14 @@ async function loadTargetRows(supabase: Client, organisationId: string, keep: re
     .map((row) => ({
       option: {
         value: row.id,
-        label: siteLabel({
-          name: row.name,
-          kind: row.kind,
-          clientName: row.client_id ? clientOf.get(row.client_id)?.name : null,
-        }),
+        label: siteLabel(
+          {
+            name: row.name,
+            kind: row.kind,
+            clientName: row.client_id ? clientOf.get(row.client_id)?.name : null,
+          },
+          clientSites,
+        ),
         office: isOffice(row.kind),
       },
       name: row.name,

@@ -454,6 +454,10 @@ const leaveArrearsSchema = z
     others: z.array(otherLeaveSchema).optional(),
     // Slice 12.8: only when a missed-worker or final-pay run paid that period: its own pay date.
     pay_date: isoDate.optional(),
+    // Slice 12.8c: a final-pay run paid it.
+    final_pay: z.boolean().optional(),
+    // And an approved run has already said that nothing here can take it.
+    asked: z.boolean().optional(),
   })
   .transform((q) => ({
     requestId: q.request_id,
@@ -471,6 +475,8 @@ const leaveArrearsSchema = z
     ...(q.rostered_to ? { rosteredTo: q.rostered_to } : {}),
     ...(q.others ? { others: q.others } : {}),
     ...(q.pay_date ? { payDate: q.pay_date } : {}),
+    ...(q.final_pay ? { finalPay: true } : {}),
+    ...(q.asked ? { asked: true } : {}),
   }));
 
 /**
@@ -541,6 +547,36 @@ const leaveRefundSchema = z
     })),
   }));
 
+/**
+ * Slice 12.8c: late leave of a cycle a missed-worker or final-pay run paid, for HR to check by hand.
+ * `older`: decided before payroll took such leave back by itself, so it never does. `corrected`:
+ * someone added a deduction that corrects that very payslip.
+ */
+const leaveByHandSchema = z
+  .object({
+    request_id: z.uuid(),
+    period_start: isoDate,
+    period_end: isoDate,
+    from: isoDate,
+    to: isoDate,
+    older: z.boolean(),
+    corrected: z.boolean(),
+    /** All of it, and the cycles ("from/to") of the runs it is on. */
+    correction_kobo: signedKobo.optional(),
+    correction_runs: z.array(z.string()).optional(),
+  })
+  .transform((h) => ({
+    requestId: h.request_id,
+    periodStart: h.period_start,
+    periodEnd: h.period_end,
+    from: h.from,
+    to: h.to,
+    older: h.older,
+    corrected: h.corrected,
+    correctionKobo: h.correction_kobo ?? null,
+    correctionRuns: h.correction_runs ?? [],
+  }));
+
 export const leaveCorrectionsSchema = z
   .object({
     version: z.literal(1),
@@ -551,6 +587,7 @@ export const leaveCorrectionsSchema = z
         leave_arrears: z.array(leaveArrearsSchema),
         leave_refunds: z.array(leaveRefundSchema),
         leave_cycles: z.array(leaveCycleSchema).optional(),
+        leave_by_hand: z.array(leaveByHandSchema).optional(),
       }),
     ),
   })
@@ -563,6 +600,7 @@ export const leaveCorrectionsSchema = z
           leaveArrears: w.leave_arrears,
           leaveRefunds: w.leave_refunds,
           ...(w.leave_cycles ? { leaveCycles: w.leave_cycles } : {}),
+          ...(w.leave_by_hand ? { leaveByHand: w.leave_by_hand } : {}),
         },
       ]),
     ),
@@ -571,6 +609,7 @@ export const leaveCorrectionsSchema = z
 export type LeaveCorrections = z.output<typeof leaveCorrectionsSchema>;
 export type LeaveArrearsInput = z.output<typeof leaveArrearsSchema>;
 export type LeaveCycleInput = z.output<typeof leaveCycleSchema>;
+export type LeaveByHand = z.output<typeof leaveByHandSchema>;
 export type LeaveRefundInput = z.output<typeof leaveRefundSchema>;
 
 /** Parses `public.payroll_leave_corrections`'s jsonb; throws a ZodError when the shape is wrong. */

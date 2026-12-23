@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { formatDate } from "@/lib/dates";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { OFFBOARDING_PRESET, daysText, noticeEndsOn } from "@/lib/offboarding/presets";
 import { confirmProbationAction, endProbationAction } from "@/server/people/probation-actions";
 
@@ -17,10 +18,12 @@ export function ConfirmProbationForm({ workerId }: { workerId: string }) {
   const [state, action] = useActionState(confirmProbationAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
+  const formKey = useFormKey(state, JSON.stringify(typed ?? null));
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Confirm after probation"
       className="flex flex-col gap-3"
@@ -64,10 +67,12 @@ export function EndProbationForm({
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
   const ends = noticeEndsOn(today, noticeDays);
+  const formKey = useFormKey(state, JSON.stringify(typed ?? null));
   return (
     <form
-      key={JSON.stringify(typed ?? null)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="End employment during probation"
       className="flex flex-col gap-3"
