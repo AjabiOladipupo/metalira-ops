@@ -5,6 +5,10 @@ answer, the rule 8 change for phone alerts included (CLAUDE.md is changed in sli
 review is addressed. The lawyer's questions stay open and are answered before a live customer uses chat. The approval covers no new paid
 service: Supabase Pro stays the owner's step at launch.
 
+**Built and merged, 23 Dec 2026:** 14.0 to 14.7 and the morning brief (14.3 #299, 14.4a #301, 14.4b #304, 14.5 #298, 14.6 #308, 14.7 #310 and
+#312; ML.1 #300, ML.2 #302). **Still open for team chat, and nothing else:** the owner's test on two real phones, and the lawyer's words for the
+notice.
+
 **The idea:** people in one company message each other inside Metalira Ops, one to one and in groups, on the computer and in the worker
 app. Groups fill themselves from what the app already knows: teams, sites, departments and projects.
 

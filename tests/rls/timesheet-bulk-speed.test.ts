@@ -470,7 +470,7 @@ function changes(base: Written, now: Written, answer: unknown) {
     units: fresh("units"),
     days: fresh("days"),
     sheets: fresh("sheets"),
-    log: fresh("log").map(({ id: _id, ...r }) => r),
+    log: fresh("log").map((r) => ({ ...r, id: null })),
   };
   for (const k of ["decisions", "corrections"] as const) {
     for (const r of rows[k]) {
