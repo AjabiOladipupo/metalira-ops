@@ -663,7 +663,8 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
     edit run one after the other (Low 2). The guard and the notices' approvers agree (note 3).
 13. The audit log stays readable by every Admin holder whatever their areas
     (`audit_log_select`): it is an owner and admin tool, and filtering it by area is a later
-    slice (security re-review L2).
+    slice (security re-review L2). **Closed in Phase 12 slice 2.6b:** an Admin holder reads only the
+    parts their role shows (`private.audit_rules`, docs/PHASE_12_WAVE_2.md "What 2.6b built").
 14. A member's own inbox and staff queries stay visible whatever their role shows; another
     worker's inbox is People, staff queries People or My team (a line manager raises them).
 15. Departments may be written from People or Settings (Settings > Departments, and People's

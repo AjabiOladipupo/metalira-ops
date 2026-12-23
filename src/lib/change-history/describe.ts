@@ -387,7 +387,11 @@ export function describeRow(
     did,
     about,
     details,
-    reason: typeof typed === "string" && typed.trim() ? typed.trim().slice(0, 1000) : null,
+    // Support's own rows carry only its name there.
+    reason:
+      typeof typed === "string" && typed.trim() && typed.trim() !== who
+        ? typed.trim().slice(0, 1000)
+        : null,
   };
 }
 

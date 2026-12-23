@@ -363,7 +363,7 @@ describe("confirmations and the audit log", () => {
   it("shows a super admin the whole audit log, payroll included; an admin the rest", async () => {
     const { rows } = await db.query<{ id: string }>(
       `insert into public.audit_log (organisation_id, action, entity)
-       values ($1, 'payroll.test_seen', 'payroll_runs'), ($1, 'test.seen', 'test')
+       values ($1, 'payroll.test_seen', 'payroll_runs'), ($1, 'test.seen', 'clients')
        returning id`,
       [owner.orgId],
     );

@@ -677,9 +677,12 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
     expect(
       (await later({ end_date: today, probation_decision_id: ended.data }, "Linked words")).error,
     ).toBeNull();
-    const again = JSON.stringify(await auditRows(staff.admin, id));
+    const again = JSON.stringify(await auditRows(owner, id));
     expect(again).toContain("Second contract ended");
     expect(again).not.toContain("Linked words");
+    // Slice 2.6b: why someone left is for owners, super admins and HR (L2.14), so an admin doesn't read
+    // it in the log either.
+    expect(JSON.stringify(await auditRows(staff.admin, id))).not.toContain("Second contract ended");
     // Any probation.* event loses its note and reason too.
     const custom = await owner.client.rpc("log_audit", {
       p_organisation_id: owner.orgId,
@@ -741,7 +744,8 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
         after: { end_date: today },
         reason: "Old reason",
       },
-      // Someone whose probation didn't end with the employment: their row stays for admins.
+      // Someone whose probation didn't end with the employment: their row stays for the owner, and
+      // since slice 2.6b an admin reads nobody's reason for leaving (as on screen, L2.14).
       {
         action: "people.employment_ended",
         entity: "workers",
@@ -762,6 +766,7 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
     ]);
     expect(ownerSees).toContain("Old words");
     expect(ownerSees).toContain("Old reason");
-    expect(JSON.stringify(await auditRows(staff.admin, confirmed))).toContain("Moved away");
+    expect(JSON.stringify(await auditRows(owner, confirmed))).toContain("Moved away");
+    expect(JSON.stringify(await auditRows(staff.admin, confirmed))).not.toContain("Moved away");
   });
 });

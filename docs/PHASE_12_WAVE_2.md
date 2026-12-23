@@ -436,6 +436,64 @@ person.
 million lines. **Reviews:** security. **Risks:** showing a figure to an admin that their screens hide; the known-fields list and role tests
 guard it. **Needs:** nothing.
 
+### What 2.6b built
+
+Built 23 Dec 2026 on `slice/w2-6b-change-history`, migration `20270112120000_change_history.sql`.
+
+**The page.** Settings > Change history (`/app/settings/history`), under "Your account and data". Lines are grouped by day, newest first: who, what
+they did, who or what it is about, the details, and the reason they typed. "With Lira", "in the worker app" and "from a file" say how a change came
+in; "Metalira support" and "The app" are named as such. It filters by person (name or staff ID), who made the change (people who left included), kind and dates.
+**History** on a person's page (More) opens it for them. **Download CSV** gives the filtered list.
+
+**What is shown.** `src/lib/change-history/words.ts` has a line for each table and event the log holds. A value is shown only when its field is
+listed there. Anything else reads "changed". A table with no words at all shows who, when, the reason and "Details: changed".
+
+**Who reads what, in the database.** A small private list, `private.audit_rules`, says for each table (and for the events that differ) which parts of the app it
+belongs to and whether admins may read it. `audit_log_select` uses it for admins and for custom roles with the Admin pack. Owners and super
+admins read what they read before.
+
+| Closed for admins | The screen rule it follows |
+|---|---|
+| Any part a custom role hides, agreed prices and billing included | The role's areas (CR.4). This was the known gap |
+| A part the company switched off | 12.0 and AP.3: nobody but the owner's side sees it. Owners and super admins keep its history |
+| The Metalira plan: plan, discount, invoices, payments, Lira packs | Settings > Your Metalira plan opens for owner, super admin and Finance |
+| Copies of the company's or a person's data, and requests for them | Settings > Data and export opens for owner, super admin and HR |
+| Imports, joining forms, links that ask for details | Their tables are read by owner and HR only |
+| Why someone left | `offboarding_reasons` is owner, super admin and HR only (L2.14) |
+| Whether a worker uses Lira | Owner, super admin and HR only (9.6) |
+| Other people's email, brief and phone alert choices | Each person's own |
+| Suggested payment matches and saved statement layouts | Their tables are read by owner and Finance only |
+
+**For a later slice that audits a new table** (two tests fail until both are there):
+
+```sql
+insert into private.audit_rules (scope, name, areas, admin_reads, kind, background)
+values ('part', 'my_table', '{people}', true, 'people', false);
+```
+
+and in `src/lib/change-history/words.ts`: the table in `PARTS`, each new event in `EVENTS`. An event follows its table's rule; it needs its own
+row (`scope` 'action') only when it differs. Until the rule exists, admins don't see the rows and owners see them as "changed".
+
+**Speed** on a log of 1,000,000 lines (60 lines a second would take 5 hours to write that many): SPEEDTABLE
+
+**Claude defaults under the owner's delegation (23 Dec 2026):**
+
+1. Admins fail closed: no rule, no row. Owners and super admins never lose one.
+2. Phone numbers, emails, addresses, tax numbers, notes, messages and descriptions are never shown, to owners either: the line says "changed".
+3. Counters, copies and rows an event already tells are left out until **Also show the app's own records** is ticked.
+4. A change to one field of a person's record reads as a sentence; anything longer lists its fields.
+5. Someone whose login was never the company's is never named.
+6. No Lira read (MLHI0). No email. Nothing new in the log but the download itself, which only the download can write.
+
+**Differs from the plan:** it said "Tables: none" and two indexes. The rules are one small private table with no grants, and a third small index
+finds people who left.
+
+**How to check it.** As an owner, change someone's department, then open Settings > Change history: the line reads "changed Musa's department from
+Night to Day". Open it as an admin: pay is missing. Give an admin role that hides Clients to someone: clients, contracts and rates are missing.
+Download the list, then filter by "Files opened and downloaded".
+
+**Not done:** search by what a value was, and a Lira read. HR doesn't get the page (as the plan says).
+
 ---
 
 ## Build order
