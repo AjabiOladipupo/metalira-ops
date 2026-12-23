@@ -237,6 +237,16 @@ describe("the org chart", () => {
          and m.id <> w.id`,
       [company.orgId],
     );
+    // Half of them have a login, as in a company that uses the worker app.
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.memberships (organisation_id, user_id, role, worker_id, packs)
+       select $1, gen_random_uuid(), 'worker', w.id, '{worker}' from public.workers w
+       where w.organisation_id = $1 and substr(w.staff_id, 2)::int % 2 = 0`,
+      [company.orgId],
+    );
+    await db.query("commit");
     for (const fresh of [false, true]) {
       if (fresh) await db.query("analyze public.workers");
       const started = Date.now();

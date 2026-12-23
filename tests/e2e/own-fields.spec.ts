@@ -31,7 +31,7 @@ async function look(page: Page, name: string) {
 
 async function company(label: string) {
   const suffix = uniqueSuffix();
-  const owner = await createOwner(label, `${label} ${suffix}`);
+  const owner = await createOwner(label.toLowerCase().replaceAll(" ", "-"), `${label} ${suffix}`);
   const admin = adminClient();
   const { data: department } = await admin
     .from("departments")

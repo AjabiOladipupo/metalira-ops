@@ -434,6 +434,8 @@ export const fillOwnFieldsSpec: MutationSpec<typeof fillOwnFieldsSchema, { chang
 
 /** A form post takes 2 MB (next.config.ts), so the file a little less. */
 export const OWN_FIELD_FILE_BYTES = 1_900_000;
+/** Answers one file may hold: a save is one step, and this many take about 3 seconds. */
+export const OWN_FIELD_FILE_ANSWERS = 50_000;
 /** Changes listed in the preview; the rest are counted. */
 export const OWN_FIELD_PREVIEW_ROWS = 100;
 
@@ -541,6 +543,10 @@ export async function planOwnFieldFile(
       rows.push({ worker_id: person.id, values });
       lines.push({ row, name: person.name, staffId });
     }
+  }
+
+  if (rows.reduce((n, r) => n + Object.keys(r.values).length, 0) > OWN_FIELD_FILE_ANSWERS) {
+    invalidFile("The file has more than 50,000 answers. Split it into smaller files.");
   }
 
   const nameOf = new Map(fields.map((f) => [f.id, f.name]));

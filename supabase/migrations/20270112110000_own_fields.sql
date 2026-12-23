@@ -33,7 +33,7 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select case when p_text !~ '[^\x01-\x7f]' then p_text else (
+  select (
     select coalesce(string_agg(coalesce((
       select (ascii(c.ch) - z)::text
       from unnest(array[
@@ -44,7 +44,7 @@ as $$
       where ascii(c.ch) between z and z + 9
     ), c.ch), '' order by c.n), '')
     from regexp_split_to_table(normalize(p_text, NFKC), '') with ordinality as c (ch, n)
-  ) end
+  )
 $$;
 
 -- Ten or more digits in a row once everything but letters and digits is left out (NIN and BVN have
@@ -55,7 +55,10 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select private.has_personal_number(private.person_field_digits(p_text))
+  -- Plain text needs no more than this; anything else takes the long way round.
+  select case when p_text !~ '[^\x01-\x7f]'
+    then regexp_replace(p_text, '[^a-zA-Z0-9]', '', 'g') ~ '[0-9]{10}'
+    else private.has_personal_number(private.person_field_digits(p_text)) end
 $$;
 
 -- One line of plain text: spaces collapsed, ends trimmed. Null when it holds control or invisible
@@ -66,7 +69,8 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select case when v.t ~ '[[:cntrl:]]'
+  select case when p_text !~ '[^\x20-\x7e]' then btrim(regexp_replace(p_text, ' +', ' ', 'g'))
+    when v.t ~ '[[:cntrl:]]'
     or v.t ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]'
     then null else v.t end
   from (
@@ -803,6 +807,8 @@ set search_path = ''
 as $$
 declare
   v_dry boolean := coalesce(p_dry_run, false);
+  -- Read once: it checks the session, and an insert would ask again for every row.
+  v_uid uuid := private.session_uid();
   v_hr boolean;
   v_own uuid[];
   v_problems jsonb;
@@ -871,21 +877,20 @@ begin
     join public.person_fields f on f.organisation_id = p_organisation_id and f.id = t.field_id
     cross join lateral private.person_field_parse(f.kind, f.choices, t.raw) p
   ),
-  was as materialized (
-    select distinct on (v.worker_id, v.field_id) v.worker_id, v.field_id, v.value
-    from public.person_field_values v
-    where v.organisation_id = p_organisation_id
-      and v.worker_id = any (array(select distinct t.worker_id from typed t))
-      and v.field_id = any (array(select distinct t.field_id from typed t))
-    order by v.worker_id, v.field_id, v.seq desc
-  ),
   cells as materialized (
     select t.n, t.worker_id, t.field_id, p.name, p.position, p.visibility, p.value, p.problem,
       w.value as before,
       p.problem is null and p.value is distinct from w.value as changes
     from typed t
     join parsed p on p.field_id = t.field_id and p.raw = t.raw
-    left join was w on w.worker_id = t.worker_id and w.field_id = t.field_id
+    -- One look-up an answer, so a second save of the same people is as quick as the first.
+    left join lateral (
+      select v.value from public.person_field_values v
+      where v.organisation_id = p_organisation_id and v.worker_id = t.worker_id
+        and v.field_id = t.field_id
+      order by v.seq desc
+      limit 1
+    ) w on true
   )
   select
     coalesce(jsonb_agg(jsonb_build_object('row', c.n, 'field_id', c.field_id, 'message', c.problem)
@@ -912,7 +917,7 @@ begin
 
   if v_changes > 0 then
     insert into public.person_field_values (organisation_id, worker_id, field_id, value, created_by)
-    select p_organisation_id, c.worker_id, c.field_id, c.becomes, private.session_uid()
+    select p_organisation_id, c.worker_id, c.field_id, c.becomes, v_uid
     from jsonb_to_recordset(v_cells) as c (worker_id uuid, field_id uuid, becomes text);
     -- One row a save, with no value in it: the names of the open fields, and how many HR-only ones.
     -- Who had what is in the values' own history.
@@ -998,11 +1003,12 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_uid uuid := private.session_uid();
   v_all boolean;
   v_me text;
   v_limit integer := least(greatest(coalesce(p_limit, 500), 1), 500);
 begin
-  if private.session_uid() is null or p_organisation_id is null or not private.has_role(
+  if v_uid is null or p_organisation_id is null or not private.has_role(
     p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager', 'line_manager']) then
     raise exception 'The org chart is for managers.' using errcode = '42501';
   end if;
@@ -1012,7 +1018,7 @@ begin
   from public.memberships m
   left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
     and w.status <> 'ended'
-  where m.organisation_id = p_organisation_id and m.user_id = private.session_uid();
+  where m.organisation_id = p_organisation_id and m.user_id = v_uid;
 
   return (
     with recursive people as materialized (
