@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 import { nextTab } from "./landing/product-tabs";
-import { LIRA_DEMOS, type LiraDemo } from "./lira-demo";
+import type { LiraDemo } from "./lira-demo";
 
 /**
  * The landing's Lira section (slice LP.4, first built in LP.1): four things a manager might ask,
@@ -14,9 +14,11 @@ import { LIRA_DEMOS, type LiraDemo } from "./lira-demo";
  * script; with motion each one comes in a line at a time (marketing.css `.lira-in`).
  */
 export function LiraShowcase({
+  demos,
   avatar,
   children,
 }: {
+  demos: readonly LiraDemo[];
   avatar: React.ReactNode;
   /** The section's heading and introduction, over the questions. */
   children: React.ReactNode;
@@ -25,7 +27,7 @@ export function LiraShowcase({
   const [answer, setAnswer] = useState<"open" | "confirmed" | "cancelled">("open");
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
-  const demo = LIRA_DEMOS[index] as LiraDemo;
+  const demo = demos[index] as LiraDemo;
 
   const show = (next: number) => {
     setIndex(next);
@@ -42,14 +44,14 @@ export function LiraShowcase({
         aria-orientation="vertical"
         className="flex flex-col"
         onKeyDown={(event) => {
-          const next = nextTab(event.key, index, LIRA_DEMOS.length);
+          const next = nextTab(event.key, index, demos.length);
           if (next === null) return;
           event.preventDefault();
           show(next);
           refs.current[next]?.focus({ preventScroll: true });
         }}
       >
-        {LIRA_DEMOS.map((item, i) => (
+        {demos.map((item, i) => (
           <button
             key={item.title}
             ref={(el) => {

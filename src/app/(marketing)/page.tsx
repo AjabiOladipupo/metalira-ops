@@ -27,6 +27,7 @@ import {
 import { ShiftCount } from "@/components/marketing/landing/shift-count";
 import { StaffList } from "@/components/marketing/landing/staff-list";
 import { LIRA } from "@/components/marketing/lira";
+import { LIRA_DEMOS } from "@/components/marketing/lira-demo";
 import { LiraShowcase } from "@/components/marketing/lira-showcase";
 import { Container, CtaLink } from "@/components/marketing/primitives";
 import { StickyStart } from "@/components/marketing/sticky-start";
@@ -362,7 +363,7 @@ export default function LandingPage() {
         className="dark lira-band scroll-mt-20 text-foreground"
       >
         <Container className="py-16 lg:py-28">
-          <LiraShowcase avatar={<LiraAvatar size={40} className="size-full" />}>
+          <LiraShowcase demos={LIRA_DEMOS} avatar={<LiraAvatar size={40} className="size-full" />}>
             <div className="flex flex-col items-start gap-4">
               <h2 id="lira-title" className="type-hero m-0">
                 Meet <span className="text-signal">Lira</span>
