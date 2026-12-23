@@ -821,6 +821,7 @@ describe("what a report gives away", () => {
       await hold("hr", null);
     }
     // (b) A record made with the owner's address, then its phone login.
+    await freshDay("sule");
     await worker("later", { boss: "sule" });
     await aside(["update public.workers set email = $2 where id = $1", [W.later, owners]]);
     const made = await report(
