@@ -84,6 +84,54 @@ export const FK_KP: RefusalEntries = {
   ],
   MLHD1: ["That day is already a holiday.", "", "Nothing more to do."],
   MLHD2: ["A holiday is never deleted or changed.", "", "Remove it and add the right one."],
+  MLHE0: ["Payments are entered by hand on screen, not through Lira.", "", "Open the invoice."],
+  MLHE1: [
+    "This may be a payment you already entered by hand.",
+    "The same money must not be counted twice.",
+    "Open Money in and say whether it is the same payment or a different one.",
+  ],
+  MLHE2: [
+    "A credit of the same amount is waiting on your bank statement.",
+    "It may be this payment.",
+    "Match that credit on Money in, or tick that this is a different payment.",
+  ],
+  MLHE3: [
+    "Choose the day the client paid, up to 60 days back and not after today.",
+    "",
+    "Change the date and try again.",
+  ],
+  MLHE4: ["What the invoice owes changed since you looked.", "", "Check the amounts again."],
+  MLHE5: [
+    "That entry isn't open any more.",
+    "It was linked to a bank line, checked or reversed since you looked.",
+    "Reload the page.",
+  ],
+  MLHE6: ["The bank shows a different amount.", "", "Use the bank's figures instead."],
+  MLHE7: [
+    "This payment's money was moved since it was linked, so it can't be unlinked now.",
+    "Part of it was reversed, kept as credit or credited to the client.",
+    "Correct the payment on Money in, under Matched.",
+  ],
+  MLHE8: [
+    "This payment was entered by hand and no bank statement shows it.",
+    "Its money moves only as a whole.",
+    "Reverse the whole entry instead.",
+  ],
+  MLHE9: [
+    "This credit note would give the client credit for a payment no bank statement shows yet.",
+    "",
+    "Link the payment to its bank line, or reverse it, first.",
+  ],
+  MLHEA: [
+    "Someone else checks the cash you entered.",
+    "",
+    "Ask an owner, a super admin or Finance.",
+  ],
+  MLHEB: [
+    "What happened to a payment entered by hand is kept as written.",
+    "",
+    "Reverse the entry with a reason instead.",
+  ],
   MLHO1: [
     "A client's site can't become an office, or an office a client's site.",
     "",

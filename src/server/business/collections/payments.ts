@@ -238,6 +238,8 @@ export function fromPaymentDbError(error: Pick<PostgrestError, "code" | "message
   // withheld covers (slice AC.1).
   if (
     /^MLMA[1-9A-D]$/.test(error.code) ||
+    // Slice 13.8: payments entered by hand.
+    /^MLHE[0-9A]$/.test(error.code) ||
     error.code === "MLCXB" ||
     error.code === "MLCXD" ||
     error.code === "MLCXE" ||

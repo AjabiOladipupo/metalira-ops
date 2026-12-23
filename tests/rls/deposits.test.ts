@@ -42,6 +42,7 @@ import {
 } from "@/server/business/invoicing/invoices";
 import { draftPayload } from "@/lib/billing/drafts";
 import { MutationError, runMutation } from "@/server/identity/mutate";
+import { lagosToday } from "@/lib/dates";
 import type { Database, Json } from "@/types/db";
 
 import { moneyIn } from "./helpers/money-in";
@@ -760,6 +761,54 @@ describe("a deposit paid by transfer (answer 7)", () => {
       intent: "save",
     });
     expect(paid.paymentId).toBeTruthy();
+  });
+
+  it("makes no deposit invoice from a credit that may be money entered by hand (slice 13.8)", async () => {
+    const invoiceId = await runMutation(ctxOf(finance, "finance"), createDepositSpec, newDeposit());
+    const posted = await post(invoiceId.invoiceId);
+    const enter = await finance.client.rpc("record_hand_payment", {
+      p_organisation_id: owner.orgId,
+      p_client_id: seed.coastline.clientId,
+      p_method: "transfer",
+      p_paid_on: lagosToday(),
+      p_allocations: [
+        {
+          invoice_id: invoiceId.invoiceId,
+          amount_kobo: "1234500",
+          wht_kobo: "0",
+          vat_withheld_kobo: "0",
+          owes_kobo: posted.total,
+        },
+      ],
+    });
+    expect(enter.error).toBeNull();
+    const { rows: acct } = await db.query<{ id: string }>(
+      "select id::text from public.organisation_bank_accounts where organisation_id = $1 and status = 'active' limit 1",
+      [owner.orgId],
+    );
+    const line = await statementCredit(
+      owner.orgId,
+      acct[0]!.id,
+      owner.id,
+      "ADVANCE 77",
+      1_234_500n,
+    );
+    const form = {
+      statementLineId: line.id,
+      contractId: seed.coastline.contractId,
+      service: "Facility management, December 2026",
+      serviceType: "services",
+    };
+    const make = () => runMutation(ctxOf(finance, "finance"), depositFromCreditSpec, form);
+    expect(await refusedCode(make)).toMatch(/entered by hand/);
+    // Said to be a different payment, it is an ordinary credit again.
+    const apart = await finance.client.rpc("tell_hand_payments_apart", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+      p_payment_ids: [enter.data!],
+    });
+    expect(apart.error).toBeNull();
+    expect((await make()).invoiceId).toBeTruthy();
   });
 
   it("refuses another company's statement credit (security review L3)", async () => {
