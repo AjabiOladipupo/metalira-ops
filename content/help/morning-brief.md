@@ -28,5 +28,6 @@ When it is on for everyone, they see their shift today and the next one, days wa
 - The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.
 - It never shows pay, bank details or why someone is on leave.
 - "Couldn't check" means just that. Reload the page.
+- With [phone alerts](/app/settings/account) on, your phone or computer tells you once when it is ready, inside your hours. Untick **Tell me when my morning brief is ready** to leave that out.
 - Nobody can see whether you read yours.
 - To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account).

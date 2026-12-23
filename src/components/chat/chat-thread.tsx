@@ -13,7 +13,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { CHAT_LIMITS } from "@/lib/chat";
-import type { ChatMessage } from "@/lib/chat-types";
+import type { ChatFileSpace, ChatMessage } from "@/lib/chat-types";
 import {
   canStillEdit,
   CHAT_PAGE,
@@ -25,6 +25,7 @@ import {
   timeline,
   unreadLabel,
   waitingForReaders,
+  type OutgoingFile,
 } from "@/lib/chat-view";
 
 import { chatCall, type ChatMe } from "./chat-client";
@@ -115,6 +116,11 @@ export function ChatThread({
     (next: ThreadMemory, mark: string) => {
       if (mark === "ended" || session.mark(id) !== mark) return;
       held.current = mark;
+      // A removed message's photo or voice note goes from this page with it (slice 14.4a).
+      const gone = new Set(next.messages.filter((m) => m.removedAt !== null).map((m) => m.id));
+      for (const m of now.current?.messages ?? []) {
+        if (m.file && gone.has(m.id)) session.files.drop(m.file.id);
+      }
       now.current = next;
       memory.set(id, next);
       session.phone?.saveThread(id, next);
@@ -220,7 +226,8 @@ export function ChatThread({
               senderId: userId,
               senderName: "",
               mine: true,
-              body: sent.body,
+              body: sent.body || null,
+              file: saved.file ?? null,
               createdAt: saved.createdAt,
               editedAt: null,
               removedAt: null,
@@ -361,20 +368,26 @@ export function ChatThread({
     setDraft(drafts.get(id) ?? "");
   }
 
-  async function submit(text: string, urgent: boolean) {
+  async function submit(text: string, files: readonly OutgoingFile[], urgent: boolean) {
     setNotice(null);
     if (!editing) {
       stick.current = true;
       setAway(null);
-      changeDraft("");
-      outbox.add(id, {
-        key: crypto.randomUUID(),
-        title,
-        body: text,
-        afterSeq: newestSeq,
-        at: new Date().toISOString(),
-        ...(urgent ? { urgent } : {}),
-      });
+      // A voice note leaves what is written in the box.
+      if (text || files[0]?.kind !== "voice") changeDraft("");
+      const parts = files.length === 0 ? [undefined] : files;
+      // One message a file; the words go with the first, and so does Urgent: one alert is enough.
+      for (const [i, file] of parts.entries()) {
+        outbox.add(id, {
+          key: crypto.randomUUID(),
+          title,
+          body: i === 0 ? text : "",
+          ...(file ? { file } : {}),
+          afterSeq: newestSeq,
+          at: new Date().toISOString(),
+          ...(urgent && i === 0 ? { urgent } : {}),
+        });
+      }
       return;
     }
     setSaving(true);
@@ -394,6 +407,11 @@ export function ChatThread({
     if (!result.ok) setNotice(result.message);
     refresh();
   }
+
+  const loadSpace = useCallback(async () => {
+    const result = await call<ChatFileSpace>("file-space", null);
+    return result.ok ? result.data : null;
+  }, [call]);
 
   const openOptions = useCallback((message: ChatMessage) => {
     const canEdit = canStillEdit(message, Date.now(), CHAT_LIMITS.editMinutes);
@@ -447,6 +465,8 @@ export function ChatThread({
       </ChatPanel>
     );
   }
+
+  const manager = chat?.people.find((p) => p.userId === userId)?.isManager === true;
 
   return (
     <ChatPanel label="Chat" testId="chat-thread" worker={worker}>
@@ -550,6 +570,7 @@ export function ChatThread({
                     item.message.removedAt === null ? (
                       <MessageOptions
                         {...options}
+                        hasFile={!!item.message.file}
                         onEdit={() => {
                           setOptions(undefined);
                           setNotice(null);
@@ -621,7 +642,8 @@ export function ChatThread({
         <ChatComposer
           draft={draft}
           onDraft={changeDraft}
-          onSend={(text, urgent) => void submit(text, urgent)}
+          onSend={(text, files, urgent) => void submit(text, files, urgent)}
+          loadSpace={manager ? loadSpace : undefined}
           canUrgent={canUrgent}
           editing={editing !== null}
           onCancelEdit={stopEditing}
@@ -635,11 +657,13 @@ export function ChatThread({
 function MessageOptions({
   canEdit,
   removing,
+  hasFile,
   onEdit,
   onRemove,
   onClose,
 }: {
   canEdit: boolean;
+  hasFile: boolean;
   removing: boolean;
   onEdit: () => void;
   onRemove: () => void;
@@ -654,6 +678,7 @@ function MessageOptions({
       {removing ? (
         <span className="basis-full text-right text-sm">
           Remove this message? Everyone sees “Message removed” in its place.
+          {hasFile ? " Nobody can open the file any more, and it is deleted after 7 days." : ""}
         </span>
       ) : null}
       <Button variant="outline" className="h-11" onClick={onClose}>

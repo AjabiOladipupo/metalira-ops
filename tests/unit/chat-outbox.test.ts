@@ -10,6 +10,99 @@ const written = (key: string) => ({ key, body: `words ${key}`, afterSeq: 0, at }
 const saved = { ok: true as const, data: { id: "m", seq: 1, createdAt: at, repeated: false } };
 const nothing = { ok: false as const, code: NO_ANSWER, message: "" };
 
+const photo = (key: string) => ({
+  ...written(key),
+  body: "",
+  file: {
+    kind: "photo" as const,
+    ext: "webp",
+    name: null,
+    blob: new Blob(["photo"]),
+    width: 4,
+    height: 3,
+    durationMs: null,
+  },
+});
+
+/** Slice 14.4a: a file goes beside the words of its chat. */
+describe("the outbox, with files", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  it("a slow photo doesn't hold up words, and photos go one at a time", async () => {
+    const going: string[] = [];
+    const send: SendCall = (input) => {
+      going.push(input.clientKey);
+      return input.file ? new Promise(() => {}) : Promise.resolve(saved);
+    };
+    const outbox = new ChatOutbox(send);
+    outbox.add("c", photo("p1"));
+    outbox.add("c", photo("p2"));
+    outbox.add("c", written("1"));
+    outbox.add("c", written("2"));
+    await settle();
+    expect(going).toEqual(["p1", "1", "2"]);
+    expect(outbox.of("c").map((o) => o.key)).toEqual(["p1", "p2"]);
+  });
+
+  it("shows how far it is, in steps", async () => {
+    let part: (done: number) => void = () => {};
+    const outbox = new ChatOutbox((input) => {
+      part = input.onProgress!;
+      return new Promise(() => {});
+    });
+    outbox.add("c", photo("p"));
+    const drawn = vi.fn();
+    outbox.subscribe(drawn);
+    for (let i = 0; i <= 100; i += 1) part(i / 100);
+    expect(outbox.of("c")[0]?.progress).toBe(1);
+    expect(drawn.mock.calls.length).toBeLessThan(25);
+  });
+
+  it("given up: the upload stops and the server is told; words never sent tell it nothing", async () => {
+    let stopped: AbortSignal | undefined;
+    const drop = vi.fn();
+    const outbox = new ChatOutbox(
+      (input) => {
+        stopped = input.signal;
+        return new Promise((resolve) =>
+          input.signal?.addEventListener("abort", () => resolve(nothing)),
+        );
+      },
+      () => true,
+      null,
+      drop,
+    );
+    outbox.add("c", photo("p"));
+    outbox.add("c", written("1"));
+    outbox.discard("c", "p");
+    outbox.discard("c", "1");
+    expect(drop.mock.calls).toEqual([["p"]]);
+    expect(outbox.size).toBe(0);
+    outbox.add("c", photo("q"));
+    await settle();
+    outbox.close();
+    expect(stopped?.aborted).toBe(true);
+  });
+
+  it("after 5 tries with no answer the person is asked, so data isn't used up", async () => {
+    const send = vi.fn<SendCall>().mockResolvedValue(nothing);
+    const outbox = new ChatOutbox(send);
+    outbox.add("c", photo("p"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(send).toHaveBeenCalledTimes(5);
+    expect(outbox.of("c")[0]).toMatchObject({
+      state: "failed",
+      error: expect.stringContaining("too weak"),
+    });
+    send.mockResolvedValue(saved);
+    outbox.retry("c", "p");
+    await settle();
+    expect(outbox.size).toBe(0);
+  });
+});
+
 describe("the outbox", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());

@@ -780,7 +780,7 @@ describe("the notice, closing screens and group names", () => {
   it("records who read which version, once, and only one in use", async () => {
     expect((await state("finance")).notice_read).toBeNull();
     expect(await codeOf(one("finance", "chat_read_notice", "9.9"))).toBe("22023");
-    await one("finance", "chat_read_notice", "0.3");
+    await one("finance", "chat_read_notice", "0.4");
     const at = async () =>
       (
         await db.query(
@@ -789,9 +789,9 @@ describe("the notice, closing screens and group names", () => {
         )
       ).rows;
     const first = await at();
-    await one("finance", "chat_read_notice", "0.3");
+    await one("finance", "chat_read_notice", "0.4");
     expect(await at()).toEqual(first);
-    expect((await state("finance")).notice_read).toBe("0.3");
+    expect((await state("finance")).notice_read).toBe("0.4");
     expect((await state("line")).notice_read).toBeNull();
   });
 

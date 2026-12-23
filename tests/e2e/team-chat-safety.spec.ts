@@ -124,7 +124,7 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
         ).rows,
       NAV,
     )
-    .toEqual([{ notice_version: "0.3" }]);
+    .toEqual([{ notice_version: "0.4" }]);
   await phone.evaluate(() => localStorage.removeItem("metalira.chat-notice"));
   await phone.goto("/m/chat");
   await expect(seen(phone, "chat-search")).toBeVisible(NAV);

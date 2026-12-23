@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
-import { securityHeaders } from "./src/lib/security-headers";
+import { PERMISSIONS_NO_MICROPHONE, securityHeaders } from "./src/lib/security-headers";
 
 // The offline queue's test sender and hooks (slice 3.4) are for the Playwright build only. A
 // Vercel build with the flag set would ship them, so it fails instead (security review M1).
@@ -70,10 +70,16 @@ const nextConfig: NextConfig = {
         // to another site or a search engine, and no browser or cache keeps an old answer.
         source: "/id/:path*",
         headers: [
+          { key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE },
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
+      },
+      {
+        // Slice 14.4a: no voice notes in the admin portal, so no microphone.
+        source: "/admin/:path*",
+        headers: [{ key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE }],
       },
       {
         // The worker app's service worker (slice 3.4, built by scripts/build-sw.mjs). Never

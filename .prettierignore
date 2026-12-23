@@ -11,3 +11,4 @@ supabase/.temp/
 src/types/db.ts
 public/sw.js
 marketing/
+src/server/chat/file-check-worker.generated.ts

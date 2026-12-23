@@ -11,6 +11,7 @@ import { refusalText } from "@/lib/refusals";
 import { chatContext, type ChatContext } from "@/server/chat/context";
 
 import { alertKey, type AlertKey } from "./keys";
+import { pushKeysOk } from "./web-push";
 
 /**
  * Slice 14.5: a person's own phone alerts, `POST /app/alerts/api/<op>` and `/m/alerts/api/<op>`. A
@@ -35,6 +36,8 @@ const INPUTS = {
   forget: z.strictObject({ endpoint: address.nullish() }),
   choose: z.strictObject({
     showNames: z.boolean(),
+    /** Left out: as it was. */
+    brief: z.boolean().optional(),
     hours: z
       .strictObject({
         from: time,
@@ -55,8 +58,14 @@ const stateSchema = z
     from: z.string(),
     to: z.string(),
     days: z.array(z.number()),
+    brief: z.boolean(),
+    has_brief: z.boolean(),
   })
-  .transform(({ show_names, ...rest }): AlertsState => ({ ...rest, showNames: show_names }));
+  .transform(({ show_names, has_brief, ...rest }): AlertsState => ({
+    ...rest,
+    showNames: show_names,
+    hasBrief: has_brief,
+  }));
 
 class Refused extends Error {}
 
@@ -99,6 +108,8 @@ async function run(op: Op, input: unknown, ctx: ChatContext, key: AlertKey, app:
   }
   if (op === "save") {
     const device = INPUTS.save.parse(input);
+    // The right shape and no key: nothing could ever be encrypted for it (ML.2).
+    if (!pushKeysOk(device)) throw new Refused(refusalText("MLAL1")!);
     // Made with another key, before it was changed: nothing could be sent to it.
     if (device.key !== key.publicKey)
       throw new Refused("Open this page again, then turn alerts on.");
@@ -122,13 +133,14 @@ async function run(op: Op, input: unknown, ctx: ChatContext, key: AlertKey, app:
     if (error) throw refused(error);
     return { devices: data };
   }
-  const { showNames, hours } = INPUTS.choose.parse(input);
+  const { showNames, brief, hours } = INPUTS.choose.parse(input);
   const { error } = await supabase.rpc("phone_alert_choose", {
     p_organisation_id: organisationId,
     p_show_names: showNames,
     p_from: hours?.from,
     p_to: hours?.to,
     p_days: hours?.days,
+    p_brief: brief,
   });
   if (error) throw refused(error);
   return {};

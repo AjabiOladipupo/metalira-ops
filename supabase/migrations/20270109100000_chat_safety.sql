@@ -905,7 +905,7 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select p_version in ('0.3')
+  select p_version in ('0.4')
 $$;
 
 revoke all on function private.chat_notice_known(text) from public, anon, authenticated;

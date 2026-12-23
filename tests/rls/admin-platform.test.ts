@@ -665,6 +665,7 @@ describe("customer list export and system health", () => {
     expect(Object.keys(h).sort()).toEqual(
       [
         "announcements_live",
+        "chat_files",
         "closures",
         "data_requests",
         "emails",

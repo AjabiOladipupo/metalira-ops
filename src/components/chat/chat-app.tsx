@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { chatCall, type ChatMe } from "./chat-client";
 import { NewChat } from "./chat-new";
 import { FacesContext, faceStore } from "./chat-faces";
+import { FilesContext } from "./chat-file-store";
 import { ChatNotice, rememberChatNotice, useChatNoticeRead } from "./chat-notice";
 import { ReportLeft } from "./chat-report";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
@@ -74,7 +75,11 @@ function OwnChats(props: ChatAppProps) {
   );
   // The browser keeps a page to come back to, so Back after signing out can show this one again.
   if (endedAt !== null) return <ChatEnded base={base} at={endedAt} />;
-  return <Chats {...props} session={session} />;
+  return (
+    <FilesContext value={session.files}>
+      <Chats {...props} session={session} />
+    </FilesContext>
+  );
 }
 
 /** How long signing out or changing company may take before this page counts as gone back to. */

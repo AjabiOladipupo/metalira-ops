@@ -106,7 +106,8 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
     lines.push(
       "",
       "Team chat",
-      "- Chats aren't in this export: they are private to the people in them.",
+      "- Chats, and the photos, files and voice notes in them, aren't in this export: they are private",
+      "  to the people in them.",
       "",
       "Morning brief",
       "- Whether someone reads theirs isn't in this export. Stopping or starting one is in the",
