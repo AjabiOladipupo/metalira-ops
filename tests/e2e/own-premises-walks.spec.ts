@@ -256,6 +256,7 @@ test("a charity: a centre, a paid officer and a volunteer who isn't paid here", 
   await main(page)
     .getByRole("link", { name: /^Tunde Bello/ })
     .click();
+  await main(page).getByTestId("person-tabs").getByRole("link", { name: "Pay and bank" }).click();
   await main(page).getByText("Stop paying them here", { exact: true }).click();
   await page.getByLabel("From the pay cycle").selectOption(cycle);
   await main(page)
