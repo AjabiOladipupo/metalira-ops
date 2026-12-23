@@ -156,6 +156,9 @@ async function loadByHand(supabase: Client, organisationId: string): Promise<Map
     },
     (r) => r.invoice_id,
   );
+  // While a release is going out the app can be a moment ahead of its migration: with no such function
+  // there are no entries either. Any other failure is a failure.
+  if (error?.code === "PGRST202") return new Map();
   if (error) throw new PaymentsReadError("payments entered by hand", error.code);
   return new Map(
     data.map((r) => [

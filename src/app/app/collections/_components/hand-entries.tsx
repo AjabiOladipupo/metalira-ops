@@ -268,7 +268,9 @@ export function HandEntriesTab({
                       ? "Look at this"
                       : p.cashChecked
                         ? "Cash checked"
-                        : "Not on a statement yet"}
+                        : p.method === "cash"
+                          ? "Cash, for someone else to check"
+                          : "Not on a statement yet"}
                   </Status>
                   {why ? <span data-testid="look-why">{lookText(why, entry)}</span> : null}
                 </p>

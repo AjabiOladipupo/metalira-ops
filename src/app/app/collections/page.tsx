@@ -167,12 +167,24 @@ function DecideActions({
   proposal,
   invoiceOptions,
   clientOptions,
+  held,
 }: {
   line: CreditLineView;
   proposal: StoredProposal | undefined;
   invoiceOptions: InvoiceOption[];
   clientOptions: InvoiceOption[];
+  /** Slice 13.8: it may be money entered by hand, so nothing but Ignore until that is answered. */
+  held: boolean;
 }) {
+  const ignore = (
+    <details className="text-sm">
+      <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
+      <div className="mt-2">
+        <IgnoreLineForm lineId={line.id} />
+      </div>
+    </details>
+  );
+  if (held) return ignore;
   return (
     <div className="flex flex-col gap-2">
       {proposal?.allocations ? (
@@ -208,12 +220,7 @@ function DecideActions({
           />
         </div>
       </details>
-      <details className="text-sm">
-        <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
-        <div className="mt-2">
-          <IgnoreLineForm lineId={line.id} />
-        </div>
-      </details>
+      {ignore}
     </div>
   );
 }
@@ -571,9 +578,12 @@ async function CollectionsPage({
       />
     ) : null;
   };
-  /** The credit is an entry's amount: nothing else is offered until the person says which it is. */
+  /**
+   * The credit may be an entry's money: the database refuses it until the person says which it is, so
+   * only Ignore is offered beside the question.
+   */
   const held = (line: CreditLineView, p: StoredProposal | undefined) =>
-    creditQuestion(line, p, hand, balances)?.same != null;
+    creditQuestion(line, p, hand, balances)?.likely ?? false;
   const nothingOutstanding =
     balancesList.every((b) => b.outstandingKobo === 0n) && waiting.length === 0;
 
@@ -669,14 +679,13 @@ async function CollectionsPage({
                         {p.reason}
                       </p>
                       {asked(line, p)}
-                      {held(line, p) ? null : (
-                        <DecideActions
-                          line={line}
-                          proposal={p}
-                          invoiceOptions={invoiceOptions}
-                          clientOptions={clientOptions}
-                        />
-                      )}
+                      <DecideActions
+                        line={line}
+                        proposal={p}
+                        invoiceOptions={invoiceOptions}
+                        clientOptions={clientOptions}
+                        held={held(line, p)}
+                      />
                     </li>
                   );
                 })}
@@ -750,14 +759,13 @@ async function CollectionsPage({
                         <span>{p?.reason ?? "Not checked yet. Reload the page in a moment."}</span>
                       </p>
                       {asked(line, p)}
-                      {held(line, p) ? null : (
-                        <DecideActions
-                          line={line}
-                          proposal={p}
-                          invoiceOptions={invoiceOptions}
-                          clientOptions={clientOptions}
-                        />
-                      )}
+                      <DecideActions
+                        line={line}
+                        proposal={p}
+                        invoiceOptions={invoiceOptions}
+                        clientOptions={clientOptions}
+                        held={held(line, p)}
+                      />
                       {depositContracts.length > 0 && !held(line, p) ? (
                         <details className="text-sm">
                           <summary className="cursor-pointer font-medium text-signal">

@@ -40,6 +40,7 @@ async function shot(page: Page, name: string) {
   await expectNoHorizontalScroll(page);
   const folder = process.env.SHOTS;
   if (!folder) return;
+  await page.evaluate(() => window.scrollTo(0, 0));
   const width = page.viewportSize()!.width;
   await page.screenshot({ path: `${folder}/${width}-${name}.png`, fullPage: true });
 }
@@ -71,7 +72,7 @@ async function bankCredit(page: Page, narration: string, kobo: bigint) {
   await expect(map.or(save)).toBeVisible(NAV);
   if (await map.isVisible()) await map.click();
   await save.click(NAV);
-  await expect(page.getByTestId("payments-matched")).toBeVisible(NAV);
+  await expect(page.getByTestId("statement-imported")).toBeVisible(NAV);
 }
 
 /** Opens the tab the waiting credit is in: with a suggestion or without one. */
