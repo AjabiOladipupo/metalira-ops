@@ -112,6 +112,8 @@ begin
 end;
 $$;
 revoke all on function private.rates_agreeing(uuid, uuid) from public, anon, authenticated;
+-- The guard runs as whoever writes; the secret key's writes are refused by it, not by this.
+grant execute on function private.rates_agreeing(uuid, uuid) to service_role;
 
 -- True only while take_back_agreed_rates removes them: its own setting, and the contract locked and
 -- read again: it started without rates and no invoice line ever used one of its versions.
@@ -142,6 +144,8 @@ begin
 end;
 $$;
 revoke all on function private.rates_taking_back(uuid, uuid) from public, anon, authenticated;
+-- The guard runs as whoever writes; the secret key's writes are refused by it, not by this.
+grant execute on function private.rates_taking_back(uuid, uuid) to service_role;
 
 select private.patch_once('private.rate_cards_guard()'::regprocedure,
   '  if v_status = ''ended'' then',
