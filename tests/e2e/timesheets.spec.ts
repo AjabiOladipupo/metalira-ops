@@ -460,7 +460,8 @@ test("a long list shows 200 days at a time, and everything else still counts eve
        values ($1, $2, $3, $4, $5, $6, $7, $8, 200)`,
       [shift, owner.orgId, post, contract, site, DAY, at("07:00"), at("19:00")],
     );
-    // 250 people on one day; every 25th never clocked out, so 240 days are clean.
+    // 250 people on one day: 195 never clocked out and come first, so most of the 55 clean days
+    // are past the first 200.
     await db.query(
       `with people as (
          insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
@@ -477,7 +478,7 @@ test("a long list shows 200 days at a time, and everything else still counts eve
          'elapsed', 0, 'inside', 18, '{}', md5(gen_random_uuid()::text)
        from placed p join people w on w.id = p.worker_id
        cross join lateral (values ('in', $5::timestamptz), ('out', $6::timestamptz)) k (kind, at)
-       where k.kind = 'in' or right(w.staff_id, 3)::integer % 25 <> 0`,
+       where k.kind = 'in' or right(w.staff_id, 3)::integer > 195`,
       [owner.orgId, shift, site, DAY, at("07:00"), at("19:00")],
     );
     await db.query("commit");
@@ -493,7 +494,7 @@ test("a long list shows 200 days at a time, and everything else still counts eve
   await expect(rows).toHaveCount(200);
   await expect(shown).toContainText("Showing 200 of 250 days");
   await expect(page.getByTestId("timesheets-headline")).toHaveText("250 timesheets to decide");
-  await expect(page.getByTestId("approve-clean")).toHaveText("Approve 240 clean");
+  await expect(page.getByTestId("approve-clean")).toHaveText("Approve 55 clean");
   await expect(page.getByTestId("card-waiting").filter({ visible: true })).toContainText("250");
   await expectNoHorizontalScroll(page);
 
@@ -531,31 +532,31 @@ test("a long list shows 200 days at a time, and everything else still counts eve
 
   // A day approved from the short list goes to its end: what was said about it stays on screen.
   await page.goto(`/app/timesheets?period=${DAY}`);
-  await rows.filter({ hasText: "Person 001" }).click();
+  await rows.filter({ hasText: "Person 196" }).click();
   const detail = page.getByTestId("timesheet-detail");
-  await expect(detail).toContainText("Person 001");
+  await expect(detail).toContainText("Person 196");
   await detail.getByTestId("approve-day").click();
   await expect(detail.getByTestId("decision-result")).toContainText("Approved");
   await expect(detail.getByTestId("detail-moved")).toBeVisible();
   await expect(rows).toHaveCount(200);
-  await expect(rows.filter({ hasText: "Person 001" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "Person 196" })).toHaveCount(0);
   await expect(shown).toContainText("Showing 200 of 250 days");
   await expect(page.getByTestId("timesheets-headline")).toHaveText("249 timesheets to decide");
 
   // A filter finds a day past the first 200, whoever's it is.
-  await page.goto(`/app/timesheets?period=${DAY}&q=LL-001`);
+  await page.goto(`/app/timesheets?period=${DAY}&q=LL-196`);
   await expect(rows).toHaveCount(1);
   await expect(shown).toHaveCount(0);
 
   // "Approve N clean" takes every clean day, shown or not.
   await page.goto(`/app/timesheets?period=${DAY}`);
   await page.getByTestId("approve-clean").click();
-  await expect(page.getByTestId("clean-preview")).toContainText("Approves 239 days.", {
+  await expect(page.getByTestId("clean-preview")).toContainText("Approves 54 days.", {
     timeout: 20_000,
   });
   await page.getByTestId("confirm-clean").click();
-  await expect(page.getByTestId("clean-result")).toHaveText("239 days approved", {
+  await expect(page.getByTestId("clean-result")).toHaveText("54 days approved", {
     timeout: 20_000,
   });
-  await expect(page.getByTestId("timesheets-headline")).toHaveText("10 timesheets to decide");
+  await expect(page.getByTestId("timesheets-headline")).toHaveText("195 timesheets to decide");
 });
