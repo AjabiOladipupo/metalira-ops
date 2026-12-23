@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { adminClient, liveClaims, pgClient } from "./helpers/supabase";
 
@@ -127,9 +127,10 @@ interface Report {
   about_name: string;
   reporter_name: string;
   can_close: boolean;
-  can_remove: boolean;
   closed_at: string | null;
   messages: {
+    id: string;
+    can_remove: boolean;
     sender_name: string;
     body: string;
     versions: { body: string }[];
@@ -144,14 +145,48 @@ const listed = async (who: string, closed = false) =>
   (
     await as<{ id: string }>(who, "select * from public.chat_reports_list($1, $2)", [org, closed])
   ).map((r) => r.id);
-const act = (who: string, reportId: string, action: string, note: string | null = null) =>
-  one<boolean>(who, "chat_report_act", reportId, action, note);
+const act = (
+  who: string,
+  reportId: string,
+  action: string,
+  note: string | null = null,
+  message: string | null = null,
+) => one<boolean>(who, "chat_report_act", reportId, action, note, message);
+const removeIt = (who: string, reportId: string, message: string) =>
+  act(who, reportId, "remove", null, message);
+const claim = async (reportId: string) =>
+  (await adminClient().rpc("claim_chat_report_email", { p_report_id: reportId })).data!.map(
+    (r) => r.user_id,
+  );
+/** The reports a person made no longer count towards their day. */
+const freshDay = (who: string) =>
+  aside([
+    "update private.chat_reports set created_at = created_at - interval '2 days', notified_at = notified_at - interval '2 days' where reporter_user_id = $1",
+    [U[who]],
+  ]);
+const setRole = (who: string, role: string) =>
+  aside([
+    `update public.memberships set role = $2::public.membership_role,
+       packs = array[$2]::public.membership_role[] where id = $1`,
+    [M[who], role],
+  ]);
+interface Left {
+  conversation_id: string;
+  title: string | null;
+  writers: { user_id: string; name: string; someone: boolean }[];
+}
+const leftGroups = (who: string) =>
+  as<Left & pg.QueryResultRow>(who, "select * from public.chat_left_groups($1)", [org]);
+const reportLeft = (who: string, chat: string, about: string, around = false) =>
+  one<string>(who, "chat_report_left", chat, U[about], "bullying", null, around);
 
 const GUARDED = [
   "public.chat_messages",
   "public.chat_members",
+  "private.chat_message_history",
   "private.chat_reports",
   "public.manager_clock_links",
+  "public.audit_log",
 ];
 
 /** Setup with triggers and foreign keys aside: the guards that always fire too. */
@@ -201,6 +236,20 @@ afterAll(async () => {
   await db?.end();
 });
 
+// These tests send more than one person may in a minute.
+beforeEach(() =>
+  aside(
+    [
+      "update public.chat_messages set created_at = created_at - interval '2 minutes' where organisation_id = $1",
+      [org],
+    ],
+    [
+      "update private.chat_message_history set changed_at = changed_at - interval '2 minutes' where organisation_id = $1",
+      [org],
+    ],
+  ),
+);
+
 describe("a report", () => {
   it("keeps the words and every version before, of a message edited and then removed", async () => {
     const chat = await direct("ada", "bola");
@@ -214,13 +263,13 @@ describe("a report", () => {
       about_name: "bola Worker",
       reporter_name: "ada Worker",
       can_close: true,
-      can_remove: false,
     });
     expect(seen.messages).toHaveLength(1);
     expect(seen.messages[0]).toMatchObject({
       body: "Second words",
       versions: [{ body: "First words" }],
       reported: true,
+      can_remove: false,
     });
     expect(seen.messages[0]!.removed_at).not.toBeNull();
   });
@@ -334,12 +383,6 @@ describe("a report", () => {
       ["hr", "hr"],
       ["hr2", "hr"],
     ] as const;
-    const setRole = (who: string, role: string) =>
-      aside([
-        `update public.memberships set role = $2::public.membership_role,
-           packs = array[$2]::public.membership_role[] where id = $1`,
-        [M[who], role],
-      ]);
     for (const [who] of others) await setRole(who, "line_manager");
     try {
       expect(await one("ops", "chat_report_check", bad.id)).toBe(false);
@@ -361,14 +404,23 @@ describe("a report", () => {
     await openReport("hr", made);
     expect(await codeOf(act("hr", made, "close"))).toBe("22023");
     expect(await act("hr", made, "note", "Spoke to both")).toBe(true);
-    expect(await act("hr", made, "remove")).toBe(true);
+    expect(await removeIt("hr", made, bad.id)).toBe(true);
     const page = await as<{ id: string; body: string | null; removed_at: string | null }>(
       "ada",
       "select * from public.chat_messages_page($1, $2)",
       [org, chat],
     );
     expect(page.find((m) => m.id === bad.id)).toMatchObject({ body: null });
-    expect(await act("hr", made, "remove")).toBe(false);
+    expect(await removeIt("hr", made, bad.id)).toBe(false);
+    // Whoever removed it is on the record, and it isn't on the writer's count for the minute.
+    expect(
+      (
+        await db.query(
+          "select changed_by from private.chat_message_history where message_id = $1 and change = 'removed'",
+          [bad.id],
+        )
+      ).rows,
+    ).toEqual([{ changed_by: U.hr }]);
     const mine = async (who: string) =>
       (
         await one<{ my_reports: { message_id: string; closed: boolean }[] }>(
@@ -461,46 +513,285 @@ describe("a report", () => {
 
 describe("someone taken out of a group", () => {
   it("can report who wrote there for 7 days, and sees none of the words", async () => {
-    const chat = await group("ops", ["ada", "bola"], "Gate team");
+    await Promise.all([freshDay("ada"), freshDay("chidi")]);
+    const chat = await group("ops", ["ada", "bola", "chidi"], "Gate team");
     await send("bola", chat, "Cruel words");
     await send("ada", chat, "Please stop");
     await one("ops", "chat_remove_member", chat, U.ada);
     await send("bola", chat, "Said after ada left");
-    const left = () =>
-      as<{ conversation_id: string; title: string; writers: { user_id: string; name: string }[] }>(
-        "ada",
-        "select * from public.chat_left_groups($1)",
-        [org],
-      );
+    const left = () => leftGroups("ada");
     const mine = (await left()).find((g) => g.conversation_id === chat)!;
     expect(mine).toMatchObject({
       title: "Gate team",
-      writers: [{ user_id: U.bola, name: "bola Worker" }],
+      writers: [{ user_id: U.bola, name: "bola Worker", someone: true }],
     });
     expect(JSON.stringify(mine)).not.toContain("Cruel");
-    const reportLeft = (who: string, about: string, around = false) =>
-      one<string>(who, "chat_report_left", chat, U[about], "bullying", null, around);
-    expect(await codeOf(reportLeft("ada", "ops"))).toBe("MLCH4");
-    expect(await codeOf(reportLeft("chidi", "bola"))).toBe("MLCH4");
+    expect(await codeOf(reportLeft("ada", chat, "ops"))).toBe("MLCH4");
+    expect(await codeOf(reportLeft("chidi", chat, "bola"))).toBe("MLCH4");
     // Still in it: there the message itself is reported.
-    expect(await codeOf(reportLeft("bola", "ada"))).toBe("MLCH4");
+    expect(await codeOf(reportLeft("bola", chat, "ada"))).toBe("MLCH4");
     // Other people's words only when the reporter adds them.
-    const alone = await openReport("hr", await reportLeft("ada", "bola"));
+    const alone = await openReport("hr", await reportLeft("ada", chat, "bola"));
     expect(alone.messages.map((m) => [m.sender_name, m.body, m.reported])).toEqual([
       ["bola Worker", "Cruel words", true],
       [null, null, false],
     ]);
-    const seen = await openReport("hr", await reportLeft("ada", "bola", true));
+    // Once for each time out, and person.
+    expect(await codeOf(reportLeft("ada", chat, "bola", true))).toBe("MLCHL");
+    await one("ops", "chat_remove_member", chat, U.chidi);
+    const seen = await openReport("hr", await reportLeft("chidi", chat, "bola", true));
     expect(seen.messages.map((m) => [m.body, m.reported])).toEqual([
       ["Cruel words", true],
       ["Please stop", false],
+      ["Said after ada left", true],
     ]);
     await aside([
       "update public.chat_members set left_at = now() - interval '8 days', joined_at = now() - interval '9 days' where conversation_id = $1 and user_id = $2",
       [chat, U.ada],
     ]);
     expect((await left()).some((g) => g.conversation_id === chat)).toBe(false);
-    expect(await codeOf(reportLeft("ada", "bola"))).toBe("MLCH4");
+    expect(await codeOf(reportLeft("ada", chat, "bola"))).toBe("MLCH4");
+  });
+
+  it("adding them back, and taking them out again, hides nothing", async () => {
+    await freshDay("ada");
+    const chat = await group("ops", ["ada", "bola"], "In and out");
+    const bad = await send("bola", chat, "Before the first time");
+    await one("ops", "chat_remove_member", chat, U.ada);
+    await one("ops", "chat_add_members", chat, [U.ada]);
+    // In it again, and the message is from before they came back.
+    expect((await leftGroups("ada")).find((g) => g.conversation_id === chat)!.writers).toHaveLength(
+      1,
+    );
+    expect(await codeOf(report("ada", bad.id))).toBe("none");
+    const first = await openReport("hr", await reportLeft("ada", chat, "bola"));
+    expect(first.messages.map((m) => m.body)).toEqual(["Before the first time"]);
+    await send("ops", chat, "Welcome back");
+    await one("ops", "chat_remove_member", chat, U.ada);
+    // Out a second time: both stays count, and it is a new time to report.
+    const again = await openReport("hr", await reportLeft("ada", chat, "bola"));
+    expect(again.messages.map((m) => [m.body, m.reported])).toEqual([
+      ["Before the first time", true],
+      [null, false],
+    ]);
+  });
+
+  it("a group the app made whose stay hasn't ended yet gives nothing more", async () => {
+    // ada's row in a site's group she no longer belongs in, before the job has ended it.
+    const chat = await id(
+      `insert into public.chat_conversations (organisation_id, kind, source_id, last_seq)
+       values ($1, 'department', $2, 0) returning id::text`,
+      [org, randomUUID()],
+    );
+    await db.query(
+      "insert into public.chat_members (organisation_id, conversation_id, user_id, from_seq) values ($1, $2, $3, 1)",
+      [org, chat, U.ada],
+    );
+    await db.query(
+      `insert into public.chat_messages (organisation_id, conversation_id, seq, sender_user_id, client_key, body)
+       values ($1, $2, 1, $3, gen_random_uuid(), 'Not for ada')`,
+      [org, chat, U.bola],
+    );
+    expect((await leftGroups("ada")).some((g) => g.conversation_id === chat)).toBe(false);
+  });
+
+  it("for 7 days after chat is switched off, or to managers only, people still employed can report", async () => {
+    await Promise.all([freshDay("ada"), freshDay("ops")]);
+    const chat = await direct("ada", "bola");
+    const bad = await send("bola", chat, "Before it went off");
+    const managers = await direct("ops", "finance");
+    await send("finance", managers, "To a manager");
+    const mode = (to: string) => as("owner", "select public.set_company_chat($1, $2)", [org, to]);
+    const can = async (who: string) =>
+      (await one<{ can_read: boolean; left_group?: boolean }>(who, "chat_state")).left_group;
+    try {
+      await mode("managers");
+      expect(await can("ada")).toBe(true);
+      expect((await leftGroups("ada")).find((g) => g.conversation_id === chat)).toMatchObject({
+        title: null,
+      });
+      // The managers still have theirs: there they report the message itself.
+      expect((await leftGroups("ops")).some((g) => g.conversation_id === managers)).toBe(false);
+      const one = await openReport("hr", await reportLeft("ada", chat, "bola"));
+      expect(one.messages.map((m) => m.body)).toContain("Before it went off");
+      await mode("off");
+      expect(await codeOf(report("ada", bad.id))).toBe("none");
+      expect(await can("ops")).toBe(true);
+      expect(await codeOf(reportLeft("ops", managers, "finance"))).toBe("none");
+      expect(await codeOf(send("ada", chat, "Still?"))).toBe("MLCH1");
+      const ends = (day: string | null) =>
+        aside(["update public.workers set end_date = $2::date where id = $1", [W.ada, day]]);
+      await ends("2026-01-01");
+      expect(await codeOf(leftGroups("ada"))).toBe("MLCH1");
+      await ends(null);
+      await aside([
+        "update public.audit_log set at = at - interval '8 days' where organisation_id = $1 and action = 'company.chat_changed'",
+        [org],
+      ]);
+      expect(await codeOf(leftGroups("ada"))).toBe("MLCH1");
+      expect(await can("ada")).toBe(false);
+    } finally {
+      await aside(["update public.workers set end_date = null where id = $1", [W.ada]]);
+      await mode("everyone");
+    }
+  });
+});
+
+describe("what a report gives away", () => {
+  it("of the messages around it, only what anyone in the chat sees of them now", async () => {
+    await Promise.all([freshDay("ada"), freshDay("chidi")]);
+    const chat = await group("ops", ["ada", "bola", "chidi"], "Around");
+    const taken = await send("ops", chat, "Taken back");
+    await one("ops", "chat_remove_message", taken.id);
+    const changed = await send("ops", chat, "First try");
+    await one("ops", "chat_edit_message", changed.id, "Better words");
+    const bad = await send("bola", chat, "The bad one");
+    const expected = [
+      [null, 0, false],
+      ["Better words", 0, false],
+      ["The bad one", 0, true],
+    ];
+    const got = async (made: string) =>
+      (await openReport("hr", made)).messages.map((m) => [m.body, m.versions.length, m.reported]);
+    expect(await got(await report("ada", bad.id, "other", null, true))).toEqual(expected);
+    await one("ops", "chat_remove_member", chat, U.chidi);
+    expect(await got(await reportLeft("chidi", chat, "bola", true))).toEqual(expected);
+  });
+
+  it("the person it is about doesn't see its rows in the activity log; others do", async () => {
+    await freshDay("ops");
+    const chat = await direct("ops", "owner");
+    const made = await report("ops", (await send("owner", chat, "From the top")).id);
+    await openReport("superadmin", made);
+    const hidden = (
+      await db.query<{ audit_id: string }>(
+        "select audit_id from private.chat_report_log where about_user_id = $1",
+        [U.owner],
+      )
+    ).rows.map((r) => r.audit_id);
+    expect(hidden.length).toBeGreaterThan(0);
+    const rows = async (who: string) =>
+      (
+        await as<{ id: string }>(
+          who,
+          "select id::text from public.audit_log where organisation_id = $1 and action like 'chat.report%'",
+          [org],
+        )
+      ).map((r) => r.id);
+    const [owner, other] = [await rows("owner"), await rows("superadmin")];
+    expect(owner.length).toBeGreaterThan(0);
+    for (const row of hidden) {
+      expect(owner).not.toContain(row);
+      expect(other).toContain(row);
+    }
+    // The rest of the log is as it was.
+    expect(
+      (
+        await as<{ n: number }>(
+          "owner",
+          "select count(*)::int n from public.audit_log where organisation_id = $1 and entity <> 'chat_reports'",
+          [org],
+        )
+      )[0]!.n,
+    ).toBeGreaterThan(0);
+  });
+
+  it("a phone login and a manager login by invite, with one address, are one person", async () => {
+    const twin = randomUUID();
+    const address = `both-${twin}@example.test`;
+    await worker("kemi", { boss: "sule" });
+    await db.query("update public.workers set email = $2 where id = $1", [W.kemi, address]);
+    const token = await one<string>("owner", "create_membership_invite", address, "hr");
+    await login("kemihr");
+    await db.query("update auth.users set email = $2 where id = $1", [U.kemihr, address]);
+    await as("kemihr", "select public.accept_membership_invite($1)", [token]);
+    const chat = await direct("sule", "kemi");
+    const made = await report("sule", (await send("kemi", chat, "From my phone")).id);
+    expect(await listed("hr")).toContain(made);
+    expect(await listed("kemihr")).not.toContain(made);
+    expect(await codeOf(openReport("kemihr", made))).toBe("MLCHM");
+    expect(await claim(made)).not.toContain(U.kemihr);
+    await openReport("hr", made);
+    const { rows } = await db.query<{ audit_id: string }>(
+      "select audit_id from private.chat_report_log where about_user_id = $1",
+      [U.kemi],
+    );
+    const seen = await as<{ id: string }>(
+      "owner",
+      "select id::text from public.audit_log where id = any ($1)",
+      [rows.map((r) => r.audit_id)],
+    );
+    expect(seen).toHaveLength(rows.length);
+    // An address nobody has confirmed proves nothing.
+    await db.query("update auth.users set email_confirmed_at = null where id = $1", [U.kemihr]);
+    expect(
+      (await db.query("select private.chat_same_person($1, $2) as r", [U.kemi, U.kemihr])).rows,
+    ).toEqual([{ r: false }]);
+    await db.query("delete from public.memberships where user_id = $1", [U.kemihr]);
+  });
+
+  it("nobody removes a message they reported themselves, even when nobody else could", async () => {
+    await freshDay("hr");
+    const chat = await direct("hr", "finance");
+    const bad = await send("finance", chat, "You have not paid us for November");
+    const made = await report("hr", bad.id);
+    expect((await openReport("hr", made)).messages[0]!.can_remove).toBe(false);
+    expect(await codeOf(removeIt("hr", made, bad.id))).toBe("MLCHN");
+    const others = [
+      ["owner", "owner"],
+      ["superadmin", "super_admin"],
+      ["hr2", "hr"],
+    ] as const;
+    for (const [who] of others) await setRole(who, "line_manager");
+    try {
+      expect((await openReport("hr", made)).can_close).toBe(true);
+      expect(await codeOf(removeIt("hr", made, bad.id))).toBe("MLCHN");
+    } finally {
+      for (const [who, role] of others) await setRole(who, role);
+    }
+    expect((await openReport("owner", made)).messages[0]!.can_remove).toBe(true);
+    // One at a time, and only what was reported.
+    const other = await send("finance", chat, "Another");
+    expect(await removeIt("owner", made, other.id)).toBe(false);
+    expect(await removeIt("owner", made, bad.id)).toBe(true);
+    const mine = await as<{ id: string; by_company: boolean }>(
+      "finance",
+      "select * from public.chat_my_messages($1)",
+      [org],
+    );
+    expect(mine.find((m) => m.id === bad.id)).toMatchObject({ body: null, by_company: true });
+  });
+
+  it("2 emails a day from one person; the rest in one the next hour, never to whom one is about", async () => {
+    await freshDay("ada");
+    await aside([
+      "update private.chat_reports set notified_at = coalesce(notified_at, now()) - interval '2 days', caught_up = false where organisation_id = $1",
+      [org],
+    ]);
+    const chat = await group("ops", ["ada", "bola"], "Many");
+    const made: string[] = [];
+    for (let i = 1; i <= 3; i += 1) {
+      made.push(await report("ada", (await send("bola", chat, `Bad ${i}`)).id));
+    }
+    const told = [await claim(made[0]!), await claim(made[1]!), await claim(made[2]!)];
+    expect(told.map((t) => t.length > 0)).toEqual([true, true, false]);
+    const catchUp = async () =>
+      (await adminClient().rpc("claim_chat_report_catch_up"))
+        .data!.filter((r) => r.organisation_id === org)
+        .map((r) => r.user_id)
+        .sort();
+    expect(await catchUp()).toEqual([]); // not an hour old
+    const about = await direct("ops", "hr");
+    const onHr = await report("ops", (await send("hr", about, "By HR")).id);
+    await aside([
+      "update private.chat_reports set created_at = created_at - interval '2 hours', notified_at = case when id = $2 then null else notified_at end where id = any ($1)",
+      [[made[2], onHr], onHr],
+    ]);
+    expect(await catchUp()).toEqual([U.owner, U.superadmin, U.hr, U.hr2].sort());
+    expect(await catchUp()).toEqual([]);
+    expect(await codeOf(as("owner", "select * from public.claim_chat_report_catch_up()"))).toBe(
+      "42501",
+    );
   });
 });
 
@@ -553,8 +844,12 @@ describe("blocking", () => {
       ["sule", "ada"],
       ["line", "sule"],
       ["sule", "line"],
+      // A worker, those who run the company: until the owner says otherwise.
+      ["ada", "ops"],
+      ["ada", "superadmin"],
+      ["ada", "owner"],
     ] as const) {
-      const chat = await direct(from, to);
+      const chat = await direct(from === "ada" ? to : from, from === "ada" ? from : to);
       expect(await codeOf(block(from, chat)), `${from} ${to}`).toBe("MLCHK");
       expect((await open(from, chat)).can_block, `${from} ${to}`).toBe(false);
     }
@@ -638,6 +933,35 @@ describe("what is too old goes", () => {
       `update public.chat_messages set created_at = created_at - make_interval(months => $3) where conversation_id = $1 and seq <= $2`,
       [chat, upTo, months],
     ]);
+
+  it("the nightly job knows every table that points at a message or a chat", async () => {
+    // One it doesn't clear stops it for every company. Add the delete to private.chat_tidy_step first.
+    const { rows } = await db.query<{ t: string }>(
+      `select distinct conrelid::regclass::text as t from pg_constraint
+       where contype = 'f' and confdeltype <> 'c' and confrelid = any (array['public.chat_messages',
+         'public.chat_conversations', 'private.chat_files', 'private.chat_reports']::regclass[])
+       order by 1`,
+    );
+    expect(rows.map((r) => r.t)).toEqual([
+      "chat_members",
+      "chat_messages",
+      "chat_mutes",
+      "chat_reads",
+      "private.chat_alerts",
+      "private.chat_files",
+      "private.chat_message_history",
+      "private.chat_report_copies",
+      "private.chat_report_events",
+      "private.chat_urgent",
+    ]);
+    const step = (
+      await db.query<{ src: string }>(
+        "select prosrc as src from pg_proc where oid = 'private.chat_tidy_step(text,integer)'::regprocedure",
+      )
+    ).rows[0]!.src;
+    for (const { t } of rows)
+      expect(step).toContain(`delete from ${t.includes(".") ? t : `public.${t}`} `);
+  });
 
   it("messages and the words before, after 12 months, in small steps; a report keeps its copy", async () => {
     const chat = await group("ops", ["ada", "bola", "chidi"], "Old and new");

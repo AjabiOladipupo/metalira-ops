@@ -7021,7 +7021,7 @@ isOneToOne: false
                            },
 "chat_my_messages":
 { Args: { "p_after_at"?: string,"p_after_id"?: string,"p_limit"?: number,"p_organisation_id": string }; Returns: {
-              "body": string,"chat": string,"created_at": string,"edited_at": string,"file": string,"id": string,"removed_at": string
+              "body": string,"by_company": boolean,"chat": string,"created_at": string,"edited_at": string,"file": string,"id": string,"removed_at": string
             }[]
                            },
 "chat_react":
@@ -7040,7 +7040,7 @@ isOneToOne: false
 { Args: { "p_around"?: boolean,"p_message_id": string,"p_note"?: string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "chat_report_act":
-{ Args: { "p_action": string,"p_note"?: string,"p_organisation_id": string,"p_report_id": string }; Returns: boolean
+{ Args: { "p_action": string,"p_message_id"?: string,"p_note"?: string,"p_organisation_id": string,"p_report_id": string }; Returns: boolean
                            },
 "chat_report_check":
 { Args: { "p_message_id": string,"p_organisation_id": string }; Returns: boolean
@@ -7133,6 +7133,11 @@ isOneToOne: false
       } },
 "claim_billing_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_id": string,"p_kind": string,"p_organisation_id": string,"p_platform_cap": number }; Returns: Json
+                           },
+"claim_chat_report_catch_up":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "organisation_id": string,"user_id": string
+            }[]
                            },
 "claim_chat_report_email":
 { Args: { "p_report_id": string }; Returns: {

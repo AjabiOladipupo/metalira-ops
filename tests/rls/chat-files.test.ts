@@ -1081,12 +1081,19 @@ describe("a file in a report, and after 12 months (slice 14.6)", () => {
     if (error) throw new Error(error.code);
     return data;
   };
-  const act = async (name: keyof typeof who, id: string, action: string, note?: string) => {
+  const act = async (
+    name: keyof typeof who,
+    id: string,
+    action: string,
+    note?: string,
+    messageId?: string,
+  ) => {
     const { error } = await who[name].client.rpc("chat_report_act", {
       p_organisation_id: org,
       p_report_id: id,
       p_action: action,
       p_note: note,
+      p_message_id: messageId,
     });
     expect(error).toBeNull();
   };
@@ -1108,7 +1115,7 @@ describe("a file in a report, and after 12 months (slice 14.6)", () => {
       await expect(opened(name, id, sent.key)).rejects.toThrow();
     }
 
-    await act("owner", id, "remove");
+    await act("owner", id, "remove", undefined, sent.id);
     expect((await page("guard")).find((m) => m.id === sent.id)).toMatchObject({
       body: null,
       file: null,
@@ -1175,7 +1182,7 @@ describe("a file in a report, and after 12 months (slice 14.6)", () => {
         [keys],
       ],
       [
-        "update private.chat_files set created_at = created_at - interval '13 months' where id = any ($1)",
+        "update private.chat_files set created_at = created_at - interval '13 months', touched_at = touched_at - interval '13 months', begun_at = begun_at - interval '13 months' where id = any ($1)",
         [keys],
       ],
     );

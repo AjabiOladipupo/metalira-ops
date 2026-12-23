@@ -1600,7 +1600,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select p_file.sent_at is not null and p_file.file_deleted_at is not null
+  select p_file.sent_at is not null and p_file.file_deleted_at is not null and p_file.holding_cleared_at is not null
     and not exists (select 1 from public.chat_messages m where m.file_id = p_file.id)
     and not exists (select 1 from private.chat_report_copies c where c.file_id = p_file.id)
 $$;
