@@ -217,8 +217,8 @@ export const QY_SX: RefusalEntries = {
   ],
   MLRV3: ["A reversal of this run is already waiting for approval.", "", "Decide it first."],
   MLRV4: [
-    "You asked for this reversal, so a different person must approve it.",
-    "An owner, a super admin or someone in Finance other than you.",
+    "You asked for this reversal, so a different person must approve it. Whoever changed the run, or entered its workers' rent or tax records, can't approve it either.",
+    "An owner, a super admin or someone else in Finance.",
     "Ask them.",
   ],
   MLRV5: [

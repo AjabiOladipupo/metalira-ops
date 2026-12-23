@@ -552,7 +552,7 @@ describe("Get ready for payroll: who can finish a run (slice 13.1)", () => {
 
   it("warns the approver off tax records when no Finance person can approve instead", () => {
     expect(approver({ ...CAN, approverKeepsOffTax: true }).note).toMatch(
-      /The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers this year\. A Finance person who only approves avoids this\.$/,
+      /The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers\. A Finance person who only approves avoids this\.$/,
     );
     expect(approver(CAN).note).not.toMatch(/reliefs/);
   });

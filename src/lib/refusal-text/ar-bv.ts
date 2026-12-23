@@ -62,7 +62,7 @@ export const AR_BV: RefusalEntries = {
   ],
   MLAR9: [
     "You prepared or changed this run, so you can't confirm its supplementary file.",
-    "An owner, a super admin or someone in Finance who didn't prepare the run.",
+    "An owner, a super admin or someone in Finance who didn't prepare the run, or enter its workers' rent or tax records.",
     "Ask them to confirm it.",
   ],
   MLARA: [
@@ -165,7 +165,7 @@ export const AR_BV: RefusalEntries = {
   ],
   MLBF8: [
     "You prepared or changed this run, so you can't release it.",
-    "An owner, a super admin or someone in Finance who didn't prepare it.",
+    "An owner, a super admin or someone in Finance who didn't prepare it, or enter its workers' rent or tax records.",
     "Ask them to release it.",
   ],
   MLBF9: ["The bank file wasn't stored.", "", "Try again. If it keeps failing, contact support."],

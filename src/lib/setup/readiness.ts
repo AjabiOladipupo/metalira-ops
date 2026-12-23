@@ -251,8 +251,8 @@ export interface PayrollTeam {
   preparerMakesFile: boolean;
   /**
    * Everyone who could release a run could also record workers' tax records, and whoever did so
-   * this year for someone in the run can neither approve nor release it (review M1). True only
-   * while the team is ready: a Finance person who doesn't prepare payroll avoids it.
+   * for someone in the run, this year or since an approved run last used the rent, can neither
+   * approve nor release it (review M1). True only while the team is ready: a Finance person who doesn't prepare payroll avoids it.
    */
   approverKeepsOffTax: boolean;
 }
@@ -339,7 +339,7 @@ export const PAYROLL_TEAM_RULE =
 
 /** For a team where everyone who approves could also record tax records (`approverKeepsOffTax`). */
 export const APPROVER_TAX_NOTE =
-  "The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers this year. A Finance person who only approves avoids this.";
+  "The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers. A Finance person who only approves avoids this.";
 
 /** `payroll_run_finishable`: whether the people left can still approve and release a saved run. */
 export type RunFinishable = "yes" | "no_approver" | "no_releaser";
