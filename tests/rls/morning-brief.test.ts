@@ -391,6 +391,32 @@ describe("a person's own", () => {
     await db.query("rollback");
   });
 
+  it("is kept, like every private table of Phase 14, under row-level security with no grant", async () => {
+    const { rows } = await db.query<{ t: string; rls: boolean; open: boolean }>(
+      `select c.relname as t, c.relrowsecurity as rls,
+         exists (
+           select 1 from unnest(array['anon', 'authenticated', 'service_role']) r
+           where has_table_privilege(r, c.oid, 'select, insert, update, delete')
+         ) as open
+       from pg_class c
+       where c.relnamespace = 'private'::regnamespace and c.relkind = 'r'
+         and c.relname ~ '^(chat_|phone_alert|morning_brief)'
+         and exists (
+           select 1 from pg_attribute a
+           where a.attrelid = c.oid and a.attname = 'organisation_id' and not a.attisdropped
+         )`,
+    );
+    expect(rows.map((r) => r.t)).toEqual(
+      expect.arrayContaining([
+        "chat_message_history",
+        "chat_group_work",
+        "chat_group_problems",
+        "morning_brief_people",
+      ]),
+    );
+    expect(rows.filter((r) => !r.rls || r.open)).toEqual([]);
+  });
+
   it("is seen only today, once it is ready, and leaves no trail", async () => {
     // Ready now whatever the hour and the day: every day is a working day for this one.
     await addWorker("daily", { usual: [1, 2, 3, 4, 5, 6, 7] });
