@@ -83,6 +83,30 @@ export function FrameTopBar() {
   );
 }
 
+/** One screen of the manager app in its own window, with the menu item it belongs to lit. */
+export function AppWindow({
+  section,
+  menu = true,
+  className,
+  children,
+}: {
+  section: string;
+  /** False leaves the menu out, for a window that runs off the page. */
+  menu?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div data-section={section} className={cn("product-frame", className)}>
+      {menu ? <FrameSidebar /> : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <FrameTopBar />
+        <div className="product-screen @container min-h-0 flex-1 overflow-hidden">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /** The company's mark on its payslips and invoices, where no logo is uploaded. */
 export function DocumentMark() {
   return (

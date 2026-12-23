@@ -163,6 +163,7 @@
 .product-frame[data-section="rota"] [data-nav="rota"],
 .product-frame[data-section="pay"] [data-nav="pay"],
 .product-frame[data-section="billing"] [data-nav="billing"],
+.product-frame[data-section="people"] [data-nav="people"],
 .product-frame[data-section="money"] [data-nav="money"] {
   background: var(--surface);
   color: var(--signal);
@@ -343,6 +344,98 @@
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+/* ============================================================ the role pages (LP.5) */
+
+.type-role {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 5.2vw, 66px);
+  line-height: 1.04;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* Owners: the copy in the page's column, the app's window running off the right edge. */
+.hero-bleed {
+  display: grid;
+  gap: 40px;
+  overflow: hidden;
+  padding: 40px 16px 64px;
+}
+@media (width >= 64rem) {
+  .hero-bleed {
+    grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+    align-items: center;
+    gap: 64px;
+    padding: 56px 0 96px max(24px, calc(50vw - 576px));
+  }
+  .hero-bleed-window {
+    margin-right: -110px;
+    border-right: 0;
+    border-radius: 12px 0 0 12px;
+  }
+}
+
+/* Owners: Home's own rows, on lines instead of in boxes. */
+.today-list li {
+  padding: 18px 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.today-list ul {
+  gap: 0;
+}
+
+/* Owners: how it is, then how it will be, side by side. */
+.change-row {
+  padding: 32px 0;
+  border-top: 1px solid var(--line);
+}
+@media (width >= 64rem) {
+  .change-row {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 80px;
+    padding: 44px 0;
+  }
+  .change-row > * {
+    margin: 0;
+  }
+}
+
+/* Operations: three moments down one line. */
+.moment-rail > li {
+  position: relative;
+  padding: 0 0 64px 32px;
+}
+.moment-rail > li:last-child {
+  padding-bottom: 0;
+}
+.moment-rail > li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--signal);
+}
+.moment-rail > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: -7px;
+  left: 5px;
+  width: 2px;
+  background: var(--signal);
+}
+@media (width >= 64rem) {
+  .moment-rail > li {
+    padding: 0 0 104px 48px;
   }
 }
 

@@ -1,5 +1,3 @@
-import type { IllustrationName } from "@/components/illustration";
-
 export type RoleSlug = "owners" | "hr" | "finance" | "operations" | "workers" | "freelancers";
 
 export type Role = {
@@ -7,10 +5,9 @@ export type Role = {
   href: `/for/${RoleSlug}`;
   /** Menu and footer link text. */
   nav: string;
-  /** Eyebrow above the headline. */
-  eyebrow: string;
-  illustration: Extract<IllustrationName, `role-${string}`>;
   headline: string;
+  /** The words of the headline in the brand colour, as they stand in it. */
+  accent: string;
   subline: string;
   /** Page <title> and description. */
   title: string;
@@ -28,37 +25,35 @@ export const ROLES: readonly Role[] = [
     slug: "owners",
     href: "/for/owners",
     nav: "For owners",
-    eyebrow: "For owners and directors",
-    illustration: "role-owner",
     headline: "Know what your people cost and what their work earns.",
+    accent: "what their work earns.",
     subline:
-      "See who works for you, who is in today and what payroll comes to. If you bill clients, see the margin on each site and the work you have not billed yet.",
+      "Who works for you, who is in today and what pay comes to. If you bill clients, what is left at each site and the work you haven't billed yet.",
     title: "For owners",
     description:
       "Your people, attendance and payroll in one record, with margin per site and client, work ready to bill and money in if you bill clients.",
     blocks: [
       {
         problem: "Staff records, leave and pay sit in different files, and nobody has the full picture.",
-        outcome:
-          "One record of your people, their attendance, leave and pay, open only to the managers you choose.",
+        outcome: "One record for each person, open only to the managers you choose.",
       },
       {
         problem: "You find out a site lost money months later, when the accounts come in.",
         outcome:
-          "Margin per site, client and project, worked out from approved hours, logged costs and payroll.",
+          "What is left at every site, client and project, worked out from approved hours, logged costs and pay.",
       },
       {
         problem: "Payday comes before the client pays, and you only see the gap the day before.",
         outcome:
-          "Cash collected sits next to the next payroll, so you see a shortfall weeks earlier.",
+          "What clients owe you, what has come in and what this month's pay comes to, all in one app.",
       },
     ],
     tasks: [
       "See who is at work today, by branch or site",
       "Approve payroll as one of two approvers",
-      "Check margin by site, client, project and month",
+      "Check what is left by site, client, project and month",
       "Spot work that is done but not yet invoiced",
-      "Compare cash collected with the next payroll",
+      "See who owes you, and for how long",
       "Download everything at any time",
     ],
   },
@@ -66,9 +61,8 @@ export const ROLES: readonly Role[] = [
     slug: "hr",
     href: "/for/hr",
     nav: "For HR",
-    eyebrow: "For HR",
-    illustration: "role-hr",
     headline: "One record for every worker.",
+    accent: "for every worker.",
     subline:
       "Staff records, line managers, leave, probation and payroll in one place, for head office, branches and client sites. Bank changes stay under two approvers.",
     title: "For HR",
@@ -104,9 +98,8 @@ export const ROLES: readonly Role[] = [
     slug: "finance",
     href: "/for/finance",
     nav: "For finance",
-    eyebrow: "For finance",
-    illustration: "role-finance",
     headline: "Payroll you can explain, invoices you can trace.",
+    accent: "invoices you can trace.",
     subline:
       "Payroll built on approved timesheets, with every payslip worked out step by step. If you bill clients, invoices and bank-statement matching use the same record.",
     title: "For finance",
@@ -141,33 +134,32 @@ export const ROLES: readonly Role[] = [
     slug: "operations",
     href: "/for/operations",
     nav: "For operations",
-    eyebrow: "For operations managers",
-    illustration: "role-operations",
     headline: "Every shift covered, every clock-in seen.",
+    accent: "every clock-in seen.",
     subline:
-      "Build rotas for your branches and client sites, watch clock-ins as they happen and fill uncovered shifts before anyone has to call you.",
+      "Rotas for your branches and client sites, clock-ins as they happen, and uncovered shifts filled before anyone has to call you.",
     title: "For operations",
     description:
       "Rotas for your own branches and client sites, live attendance by location, and one tray for uncovered shifts.",
     blocks: [
       {
-        problem: "Rotas live in a spreadsheet that does not know how many people each place needs.",
+        problem: "The rota is a spreadsheet that doesn't know how many people each place needs.",
         outcome:
-          "Rotas are built against the headcount for each branch or contract, so gaps show before you publish.",
+          "The rota knows the headcount of each branch or contract, so a gap shows before you publish, with someone free to fill it.",
       },
       {
-        problem: "You learn someone did not turn up when a customer or client complains.",
+        problem: "You learn someone didn't turn up when a customer or client complains.",
         outcome:
-          "Live attendance shows who has clocked in at each site, with the location checked against the site.",
+          "Live attendance names who is late, checks where each clock-in was made, and lets you send a replacement.",
       },
       {
-        problem: "Uncovered shifts get lost between supervisors.",
+        problem: "Hours come in on paper at month end, and nobody remembers the day.",
         outcome:
-          "Uncovered shifts sit in one tray until someone is assigned. Publishing a rota emails the workers.",
+          "Each day fills itself in from the clock-ins. Approve the clean ones together and look only at the rest.",
       },
     ],
     tasks: [
-      "Build and publish rotas",
+      "Build and publish rotas; publishing emails the workers",
       "Set up clients, sites and contracts if you bill for your work",
       "Watch live attendance by branch or site",
       "Fill uncovered shifts",
@@ -178,9 +170,8 @@ export const ROLES: readonly Role[] = [
     slug: "workers",
     href: "/for/workers",
     nav: "For workers",
-    eyebrow: "For workers",
-    illustration: "role-worker",
     headline: "Clock in from your phone, even with no data.",
+    accent: "even with no data.",
     subline:
       "See your shifts, ask for leave and read your payslips in one app that works on a cheap Android phone.",
     title: "For workers",
@@ -213,9 +204,8 @@ export const ROLES: readonly Role[] = [
     slug: "freelancers",
     href: "/for/freelancers",
     nav: "For freelancers",
-    eyebrow: "For freelancers and sole proprietors",
-    illustration: "role-freelancer",
     headline: "Invoice your clients and see who has paid.",
+    accent: "see who has paid.",
     subline:
       "Clients, contracts and rate cards in one place. Invoices show 7.5% VAT and the WHT your client deducts, and your bank statement shows which ones are paid. No staff or payroll needed.",
     title: "For freelancers",
