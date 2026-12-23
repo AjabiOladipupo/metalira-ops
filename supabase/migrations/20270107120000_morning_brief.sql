@@ -488,24 +488,33 @@ begin
     raise exception 'Ask for a day or less at a time.' using errcode = '22023';
   end if;
   return query
-  select o.id, p.user_id, p.is_manager, t.day, t.at
-  from public.organisations o
-  cross join lateral (
-    select d::date as day, (d::date + o.brief_time) at time zone o.timezone as at
-    from generate_series(
+  with due as materialized (
+    select o.id as org, d::date as day, (d::date + o.brief_time) at time zone o.timezone as at
+    from public.organisations o
+    cross join lateral generate_series(
       (p_from at time zone o.timezone)::date::timestamp,
       (p_to at time zone o.timezone)::date::timestamp, '1 day'
     ) d
-  ) t
-  cross join lateral private.brief_people(o.id) p
-  left join private.morning_brief_people b on b.organisation_id = o.id and b.user_id = p.user_id
-  where o.brief_mode <> 'off' and t.at > p_from and t.at <= p_to
-    and not coalesce(b.stopped, false)
-    and (b.seen_on is null or b.seen_on < t.day)
-    and exists (
-      select 1 from private.brief_working_days(o.id, array[p.worker_id], t.day, t.day)
-    )
-  order by t.at, o.id, p.user_id;
+    where o.brief_mode <> 'off'
+      and (d::date + o.brief_time) at time zone o.timezone > p_from
+      and (d::date + o.brief_time) at time zone o.timezone <= p_to
+  ),
+  people as materialized (
+    select t.org, t.day, t.at, p.*
+    from due t cross join lateral private.brief_people(t.org) p
+  ),
+  -- Everyone's working day at once for each company.
+  working as materialized (
+    select c.org, c.day, w.worker_id
+    from (select x.org, x.day, array_agg(distinct x.worker_id) as ids from people x group by 1, 2) c
+    cross join lateral private.brief_working_days(c.org, c.ids, c.day, c.day) w
+  )
+  select x.org, x.user_id, x.is_manager, x.day, x.at
+  from people x
+  join working w on w.org = x.org and w.day = x.day and w.worker_id is not distinct from x.worker_id
+  left join private.morning_brief_people b on b.organisation_id = x.org and b.user_id = x.user_id
+  where not coalesce(b.stopped, false) and (b.seen_on is null or b.seen_on < x.day)
+  order by x.at, x.org, x.user_id;
 end;
 $$;
 

@@ -530,6 +530,36 @@ describe("whose brief became ready", () => {
     expect(await readyBetween(before(mon), after(mon))).toEqual([]);
   });
 
+  it("answers quickly for a company of 1,000", async () => {
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `with made as (
+           insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+           select $1, 'BIG-' || g, 'Big', 'Worker', 'permanent', '2025-01-06' from generate_series(1, 1000) g
+           returning id
+         )
+         insert into public.memberships (organisation_id, user_id, role, worker_id, packs)
+         select $1, gen_random_uuid(), 'worker', id, array['worker']::public.membership_role[] from made`,
+        [org],
+      );
+      await db.query("analyze public.workers");
+      const from = Date.now();
+      const { rows } = await db.query(
+        "select 1 from private.morning_briefs_ready($1, $2) where organisation_id = $3",
+        [before(mon), after(mon), org],
+      );
+      expect(rows.length).toBeGreaterThan(1000);
+      expect(Date.now() - from).toBeLessThan(3_000);
+      const one = Date.now();
+      await db.query("select private.brief_state_at($1, $2, now())", [org, U.office]);
+      expect(Date.now() - one).toBeLessThan(300);
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
   it("is the secret key's only, a day at most", async () => {
     const sql = "select * from public.morning_briefs_ready($1, $2)";
     expect(await codeOf(as("owner", sql, [before(mon), after(mon)]))).toBe("42501");
