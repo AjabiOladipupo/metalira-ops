@@ -768,6 +768,10 @@ describe("clawbacks before tax in the same tax year", () => {
     expect(before.payeKobo).toBeLessThan(after.payeKobo);
     expect(before.pensionEmployeeKobo).toBeLessThan(after.pensionEmployeeKobo);
     expect(run(2027).deductions?.[0]?.label).toContain("recovered after tax (2026)");
+    // Slice 12.8: a missed-worker run that paid the cycle in 2027 puts it in that tax year.
+    worker.leaveArrears = [{ ...arrears, payDate: "2027-01-05" }];
+    expect(run(2027).deductions ?? []).toEqual([]);
+    expect(run(2027).lines.filter((l) => l.code === "leave_deduction")).toEqual(late);
   });
 });
 

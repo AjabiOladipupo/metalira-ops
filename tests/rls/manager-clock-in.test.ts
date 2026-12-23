@@ -1675,7 +1675,8 @@ describe("the patched functions refuse by identity, not by today's link (re-revi
   const REFUSALS = [
     "private.add_final_set_off",
     "private.adjust_leave_balance",
-    "private.approve_clean_timesheet_lines",
+    // Approve clean, bulk adjust and bulk reopen ask through this (20270110130000).
+    "private.timesheet_asked",
     "private.bank_detail_changes_before_update",
     "private.bulk_approve_leave",
     "private.cancel_leave_request",

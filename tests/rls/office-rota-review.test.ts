@@ -746,5 +746,24 @@ describe("reading it", () => {
     for (const role of ["ops_manager", "line_manager"] as const) {
       expect(await seen(await member(co, role))).toBe(0);
     }
+    // The activity log keeps it the same way (12.8, L1): owners and super admins, never an admin.
+    const logged = async (u: TestUser) =>
+      (
+        await u.client
+          .from("audit_log")
+          .select("id")
+          .eq("organisation_id", co.owner.orgId)
+          .eq("entity", "rota_pay_exceptions")
+      ).data?.length;
+    expect(await logged(co.owner)).toBe(1);
+    expect(await logged(await member(co, "super_admin"))).toBe(1);
+    const reader = await member(co, "admin");
+    expect(await logged(reader)).toBe(0);
+    const other = await reader.client
+      .from("audit_log")
+      .select("id")
+      .eq("organisation_id", co.owner.orgId)
+      .limit(1);
+    expect(other.data).toHaveLength(1);
   });
 });
