@@ -104,7 +104,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   small labels are gone from marketing; the app, `/m` and `/admin` keep theirs, and the role scenes stay in the gallery. Copy dropped
   because the app doesn't do it: the owners' "cash collected next to the next payroll". Quotes aren't built, so never claim them.
   Photographs: factory-floor (operations), grounds (workers); facility-plant and security-lobby are unused.
-  Waits for the owner's yes to the finished pages before it merges.
+  **Owner, 23 Dec 2026, on the finished pages: "Yes, publish the six pages".**
 - **GS.1 Sign in with Google (owner, 16 Dec 2026)**, built in GS.1 (docs/GOOGLE_SIGN_IN.md):
   1. Who: managers and owners only. Owners, super admins, admins, HR, Finance, ops managers, line managers,
      custom roles and new company sign-up get "Continue with Google". Workers and supervisors in the worker
