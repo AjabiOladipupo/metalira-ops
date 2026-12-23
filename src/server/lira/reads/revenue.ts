@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { NO_RATE_YET } from "@/lib/billing/waiting-rates";
 import { formatNaira } from "@/lib/money";
 import { addMonths, monthLabel, type Month } from "@/lib/revenue/costs";
 import {
@@ -153,7 +154,11 @@ async function payOf(
 
 /** A figure as Lira reads it: naira, "(estimate)" for pay not yet released, or "Not shown". */
 export function figureText(f: Figure): string {
+  if (f.noRate) return NO_RATE_YET;
   if (f.kobo === null) return NOT_SHOWN;
+  if (f.notFinal) {
+    return `${formatNaira(f.kobo)} (${f.estimate ? "estimate, " : ""}not final: some days have no rate agreed yet)`;
+  }
   return f.estimate ? `${formatNaira(f.kobo)} (estimate)` : formatNaira(f.kobo);
 }
 
@@ -312,7 +317,9 @@ function pickOne(
 
 /** Changes worked out here (never by the model): last month's figure less the first month's. */
 function change(first: Figure, last: Figure): string {
-  if (first.kobo === null || last.kobo === null) return NOT_SHOWN;
+  if (first.kobo === null || last.kobo === null) {
+    return first.noRate || last.noRate ? NO_RATE_YET : NOT_SHOWN;
+  }
   const d = last.kobo - first.kobo;
   return d > 0n ? `up ${formatNaira(d)}` : d < 0n ? `down ${formatNaira(-d)}` : "no change";
 }
@@ -360,6 +367,7 @@ export async function revenueTrendRead(
         m,
         parts.filter((p) => p.month === m),
         result.hidden,
+        parsed.site !== undefined || parsed.client !== undefined,
       ),
       pay.get(m),
     ),
@@ -396,6 +404,8 @@ type Judged =
 
 /** The deepest margin the role sees: true margin, else contribution, else labour margin. */
 export function judge(row: MarginRow): Judged {
+  // Slice 13.7: no agreed price is not a loss.
+  if (row.figures.revenue.noRate) return { status: "not_judged", why: NO_RATE_YET };
   if (row.figures.revenue.kobo === null) return { status: "not_judged", why: "Revenue not shown" };
   if (row.trueMargin.kobo !== null)
     return { status: "judged", by: "true margin", margin: row.trueMargin };

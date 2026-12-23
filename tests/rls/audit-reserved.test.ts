@@ -51,6 +51,13 @@ const RESERVED = [
   ["billing.hand_payment_reversed", "payments"],
   // Slice 12.8d.
   ["worker_rotation.no_approver_known", "workers"],
+  // Slice 13.7.
+  ["contract.started_without_rates", "contracts"],
+  ["contract.rates_agreed", "contracts"],
+  ["contract.rates_taken_back", "contracts"],
+  ["contract.pay_way_changed", "contracts"],
+  ["billing.days_written_off", "billing_write_offs"],
+  ["billing.days_write_off_undone", "billing_write_offs"],
 ] as const;
 
 let admin: Client;

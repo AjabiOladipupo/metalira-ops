@@ -383,7 +383,8 @@ export function planAddPost(args: {
       `There's already a post called ${name} at ${site.name} on or after that day.`,
     );
   }
-  if (!rateCardInForce(args.rates, input.from)) {
+  // Slice 13.7: a live contract with no rate card at all started without rates; its days wait.
+  if (args.rates.length > 0 && !rateCardInForce(args.rates, input.from)) {
     return refuse("MLPC4", `No rate card is in force on ${formatDate(input.from)}.`);
   }
   if (headcountIsPriced(contract.type)) {

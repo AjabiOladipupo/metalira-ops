@@ -223,7 +223,7 @@ test("ticks come from real rows, and hiding the checklist stays hidden", async (
   // and how many people are not on the worker app yet.
   await expect(
     checklist.getByRole("link", { name: "Start Say who you need and what you charge" }),
-  ).toHaveAttribute("href", `/app/clients/${clientId}/contracts/new`);
+  ).toHaveAttribute("href", "/app/roster/start");
   await expect(checklist.getByTestId("setup-item-app")).toContainText(
     "1 person hasn't been invited to the worker app",
   );

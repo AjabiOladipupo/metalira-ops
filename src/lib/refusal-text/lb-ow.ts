@@ -394,6 +394,72 @@ export const LB_OW: RefusalEntries = {
     "Call them if they still haven't come.",
   ],
   MLNN6: ["That site's name can't go in a message.", "", "Call the worker instead."],
+  MLNR1: [
+    "This contract already has a rate card, so it can't start without rates.",
+    "",
+    "Finish the rate card, then activate the contract.",
+  ],
+  MLNR2: [
+    "This contract can't start without rates as it is.",
+    "",
+    "Choose how the client will pay and add who is needed. A contract charged per job needs its job price first.",
+  ],
+  MLNR3: [
+    "Only a contract that started without rates, and still has none, takes this change.",
+    "",
+    "To change agreed rates, choose Change rates from on the contract.",
+  ],
+  MLNR4: [
+    "Those prices can't be used: a date or the way the price is given is wrong.",
+    "",
+    "Give each price its own date, oldest first, from the first day of work, the way this client pays.",
+  ],
+  MLNR5: [
+    "A post on this contract has no price.",
+    "",
+    'Price every post, or close the post and mark its days "Won\'t be billed".',
+  ],
+  MLNR6: [
+    "Some days come before the first price, so they would have none.",
+    'An owner, a super admin or Finance can mark days "Won\'t be billed".',
+    "Start the price earlier, or mark those days first.",
+  ],
+  MLNR7: [
+    "The days waiting changed since you looked.",
+    "",
+    "Check the new figures, then confirm again.",
+  ],
+  MLNR8: [
+    "An invoice or a draft has used these rates, so they are kept.",
+    "",
+    "If the price was too low, add a line by hand to the draft. If it was too high, post it and credit the difference.",
+  ],
+  MLNR9: [
+    "Those days can't be marked \"Won't be billed\".",
+    "",
+    "Choose days from the first day of work up to today that aren't marked already.",
+  ],
+  MLNRA: [
+    'Days marked "Won\'t be billed" are kept as they were recorded.',
+    "An owner, a super admin or Finance.",
+    "Put the days back instead, with a reason.",
+  ],
+  MLNRB: [
+    'Some of these days were marked "Won\'t be billed".',
+    "",
+    "Refresh Ready to bill and draft again.",
+  ],
+  MLNRC: [
+    "These days can't be put back: they already were, or no agreed price would cover them.",
+    "",
+    "Take back the rates and agree them again with that price, or add a line by hand to a draft invoice.",
+  ],
+  MLNRD: ["Lira can't do this.", "", "Do it on the contract's page."],
+  MLNRE: [
+    "How this client pays can't change here.",
+    "",
+    "It changes only while no rate is agreed and none of the work was invoiced. Put back days marked for one post before choosing a monthly amount.",
+  ],
   MLNP0: [
     "Who is paid outside Metalira is set on their page, not through Lira.",
     "An owner, a super admin or HR changes it.",

@@ -221,6 +221,17 @@ describe("payroll due", () => {
     expect(row({ runStatus: "approved" }).sentence).toContain("ready to release");
   });
 
+  it("lists days with no agreed rate in days, never an amount (slice 13.7)", () => {
+    const fact = { days: 12, clients: 1, ageDays: 34, href: "/app/unbilled#no-rate" };
+    const row = buildToday({ noRates: fact }).rows[0]!;
+    expect(row).toMatchObject({ key: "no_rates", figure: "12", title: "No rate agreed yet" });
+    expect(row.sentence).toBe(
+      "12 days of work for 1 client can't be invoiced until rates are agreed. The oldest is 34 days old, waiting too long.",
+    );
+    expect(row.sentence).not.toContain("₦");
+    expect(buildToday({ noRates: { ...fact, days: 0 } }).rows).toEqual([]);
+  });
+
   it("keeps showing a past-due run that isn't released, and drops it once released", () => {
     const late = (over: Partial<PayrollDueFact>) =>
       fact({ payDate: "2026-12-18", workers: 0, ...over });
@@ -520,6 +531,7 @@ describe("todayPlan", () => {
         "company_bank",
         "leave",
         "manager_invites",
+        "no_rates",
         "overdue",
         "pay_runs",
         "hand_payments",
@@ -542,6 +554,7 @@ describe("todayPlan", () => {
       [
         "bank_changes",
         "company_bank",
+        "no_rates",
         "overdue",
         "pay_runs",
         "hand_payments",
@@ -594,6 +607,7 @@ describe("todayPlan", () => {
     });
     expect([...todayPlan(access, on, standing)].sort()).toEqual([
       "hand_payments",
+      "no_rates",
       "overdue",
       "payments_to_match",
       "unbilled",

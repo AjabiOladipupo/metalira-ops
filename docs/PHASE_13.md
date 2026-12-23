@@ -437,6 +437,62 @@ An owner enters a site, shift times and how many people, and publishes; workers 
 rate agreed yet": never invoiced, and never at ₦0. When rates are agreed the days are priced by the rate in force on each day, and the past
 is never re-priced silently. **Detailed plan before building. Reviews:** money and security.
 
+#### 13.7 decisions
+
+The owner, 23 Dec 2026: "Start 13.7 and 13.8", then "No need to ask me, go with your recommendations". So:
+
+1. **One contract is priced all together.** If the guards' price is agreed and the cleaners' isn't, nothing on that contract is invoiced until both are, or the cleaners' post is closed and its days are
+   marked "Won't be billed".
+2. **How the client pays** is asked at the start: a month, a shift, an hour or a visit, or "I don't know yet", which is treated as a fixed monthly amount until someone changes it. It can change, with the
+   days already worked following it, until a price is agreed.
+3. **"Won't be billed"** is for an owner, a super admin or Finance, with a reason, and can be undone.
+4. **A wrong price** can be taken back until any invoice, a draft included, has used it.
+5. **No billing contact is needed to start.** Posting an invoice already insists on a billing or operations contact.
+
+#### What 13.7 built
+
+Branch `slice/13-7-rota-before-rates`, migration `20270111100000_rota_before_rates.sql`.
+
+**The idea.** A contract may go live with no rate card. Everything else is as for any client site: posts, rota, clock-in, timesheets, and pay from people's own rates. The billing engine already held out a day
+with no price, so nothing about drafting, posting or crediting an invoice changed: `write_invoice_draft_lines`, `post_invoice` and `post_credit_note` are untouched.
+
+**Screens**
+- **Start a client's rota** (`/app/roster/start`, from the rota): client, site, who, times, days, how many people, first day and how the client pays. One save makes the contract, its posts and its shifts and
+  opens the week. The site needs its map circle. A draft contract with nothing on its rate card also has **Start without rates** on its Activate page.
+- **No rate agreed yet:** a section on Ready to bill and on the contract's Rate card tab, in days, never an amount; a row on Home once a calendar month of the work has ended, marked as waiting too long after 30 days.
+- **Agree rates** (`/contracts/[id]/agree`): one or more dated prices for every post. "See what it comes to" prices the days with the billing engine and shows each line, VAT and the total; any change
+  needs a new look. Confirming makes no invoice.
+- **Change how the client pays**, **Take these rates back** and **Days that won't be billed** on the Rate card tab. End contract says how many days still wait.
+- **Money overview, its breakdown, costs' fit and Lira's revenue reads:** a site, client or contract with waiting days reads "No rate agreed yet" for what it billed and what is left over, never ₦0.00 and never
+  losing money. A month with other billed work keeps its sum, marked not final. Days that won't be billed show ₦0.00 billed, with a note.
+
+**Migration**
+- `contracts.started_without_rates`: set once, by `start_contract_without_rates`. `billing_write_offs`: insert-only, undone by a second row.
+- **Three narrow openings in guards**, each needing a transaction-local setting only its own function sets **and** the contract's state read again under lock: `rates_agreeing` (the first rates may start in the past, only while the
+  contract started without any, has none from before and none was ever on an invoice line), `rates_taking_back`, and `pay_way_changing` (the contract's type, its posts' unit, and only the unit, type and billable mark of its waiting
+  approved Work Units). Tests try every other route.
+- `agree_contract_rates` refuses a missing post by name (MLNR5), unsettled days before the first price (MLNR6) and days that changed since they were shown (MLNR7).
+- A day approved while the way of paying changes waits for the change, then takes the new kind.
+- Older functions were compared with the live database and changed by named lines marked "13.7" (`activate_contract`, `add_post`, `billing_waiting_items`, `contracts_before_write`, `invoice_draft_inputs`, `log_audit`, `posts_guard`,
+  `rate_card_lines_guard`, `rate_cards_guard`, `unbilled_inputs`, `work_units_guard`); a test counts the marks. **A later migration that redefines one must keep them.**
+- Refusals MLNR1 to MLNRE. Never through Lira (MLNRD); every registry entry is `agent: false`.
+
+**Review fixes (money and security, 23 Dec 2026: no High, four Medium, eight Low).** Money M1: days put back need their own post's price on each version, and the money screens test the matching line, not the version. M2: a per-visit
+contract takes shift, hour and visit prices. M3: the way a client pays can change while nothing is agreed. L1: the words for a post with no price. L2: a discarded draft keeps its lines, which nothing may delete, so its rates stay; the
+refusal says what to do. L3: the log's total is gone (security M1). L4: null-safe check. Security M1: the audit log holds counts and dates, never an amount. L1: writing days off needs Ready to bill shown. L2: someone who sees neither Ready to
+bill nor Invoices gets days and "Not shown". L3 as money M1. L4: tests with custom roles and a banned company.
+
+**Claude defaults under the owner's delegation, 23 Dec 2026:** (1) starting is today or later, as activating is; (2) a contract charged per job needs its price first; (3) a rebilled cost or project stage invoiced first blocks neither the price nor
+the way of paying; (4) how the client pays can't become monthly while days of one post are written off; (5) the welcome email is not ticked by default when starting without rates; (6) agreeing rates emails nobody.
+
+**Left out:** a new unpriced service on a contract that already has rates (start a second contract); per-job contracts; a first day in the past. `unbilled_inputs` still checks the role but not the Ready to bill area, because Settings, Invoices and
+the contract page read it for roles that hide Ready to bill.
+
+**Tests:** `tests/rls/rota-before-rates.test.ts` (the same days priced first or later match to the kobo, monthly, weekly and fortnightly; every other route into the guards; cost invoiced first; credit and bill again; payroll's inputs unchanged; two people at
+once), `tests/unit/billing/waiting-rates.test.ts`, `tests/unit/revenue/no-rate.test.ts`, `tests/e2e/rota-before-rates.spec.ts`.
+
+**How to check it:** Rota, Start a client's rota, choose "I don't know yet". Put people on the shifts and publish. After approving a day, open Ready to bill, then Agree rates.
+
 ### 13.8 Mark an invoice paid by hand (large)
 
 Owner, super admin or Finance records date, amount and method. The invoice reads "Paid, entered by hand, not yet seen on a statement" and reminders

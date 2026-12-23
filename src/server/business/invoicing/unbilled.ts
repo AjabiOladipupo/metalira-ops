@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { daysBetweenInclusive } from "@/lib/billing/periods";
 import { toKobo } from "@/lib/money";
 import { RATE_UNITS, SERVICE_TYPES } from "@/lib/rate-cards";
 import type { ManagerRole } from "@/lib/roles";
@@ -272,6 +273,8 @@ export async function loadUnbilledInputsAndQueue(
   };
 }
 
+const daysOf = (g: { from: string; to: string }) => daysBetweenInclusive(g.from, g.to);
+
 /**
  * The summary the ops agent reads (Lira groundwork): counts and totals per client, no worker
  * names, no lines, no descriptions. Amounts as whole-kobo text.
@@ -286,7 +289,19 @@ export function summariseQueue(queue: UnbilledQueue) {
     heldOutWorkUnits: queue.heldOutCount,
     pendingDays: queue.pending.days,
     pendingEstimateKobo: queue.pending.estimateKobo.toString(),
-    clients: queue.clients.map((c) => ({
+    // Slice 13.7: work whose price isn't agreed yet: days, never an amount.
+    noRateAgreedYet: queue.clients.flatMap((c) =>
+      c.contracts
+        .filter((k) => !k.ratesAgreed)
+        .map((k) => ({
+          client: c.clientName,
+          sites: k.siteNames,
+          ...(k.type === "fixed_monthly"
+            ? { calendarDaysWaiting: k.rateGaps.reduce((n, g) => n + daysOf(g), 0) }
+            : { approvedDaysWaiting: k.heldOut.reduce((n, g) => n + g.workUnitIds.length, 0) }),
+        })),
+    ),
+    clients: queue.clients.filter((c) => c.invoiceCount > 0 || c.contracts.some((k) => k.ratesAgreed)).map((c) => ({
       client: c.clientName,
       invoices: c.invoiceCount,
       subtotalKobo: c.subtotalKobo.toString(),

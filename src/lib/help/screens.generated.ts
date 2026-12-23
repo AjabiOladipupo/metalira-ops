@@ -138,6 +138,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Clients and contracts"
   },
   {
+    "screen": "/app/clients/[clientId]/contracts/[contractId]/agree",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
+  },
+  {
     "screen": "/app/attendance",
     "slug": "clock-in",
     "title": "How clock-in works"
@@ -304,6 +309,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
   },
   {
     "screen": "/app/roster/copy",
+    "slug": "publish-a-roster",
+    "title": "Publish a rota"
+  },
+  {
+    "screen": "/app/roster/start",
     "slug": "publish-a-roster",
     "title": "Publish a rota"
   },

@@ -1,3 +1,4 @@
+import { RATE_WAIT_LIMIT_DAYS } from "@/lib/billing/waiting-rates";
 import { plainSay, type Say } from "@/lib/words";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -27,6 +28,7 @@ export type TodayKey =
   | "hand_payments"
   | "overdue"
   | "unbilled"
+  | "no_rates"
   | "worker_invites"
   | "manager_invites"
   | "tasks";
@@ -62,6 +64,8 @@ export interface TodayFacts {
   handPayments?: number | null;
   overdue?: { kobo: bigint; count: number; oldest: string | null } | null;
   unbilled?: { invoices: number } | null;
+  /** Slice 13.7: worked days whose price isn't agreed, once a month of them has ended. */
+  noRates?: { days: number; clients: number; ageDays: number; href: string } | null;
   workerInvites?: number | null;
   managerInvites?: number | null;
   overdueTasks?: number | null;
@@ -250,6 +254,7 @@ const TITLES: Record<TodayKey, string> = {
   hand_payments: "Payments entered by hand",
   overdue: "Overdue invoices",
   unbilled: "Ready to bill",
+  no_rates: "No rate agreed yet",
   worker_invites: "Worker app invites",
   manager_invites: "Manager invites",
   tasks: "My tasks",
@@ -362,6 +367,18 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
       figure: n(u.invoices),
       sentence: `${plural(u.invoices, "invoice")} ready to make from approved work.`,
       action: { label: "Bill the work", href: "/app/unbilled" },
+    }),
+  );
+  add(
+    "no_rates",
+    facts.noRates,
+    (r) => r.days > 0,
+    (r) => ({
+      figure: n(r.days),
+      sentence: `${plural(r.days, "day")} of work for ${plural(r.clients, "client")} can't be invoiced until rates are agreed. The oldest is ${plural(r.ageDays, "day")} old${
+        r.ageDays > RATE_WAIT_LIMIT_DAYS ? ", waiting too long" : ""
+      }.`,
+      action: { label: "Agree the rates", href: r.href },
     }),
   );
   add("worker_invites", facts.workerInvites, count, (c) => ({

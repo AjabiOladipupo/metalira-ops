@@ -38,6 +38,7 @@ import { within } from "@/server/brief/within";
 import { loadLeaveRequests } from "@/server/people/leave-data";
 import { PAYROLL_APPROVERS, canPreparePayroll } from "@/server/payroll/runs";
 import { BANK_CHANGE_APPROVERS } from "@/server/people/bank-changes";
+import { loadWaitingForRates } from "@/server/business/rates-waiting";
 import { loadMyTasks } from "@/server/projects/tasks";
 import { payrollNotReadyOnce, unbilledOnce } from "@/server/setup/shared-reads";
 import { readAllPages } from "@/server/supabase/read-all";
@@ -98,6 +99,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   hand_payments: "/app/collections",
   overdue: "/app/collections/ageing",
   unbilled: "/app/unbilled",
+  no_rates: "/app/unbilled",
   worker_invites: "/app/people/invites",
   manager_invites: "/app/settings/team",
   tasks: "/app/my-tasks",
@@ -470,6 +472,25 @@ async function unbilledFact(
   return { invoices: queue.invoiceCount };
 }
 
+/** Slice 13.7: worked days with no agreed price, once a calendar month of them has ended. */
+async function noRatesFact(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+): Promise<TodayFacts["noRates"]> {
+  const month = `${today.slice(0, 7)}-01`;
+  const late = (await loadWaitingForRates(supabase, organisationId)).filter(
+    (w) => w.oldest !== null && w.oldest < month,
+  );
+  const [first] = late;
+  return {
+    days: late.reduce((sum, w) => sum + w.days, 0),
+    clients: new Set(late.map((w) => w.clientId)).size,
+    ageDays: first?.ageDays ?? 0,
+    href: "/app/unbilled#no-rate",
+  };
+}
+
 /** Slice 14.6. The database leaves out any report that is about this person. */
 async function chatReportsFact(supabase: Client, organisationId: string): Promise<number> {
   const { data, error } = await supabase.rpc("chat_reports_waiting", {
@@ -570,6 +591,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     handPayments,
     overdue,
     unbilled,
+    noRates,
     workerInvites,
     managerInvites,
     overdueTasks,
@@ -596,6 +618,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("hand_payments", () => handPaymentsFact(supabase, org)),
     read("overdue", () => overdueFact(supabase, org, today)),
     read("unbilled", () => unbilledFact(supabase, org, userId, today)),
+    read("no_rates", () => noRatesFact(supabase, org, today)),
     read("worker_invites", () => workerInvitesFact(supabase, org, now)),
     read("manager_invites", () => managerInvitesFact(supabase, org, now)),
     read("tasks", () => tasksFact(supabase, org, today)),
@@ -615,6 +638,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       handPayments,
       overdue,
       unbilled,
+      noRates,
       workerInvites,
       managerInvites,
       overdueTasks,
