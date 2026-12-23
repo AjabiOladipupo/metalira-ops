@@ -656,8 +656,8 @@ owner's words for both.
   evening. The job asks who is due now and hasn't been told today.
 - **Never twice.** The claim and the note that they were told are one statement. A send that was asked and never answered, or a gateway's that gave
   up, counts as sent; one that never reached the push service (no address, refused, not connected in time) didn't. Only someone nothing
-  reached is asked for again, at the next run. The exception is Urgent: with no answer it is sent once more at the end of the run,
-  under the same tag, so at worst the phone rings twice.
+  reached is asked for again, at the next run. The exception is Urgent: what got no answer, never got there or was skipped is
+  tried once more at the end of the run if there is time, under the same tag, so at worst the phone rings twice. Each run has its own connections.
 - **Fair, and it stops.** First the companies where the fewest have been told today, one person from each in turn, 100 at a time, for 48 seconds
   at most; no send begins in the last second. A push service that doesn't answer or connect 10 times in a run isn't asked again in that run, so it can't
   take the others' time. A device whose key nothing can be encrypted for is refused when it is saved, and deleted if one is found.

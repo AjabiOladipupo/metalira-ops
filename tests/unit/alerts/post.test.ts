@@ -1,13 +1,15 @@
 import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { postOnce } from "@/server/alerts/post";
+import { postOnce, pushAgent } from "@/server/alerts/post";
 
 /** Slice ML.2: how sure an answer is, against servers on this machine. */
 
+const agent = pushAgent();
 const open: { close: () => unknown }[] = [];
+afterAll(() => agent.destroy());
 afterEach(() => {
   for (const server of open.splice(0)) server.close();
 });
@@ -17,7 +19,7 @@ async function listen(server: net.Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/x`;
 }
 const ask = (url: string, timeoutMs = 300) =>
-  postOnce(url, { headers: { ttl: "1800" }, body: Buffer.from("sealed"), timeoutMs });
+  postOnce(url, { headers: { ttl: "1800" }, body: Buffer.from("sealed"), timeoutMs, agent });
 
 describe("asking a push service", () => {
   it("sends the whole message once and gives its status; a redirect isn't followed", async () => {
