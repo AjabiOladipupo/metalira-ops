@@ -46,6 +46,9 @@ Status is a word plus a small dot, never colour alone and never red or green (a 
 
 KPI tile (label, value, delta in words), data table (money right-aligned, sticky header, row select uses signal), page header (title, one line of context, primary action on the right), empty state (one sentence plus one action), status chip, mobile bottom nav for the worker PWA (Home, Clock, Leave, Payslips, Me), big clock-in button (full width, 56px tall).
 
+- **`MoreFields`** (slice 13.6): fields most people leave alone, closed under "More: …" that says what they are set to. Pass `open` when one is filled in or refused, and `attempt` (the action's answer) so a second refusal opens it again. The fields must stay in the form.
+- **Checklists on Home**: `<details name="home-checklist">`, so one is open at a time; a closed one shows its name and progress.
+
 ## Dashboards
 
 The owner's format (22 Dec 2026, mock-ups in `docs/design/dashboards/`), first built for the Money overview (slice 13.4). Parts in `src/components/dashboard/`, arithmetic in `src/lib/charts.ts`; no chart library.

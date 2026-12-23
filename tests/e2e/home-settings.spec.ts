@@ -4,9 +4,12 @@
  * with its next part and keeps its rarer fields under "More", Settings > Company as four pages, and
  * the offer to turn Lira on.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { expect, test, type Page } from "@playwright/test";
 
-import { fixtureBytes, recordImport } from "../rls/helpers/statements";
+import { seedPostedGoldenInvoices } from "../rls/helpers/payments";
 import { adminClient, pgClient } from "../rls/helpers/supabase";
 import { seedGoldenUnbilled } from "../rls/helpers/unbilled";
 import {
@@ -150,25 +153,27 @@ test("payments to match show on Home for those who match them, and New invoice f
   await addMembership(owner.orgId, finance.userId, "finance");
   await addMembership(owner.orgId, ops.userId, "ops_manager");
   await addMembership(owner.orgId, manager.userId, "admin");
-  await seedGoldenUnbilled(owner.orgId, {
+  const seed = await seedGoldenUnbilled(owner.orgId, {
     withJobs: true,
     forPosting: { ownerId: owner.userId },
   });
+  await seedPostedGoldenInvoices(owner.orgId, seed, owner.userId);
+
+  // Finance imports the October statement: one credit pays its invoice exactly, the rest wait.
+  await signIn(page, finance);
+  await page.goto("/app/collections/statements");
+  const upload = page.getByRole("form", { name: "Import bank statement" });
+  const name = "generic-october-2026.csv";
+  await upload.getByLabel("Statement file").setInputFiles({
+    name,
+    mimeType: "text/csv",
+    buffer: readFileSync(path.join(process.cwd(), "fixtures", "statements", name)),
+  });
+  await upload.getByRole("button", { name: "Upload and read" }).click();
+  await page.getByRole("button", { name: "Check the lines" }).click(NAV);
+  await page.getByRole("button", { name: "Import 8 lines" }).click(NAV);
+  await expect(page.getByTestId("payments-matched")).toContainText("2 credits waiting", NAV);
   const admin = adminClient();
-  const account = await admin
-    .from("organisation_bank_accounts")
-    .select("id")
-    .eq("organisation_id", owner.orgId)
-    .single();
-  const made = await recordImport(
-    admin as never,
-    owner.orgId,
-    account.data!.id,
-    owner.userId,
-    fixtureBytes("generic-october-2026.csv"),
-    { last4: "4410" },
-  );
-  expect(made.error).toBeNull();
   const credits = await admin
     .from("bank_statement_lines")
     .select("id, amount_kobo::text")
@@ -176,12 +181,11 @@ test("payments to match show on Home for those who match them, and New invoice f
     .eq("direction", "credit")
     .eq("status", "new");
   const count = credits.data!.length;
-  expect(count).toBeGreaterThan(1);
+  expect(count).toBe(5);
   const naira = Math.round(
     credits.data!.reduce((sum, l) => sum + Number(l.amount_kobo), 0) / 100,
   ).toLocaleString("en-NG");
 
-  await signIn(page, finance);
   await page.goto("/app");
   const row = seen(page, "today-payments_to_match");
   await expect(row).toContainText(
@@ -191,7 +195,7 @@ test("payments to match show on Home for those who match them, and New invoice f
   await expectNoHorizontalScroll(page);
   // The button opens the tab that holds them, and Money in counts the same ones.
   await row.getByRole("link", { name: "Match payments" }).click();
-  await expect(page).toHaveURL(/\/app\/collections\?tab=(suggested|unmatched)$/, NAV);
+  await expect(page).toHaveURL(/\/app\/collections\?tab=suggested$/, NAV);
   const tab = async (id: string) =>
     Number((await seen(page, id).textContent())!.replace(/^.* · /, ""));
   await expect(seen(page, "tab-suggested")).toBeVisible(NAV);

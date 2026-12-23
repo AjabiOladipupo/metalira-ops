@@ -219,7 +219,9 @@ export function SubscriptionInvoiceDocument({
           </View>
         ) : doc.credited ? null : (
           <View style={s.box}>
-            <Text>Pay by card or bank transfer on Settings &gt; Subscription in Metalira Ops.</Text>
+            <Text>
+              Pay by card or bank transfer on Settings &gt; Your Metalira plan in Metalira Ops.
+            </Text>
           </View>
         )}
         {doc.providerEnv === "sandbox" ? (

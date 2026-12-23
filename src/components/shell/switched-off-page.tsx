@@ -34,7 +34,7 @@ export function SwitchedOffPage({
       <EmptyState
         message={
           canManage
-            ? `Turn ${name} on under Settings, Company, Modules.`
+            ? `Turn ${name} on under Settings, App and features, Modules.`
             : `Ask an owner or an admin to turn ${name} on.`
         }
         action={

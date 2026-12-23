@@ -156,7 +156,7 @@ describe("the words of a refusal", () => {
     const support = areaHiddenMessage("invoices", withOff("owner", { billing: "support" }));
     const role = areaHiddenMessage("invoices", accessFromRole("finance"));
     expect(company).toBe(
-      "Clients and billing is switched off for your company. An owner or an admin can switch it on in Settings, Company.",
+      "Clients and billing is switched off for your company. An owner or an admin can switch it on in Settings, App and features.",
     );
     expect(support).toContain("by Metalira support");
     expect(role).toContain("hidden for your role");

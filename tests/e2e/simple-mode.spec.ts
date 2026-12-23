@@ -61,7 +61,7 @@ test("an owner keeps the menu simple, then shows everything again", async ({ pag
   await page.goto("/app/invoices");
   await expect(page.getByTestId("billing-tabs")).toHaveCount(0);
 
-  // Settings, Company: the switch, Show everything chosen. Keep it simple.
+  // Settings, App and features: the switch, Show everything chosen. Keep it simple.
   await page.goto("/app/settings/app");
   await expect(page.getByTestId("app-mode-full")).toHaveAttribute("aria-checked", "true", NAV);
   await expect(page.getByTestId("app-mode-simple")).toHaveAttribute("aria-checked", "false");

@@ -119,7 +119,7 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
       body = (
         <EmailText>
           {what} is due on {props.dueDate}. An owner, super admin or Finance can pay it by card or
-          transfer on Settings &gt; Subscription.
+          transfer on Settings &gt; Your Metalira plan.
         </EmailText>
       );
       break;
@@ -188,7 +188,7 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
           </EmailText>
           <EmailText muted>
             No refund for part of a period. To keep the plan, an owner can undo the cancel on
-            Settings &gt; Subscription before then.
+            Settings &gt; Your Metalira plan before then.
           </EmailText>
         </>
       );

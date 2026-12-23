@@ -1,4 +1,7 @@
 /** Slice 13.6: Settings > Company as four pages. Who opens them, and where old links go. */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { accessFromRole } from "@/lib/access";
@@ -69,6 +72,27 @@ describe("the four pages", () => {
     for (const card of cards.filter((c) => COMPANY_SETTINGS.some((p) => p.href === c.href))) {
       expect(card.body, card.title).not.toMatch(/invoice|client/i);
     }
+  });
+});
+
+describe("what the app says about Settings", () => {
+  /** The lawyer's drafts and what is made from them change with the lawyer's own text. */
+  const LEGAL = /[\\/]legal[\\/]/;
+  const files = (dir: string): string[] =>
+    readdirSync(join(__dirname, "../..", dir), { withFileTypes: true, recursive: true })
+      .filter((f) => f.isFile() && /\.(tsx?|md)$/.test(f.name))
+      .map((f) => join(f.parentPath, f.name))
+      .filter((f) => !LEGAL.test(f));
+
+  it("sends nobody to a name that is gone", () => {
+    const gone =
+      /Settings(?:,| >| &gt;) (?:Company(?! details| bank account)|Subscription|Billing\b)/;
+    const found = [...files("src"), ...files("content/help")].flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line, i) => (gone.test(line) ? [`${file}:${i + 1}`] : [])),
+    );
+    expect(found).toEqual([]);
   });
 });
 

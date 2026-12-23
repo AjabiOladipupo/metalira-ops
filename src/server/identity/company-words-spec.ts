@@ -18,7 +18,7 @@ import { MutationError, type MutationSpec } from "./mutate";
 /**
  * Slice 12.5: what the company calls its premises and its people (docs/PHASE_12.md "12.5";
  * migration 20261231100000_place_words.sql). An owner, a super admin or an admin picks from fixed
- * lists in Settings, Company; null is the app's own words, and
+ * lists in Settings, App and features; null is the app's own words, and
  * a word left out stays as it is (only what the person changed is saved). Audited as company.words_changed. It
  * changes how screens read and never a rule, a check or a permission. Never through Lira (MLWO0).
  */

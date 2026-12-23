@@ -209,7 +209,7 @@ export interface PlanBasis {
 
 /** Slice PJ.S: the plain refusal for an Advanced item on a Simple company's card. */
 export const SIMPLE_PLAN_REFUSAL =
-  "Your company uses Simple project tools, so Lira adds only stages and tasks. Targets, risks and the work statement are part of Advanced project tools, which an owner or a super admin can turn on in Settings, Company.";
+  "Your company uses Simple project tools, so Lira adds only stages and tasks. Targets, risks and the work statement are part of Advanced project tools, which an owner or a super admin can turn on in Settings, App and features.";
 
 type ReadCtx = Pick<MutationContext, "supabase" | "organisationId">;
 

@@ -317,6 +317,62 @@ One checklist open at a time, others one line each; a "payments to match" row on
 today. A draft contract leads with its next unfinished part; expert fields under "More". Company settings split into Company details, App and
 features, Attendance, Lira; "Invoice settings" and "Your Metalira plan". Home offers to turn on Lira (off until the owner says yes).
 
+**What 13.6 built** (23 Dec 2026, branch `slice/13-6-home-settings`, on top of 12.8). No migration, no permission, check or default changed.
+
+- **Home, one checklist at a time.** "Set up your company", "Get ready to bill" and "Get ready for payroll" are one group: the first one Home has is
+  open, the others are a line each with "2 of 5 done". Opening one closes the others (native `<details>`, so it works without script).
+- **Home, "Payments to match"** in "Needs you today", the bell and the morning brief: "₦417,780 · 3 payments into your bank account to match to
+  invoices." It counts and adds up the credits Money in lists under Suggested and Not matched, and its button opens the tab that holds them. Only for the
+  owner, super admins and Finance with Money in shown, the people Money in lists those lines to. The morning email leaves it out and says Home has it.
+- **Invoices, one "New invoice" button** (`src/lib/billing/new-invoice.ts`). Each way says when to use it:
+
+  | Way | Shown when |
+  | --- | --- |
+  | From approved work | They draft invoices and open Ready to bill |
+  | Deposit invoice | A services company |
+  | Final invoice, less a deposit | A services company that has posted a deposit; it opens Ready to bill, and the deposit comes off on the draft |
+  | A finished job | There is a live per-job contract. One: straight to the job form. Several: Clients |
+  | A finished project stage | They run projects and there is a client's project |
+  | A cost to pass on | They log costs, and the menu has Costs (not in Simple) |
+
+  An admin reads invoices and drafts none, so has no such button; the way to Ready to bill stays for them.
+- **Contracts.** A draft leads with what is left, one button to the form that does it, "5 of 8 ready to activate" and "See the whole list" (the activate
+  page). The order is Home's own from 13.1, now one function (`nextActivationCheck`). It stays off a tab that has its own part to finish. "Activate contract"
+  is that button once nothing is left.
+- **"More"** (`src/components/more-fields.tsx`), closed: on the contract form the reference, payment terms and service level; on a rate line the overtime
+  multiplier, service type and WHT, with their values on the closed line ("More: Services, WHT 2%"); on a draft contract's page VAT treatment, withholding tax,
+  rebilled costs and service level. It opens when one of them is filled in or refused, every time it is refused. The fields stay in the form: sent and
+  checked as before.
+- **Settings.** The Company page is four, joined by tabs, for the same people as before (owner, super admin, admin, with Settings shown):
+
+  | Page | Address | Holds |
+  | --- | --- | --- |
+  | Company details | `/app/settings/company` | Company code, business details, head office, invoices and payments, data protection, plan, data and export |
+  | App and features | `/app/settings/app` | Modules, words, how much of the app to show, project tools, team chat, morning brief |
+  | Attendance | `/app/settings/attendance-rules` | The late and no-show minutes, only while Shifts is on, and a link to Who clocks in |
+  | Lira | `/app/settings/lira` | Lira for managers, Lira for workers |
+
+  "Billing" is "Invoice settings" and "Subscription" is "Your Metalira plan", at their old addresses. An old link with an anchor
+  (`/app/settings/company#modules`) goes on to the same part on its new page (`src/lib/company-settings.ts`). Links, refusals, help, emails and Lira's answers
+  and links use the new names; a test refuses the old ones.
+- **Home offers Lira** to an owner whose company has it off: what it is, the same three points as beside the switch (what it reads, what it never sees, the
+  lawyer's own line on where questions go) and "Open the Lira setting". It switches nothing on. Not shown while no model is connected, or while Metalira
+  support locked or paused Lira.
+
+Choices made under the owner's delegation (23 Dec 2026):
+
+1. "Not now" on the Lira card is remembered in that browser only, as an announcement is; keeping it across devices needs a small migration.
+2. The late minutes have their own address because `/app/settings/attendance` is "Who clocks in" (12.9), which HR and operations managers open too.
+3. Lira's read of the late minutes is offered to the same companies as before; its link shows only while Shifts is on.
+4. Payment terms count as a rarer field (a contract follows the client's); the VAT tick stays in view, because it changes every invoice.
+5. The headcount form is unchanged: every field on it decides the rota or the price.
+6. "Plan" on Company details now says it is for setting up, and that paying is on Your Metalira plan.
+7. The database's own sentences still say "Settings > Subscription" in a few places; the app shows its own wording for each of those refusals.
+
+How to check on the preview (390px and 1440px): a new company that sends invoices and runs payroll, with a client and a person added, shows the three
+checklists; open each. Import a bank statement and look at Home as Finance, then as an operations manager. Open New invoice as Finance. Open a draft contract, then
+Add contract: type 400 as the coverage target, close More and save. Open `/app/settings/company#lira`. As an owner with Lira off, look at the end of Home.
+
 ### 13.7 Rota before rates are agreed (large)
 
 An owner enters a site, shift times and how many people, and publishes; workers clock in and are paid. For billing those days wait as "No

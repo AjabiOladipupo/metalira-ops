@@ -4832,7 +4832,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("identity/app-mode-actions", "setAppModeAction"),
     agent: false,
-    agentNote: "Simple or Full is changed in Settings, Company by an owner or a super admin.",
+    agentNote:
+      "Simple or Full is changed in Settings, App and features by an owner or a super admin.",
   },
   // Slice 12.5: what the company calls its premises and its people, from fixed lists.
   {
@@ -4845,7 +4846,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("identity/company-words-actions", "setCompanyWordsAction"),
     agent: false,
-    agentNote: "The company's words are changed in Settings, Company by an owner or an admin.",
+    agentNote:
+      "The company's words are changed in Settings, App and features by an owner or an admin.",
   },
   {
     name: "projects.mark_stage_done",

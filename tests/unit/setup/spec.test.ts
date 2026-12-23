@@ -151,7 +151,7 @@ describe("the first-day answers", () => {
       }).catch((e: unknown) => e)) as MutationError;
       expect(error.code, code).toBe("invalid");
       expect(error.message).toContain(says);
-      expect(error.message).toContain("Settings, Company, under Modules");
+      expect(error.message).toContain("Settings, App and features, under Modules");
       expect(error.fieldErrors.clients).toBeTruthy();
     }
   });
