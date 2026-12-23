@@ -16,6 +16,12 @@ const REASONS = REPORT_REASONS.map((value) => ({ value, label: REPORT_REASON_LAB
 const NOBODY =
   "Nobody in your company can look at this report yet. It is kept, and someone can look once there is another owner or HR person. If you need help now, talk to someone you trust outside the company.";
 
+const Nobody = () => (
+  <p className="m-0 rounded-lg bg-surface p-3 text-sm" data-testid="chat-report-nobody">
+    {NOBODY}
+  </p>
+);
+
 interface Words {
   reason: string;
   note: string;
@@ -151,11 +157,7 @@ export function ReportMessage({
           Owners and HR see this message and its file, what it said before any change, and your
           name. <bdi>{message.senderName}</bdi> isn&apos;t told.
         </p>
-        {someone === false ? (
-          <p className="m-0 rounded-lg bg-surface p-3 text-sm" data-testid="chat-report-nobody">
-            {NOBODY}
-          </p>
-        ) : null}
+        {someone === false ? <Nobody /> : null}
       </ReportForm>
     </div>
   );
@@ -182,7 +184,8 @@ export function ReportLeft({ base, me, onBack }: { base: string; me: ChatMe; onB
   const people = (groups ?? []).flatMap((group) =>
     group.writers.map((writer) => ({
       value: `${group.id} ${writer.userId}`,
-      label: `${writer.name}, in ${group.title}`,
+      label: `${writer.name}, ${group.title === null ? "one to one" : `in ${group.title}`}`,
+      someone: writer.someone,
     })),
   );
   return (
@@ -198,7 +201,7 @@ export function ReportLeft({ base, me, onBack }: { base: string; me: ChatMe; onB
         ) : groups === null ? (
           <PanelNote>Reading…</PanelNote>
         ) : people.length === 0 ? (
-          <PanelNote>Nobody wrote in a group you left in the last 7 days.</PanelNote>
+          <PanelNote>Nobody wrote in the groups you left in the last 7 days.</PanelNote>
         ) : (
           <ReportForm
             aroundLabel="Also send what other people wrote there. Without this, owners and HR see only that another person wrote."
@@ -219,19 +222,45 @@ export function ReportLeft({ base, me, onBack }: { base: string; me: ChatMe; onB
           >
             <p className="m-0 text-sm">
               Owners and HR see what this person wrote among the last 20 messages you could read
-              there, and your name. The person isn&apos;t told.
+              there each time, with their files, and your name. The person isn&apos;t told.
             </p>
             <SelectField
               label="Who is it about?"
               name="about"
               value={chosen}
               placeholder="Choose a person"
-              options={people}
+              options={people.map(({ value, label }) => ({ value, label }))}
               onChange={(event) => setChosen(event.target.value)}
             />
+            {people.find((p) => p.value === chosen)?.someone === false ? <Nobody /> : null}
           </ReportForm>
         )}
       </div>
     </>
+  );
+}
+
+/** On the page that says chat is off: what happened before can still be reported, for 7 days (slice 14.6). */
+export function ReportAfterOff({ base, me }: { base: string; me: ChatMe }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <Button
+        variant="outline"
+        className="h-11 w-fit"
+        onClick={() => setOpen(true)}
+        data-testid="chat-report-after-off"
+      >
+        Report someone who wrote to you
+      </Button>
+    );
+  }
+  return (
+    <div
+      className="flex max-w-xl flex-col rounded-xl border border-line"
+      data-testid="chat-report-left"
+    >
+      <ReportLeft base={base} me={me} onBack={() => setOpen(false)} />
+    </div>
   );
 }

@@ -46,7 +46,6 @@ const reportSchema = z
     created_at: z.string(),
     closed_at: z.string().nullable(),
     can_close: z.boolean(),
-    can_remove: z.boolean(),
     messages: z.array(
       z.object({
         seq: z.number(),
@@ -56,6 +55,8 @@ const reportSchema = z
         versions: z.array(z.object({ body: z.string(), at: z.string() })),
         removed_at: z.string().nullable(),
         reported: z.boolean(),
+        id: z.string(),
+        can_remove: z.boolean(),
         file: z.unknown(),
         file_gone: z.boolean(),
       }),
@@ -79,8 +80,9 @@ const reportSchema = z
     createdAt: r.created_at,
     closedAt: r.closed_at,
     canClose: r.can_close,
-    canRemove: r.can_remove,
     messages: r.messages.map((m) => ({
+      id: m.id,
+      canRemove: m.can_remove,
       seq: m.seq,
       senderName: m.sender_name,
       sentAt: m.sent_at,

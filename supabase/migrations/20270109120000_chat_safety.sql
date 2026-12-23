@@ -41,7 +41,9 @@ create table private.chat_reports (
   ),
   note text constraint chat_reports_note check (char_length(note) between 1 and 1000),
   created_at timestamptz not null default clock_timestamp(),
+  -- When someone was emailed about it; by the daily one for those nobody was told of, or its own.
   notified_at timestamptz,
+  caught_up boolean not null default false,
   closed_at timestamptz,
   closed_by uuid,
   constraint chat_reports_closed check ((closed_at is null) = (closed_by is null)),
@@ -97,8 +99,18 @@ create table private.chat_report_events (
     references private.chat_reports (organisation_id, id)
 );
 create index chat_report_copies_file_idx on private.chat_report_copies (file_id) where file_id is not null;
-create index chat_report_copies_message_idx on private.chat_report_copies (message_id) where reported;
 create index chat_report_events_report_idx on private.chat_report_events (report_id, id);
+
+-- Which rows of the company's activity log are about a report on whom, so that person doesn't read them
+-- there: a "report opened" that matches none they can see would tell them it is about them.
+create table private.chat_report_log (
+  audit_id uuid primary key,
+  organisation_id uuid not null references public.organisations (id),
+  about_user_id uuid not null
+);
+create index chat_report_log_company_idx on private.chat_report_log (organisation_id, about_user_id);
+comment on table private.chat_report_log is
+  'Slice 14.6: activity log rows hidden from one person each (audit_log_select). Kept as long as the log.';
 
 create table private.chat_blocks (
   organisation_id uuid not null references public.organisations (id),
@@ -122,10 +134,11 @@ comment on table private.chat_notice_readings is
   'Slice 14.6: when someone read the team chat notice, and which version. A record of reading, not consent.';
 
 revoke all on table private.chat_reports, private.chat_report_copies, private.chat_report_events,
-  private.chat_blocks, private.chat_notice_readings from public, anon, authenticated, service_role;
+  private.chat_report_log, private.chat_blocks, private.chat_notice_readings from public, anon, authenticated, service_role;
 alter table private.chat_reports enable row level security;
 alter table private.chat_report_copies enable row level security;
 alter table private.chat_report_events enable row level security;
+alter table private.chat_report_log enable row level security;
 alter table private.chat_blocks enable row level security;
 alter table private.chat_notice_readings enable row level security;
 
@@ -149,9 +162,9 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE'
-    and (to_jsonb(new) - array['notified_at', 'closed_at', 'closed_by'])
-      = (to_jsonb(old) - array['notified_at', 'closed_at', 'closed_by'])
-    and (old.notified_at is null or new.notified_at is not distinct from old.notified_at)
+    and (to_jsonb(new) - array['notified_at', 'caught_up', 'closed_at', 'closed_by'])
+      = (to_jsonb(old) - array['notified_at', 'caught_up', 'closed_at', 'closed_by'])
+    and (old.notified_at is null or (new.notified_at, new.caught_up) is not distinct from (old.notified_at, old.caught_up))
     and (old.closed_at is null
       or (new.closed_at is not distinct from old.closed_at and new.closed_by is not distinct from old.closed_by)) then
     return new;
@@ -201,8 +214,8 @@ begin
     execute format('alter table private.%1$I enable always trigger %1$s_guard_update', v_table);
     execute format('alter table private.%1$I enable always trigger %1$s_guard_delete', v_table);
   end loop;
-  foreach v_table in array array['chat_reports', 'chat_report_copies', 'chat_report_events', 'chat_blocks',
-    'chat_notice_readings'] loop
+  foreach v_table in array array['chat_reports', 'chat_report_copies', 'chat_report_events',
+    'chat_report_log', 'chat_blocks', 'chat_notice_readings'] loop
     execute format(
       'create trigger %1$s_no_truncate before truncate on private.%1$I
          for each statement execute function private.append_only_no_truncate()', v_table);
@@ -215,7 +228,27 @@ $$;
 -- 2. Who handles a report
 -- ---------------------------------------------------------------------------------------------
 
--- One person, whatever login they use: the same login, or two that hold or held one employee record.
+-- The addresses that are certainly someone's: their login's, confirmed, and their employee record's.
+-- Plain ASCII only, as private.manager_clock_candidate, so no look-alike letters match.
+create function private.chat_person_emails(p_uid uuid)
+returns setof text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select lower(btrim(x.email)) from (
+    select u.email::text from auth.users u where u.id = p_uid and u.email_confirmed_at is not null
+    union all
+    select w.email from public.workers w where w.id in (select private.identity_worker_ids_for(p_uid))
+  ) x where btrim(x.email) ~ '^[!-~]+$'
+$$;
+
+revoke all on function private.chat_person_emails(uuid) from public, anon, authenticated;
+
+-- One person, whatever login they use: the same login; two that hold or held one employee record; or an
+-- address they share, as a phone login whose record has the address of a manager login by invite. Two
+-- logins with nothing in common aren't matched.
 create function private.chat_same_person(p_a uuid, p_b uuid)
 returns boolean
 language sql
@@ -226,6 +259,9 @@ as $$
   select p_a = p_b or exists (
     select 1 from private.identity_worker_ids_for(p_a) a
     where a in (select private.identity_worker_ids_for(p_b))
+  ) or exists (
+    select 1 from private.chat_person_emails(p_a) a
+    where a in (select private.chat_person_emails(p_b))
   )
 $$;
 
@@ -242,6 +278,8 @@ as $$
   select m.user_id from public.memberships m
   where m.organisation_id = p_organisation_id
     and m.packs && array['owner', 'super_admin', 'hr']::public.membership_role[]
+    -- As chat_report_reader: a role that hides People doesn't see them.
+    and not private.member_area_hidden(p_organisation_id, m.user_id, 'people')
     and not private.chat_same_person(m.user_id, p_about)
 $$;
 
@@ -319,7 +357,90 @@ $$;
 -- 3. Reporting
 -- ---------------------------------------------------------------------------------------------
 
+-- When this person lost team chat because an owner switched it off, or to managers only, in the last 7 days.
+-- Null for anyone else: those who have chat, and those who no longer work here.
+create function private.chat_lost_at(p_organisation_id uuid, p_uid uuid)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select max(a.at)
+  from public.memberships m
+  join public.organisations o on o.id = m.organisation_id
+  left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
+  join public.audit_log a on a.organisation_id = m.organisation_id and a.action = 'company.chat_changed'
+    and a.at > clock_timestamp() - interval '7 days'
+    and case when m.role = 'worker'
+      then a.before ->> 'chat_mode' = 'everyone' and a.after ->> 'chat_mode' <> 'everyone'
+      else a.before ->> 'chat_mode' <> 'off' and a.after ->> 'chat_mode' = 'off' end
+  where m.organisation_id = p_organisation_id and m.user_id = p_uid
+    and private.chat_company_state(p_organisation_id) in ('off', 'on', 'read_only')
+    and case when m.role = 'worker'
+      then o.chat_mode <> 'everyone' and w.status = 'active'
+        and w.start_date <= (select private.org_today(p_organisation_id))
+        and (w.end_date is null or w.end_date >= (select private.org_today(p_organisation_id)))
+      else o.chat_mode = 'off' and m.packs && private.manager_packs() end
+$$;
+
+revoke all on function private.chat_lost_at(uuid, uuid) from public, anon, authenticated;
+
+-- The caller, when they may report: someone with team chat, or who lost it to the switch lately.
+create function private.chat_report_caller(p_organisation_id uuid)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is not null and not private.from_lira_card()
+    and coalesce(current_setting('metalira.audit_channel', true), '') <> 'lira'
+    and private.chat_lost_at(p_organisation_id, v_uid) is not null then
+    return v_uid;
+  end if;
+  return private.chat_caller(p_organisation_id, false);
+end;
+$$;
+
+revoke all on function private.chat_report_caller(uuid) from public, anon, authenticated;
+
+-- What someone may report from: the chats they are in, and each stay that ended in the last 7 days, whether
+-- or not they are in that chat again. Taking someone out, or adding them back, hides nothing. Where chat
+-- was switched off, the chats they were in until then. A group the app made that they no longer belong
+-- in, and whose stay hasn't ended yet, is in neither.
+create function private.chat_report_stays(p_organisation_id uuid, p_uid uuid)
+returns table (conversation_id uuid, from_seq bigint, until_at timestamptz, past boolean)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lost timestamptz := private.chat_lost_at(p_organisation_id, p_uid);
+begin
+  return query
+    select s.conversation_id, s.from_seq, s.left_at, true from public.chat_members s
+    where s.organisation_id = p_organisation_id and s.user_id = p_uid
+      and s.left_at > clock_timestamp() - interval '7 days';
+  if v_lost is null then
+    return query select s.conversation_id, s.from_seq, 'infinity'::timestamptz, false
+      from private.chat_stays_now(p_organisation_id, p_uid) s;
+  else
+    return query select s.conversation_id, s.from_seq, v_lost, true from public.chat_members s
+      where s.organisation_id = p_organisation_id and s.user_id = p_uid and s.left_at is null;
+  end if;
+end;
+$$;
+
+revoke all on function private.chat_report_stays(uuid, uuid) from public, anon, authenticated;
+
 -- One message as a report keeps it: the words now, or those it was removed with, and each version before.
+-- One around it, which its writer wasn't reported for: only what anyone in the chat sees of it now.
 create function private.chat_copy_message(p_organisation_id uuid, p_report_id uuid, p_message_ids uuid[], p_reported uuid[])
 returns void
 language sql
@@ -333,16 +454,18 @@ as $$
   select p_organisation_id, p_report_id, m.seq, m.id, m.sender_user_id, m.created_at,
     coalesce(m.body, (
       select h.body from private.chat_message_history h
-      where h.message_id = m.id and h.change = 'removed' order by h.id desc limit 1)),
+      where m.id = any (p_reported) and h.message_id = m.id and h.change = 'removed' order by h.id desc limit 1)),
     coalesce((
       select jsonb_agg(jsonb_build_object('body', h.body, 'at', h.changed_at) order by h.id)
-      from private.chat_message_history h where h.message_id = m.id and h.change = 'edited'), '[]'::jsonb),
-    m.removed_at, m.id = any (p_reported), m.file_id,
+      from private.chat_message_history h
+      where m.id = any (p_reported) and h.message_id = m.id and h.change = 'edited'), '[]'::jsonb),
+    m.removed_at, m.id = any (p_reported),
+    case when m.id = any (p_reported) or m.removed_at is null then m.file_id end,
     coalesce(f.file_name, (
       select h.file_name from private.chat_message_history h
-      where h.message_id = m.id and h.change = 'removed' order by h.id desc limit 1)),
+      where m.id = any (p_reported) and h.message_id = m.id and h.change = 'removed' order by h.id desc limit 1)),
     -- From 7 days after a removal the hourly job may be deleting it at this moment.
-    m.file_id is not null and (f.file_deleted_at is not null
+    m.file_id is not null and m.id = any (p_reported) and (f.file_deleted_at is not null
       or coalesce(f.removed_at < clock_timestamp()
         - make_interval(days => private.chat_limit('removed_file_days')), false))
   from public.chat_messages m
@@ -395,7 +518,7 @@ $$;
 
 revoke all on function private.chat_new_report(uuid, uuid, uuid, uuid, uuid, text, text) from public, anon, authenticated;
 
--- Another person's message the caller may read, removed or not.
+-- Another person's message the caller may read, or could until lately, removed or not.
 create function private.chat_reportable(p_organisation_id uuid, p_message_id uuid, p_uid uuid)
 returns public.chat_messages
 language plpgsql
@@ -408,7 +531,10 @@ declare
 begin
   select m.* into v_msg from public.chat_messages m
   where m.organisation_id = p_organisation_id and m.id = p_message_id and m.sender_user_id <> p_uid;
-  if not found or (private.chat_stay(p_organisation_id, v_msg.conversation_id, p_uid)).from_seq > v_msg.seq then
+  if not found or not exists (
+    select 1 from private.chat_report_stays(p_organisation_id, p_uid) s
+    where s.conversation_id = v_msg.conversation_id and v_msg.seq >= s.from_seq and v_msg.created_at < s.until_at
+  ) then
     raise exception 'That chat isn''t there for you.' using errcode = 'MLCH4';
   end if;
   return v_msg;
@@ -427,7 +553,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.chat_caller(p_organisation_id, false);
+  v_uid uuid := private.chat_report_caller(p_organisation_id);
   v_msg public.chat_messages := private.chat_reportable(p_organisation_id, p_message_id, v_uid);
 begin
   return exists (select 1 from private.chat_report_handlers(p_organisation_id, v_msg.sender_user_id));
@@ -445,25 +571,28 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.chat_caller(p_organisation_id, false);
+  v_uid uuid := private.chat_report_caller(p_organisation_id);
   v_msg public.chat_messages := private.chat_reportable(p_organisation_id, p_message_id, v_uid);
-  v_from bigint := (private.chat_stay(p_organisation_id, v_msg.conversation_id, v_uid)).from_seq;
   v_id uuid;
 begin
   v_id := private.chat_new_report(
     p_organisation_id, v_uid, v_msg.conversation_id, v_msg.id, v_msg.sender_user_id, p_reason, p_note);
   perform private.chat_copy_message(p_organisation_id, v_id, array(
     select m.id from public.chat_messages m
-    where m.conversation_id = v_msg.conversation_id and m.seq >= v_from
+    where m.conversation_id = v_msg.conversation_id
       and m.seq between v_msg.seq - case when p_around then 5 else 0 end
         and v_msg.seq + case when p_around then 5 else 0 end
+      and exists (
+        select 1 from private.chat_report_stays(p_organisation_id, v_uid) s
+        where s.conversation_id = m.conversation_id and m.seq >= s.from_seq and m.created_at < s.until_at)
   ), array[v_msg.id]);
   return v_id;
 end;
 $$;
 
--- Groups the caller was in within the last 7 days and isn't in now, with who wrote among the last 20
--- messages they could read then. They are never shown the words again.
+-- Groups the caller was taken out of, or left, in the last 7 days, in them again or not, and every chat of
+-- theirs when chat was switched off since: with who wrote among the last 20 messages they could read in
+-- each stay. They are never shown the words again.
 create function private.chat_left_groups(p_organisation_id uuid)
 returns table (conversation_id uuid, title text, left_at timestamptz, writers jsonb)
 language plpgsql
@@ -473,31 +602,34 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_uid uuid := private.chat_caller(p_organisation_id, false);
+  v_uid uuid := private.chat_report_caller(p_organisation_id);
 begin
   return query
-    with stays as (
-      select distinct on (s.conversation_id) s.conversation_id, s.left_at, s.from_seq, c.kind, c.title, c.source_id
-      from public.chat_members s
-      join public.chat_conversations c on c.id = s.conversation_id and c.kind <> 'direct'
-      where s.user_id = v_uid and s.organisation_id = p_organisation_id
-        and not exists (
-          select 1 from private.chat_stays_now(p_organisation_id, v_uid) n
-          where n.conversation_id = s.conversation_id)
-      order by s.conversation_id, s.joined_at desc
+    with stays as materialized (
+      select s.* from private.chat_report_stays(p_organisation_id, v_uid) s where s.past
+    ),
+    chats as (
+      select c.id, c.kind, c.title, c.source_id, max(s.until_at) as left_at
+      from stays s join public.chat_conversations c on c.id = s.conversation_id
+      group by c.id
     )
-    select t.conversation_id,
-      coalesce(t.title, private.chat_group_title(p_organisation_id, t.kind, t.source_id), 'A group'),
+    select t.id,
+      -- Null for one to one: the person is the title.
+      case when t.kind <> 'direct' then
+        coalesce(t.title, private.chat_group_title(p_organisation_id, t.kind, t.source_id), 'A group') end,
       t.left_at, w.writers
-    from stays t
+    from chats t
     cross join lateral (
-      select jsonb_agg(jsonb_build_object('user_id', n.user_id, 'name', n.name) order by n.name) as writers
+      select jsonb_agg(jsonb_build_object('user_id', n.user_id, 'name', n.name,
+        -- Whether anyone in the company could look at it. Never who, and never why not.
+        'someone', exists (select 1 from private.chat_report_handlers(p_organisation_id, n.user_id)))
+        order by n.name) as writers
       from private.chat_names(p_organisation_id, array(
-        select m.sender_user_id from private.chat_last_seen(t.conversation_id, t.from_seq, t.left_at) m
-        where m.sender_user_id <> v_uid)) n
+        select m.sender_user_id from stays s
+        cross join lateral private.chat_last_seen(s.conversation_id, s.from_seq, s.until_at) m
+        where s.conversation_id = t.id and m.sender_user_id <> v_uid)) n
     ) w
-    where coalesce(t.left_at, clock_timestamp()) > clock_timestamp() - interval '7 days'
-      and w.writers is not null
+    where w.writers is not null
     order by t.left_at desc
     limit 20;
 end;
@@ -513,7 +645,7 @@ set search_path = ''
 as $$
   select m.* from public.chat_messages m
   where m.conversation_id = p_conversation_id and m.seq >= p_from_seq
-    and m.created_at < coalesce(p_left_at, clock_timestamp())
+    and m.created_at < p_left_at
   order by m.seq desc limit 20
 $$;
 
@@ -532,12 +664,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.chat_caller(p_organisation_id, false);
-  v_stay public.chat_members;
+  v_uid uuid := private.chat_report_caller(p_organisation_id);
   v_ids uuid[];
   v_theirs uuid[];
   v_id uuid;
 begin
+  perform private.chat_lock_sender(v_uid);
   if not exists (
     select 1 from private.chat_left_groups(p_organisation_id) g,
       jsonb_array_elements(g.writers) w
@@ -545,11 +677,22 @@ begin
   ) then
     raise exception 'That chat isn''t there for you.' using errcode = 'MLCH4';
   end if;
-  select s.* into v_stay from public.chat_members s
-  where s.conversation_id = p_conversation_id and s.user_id = v_uid
-  order by s.joined_at desc limit 1;
+  -- Once a person since they were last taken out.
+  if exists (
+    select 1 from private.chat_reports r
+    where r.reporter_user_id = v_uid and r.conversation_id = p_conversation_id and r.about_user_id = p_about
+      and r.message_id is null and r.created_at >= (
+        select max(s.until_at) from private.chat_report_stays(p_organisation_id, v_uid) s
+        where s.past and s.conversation_id = p_conversation_id)
+  ) then
+    raise exception 'You''ve reported this already, or reported 10 messages today.' using errcode = 'MLCHL';
+  end if;
   select array_agg(m.id), array_agg(m.id) filter (where m.sender_user_id = p_about) into v_ids, v_theirs
-  from private.chat_last_seen(p_conversation_id, v_stay.from_seq, v_stay.left_at) m;
+  from (
+    select distinct x.id, x.sender_user_id from private.chat_report_stays(p_organisation_id, v_uid) s
+    cross join lateral private.chat_last_seen(s.conversation_id, s.from_seq, s.until_at) x
+    where s.past and s.conversation_id = p_conversation_id
+  ) m;
   v_id := private.chat_new_report(p_organisation_id, v_uid, p_conversation_id, null, p_about, p_reason, p_note);
   if p_around then
     perform private.chat_copy_message(p_organisation_id, v_id, v_ids, v_theirs);
@@ -563,7 +706,8 @@ begin
 end;
 $$;
 
--- Who to email about a new report, once each and at most 5 reports a company a day. The server's key only.
+-- Who to email about a new report, once each, at most 5 reports a company a day and 2 from one person. One
+-- nobody could be told of stays untold, for the daily email below. The server's key only.
 create function private.claim_chat_report_email(p_report_id uuid)
 returns table (organisation_id uuid, user_id uuid)
 language plpgsql
@@ -585,8 +729,16 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('metalira:chat_report_email:' || v_report.organisation_id::text, 0));
   if (
     select count(*) from private.chat_reports r
-    where r.organisation_id = v_report.organisation_id and r.notified_at > clock_timestamp() - interval '1 day'
-  ) >= 5 then
+    where r.organisation_id = v_report.organisation_id and not r.caught_up
+      and r.notified_at > clock_timestamp() - interval '1 day'
+  ) >= 5 or (
+    select count(*) from private.chat_reports r
+    where r.reporter_user_id = v_report.reporter_user_id and not r.caught_up
+      and r.notified_at > clock_timestamp() - interval '1 day'
+  ) >= 2 or not exists (
+    select 1 from private.chat_report_handlers(v_report.organisation_id, v_report.about_user_id) h
+    where not private.chat_same_person(h, v_report.reporter_user_id)
+  ) then
     return;
   end if;
   update private.chat_reports r set notified_at = clock_timestamp() where r.id = p_report_id;
@@ -594,6 +746,52 @@ begin
     select v_report.organisation_id, h from private.chat_report_handlers(v_report.organisation_id, v_report.about_user_id) h
     where not private.chat_same_person(h, v_report.reporter_user_id)
     limit 10;
+end;
+$$;
+
+-- One email a company a day for the waiting reports nobody was told of: over the limits above, or made
+-- when nobody could look. Each person is told only when one of them isn't about them. The server only.
+create function private.claim_chat_report_catch_up()
+returns table (organisation_id uuid, user_id uuid)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_org uuid;
+  v_ids uuid[];
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server does this.' using errcode = '42501';
+  end if;
+  for v_org in
+    select distinct r.organisation_id from private.chat_reports r
+    where r.closed_at is null and r.notified_at is null and r.created_at < clock_timestamp() - interval '1 hour'
+      and r.organisation_id in (select private.chat_tidy_companies())
+      and not exists (
+        select 1 from private.chat_reports x where x.organisation_id = r.organisation_id and x.caught_up
+          and x.notified_at > clock_timestamp() - interval '23 hours')
+    limit 50
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('metalira:chat_report_email:' || v_org::text, 0));
+    v_ids := array(
+      select r.id from private.chat_reports r
+      where r.organisation_id = v_org and r.closed_at is null and r.notified_at is null
+        and r.created_at < clock_timestamp() - interval '1 hour'
+        and exists (
+          select 1 from private.chat_report_handlers(v_org, r.about_user_id) h
+          where not private.chat_same_person(h, r.reporter_user_id))
+      for update);
+    update private.chat_reports r set notified_at = clock_timestamp(), caught_up = true where r.id = any (v_ids);
+    return query
+      select distinct v_org, h
+      from private.chat_reports r
+      cross join lateral private.chat_report_handlers(v_org, r.about_user_id) h
+      where r.id = any (v_ids) and not private.chat_same_person(h, r.reporter_user_id)
+      limit 10;
+  end loop;
 end;
 $$;
 
@@ -644,12 +842,57 @@ set search_path = ''
 as $$
   insert into private.chat_report_events (organisation_id, report_id, actor_user_id, action, note)
   values (p_report.organisation_id, p_report.id, p_uid, p_action, p_note);
-  -- Who did it and what, never which report or about whom.
-  insert into public.audit_log (organisation_id, actor_id, action, entity)
-  values (p_report.organisation_id, p_uid, 'chat.report_' || p_action, 'chat_reports')
+  -- Who did it and what, never which report or about whom. The person it is about doesn't see the row.
+  with logged as (
+    insert into public.audit_log (organisation_id, actor_id, action, entity)
+    values (p_report.organisation_id, p_uid, 'chat.report_' || p_action, 'chat_reports')
+    returning id
+  )
+  insert into private.chat_report_log (audit_id, organisation_id, about_user_id)
+  select l.id, p_report.organisation_id, p_report.about_user_id from logged l
 $$;
 
 revoke all on function private.chat_report_event(private.chat_reports, uuid, text, text) from public, anon, authenticated;
+
+-- The activity log rows of reports about the caller, whatever login of theirs. For audit_log_select, which
+-- every read of the log follows, the company's export too.
+create function private.chat_report_log_about_me()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.audit_id
+  from private.chat_report_log l
+  join (
+    select distinct x.organisation_id, x.about_user_id from private.chat_report_log x
+    where x.organisation_id in (
+      select m.organisation_id from public.memberships m
+      where m.user_id = coalesce((select private.session_uid()), auth.uid()))
+  ) p on p.organisation_id = l.organisation_id and p.about_user_id = l.about_user_id
+  where private.chat_same_person(coalesce((select private.session_uid()), auth.uid()), p.about_user_id)
+$$;
+
+revoke all on function private.chat_report_log_about_me() from public, anon;
+grant execute on function private.chat_report_log_about_me() to authenticated;
+
+-- The policy as it is, and one thing more.
+do $$
+declare
+  v_was text;
+begin
+  select pg_get_expr(p.polqual, p.polrelid) into v_was from pg_policy p
+  where p.polrelid = 'public.audit_log'::regclass and p.polname = 'audit_log_select';
+  if v_was is null or v_was like '%chat_report_log_about_me%' then
+    raise exception 'Expected the policy audit_log_select';
+  end if;
+  execute format($policy$
+    alter policy audit_log_select on public.audit_log using (
+      (%s) and not (entity = 'chat_reports' and id in (select private.chat_report_log_about_me())))
+  $policy$, v_was);
+end;
+$$;
 
 -- Read again within 10 minutes, as after each thing they do with it, is the same opening.
 create function private.chat_report_opened(p_report private.chat_reports, p_uid uuid)
@@ -720,17 +963,17 @@ begin
     'reason', v_report.reason, 'note', v_report.note, 'chat_kind', v_report.chat_kind,
     'created_at', v_report.created_at, 'closed_at', v_report.closed_at,
     'can_close', v_report.closed_at is null and private.chat_may_close(v_report, v_uid),
-    'can_remove', v_report.closed_at is null and exists (
-      select 1 from private.chat_report_copies c
-      join public.chat_messages m on m.id = c.message_id and m.removed_at is null
-      where c.report_id = p_report_id and c.reported),
     'messages', (
       select jsonb_agg(jsonb_build_object(
         'seq', c.seq, 'sender_name', v_names ->> c.sender_user_id::text, 'sent_at', c.sent_at,
         'body', c.body, 'versions', c.versions, 'removed_at', c.removed_at, 'reported', c.reported,
         'file', private.chat_file_json(f) || jsonb_build_object('name', c.file_name),
-        'file_gone', c.file_gone) order by c.seq)
+        'file_gone', c.file_gone, 'id', c.message_id,
+        -- One at a time, while it is still in the chat, and never by the person who reported it.
+        'can_remove', v_report.closed_at is null and c.reported and m.id is not null and m.removed_at is null
+          and not private.chat_same_person(v_uid, v_report.reporter_user_id)) order by c.seq)
       from private.chat_report_copies c
+      left join public.chat_messages m on m.id = c.message_id
       left join private.chat_files f on f.id = c.file_id
       where c.report_id = p_report_id),
     'events', (
@@ -757,8 +1000,11 @@ $$;
 
 revoke all on function private.chat_may_close(private.chat_reports, uuid) from public, anon, authenticated;
 
--- note: writes one. remove: takes the reported messages out for everyone. close: with a note.
-create function private.chat_report_act(p_organisation_id uuid, p_report_id uuid, p_action text, p_note text)
+-- note: writes one. remove: takes one reported message out for everyone, never the reporter's own doing, even
+-- when nobody else could: reporting must not be a way to take away what someone wrote. close: with a note.
+create function private.chat_report_act(
+  p_organisation_id uuid, p_report_id uuid, p_action text, p_note text, p_message_id uuid
+)
 returns boolean
 language plpgsql
 volatile
@@ -769,6 +1015,7 @@ declare
   v_uid uuid := private.chat_report_reader(p_organisation_id);
   v_report private.chat_reports := private.chat_report_for(p_organisation_id, p_report_id, v_uid);
   v_note text := nullif(btrim(p_note, E' \t\r\n'), '');
+  v_done integer;
 begin
   if char_length(v_note) > 1000 or (v_note is null and p_action in ('note', 'close')) then
     raise exception 'Write a note of up to 1,000 characters.' using errcode = '22023';
@@ -779,10 +1026,18 @@ begin
   if p_action = 'note' then
     perform private.chat_report_event(v_report, v_uid, 'note', v_note);
   elsif p_action = 'remove' then
+    if private.chat_same_person(v_uid, v_report.reporter_user_id) then
+      raise exception 'Someone else removes a message you reported.' using errcode = 'MLCHN';
+    end if;
+    -- Who removed it, for chat_messages_guard: not the person who wrote it, nor on their count of messages.
+    perform set_config('metalira.chat_remover', v_uid::text, true);
     update public.chat_messages m set body = null, removed_at = clock_timestamp()
-    where m.organisation_id = p_organisation_id and m.removed_at is null and m.id in (
-      select c.message_id from private.chat_report_copies c where c.report_id = p_report_id and c.reported);
-    if not found then
+    where m.organisation_id = p_organisation_id and m.removed_at is null and m.id = p_message_id and exists (
+      select 1 from private.chat_report_copies c
+      where c.report_id = p_report_id and c.reported and c.message_id = m.id);
+    get diagnostics v_done = row_count;
+    perform set_config('metalira.chat_remover', '', true);
+    if v_done = 0 then
       return false;
     end if;
     perform private.chat_report_event(v_report, v_uid, 'message_removed', v_note);
@@ -807,7 +1062,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 
 -- HR blocks nobody and nobody blocks HR: they are who one turns to. Nor someone you report to, or who
--- reports to you: work has to reach both.
+-- reports to you: work has to reach both. A worker doesn't block an owner, super admin or ops manager either.
 create function private.chat_may_block(p_organisation_id uuid, p_from uuid, p_to uuid)
 returns boolean
 language sql
@@ -817,12 +1072,16 @@ set search_path = ''
 as $$
   with two as (
     select m.id as membership_id, m.user_id, m.worker_id, w.line_manager_worker_id, w.line_manager_membership_id,
-      'hr' = any (m.packs) and not ('super_admin' = any (m.packs)) as is_hr
+      'hr' = any (m.packs) and not ('super_admin' = any (m.packs)) as is_hr, m.role = 'worker' as is_worker,
+      m.packs && array['owner', 'super_admin', 'hr', 'ops_manager']::public.membership_role[] as runs_it
     from public.memberships m
     left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
     where m.organisation_id = p_organisation_id and m.user_id in (p_from, p_to)
   )
   select p_from <> p_to and not exists (select 1 from two t where t.is_hr) and not exists (
+    select 1 from two a join two b on b.user_id = p_to and b.runs_it
+    where a.user_id = p_from and a.is_worker
+  ) and not exists (
     select 1 from two a join two b on a.user_id <> b.user_id
     where a.line_manager_worker_id = b.worker_id or a.line_manager_membership_id = b.membership_id
   )
@@ -842,7 +1101,8 @@ as $$
     select 1 from private.chat_blocks b
     where b.organisation_id = p_organisation_id
       and (b.blocker_user_id, b.blocked_user_id) in ((p_a, p_b), (p_b, p_a))
-  ) and private.chat_may_block(p_organisation_id, p_a, p_b)
+      and private.chat_may_block(p_organisation_id, b.blocker_user_id, b.blocked_user_id)
+  )
 $$;
 
 revoke all on function private.chat_blocked(uuid, uuid, uuid) from public, anon, authenticated;
@@ -1102,7 +1362,10 @@ begin
   select p.is_manager into v_me from private.chat_people(p_organisation_id, array[v_uid]) p;
   if not found then
     return jsonb_build_object('can_read', false, 'can_send', false, 'can_make_groups', false,
-      'state', case when v_state in ('on', 'read_only') then 'off' else v_state end);
+      'state', case when v_state in ('on', 'read_only') then 'off' else v_state end,
+      -- 14.6: chat was switched off for them lately, and there is someone they could report.
+      'left_group', private.chat_lost_at(p_organisation_id, v_uid) is not null
+        and exists (select 1 from private.chat_report_stays(p_organisation_id, v_uid) s where s.past));
   end if;
   return jsonb_build_object('can_read', true, 'can_send', v_state = 'on',
     'can_make_groups', v_state = 'on' and v_me.is_manager, 'state', v_state,
@@ -1111,10 +1374,7 @@ begin
       select r.notice_version from private.chat_notice_readings r
       where r.organisation_id = p_organisation_id and r.user_id = v_uid order by r.read_at desc limit 1),
     'left_group', exists (
-      select 1 from public.chat_members s
-      join public.chat_conversations c on c.id = s.conversation_id and c.kind <> 'direct'
-      where s.user_id = v_uid and s.organisation_id = p_organisation_id
-        and s.left_at > clock_timestamp() - interval '7 days'));
+      select 1 from private.chat_report_stays(p_organisation_id, v_uid) s where s.past));
 end;
 $$;
 
@@ -1236,7 +1496,8 @@ begin
       where v_chat.kind = 'direct' and b.organisation_id = p_organisation_id and b.blocker_user_id = v_uid
         and b.blocked_user_id in (v_chat.user_low, v_chat.user_high)),
     'can_block', v_chat.kind = 'direct'
-      and private.chat_may_block(p_organisation_id, v_chat.user_low, v_chat.user_high),
+      and private.chat_may_block(p_organisation_id, v_uid,
+        case when v_chat.user_low = v_uid then v_chat.user_high else v_chat.user_low end),
     'my_reports', coalesce((
       select jsonb_agg(jsonb_build_object('message_id', r.message_id, 'closed', r.closed_at is not null))
       from private.chat_reports r
@@ -1270,7 +1531,8 @@ create function private.chat_my_messages(
   p_organisation_id uuid, p_after_at timestamptz, p_after_id uuid, p_limit integer
 )
 returns table (
-  id uuid, created_at timestamptz, chat text, body text, file text, edited_at timestamptz, removed_at timestamptz
+  id uuid, created_at timestamptz, chat text, body text, file text, edited_at timestamptz, removed_at timestamptz,
+  by_company boolean
 )
 language plpgsql
 stable
@@ -1291,21 +1553,21 @@ begin
   end if;
   return query
     with page as materialized (
-      select m.* from public.chat_messages m
+      select m.*, m as msg from public.chat_messages m
       where m.sender_user_id = v_uid and m.organisation_id = p_organisation_id
         and (p_after_at is null or (m.created_at, m.id) > (p_after_at, p_after_id))
       order by m.created_at, m.id
       limit least(greatest(coalesce(p_limit, 500), 1), 1000)
     )
     select g.id, g.created_at,
-      -- Never who else was in it.
-      case when c.kind = 'direct' then 'One to one'
+      -- Never who else was in it. A team's group is named after its supervisor.
+      case when c.kind = 'direct' then 'One to one' when c.kind = 'team' then 'Team group'
         else coalesce(c.title, private.chat_group_title(p_organisation_id, c.kind, c.source_id), 'A group') end,
       -- An answer holds its own words only, never those it quotes.
       g.body,
       case when g.removed_at is null then
         case f.kind when 'photo' then 'Photo' when 'voice' then 'Voice note' else f.file_name end end,
-      g.edited_at, g.removed_at
+      g.edited_at, g.removed_at, g.removed_at is not null and private.chat_company_removed(g.msg)
     from page g join public.chat_conversations c on c.id = g.conversation_id
     left join private.chat_files f on f.id = g.file_id
     order by g.created_at, g.id;
@@ -1354,22 +1616,22 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from private.chat_report_copies c
-    join private.chat_report_events e on e.report_id = c.report_id and e.action = 'message_removed'
-    where c.message_id = p_msg.id and c.reported and c.removed_at is null
-      -- Both are written in one transaction, moments apart.
-      and p_msg.removed_at between e.at - interval '5 seconds' and e.at)
+    select 1 from private.chat_message_history h
+    where h.message_id = p_msg.id and h.change = 'removed' and h.changed_by <> p_msg.sender_user_id)
 $$;
 
 revoke all on function private.chat_company_removed(public.chat_messages) from public, anon, authenticated;
 
--- Two of 14.4a's and 14.4b's functions, changed in one place each. Refused if that place isn't there.
+-- Three functions of 14.4a and 14.4b, changed in one place each. Refused if that place isn't there.
 do $$
 declare
   v_change record;
   v_body text;
 begin
   for v_change in select * from (values
+    ('private.chat_messages_guard()'::regprocedure,
+     E'\'removed\' end, old.sender_user_id, v_file_name)',
+     E'\'removed\' end,\n    -- 14.6: or whoever looked at a report of it.\n    coalesce(nullif(current_setting(\'metalira.chat_remover\', true), \'\')::uuid, old.sender_user_id), v_file_name)'),
     ('private.chat_files_guard()'::regprocedure,
      E'interval \'1 day\' then\n      return old;\n    end if;',
      E'interval \'1 day\' then\n      return old;\n    end if;\n    if private.chat_file_done(old) then -- 14.6\n      return old;\n    end if;'),
@@ -1531,6 +1793,7 @@ begin
       where c.source_id is null and c.organisation_id in (select private.chat_tidy_companies())
         and not exists (select 1 from public.chat_members s where s.conversation_id = c.id)
         and not exists (select 1 from public.chat_messages m where m.conversation_id = c.id)
+        and not exists (select 1 from private.chat_files f where f.conversation_id = c.id)
       limit p_limit);
     delete from public.chat_mutes q where q.conversation_id = any (v_ids);
     delete from private.chat_alerts a where a.conversation_id = any (v_ids); -- 14.5's
@@ -1632,10 +1895,10 @@ returns jsonb language sql volatile security invoker set search_path = ''
 as $$ select private.chat_report_open(p_organisation_id, p_report_id) $$;
 
 create function public.chat_report_act(
-  p_organisation_id uuid, p_report_id uuid, p_action text, p_note text default null
+  p_organisation_id uuid, p_report_id uuid, p_action text, p_note text default null, p_message_id uuid default null
 )
 returns boolean language sql volatile security invoker set search_path = ''
-as $$ select private.chat_report_act(p_organisation_id, p_report_id, p_action, p_note) $$;
+as $$ select private.chat_report_act(p_organisation_id, p_report_id, p_action, p_note, p_message_id) $$;
 
 create function public.chat_set_blocked(p_organisation_id uuid, p_conversation_id uuid, p_blocked boolean)
 returns boolean language sql volatile security invoker set search_path = ''
@@ -1650,7 +1913,8 @@ create function public.chat_my_messages(
   p_limit integer default 500
 )
 returns table (
-  id uuid, created_at timestamptz, chat text, body text, file text, edited_at timestamptz, removed_at timestamptz
+  id uuid, created_at timestamptz, chat text, body text, file text, edited_at timestamptz, removed_at timestamptz,
+  by_company boolean
 )
 language sql stable security invoker set search_path = ''
 as $$ select * from private.chat_my_messages(p_organisation_id, p_after_at, p_after_id, p_limit) $$;
@@ -1659,6 +1923,11 @@ create function public.chat_report_files(p_organisation_id uuid, p_report_id uui
 returns table (id uuid, key uuid, small_key uuid)
 language sql volatile security invoker set search_path = ''
 as $$ select * from private.chat_report_files(p_organisation_id, p_report_id, p_file_ids) $$;
+
+create function public.claim_chat_report_catch_up()
+returns table (organisation_id uuid, user_id uuid)
+language sql volatile security invoker set search_path = ''
+as $$ select * from private.claim_chat_report_catch_up() $$;
 
 create function public.claim_chat_report_email(p_report_id uuid)
 returns table (organisation_id uuid, user_id uuid)
@@ -1681,7 +1950,7 @@ begin
   end loop;
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and p.proname = 'claim_chat_report_email'
+    where n.nspname in ('public', 'private') and p.proname in ('claim_chat_report_email', 'claim_chat_report_catch_up')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', v_fn);
     execute format('grant execute on function %s to service_role', v_fn);

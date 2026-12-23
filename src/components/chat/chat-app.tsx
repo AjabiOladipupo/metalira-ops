@@ -505,7 +505,7 @@ function Chats({
                     onClick={() => go("?report=left")}
                     data-testid="chat-left-groups"
                   >
-                    Report someone in a group you left
+                    Report someone in a group you were in
                   </Button>
                 ) : null}
                 <Button asChild variant="ghost" className="h-11">

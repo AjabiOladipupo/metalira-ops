@@ -85,7 +85,7 @@ Press the three dots beside your message. You can edit it for 15 minutes and rem
 
 - Press the three dots beside someone's message, then **Report**. Owners and HR see its words and file, and your name. The person isn't told.
 - You choose whether to send the messages around it too. They can be other people's.
-- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. They aren't told, and groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.
+- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. We don't tell them, but they'll see that they can't write. Groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.
 
 ## Look at reports
 

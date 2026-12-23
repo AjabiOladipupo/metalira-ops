@@ -189,9 +189,11 @@ export type ChatResult<T> = { ok: true; data: T } | { ok: false; code: string; m
 /** A group this person was in lately, with who wrote among the last messages they could read. */
 export interface LeftGroup {
   id: string;
-  title: string;
+  /** Null for one to one, listed after chat was switched off. */
+  title: string | null;
   leftAt: string;
-  writers: { userId: string; name: string }[];
+  /** `someone`: whether anyone in the company could look at a report about them. */
+  writers: { userId: string; name: string; someone: boolean }[];
 }
 
 /** A report in the list: never the words. */
@@ -215,8 +217,10 @@ export interface ChatReport {
   createdAt: string;
   closedAt: string | null;
   canClose: boolean;
-  canRemove: boolean;
   messages: {
+    id: string;
+    /** Still in the chat, and not reported by this person. */
+    canRemove: boolean;
     seq: number;
     /** Null for someone else's message whose words the reporter didn't add. */
     senderName: string | null;

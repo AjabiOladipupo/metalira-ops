@@ -195,7 +195,7 @@ export function ChatMembers({
           <div className="border-t border-line pt-3 pb-6" data-testid="chat-block">
             {asking === "block" ? (
               confirm(
-                "Block this person? Neither of you can write in this chat. They aren't told. Groups you share stay as they are.",
+                "Block this person? Neither of you can write in this chat. We don't tell them, but they'll see that they can't write. Groups you share stay as they are.",
                 "Block",
                 () => void block(),
               )

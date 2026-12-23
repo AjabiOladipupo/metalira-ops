@@ -431,13 +431,20 @@ export async function leftGroupsAction(
     if (error) throw chatError(error, "read the groups you left");
     return data.map((r) => ({
       id: r.conversation_id,
-      title: r.title,
+      // The generated types say never null: one to one has none.
+      title: r.title as string | null,
       leftAt: r.left_at,
-      writers: writersSchema.parse(r.writers).map((w) => ({ userId: w.user_id, name: w.name })),
+      writers: writersSchema.parse(r.writers).map((w) => ({
+        userId: w.user_id,
+        name: w.name,
+        someone: w.someone,
+      })),
     }));
   });
 }
-const writersSchema = z.array(z.object({ user_id: z.string(), name: z.string() }));
+const writersSchema = z.array(
+  z.object({ user_id: z.string(), name: z.string(), someone: z.boolean() }),
+);
 
 export async function reportLeftAction(
   input: unknown,
@@ -521,7 +528,7 @@ export async function actOnReportAction(
       p_organisation_id: ctx.organisationId,
       p_report_id: data.reportId,
       p_action: data.action,
-      p_note: data.note || undefined,
+      ...(data.action === "remove" ? { p_message_id: data.messageId } : { p_note: data.note }),
     });
     if (error) throw chatError(error, "act on the report");
     return { done };

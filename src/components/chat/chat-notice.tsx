@@ -62,7 +62,7 @@ const POINTS = [
   "Some groups fill themselves from your team, place of work, department or project. Everyone in one sees your name.",
   "Phone alerts are off until you turn them on. They say who wrote, never the words. A manager can mark a message urgent, and it can ring outside your hours.",
   "If you report a message, owners and HR see its words and file, what it said before any change, and your name. You choose whether to add the messages around it, with their files, which can be other people's. The person it is about isn't told.",
-  "If you are taken out of a group, you can report someone who wrote there for 7 days. You choose whether to add what others wrote.",
+  "If you are taken out of a group, or chat is turned off, you can report someone who wrote there for 7 days. You choose whether to add what others wrote.",
   "Messages are encrypted on their way and where they are stored, but not end to end: Metalira Ops stores them and could read them.",
   "You can edit a message for 15 minutes and remove it at any time. The words before are kept with it, and are read only in a report.",
   "Messages are deleted after 12 months. A report is deleted 12 months after it is closed.",

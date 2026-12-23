@@ -1,6 +1,6 @@
 import "server-only";
 
-import { formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { errorSummary } from "@/lib/observability/scrub";
 import { exportCell } from "@/server/exports/csv";
 
@@ -48,7 +48,11 @@ export async function downloadMyMessages(signIn: string): Promise<Response> {
             m.chat,
             m.body ?? "",
             m.file ?? "",
-            m.removed_at ? "Removed" : m.edited_at ? "Edited" : "",
+            m.removed_at
+              ? `Removed by ${m.by_company ? "your company" : "you"} on ${formatDate(m.removed_at)}`
+              : m.edited_at
+                ? "Edited"
+                : "",
           ]),
         )
         .join("");

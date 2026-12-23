@@ -19,7 +19,7 @@ const reasonOf = (reason: string) =>
 const DID: Record<string, string> = {
   opened: "opened it",
   note: "wrote a note",
-  message_removed: "removed the message for everyone",
+  message_removed: "removed a message for everyone",
   closed: "closed it",
 };
 
@@ -169,11 +169,11 @@ function OneReport({
   const [files] = useState(() => chatFileStore(BASE, me, report.id));
   useEffect(() => () => files.clear(), [files]);
   const [note, setNote] = useState("");
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function act(action: "note" | "remove" | "close") {
+  async function act(action: "note" | "remove" | "close", messageId?: string) {
     if (busy) return;
     if (action !== "remove" && !note.trim()) return setError("Write a note first.");
     setBusy(true);
@@ -181,7 +181,7 @@ function OneReport({
     const result = await call<{ done: boolean }>("report-act", {
       reportId: report.id,
       action,
-      ...(note.trim() ? { note: note.trim() } : {}),
+      ...(action === "remove" ? { messageId } : { note: note.trim() }),
     });
     if (!result.ok) {
       setBusy(false);
@@ -279,53 +279,24 @@ function OneReport({
               {error}
             </p>
           ) : null}
-          {asking ? (
-            <p className="m-0 text-sm">
-              Remove the reported message for everyone in the chat? Its words and file stay in this
-              report.
-            </p>
-          ) : null}
           <div className="flex flex-wrap gap-2">
-            {asking ? (
-              <>
-                <Button className="h-11" disabled={busy} onClick={() => void act("remove")}>
-                  Remove it
-                </Button>
-                <Button variant="outline" className="h-11" onClick={() => setAsking(false)}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <>
-                {report.canClose ? (
-                  <Button className="h-11" disabled={busy} onClick={() => void act("close")}>
-                    Close with this note
-                  </Button>
-                ) : null}
-                <Button
-                  variant="outline"
-                  className="h-11"
-                  disabled={busy}
-                  onClick={() => void act("note")}
-                >
-                  Save note
-                </Button>
-                {report.canRemove ? (
-                  <Button
-                    variant="outline"
-                    className="h-11"
-                    disabled={busy}
-                    onClick={() => setAsking(true)}
-                  >
-                    Remove the message
-                  </Button>
-                ) : null}
-              </>
-            )}
+            {report.canClose ? (
+              <Button className="h-11" disabled={busy} onClick={() => void act("close")}>
+                Close with this note
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={busy}
+              onClick={() => void act("note")}
+            >
+              Save note
+            </Button>
           </div>
           {report.canClose ? null : (
             <p className="m-0 text-sm text-fg-muted">
-              You made this report, so another owner or HR person closes it.
+              You made this report, so another owner or HR person closes it and removes messages.
             </p>
           )}
         </div>

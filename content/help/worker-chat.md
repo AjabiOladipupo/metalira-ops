@@ -61,8 +61,8 @@ Press the three dots beside your message. You can edit it for 15 minutes, and re
 ## Someone bothering you?
 
 - Press the three dots beside their message, then **Report**. Choose what is wrong and send the report. Owners and HR look at it. The person isn't told.
-- Taken out of a group? For 7 days you can press **Report someone in a group you left**, under your chats.
-- To stop messages from one person, open the chat, press the people sign and choose **Block this person**. You can't block HR or your supervisor: report the message instead.
+- Taken out of a group? For 7 days you can press **Report someone in a group you were in**, under your chats. You can also report someone for 7 days after your company turns chat off.
+- To stop messages from one person, open the chat, press the people sign and choose **Block this person**. We don't tell them, but they'll see that they can't write. You can't block an owner, HR, an operations manager or your supervisor: report the message instead.
 
 ## Keep safe
 

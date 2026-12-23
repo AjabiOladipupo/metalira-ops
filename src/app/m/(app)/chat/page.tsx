@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { BriefRow } from "@/components/brief/brief-row";
 import { ListSkeleton } from "@/components/chat/chat-app";
+import { ReportAfterOff } from "@/components/chat/chat-report";
 import { ChatClosed } from "@/components/chat/chat-closed";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
@@ -31,6 +32,12 @@ async function Chats() {
     return (
       <div className="flex flex-col gap-4">
         <ChatClosed state={chat?.state ?? null} />
+        {chat?.state.leftGroup ? (
+          <ReportAfterOff
+            base="/m/chat"
+            me={{ organisationId: chat.ctx.organisationId, userId: chat.ctx.userId }}
+          />
+        ) : null}
         {chat ? (
           <WorkerChatClosed organisationId={chat.ctx.organisationId} userId={chat.ctx.userId} />
         ) : null}

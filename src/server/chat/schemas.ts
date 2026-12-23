@@ -181,7 +181,7 @@ export const actOnReportSchema = z.discriminatedUnion("action", [
     action: z.enum(["note", "close"]),
     note: reportNote.pipe(z.string().min(1, "Write a note.")),
   }),
-  z.strictObject({ reportId: report, action: z.literal("remove"), note: reportNote.optional() }),
+  z.strictObject({ reportId: report, action: z.literal("remove"), messageId: message }),
 ]);
 
 export const listChatsSchema = z.strictObject({
