@@ -482,6 +482,9 @@ contract takes shift, hour and visit prices. M3: the way a client pays can chang
 refusal says what to do. L3: the log's total is gone (security M1). L4: null-safe check. Security M1: the audit log holds counts and dates, never an amount. L1: writing days off needs Ready to bill shown. L2: someone who sees neither Ready to
 bill nor Invoices gets days and "Not shown". L3 as money M1. L4: tests with custom roles and a banned company.
 
+**Money re-check of the screens (23 Dec 2026: one Medium, three Low), fixed:** N1 Lira's cash and daily brief reads say the days with no rate agreed beside "work not yet billed", and they count as needing attention (the
+morning brief already takes Home's row); N2 a monthly contract's days are counted whichever of its sites a filter leaves; N3 no "up" or "%" against a sum that isn't final; N4 the days are read in pages past 1,000 rows.
+
 **Claude defaults under the owner's delegation, 23 Dec 2026:** (1) starting is today or later, as activating is; (2) a contract charged per job needs its price first; (3) a rebilled cost or project stage invoiced first blocks neither the price nor
 the way of paying; (4) how the client pays can't become monthly while days of one post are written off; (5) the welcome email is not ticked by default when starting without rates; (6) agreeing rates emails nobody.
 

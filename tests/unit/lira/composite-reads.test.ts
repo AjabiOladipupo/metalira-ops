@@ -787,6 +787,38 @@ describe("billing.cash_pipeline (decisions 9 and 40)", () => {
     ).rejects.toThrow();
   });
 
+  it("never gives a bare 0 for work whose price isn't agreed (slice 13.7)", async () => {
+    const waiting = [
+      { client: "Coastline Logistics", sites: ["Apapa Warehouse 3"], calendarDaysWaiting: 31 },
+      { client: "Marina Towers", sites: ["Marina Tower A"], approvedDaysWaiting: 4 },
+    ];
+    const reads = {
+      ...READS,
+      "unbilled.summary": {
+        ...(READS["unbilled.summary"] as object),
+        invoicesToCreate: 0,
+        heldOutWorkUnits: 0,
+        totalKobo: "0",
+        noRateAgreedYet: waiting,
+      },
+    };
+    const lookup = fakeRegistry(reads).lookup;
+    const out = await cashPipeline(readCtx("owner"), {}, { lookup });
+    expect(out.stages[0]).toMatchObject({ key: "unbilled", noRateAgreedYet: waiting });
+    const brief = await liraBrief(readCtx("owner"), { lookup, today: "2026-12-03" });
+    expect(brief.sections.find((s) => s.key === "unbilled")).toMatchObject({
+      needsAttention: true,
+      counts: { invoicesToCreate: 0, clientsWithNoRateAgreedYet: 2, daysWithNoRateAgreedYet: 35 },
+    });
+    // With none waiting, neither says a word about it.
+    const usual = fakeRegistry(READS).lookup;
+    const before = [
+      await cashPipeline(readCtx("owner"), {}, { lookup: usual }),
+      await liraBrief(readCtx("owner"), { lookup: usual, today: "2026-12-03" }),
+    ];
+    expect(JSON.stringify(before)).not.toMatch(/NoRate/i);
+  });
+
   it("shows an ops manager unbilled work and drafts only", async () => {
     const reg = fakeRegistry(READS);
     const out = await cashPipeline(readCtx("ops_manager"), {}, { lookup: reg.lookup });

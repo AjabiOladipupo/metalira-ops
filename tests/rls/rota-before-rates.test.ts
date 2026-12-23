@@ -30,6 +30,7 @@ import {
   loadWaitingForRates,
   previewAgreeSpec,
 } from "@/server/business/rates-waiting";
+import { loadUnpricedDays } from "@/server/revenue/margins";
 import { logCostSpec, seedCostCategoriesSpec } from "@/server/revenue/costs";
 import { runMutation } from "@/server/identity/mutate";
 import type { Json } from "@/types/db";
@@ -1556,6 +1557,68 @@ describe("who and where", () => {
            lift_reason = 'Test clean-up' where subject_organisation_id = $1 and lifted_at is null`,
       );
     }
+  });
+
+  it("gives the money screens every such day, past the API's 1,000 rows", async () => {
+    const org = await createTenantUser("rbr-many", "Many Contracts Org");
+    await inReplica(async () => {
+      const client = randomUUID();
+      await db.query(
+        "insert into public.clients (id, organisation_id, name) values ($1, $2, 'Many sites')",
+        [client, org.orgId],
+      );
+      // 1,040 contracts charged by the month, 2 days each in October, at 2 sites each.
+      await db.query(
+        `with s as (
+           insert into public.sites (organisation_id, client_id, kind, name)
+           select $1, $2, 'client', 'Site ' || n from generate_series(1, 2) n returning id
+         ), c as (
+           insert into public.contracts (organisation_id, client_id, reference, name, type,
+             start_date, go_live_date, end_date, billing_frequency, vat_applies, status,
+             started_without_rates)
+           select $1, $2, 'MANY-' || n, 'Contract ' || n, 'fixed_monthly', '2026-10-01',
+             '2026-10-01', '2026-10-02', 'monthly', false, 'ended', true
+           from generate_series(1, 1040) n returning id
+         )
+         insert into public.contract_sites (organisation_id, contract_id, site_id)
+         select $1, c.id, s.id from c cross join s`,
+        [org.orgId, client],
+      );
+    });
+    // And one contract charged per shift, with a day worked in November at each of 1,040 sites.
+    await inReplica(async () => {
+      await db.query(
+        `with cl as (select id from public.clients where organisation_id = $1), c as (
+           insert into public.contracts (organisation_id, client_id, reference, name, type,
+             start_date, go_live_date, billing_frequency, vat_applies, status, started_without_rates)
+           select $1, cl.id, 'WIDE-1', 'Wide', 'manned_post', '2026-11-01', '2026-11-01', 'monthly',
+             false, 'active', true from cl returning id, client_id
+         ), s as (
+           insert into public.sites (organisation_id, client_id, kind, name)
+           select $1, c.client_id, 'client', 'Wide site ' || n from c, generate_series(1, 1040) n
+           returning id
+         ), p as (
+           insert into public.posts (organisation_id, contract_id, site_id, name, role, band, unit,
+             opened_on)
+           select $1, c.id, s.id, 'Guard', 'Guard', 'standard', 'shift', '2026-11-01' from c, s
+           returning id, contract_id, site_id
+         )
+         insert into public.work_units (organisation_id, contract_id, site_id, post_id, shift_id,
+           timesheet_line_id, worker_id, kind, work_date, unit, quantity_minutes, ot_minutes,
+           contract_type, billable, approved_decision_id)
+         select $1, p.contract_id, p.site_id, p.id, gen_random_uuid(), gen_random_uuid(),
+           gen_random_uuid(), 'shift_post', '2026-11-02', 'shift', 720, 0, 'manned_post', true,
+           gen_random_uuid() from p`,
+        [org.orgId],
+      );
+    });
+    const wide = await loadUnpricedDays(org.client, org.orgId, "2026-11-01", "2026-11-01");
+    expect(new Set(wide.map((r) => r.siteId)).size).toBe(1040);
+    expect(wide).toHaveLength(1040);
+    const rows = await loadUnpricedDays(org.client, org.orgId, "2026-10-01", "2026-10-01");
+    expect(rows).toHaveLength(1040);
+    expect(new Set(rows.map((r) => r.contractId)).size).toBe(1040);
+    expect(rows.every((r) => r.waitingDays === 2 && r.siteIds.length === 2)).toBe(true);
   });
 
   it("gives the money screens the days with no price, and never a ₦0", async () => {

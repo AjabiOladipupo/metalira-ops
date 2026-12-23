@@ -180,8 +180,6 @@ export type PartRef =
       waitingDays: number;
       writtenOffDays: number;
       calendar: boolean;
-      /** The days are counted on another part; this one only marks the site. */
-      mark: boolean;
     };
 
 export interface MarginPart {
@@ -542,7 +540,7 @@ export interface UnpricedDaysInput {
  */
 export function unpricedParts(rows: readonly UnpricedDaysInput[]): MarginPart[] {
   return rows.flatMap((r) => {
-    const part = (siteId: string | null, mark: boolean): MarginPart => ({
+    const part = (siteId: string | null): MarginPart => ({
       month: r.month,
       measure: "revenue",
       siteId,
@@ -556,16 +554,16 @@ export function unpricedParts(rows: readonly UnpricedDaysInput[]): MarginPart[] 
         waitingDays: r.waitingDays,
         writtenOffDays: r.writtenOffDays,
         calendar: r.siteId === null,
-        mark,
       },
     });
-    if (r.siteId !== null) return [part(r.siteId, false)];
-    const [first, ...rest] = r.siteIds;
-    return [part(first ?? null, false), ...rest.map((id) => part(id, true))];
+    return r.siteId !== null || r.siteIds.length === 0 ? [part(r.siteId)] : r.siteIds.map(part);
   });
 }
 
-/** How many days have no agreed price, at how many sites, and how many won't be billed. */
+/**
+ * How many days have no agreed price, at how many sites, and how many won't be billed. A contract
+ * charged by the month has a part at each of its sites and counts once a month, whichever a filter left.
+ */
 export function unpricedDaysOf(parts: readonly MarginPart[]): {
   waitingDays: number;
   sites: number;
@@ -574,10 +572,15 @@ export function unpricedDaysOf(parts: readonly MarginPart[]): {
   let waitingDays = 0;
   let writtenOffDays = 0;
   const sites = new Set<string>();
-  for (const { ref, siteId } of parts) {
+  const counted = new Set<string>();
+  for (const { ref, siteId, contractId, month } of parts) {
     if (ref.kind !== "unpriced") continue;
     if (ref.waitingDays > 0 && siteId) sites.add(siteId);
-    if (ref.mark) continue;
+    if (ref.calendar) {
+      const once = `${month}|${contractId}`;
+      if (counted.has(once)) continue;
+      counted.add(once);
+    }
     waitingDays += ref.waitingDays;
     writtenOffDays += ref.writtenOffDays;
   }

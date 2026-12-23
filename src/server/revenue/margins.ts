@@ -188,29 +188,57 @@ export async function loadUnpricedDays(
   from: Month,
   to: Month,
 ): Promise<UnpricedDaysInput[]> {
-  const { data, error } = await supabase.rpc("unpriced_days", {
-    p_organisation_id: organisationId,
-    p_from: from,
-    p_to: lastDay(to),
-  });
+  // In pages, past the API's 1,000 rows: by month, contract and site, which name one row. A contract
+  // charged by the month has one row a month, with no site.
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      const q = supabase
+        .rpc("unpriced_days", {
+          p_organisation_id: organisationId,
+          p_from: from,
+          p_to: lastDay(to),
+        })
+        .order("month")
+        .order("contract_id")
+        .order("site_id")
+        .limit(limit);
+      if (after === null) return q;
+      const [month, contract, site] = after.split("|");
+      return q.or(
+        [
+          `month.gt.${month}`,
+          `and(month.eq.${month},contract_id.gt.${contract})`,
+          ...(site ? [`and(month.eq.${month},contract_id.eq.${contract},site_id.gt.${site})`] : []),
+        ].join(","),
+      );
+    },
+    (r) => `${r.month}|${r.contract_id}|${(r.site_id as string | null) ?? ""}`,
+  );
   if (error) {
     // Clients and billing switched off: there is nobody to bill.
     if (error.code === "MLAR1" || error.code === "42501") return [];
     throw new Error(`Could not read days with no rate (${error.code})`);
   }
-  const rows = data ?? [];
+  const rows = data;
   // The generated type can't say it: a contract charged by the month has no single site.
   const siteOf = (r: (typeof rows)[number]) => r.site_id as string | null;
   const monthly = [...new Set(rows.filter((r) => siteOf(r) === null).map((r) => r.contract_id))];
   const sites = new Map<string, string[]>();
-  if (monthly.length > 0) {
-    const read = await supabase
-      .from("contract_sites")
-      .select("contract_id, site_id")
-      .eq("organisation_id", organisationId)
-      .in("contract_id", monthly)
-      .order("site_id")
-      .limit(1000);
+  // A hundred contracts at a time, so the address stays short.
+  for (let i = 0; i < monthly.length; i += 100) {
+    const ids = monthly.slice(i, i + 100);
+    const read = await readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("contract_sites")
+          .select("id, contract_id, site_id")
+          .eq("organisation_id", organisationId)
+          .in("contract_id", ids);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (r) => r.id,
+    );
     if (read.error) throw new Error(`Could not read a contract's sites (${read.error.code})`);
     for (const s of read.data) {
       sites.set(s.contract_id, [...(sites.get(s.contract_id) ?? []), s.site_id]);

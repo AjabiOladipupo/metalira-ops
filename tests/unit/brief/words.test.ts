@@ -51,6 +51,13 @@ describe("a manager's", () => {
     expect(email.sentence.startsWith(line.text)).toBe(true);
   });
 
+  it("says when worked days have no agreed rate, from Home's own row (slice 13.7)", () => {
+    const noRates = { days: 31, clients: 1, ageDays: 40, href: "/app/unbilled#no-rate" };
+    const brief = manager({ needs: buildToday({ noRates }) });
+    expect(brief.headline).toBe("1 thing needs you today.");
+    expect(texts(brief)[0]).toMatch(/^31 days of work for 1 client can't be invoiced/);
+  });
+
   it("is good news only when every one of Home's reads worked", () => {
     expect(manager()).toEqual({ headline: ALL_CLEAR, lines: [], more: 0, unchecked: null });
     const oneFailed = manager({ needs: buildToday({ leave: null }) });
