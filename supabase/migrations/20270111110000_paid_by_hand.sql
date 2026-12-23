@@ -819,7 +819,7 @@ begin
       and k.kind = 'checked'
       and private.hand_credit_beyond(p_organisation_id, pa.invoice_id, 0, 0, 0, '{}')
   ) then
-    raise exception 'A credit note gave the client credit that rests on this cash, so it can''t be reversed. When your bank statement shows what came in, link it on Money in or use the bank''s figures there.'
+    raise exception 'A credit note gave the client credit that rests on this cash, so it can''t be reversed. If the bank shows the full amount, link it on Money in. If less was banked, settle the difference with the client first: the bank line can wait on Money in until then.'
       using errcode = 'MLHEC';
   end if;
 end;
@@ -1183,7 +1183,7 @@ revoke all on function private.hand_may_check(uuid, uuid, uuid) from public, ano
 -- cheque no statement shows, 7 days after the day typed or as soon as a statement for that day is in. At
 -- once when a person already reversed another entry on one of its invoices (entering it again never
 -- starts the 7 days over); a reversal by the bank's own figures doesn't count when the payment made from
--- that bank credit pays the same invoice. At once too when a person
+-- that bank credit still pays the same invoice. At once too when a person
 -- said that money of the same amount, on the bank's side or on record, is another payment.
 -- The one rule behind Home, the morning email and Money in's list.
 create function private.hand_to_look_at(p_organisation_id uuid, p_user_id uuid)
@@ -1219,6 +1219,7 @@ as $$
                 and pa.invoice_id = own.invoice_id
               where bank.organisation_id = r.organisation_id
                 and bank.statement_line_id = r.statement_line_id
+              having sum(pa.amount_kobo) > 0
             )
             and own.organisation_id = p.organisation_id and own.payment_id = p.id
         ) then 'again'

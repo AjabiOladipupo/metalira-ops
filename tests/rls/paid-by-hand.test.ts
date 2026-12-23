@@ -789,6 +789,37 @@ describe("credit notes, the list to look at and what is patched", () => {
     expect((await look()).get(again)).toBe("again");
   }, 120_000);
 
+  it("lists it again once the bank's payment no longer pays that invoice (review Low 1)", async () => {
+    const mine = await company("hand-undone");
+    const look = async () => {
+      const { data } = await mine.owner.client.rpc("hand_payments_to_look_at", {
+        p_organisation_id: mine.owner.orgId,
+      });
+      return new Map(data!.map((r) => [r.payment_id, r.why]));
+    };
+    // ₦170,000 by hand, replaced by the bank's ₦150,000 on the same invoice.
+    const entered = [{ invoice: mine.marina, kobo: 17_000_000n }];
+    const first = await mustEnter(mine, mine.owner, "transfer", entered);
+    const { lines } = await bank(mine, [{ narration: "MARINA SHORT", kobo: 15_000_000n }]);
+    expect(
+      await replace(mine, lines[0]!, [first], [{ invoice: mine.marina, kobo: 15_000_000n }]),
+    ).toBeUndefined();
+    // That allocation is reversed, and the ₦170,000 entered again.
+    const { rows } = await db.query<{ id: string }>(
+      `select a.id::text from public.payment_allocations a
+       join public.payments p on p.id = a.payment_id where p.statement_line_id = $1`,
+      [lines[0]],
+    );
+    const undo = await mine.owner.client.rpc("reverse_allocation", {
+      p_organisation_id: mine.owner.orgId,
+      p_allocation_id: rows[0]!.id,
+      p_reason: "Wrong invoice",
+    });
+    expect(undo.error).toBeNull();
+    const again = await mustEnter(mine, mine.owner, "transfer", entered);
+    expect((await look()).get(again)).toBe("again");
+  }, 120_000);
+
   it("asks before a credit that looks like another client's is linked, and keeps the answer", async () => {
     const mine = await company("hand-other-client");
     const entry = await mustEnter(mine, mine.owner, "transfer", [
@@ -1107,6 +1138,14 @@ describe("tax held back, a deposit and a refund, in kobo", () => {
     expect(await check(c, id, c.owner)).toBeUndefined();
     expect(await creditNote(c, c.marina, 20_000_000n, 0n)).toBeUndefined();
     expect(await reverse(c, id)).toBe("MLHEC");
+    const said = await c.owner.client.rpc("reverse_hand_payment", {
+      p_organisation_id: c.owner.orgId,
+      p_payment_id: id,
+      p_reason: "It never came",
+    });
+    expect(said.error?.message).toMatch(
+      /If less was banked, settle the difference with the client first/,
+    );
     // The bank's figure ₦350 short leaves that much credit uncovered: refused, and nothing is written.
     expect(await replace(c, lines[1]!, [id], [{ invoice: c.marina, kobo: 16_900_000n }])).toBe(
       "MLHEC",

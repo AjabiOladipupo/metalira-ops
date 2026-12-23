@@ -130,7 +130,7 @@ export const FK_KP: RefusalEntries = {
   MLHEC: [
     "A credit note gave the client credit that rests on this cash, so it can't be reversed.",
     "",
-    "When your bank statement shows what came in, link it on Money in or use the bank's figures there.",
+    "If the bank shows the full amount, link it on Money in. If less was banked, settle the difference with the client first: the bank line can wait on Money in until then.",
   ],
   MLHED: [
     "That bank credit looks like another client's.",

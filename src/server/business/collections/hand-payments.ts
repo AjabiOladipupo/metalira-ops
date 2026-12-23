@@ -140,7 +140,8 @@ export async function paymentsLikeIt(
     .eq("client_id", entry.clientId)
     .eq("amount_kobo", Number(entry.amountKobo))
     .eq("reversed", false)
-    .order("value_date")
+    // Newest first: a client with more than this many of one amount is asked about the latest ones.
+    .order("value_date", { ascending: false })
     .limit(200)
     .overrideTypes<
       {
