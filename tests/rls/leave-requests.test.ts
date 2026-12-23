@@ -427,6 +427,47 @@ describe("asking, deciding and the balance", () => {
 });
 
 describe("insert-only rows", () => {
+  // A row in each table, on every date: with none, a change touches nothing and nothing refuses it.
+  // Late in the year the requests above can't be made (next year's leave opens on 1 January).
+  beforeAll(async () => {
+    const worker = await addWorker();
+    await balance(staff.hr.client, worker, annual);
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+         start_date, end_date, days)
+       values ($1, $2, $3, $4, $5, $5, 1) returning id`,
+      [owner.orgId, worker, annual, year, `${year}-01-06`],
+    );
+    const id = rows[0]!.id;
+    await db.query(
+      `insert into public.leave_decisions (organisation_id, request_id, worker_id, step, decision, days, actor)
+       values ($1, $2, $3, 'line_manager', 'approved', 1, $4)`,
+      [owner.orgId, id, worker, staff.ops.id],
+    );
+    await db.query(
+      `insert into public.leave_request_pay (request_id, organisation_id, pay_percent, pay_below_service)
+       values ($1, $2, 100, false)`,
+      [id, owner.orgId],
+    );
+    await db.query(
+      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+       values ($1, 'leave_hr', $2, 1)`,
+      [owner.orgId, id],
+    );
+    for (const table of [
+      "leave_ledger",
+      "leave_decisions",
+      "leave_request_pay",
+      "manager_emails",
+    ]) {
+      const { rowCount } = await db.query(
+        `select 1 from public.${table} where organisation_id = $1 limit 1`,
+        [owner.orgId],
+      );
+      expect(rowCount, table).toBe(1);
+    }
+  });
+
   for (const table of ["leave_ledger", "leave_decisions", "manager_emails"]) {
     it(`${table} refuses update, delete and truncate, the database owner included`, async () => {
       for (const sql of [
@@ -616,13 +657,11 @@ describe("security review fixes (L1 to L4)", () => {
     expect(lm.data).toEqual([]);
     const worker = await meClient.from("leave_request_pay").select("request_id");
     expect(worker.data).toEqual([]);
-    if (roomInYear) {
-      // HR's approval earlier wrote one row for the approved request.
-      const hr = await staff.hr.client.from("leave_request_pay").select("request_id, pay_percent");
-      expect(hr.error).toBeNull();
-      expect(hr.data!.length).toBeGreaterThan(0);
-      expect(hr.data![0]!.pay_percent).toBe(100);
-    }
+    // One row an approved request, and the one written for "insert-only rows".
+    const hr = await staff.hr.client.from("leave_request_pay").select("request_id, pay_percent");
+    expect(hr.error).toBeNull();
+    expect(hr.data!.length).toBeGreaterThan(0);
+    expect(hr.data![0]!.pay_percent).toBe(100);
     await expect(db.query("update public.leave_request_pay set pay_percent = 0")).rejects.toThrow();
     await expect(db.query("delete from public.leave_request_pay")).rejects.toThrow();
   });
