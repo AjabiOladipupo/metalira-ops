@@ -39,6 +39,7 @@ import { APP_NOTICE } from "@/lib/messages/consent";
 
 import { approveRun, download, enc, makeBatch, seedSubmittedRun } from "./helpers/payout";
 import { addPayrollWorker, SHA, seedPayrollRun } from "./helpers/payroll";
+import { needsLeaveRoom } from "./helpers/leave-room";
 import {
   adminClient,
   createTenantUser,
@@ -535,7 +536,7 @@ describe("the linked record is the manager's own", () => {
     expect(rows[0]).toEqual({ ok: false, mine: false });
   });
 
-  it("can't decide their own leave", async () => {
+  it("can't decide their own leave", async (ctx) => {
     await link(staff.mgrHr, W.mgrHr);
     const preset = await owner.client.rpc("apply_leave_preset", {
       p_organisation_id: owner.orgId,
@@ -553,7 +554,7 @@ describe("the linked record is the manager's own", () => {
     const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
     d.setUTCDate(d.getUTCDate() + 8 - dow);
     const day = d.toISOString().slice(0, 10);
-    if (day.slice(0, 4) !== today.slice(0, 4)) return;
+    needsLeaveRoom(ctx, today, day);
     const { rows } = await db.query<{ id: string }>(
       `insert into public.leave_requests
          (organisation_id, worker_id, leave_type_id, leave_year, start_date, end_date, days, reason)

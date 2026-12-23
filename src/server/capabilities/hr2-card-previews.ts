@@ -174,6 +174,9 @@ export function periodRows(pay: PayState): Row[] {
   }));
 }
 
+/** In place of a count of leave requests, for a role that hides Leave. */
+export const LEAVE_HIDDEN = "Your role doesn't show Leave, so its requests aren't counted here";
+
 /** What a holiday added on (or removed from) these dates does to days worked and leave. */
 export function holidayEffectRows(effects: DateEffects | null, change: "added" | "removed"): Row[] {
   if (!effects) {
@@ -193,9 +196,11 @@ export function holidayEffectRows(effects: DateEffects | null, change: "added" |
     {
       label: "Working-day leave",
       after:
-        effects.leaveRequests === 0
-          ? "No leave request includes it"
-          : `${plural(effects.leaveRequests, "request includes", "requests include")} it: ${added ? "no longer a leave day" : "a leave day again"}. Waiting ones are counted when decided; approved unpaid leave is deducted ${added ? "a day less" : "a day more"} at the next pay calculation.`,
+        effects.leaveRequests === null
+          ? LEAVE_HIDDEN
+          : effects.leaveRequests === 0
+            ? "No leave request includes it"
+            : `${plural(effects.leaveRequests, "request includes", "requests include")} it: ${added ? "no longer a leave day" : "a leave day again"}. Waiting ones are counted when decided; approved unpaid leave is deducted ${added ? "a day less" : "a day more"} at the next pay calculation.`,
     },
     {
       label: "Monthly pay",
@@ -228,7 +233,7 @@ export const previewAddHolidayCard: PreviewFn<typeof addHolidaySchema> = async (
   const effects = await loadDateEffects(ctx, [date]);
   return {
     summary:
-      `Adds ${name} on ${formatDate(date)} as a public holiday. ${effects ? `${plural(effects.workedDays, "day", "days")} worked on it and ${plural(effects.leaveRequests, "leave request", "leave requests")} are affected.` : ""}`.trim(),
+      `Adds ${name} on ${formatDate(date)} as a public holiday. ${effects ? `${plural(effects.workedDays, "day", "days")} worked on it${effects.leaveRequests === null ? "" : ` and ${plural(effects.leaveRequests, "leave request", "leave requests")}`} are affected.` : ""}`.trim(),
     changes: [
       { label: "Public holiday", after: `${formatDate(date)}: ${name}` },
       ...periodRows(pay),
@@ -272,7 +277,7 @@ export const previewCopyHolidaysCard: PreviewFn<typeof copyHolidaysSchema> = asy
     changes: [
       ...base.changes,
       ...periodRows({ ...pay, periods: soon }),
-      ...(effects && (effects.workedDays > 0 || effects.leaveRequests > 0)
+      ...(effects && (effects.workedDays > 0 || effects.leaveRequests !== 0)
         ? holidayEffectRows(effects, "added")
         : [{ label: "Days worked and leave", after: "None on those dates yet" }]),
     ],
@@ -331,9 +336,11 @@ export function describeWorkWeek(
     rows.push({
       label: "Working-day leave",
       after:
-        effects.leaveRequests === 0
-          ? "No request this period is counted on the company's week"
-          : `${plural(effects.leaveRequests, "request", "requests")} this period: waiting ones are counted on the new week when decided; unpaid leave already approved is deducted on it when pay is next worked out`,
+        effects.leaveRequests === null
+          ? LEAVE_HIDDEN
+          : effects.leaveRequests === 0
+            ? "No request this period is counted on the company's week"
+            : `${plural(effects.leaveRequests, "request", "requests")} this period: waiting ones are counted on the new week when decided; unpaid leave already approved is deducted on it when pay is next worked out`,
     });
   } else {
     rows.push({ label: "Days worked and leave", after: "Lira couldn't count them just now" });
@@ -456,8 +463,9 @@ export const previewSaveLeaveTypeCard: PreviewFn<typeof saveLeaveTypeSchema> = a
   );
   if (rows.length === 0)
     return { summary: `${type.name} already has those details. Nothing changes.`, changes: [] };
-  const waiting = effects
-    ? plural(effects.waiting, "waiting request", "waiting requests")
+  const counted = effects && effects.waiting !== null && effects.approvedFrom !== null;
+  const waiting = counted
+    ? plural(effects.waiting!, "waiting request", "waiting requests")
     : "Waiting requests";
   if (type.paid !== d.paid) {
     rows.push({
@@ -468,9 +476,10 @@ export const previewSaveLeaveTypeCard: PreviewFn<typeof saveLeaveTypeSchema> = a
   if (type.counting !== d.counting) {
     rows.push({
       label: "Leave days",
-      after: `${waiting} are counted in ${countingLabel(d.counting).toLowerCase()} when decided; approved unpaid leave${effects ? ` (${plural(effects.approvedFrom, "request", "requests")})` : ""} is deducted on it at the next pay calculation. Days taken stay.`,
+      after: `${waiting} are counted in ${countingLabel(d.counting).toLowerCase()} when decided; approved unpaid leave${counted ? ` (${plural(effects.approvedFrom!, "request", "requests")})` : ""} is deducted on it at the next pay calculation. Days taken stay.`,
     });
   }
+  if (effects?.waiting === null) rows.push({ label: "Leave requests", after: LEAVE_HIDDEN });
   if (type.status !== d.status) {
     rows.push({
       label: "Balances",
@@ -545,9 +554,10 @@ export const previewEntitlementCard: PreviewFn<typeof entitlementVersionSchema> 
       before: before
         ? formatLeavePay(before.payPercent > 0, before.payPercent, before.payMinServiceMonths)
         : undefined,
-      after: `${formatLeavePay(after.payPercent > 0, after.payPercent, after.payMinServiceMonths)} for leave starting on or after ${formatDate(from)}, approved from now. ${effects ? `${plural(effects.approvedFrom, "approved request keeps", "approved requests keep")}` : "Approved requests keep"} the pay recorded when ${effects?.approvedFrom === 1 ? "it was" : "they were"} approved.`,
+      after: `${formatLeavePay(after.payPercent > 0, after.payPercent, after.payMinServiceMonths)} for leave starting on or after ${formatDate(from)}, approved from now. ${effects?.approvedFrom != null ? `${plural(effects.approvedFrom, "approved request keeps", "approved requests keep")}` : "Approved requests keep"} the pay recorded when ${effects?.approvedFrom === 1 ? "it was" : "they were"} approved.`,
     });
   }
+  if (effects?.approvedFrom === null) rows.push({ label: "Leave requests", after: LEAVE_HIDDEN });
   return { summary: base.summary, changes: rows };
 };
 

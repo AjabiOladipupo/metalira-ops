@@ -784,7 +784,7 @@ describe("a manager who is also a worker keeps the worker app (money re-review M
   let mine: string;
   let theirs: string;
   let sick: string;
-  let day: string | null = null;
+  let day: string;
 
   beforeAll(async () => {
     o = await createTenantUser("cr4-own", "Custom Areas Own Ltd");
@@ -823,20 +823,15 @@ describe("a manager who is also a worker keeps the worker app (money re-review M
       [o.orgId],
     );
     sick = rows[0]!.id;
-    // A weekday at least a week ahead, inside this year (leave doesn't cross the new year).
+    // Written straight into the table, which checks who writes and not when: any day of this year.
     const { rows: today } = await db.query<{ d: string }>(
-      `select (d)::text as d from generate_series(private.org_today($1) + 7,
-                private.org_today($1) + 13, interval '1 day') d
-       where extract(isodow from d) between 1 and 5
-         and extract(year from d) = extract(year from private.org_today($1))
-       order by d limit 1`,
+      "select private.org_today($1)::text as d",
       [o.orgId],
     );
-    day = today[0]?.d.slice(0, 10) ?? null;
+    day = `${today[0]!.d.slice(0, 4)}-01-06`;
   });
 
   it("writes and reads their own leave requests, and no one else's", async () => {
-    if (!day) return;
     const date = day;
     const ask = (workerId: string) =>
       asMember(

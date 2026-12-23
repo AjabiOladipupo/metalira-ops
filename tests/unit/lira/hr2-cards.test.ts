@@ -334,6 +334,41 @@ describe("the calendar", () => {
     expect(text).toContain("2 requests include it");
   });
 
+  it("says that the role hides Leave instead of a number, on every card that counts leave", async () => {
+    const current = hr2Loaders();
+    loaders.current = {
+      ...current,
+      loadDateEffects: async () => ({ workedDays: 3, approvedDays: 1, leaveRequests: null }),
+      loadWorkWeekEffects: async () => ({ followers: 4, unrosteredDays: 2, leaveRequests: null }),
+      loadLeaveTypeEffects: async () => ({ activeWorkers: 40, waiting: null, approvedFrom: null }),
+    };
+    const type = await prepare("leave.save_type", { leaveType: "Annual leave", paid: "unpaid" });
+    const cards: [string, Record<string, unknown>][] = [
+      ["calendar.add_holiday", { date: "2026-12-07", name: "Eid-el-Maulud" }],
+      ["calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] }],
+      ["leave.save_type", type as Record<string, unknown>],
+      [
+        "leave.add_entitlement_version",
+        {
+          leaveTypeId: HR2_IDS.annual,
+          effectiveFrom: "2027-01-01",
+          daysPerYear: "20",
+          carryOverCapDays: "5",
+          payPercent: "50",
+          payMinServiceMonths: "6",
+        },
+      ],
+    ];
+    for (const [name, data] of cards) {
+      const text = rowsText(await preview(name, data));
+      expect(text, name).toContain("Your role doesn't show Leave");
+      expect(text, name).not.toMatch(/null|NaN|undefined/);
+    }
+    // Everything else on the card stays.
+    const holiday = rowsText(await preview(...cards[0]!));
+    expect(holiday).toContain("3 days worked on it are affected.");
+  });
+
   it("refuses a date already a holiday, in a paid period, while a run is in review, or for someone who can't see pay runs", async () => {
     expect(
       await refusalOf(preview("calendar.add_holiday", { date: "2026-12-25", name: "Christmas" })),

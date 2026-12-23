@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, lagosToday } from "@/lib/dates";
 import type { Database } from "@/types/db";
 
+import { needsLeaveRoom } from "./helpers/leave-room";
 import {
   adminClient,
   anonClient,
@@ -214,11 +215,11 @@ const reject = (client: Client, lineId: string) =>
     p_reason: "Not on site per gate book",
   });
 
-/** The next Monday at least `weeks` weeks ahead. */
-function mondayAhead(weeks: number): string {
+/** The next Monday. */
+function mondayAhead(): string {
   const d = new Date(`${lagosToday()}T00:00:00Z`);
   const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
-  d.setUTCDate(d.getUTCDate() + (8 - dow) + 7 * weeks);
+  d.setUTCDate(d.getUTCDate() + 8 - dow);
   return d.toISOString().slice(0, 10);
 }
 
@@ -478,11 +479,10 @@ describe("timesheet days", () => {
 });
 
 describe("leave step 1", () => {
-  const start = mondayAhead(1);
-  const sameYear = addDays(start, 25).slice(0, 4) === lagosToday().slice(0, 4);
+  const start = mondayAhead();
 
-  it("the supervisor decides step 1 for their crew, with the balance shown; ops no longer does", async () => {
-    if (!sameYear) return;
+  it("the supervisor decides step 1 for their crew, with the balance shown; ops no longer does", async (ctx) => {
+    needsLeaveRoom(ctx, lagosToday(), addDays(start, 2));
     const requestId = await askLeave(crew, start);
     const listed = await sup.client.rpc("crew_leave_requests", { p_organisation_id: owner.orgId });
     expect(listed.error).toBeNull();
@@ -512,22 +512,22 @@ describe("leave step 1", () => {
     expect(rows).toEqual([{ step: "line_manager", decision: "approved" }]);
   });
 
-  it("never outside the crew, never their own leave", async () => {
-    if (!sameYear) return;
-    const outsiderRequest = await askLeave(outsider, addDays(start, 7));
+  it("never outside the crew, never their own leave", async (ctx) => {
+    needsLeaveRoom(ctx, lagosToday(), addDays(start, 2));
+    const outsiderRequest = await askLeave(outsider, start);
     expect((await decideStep1(sup.client, outsiderRequest)).error?.code).toBe("42501");
     const listed = await sup.client.rpc("crew_leave_requests", { p_organisation_id: owner.orgId });
     expect(listed.data!.map((r) => r.id)).not.toContain(outsiderRequest);
 
-    const ownRequest = await askLeave(sup, addDays(start, 14));
+    const ownRequest = await askLeave(sup, start);
     expect((await decideStep1(sup.client, ownRequest)).error?.code).toBe("MLLQ6");
     // The supervisor has no line manager, so ops decides their step 1.
     expect((await decideStep1(staff.ops.client, ownRequest, "declined")).error).toBeNull();
   });
 
-  it("an ended supervisor stops counting: ops decides their old crew's step 1", async () => {
-    if (!sameYear) return;
-    const requestId = await askLeave(leaverCrew, addDays(start, 21));
+  it("an ended supervisor stops counting: ops decides their old crew's step 1", async (ctx) => {
+    needsLeaveRoom(ctx, lagosToday(), addDays(start, 2));
+    const requestId = await askLeave(leaverCrew, start);
     expect((await decideStep1(leaver.client, requestId)).error?.code).toBe("42501");
     expect((await decideStep1(staff.ops.client, requestId, "declined")).error).toBeNull();
   });

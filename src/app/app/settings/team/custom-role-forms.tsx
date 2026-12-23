@@ -7,6 +7,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { APP_AREAS, AREA_LABELS, type AppArea } from "@/lib/access";
+import { leaveLeftText } from "@/lib/area-approvers";
 import { areaOpenedBy } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
 import {
@@ -338,9 +339,8 @@ function EditCustomRoleForm({
           ) : null}
           {strandedIfHidden.leave !== null ? (
             <p className="m-0">
-              {strandedIfHidden.leave > 1
-                ? "Without Leave, this role decides only its own team's leave. Nobody else in HR is left for everyone else's, so an owner or super admin decides it."
-                : "Without Leave, this role decides only its own team's leave. Nobody else in HR is left for everyone else's, so the owner decides it, and nobody could decide the owner's own."}
+              Without Leave, this role decides only its own team&apos;s leave.{" "}
+              {leaveLeftText(strandedIfHidden.leave)}
             </p>
           ) : null}
         </div>
