@@ -3,7 +3,7 @@
  * - One a day each, at the later of the brief's time and 30 minutes before a shift, or a manager's
  *   own hours; never to someone who stopped or saw it, took off their tick, or has no phone for it.
  * - One person from each company in turn, and two runs at once tell nobody twice.
- * - The rule for whose brief is ready is ML.1's: morning_briefs_ready answers as it did.
+ * Whose brief is ready on a day (private.briefs_ready_on) is tested in morning-brief.test.ts.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 

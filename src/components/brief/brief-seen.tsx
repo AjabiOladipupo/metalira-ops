@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
+import { clearAlert } from "@/components/alerts/this-device";
+
 /** Whose brief for which day: a card and a page about the same one share it. */
 export interface BriefDay {
   userId: string;
@@ -66,6 +68,8 @@ export function BriefOpened({ day, onSeen }: { day: BriefDay; onSeen: OnBriefSee
   const { userId, organisationId, on } = day;
   useEffect(() => {
     void markBriefSeen({ userId, organisationId, on }, onSeen);
+    // Slice ML.2: read here, so its alert goes from the lock screen.
+    for (const app of ["m", "app"] as const) void clearAlert(app, "morning_brief");
   }, [userId, organisationId, on, onSeen]);
   return null;
 }

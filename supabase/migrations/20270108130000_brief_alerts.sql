@@ -1,9 +1,8 @@
 -- Slice ML.2: a phone alert when a person's morning brief is ready (docs/PHASE_14.md "What ML.2 built").
 -- It joins ML.1 (whose brief is ready) and 14.5 (whose phone may be told, and when).
 --
--- 1. private.briefs_ready_on: ML.1's rule for whose brief is ready on a day, taken out of
---    morning_briefs_ready so it can be asked for a few people of one company. morning_briefs_ready is
---    restated to ask it; what it answers is the same.
+-- 1. private.briefs_ready_on: ML.1's rule for whose brief is ready, for one company and day. It takes
+--    the place of ML.1's morning_briefs_ready, which is dropped with its public wrapper.
 -- 2. phone_alert_settings.brief_alerts: a person's own tick, on until they take it off.
 -- 3. phone_alert_claim_briefs: the next people to alert, across companies, one from each in turn. It
 --    takes the place of 14.5's phone_alert_claim, which nothing used yet.
@@ -56,39 +55,13 @@ as $$
   where not coalesce(b.stopped, false) and (b.seen_on is null or b.seen_on < p_day)
 $$;
 
-revoke all on function private.briefs_ready_on(uuid, date, uuid[]) from public, anon, authenticated;
+revoke all on function private.briefs_ready_on(uuid, date, uuid[])
+  from public, anon, authenticated, service_role;
 
-create or replace function private.morning_briefs_ready(p_from timestamptz, p_to timestamptz)
-returns table (
-  organisation_id uuid, user_id uuid, is_manager boolean, brief_on date, ready_at timestamptz
-)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > interval '1 day' then
-    raise exception 'Ask for a day or less at a time.' using errcode = '22023';
-  end if;
-  return query
-  with due as materialized (
-    select o.id as org, d::date as day, (d::date + o.brief_time) at time zone o.timezone as at
-    from public.organisations o
-    cross join lateral generate_series(
-      (p_from at time zone o.timezone)::date::timestamp,
-      (p_to at time zone o.timezone)::date::timestamp, '1 day'
-    ) d
-    where o.brief_mode <> 'off'
-      and (d::date + o.brief_time) at time zone o.timezone > p_from
-      and (d::date + o.brief_time) at time zone o.timezone <= p_to
-  )
-  -- ML.2: the rule itself is private.briefs_ready_on.
-  select t.org, r.user_id, r.is_manager, t.day, t.at
-  from due t cross join lateral private.briefs_ready_on(t.org, t.day) r
-  order by t.at, t.org, r.user_id;
-end;
-$$;
+-- ML.1's, which nothing calls: named once at the brief's time, someone whose shift starts later would
+-- never be told, so the job asks who is due now and hasn't been (3 below).
+drop function public.morning_briefs_ready(timestamptz, timestamptz);
+drop function private.morning_briefs_ready(timestamptz, timestamptz);
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. A person's own tick

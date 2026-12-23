@@ -15,11 +15,15 @@
  * - PHONE_ALERTS_PRIVATE_KEY: a throwaway key, so phone alerts can be turned on (slice 14.5), and
  *   PHONE_ALERTS_TEST_PUSH, which sends an alert for a made-up "e2e-<port>" device to that port on
  *   this machine instead of a push service. src/server/alerts/send.ts ignores it on Vercel.
+ * - CRON_SECRET: a fixed test value, so a spec can run a job as Vercel does (slice ML.2).
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
+
+/** Protects nothing: only the app under test, on this machine, has it. */
+export const TEST_CRON_SECRET = "test-only-cron-secret";
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -86,5 +90,6 @@ export function appServerEnv(appSupabaseUrl: string | undefined): Record<string,
     METALIRA_TEST_BANK_LOOKUP: "1",
     PHONE_ALERTS_PRIVATE_KEY: randomBytes(32).toString("base64url"),
     PHONE_ALERTS_TEST_PUSH: "1",
+    CRON_SECRET: TEST_CRON_SECRET,
   };
 }

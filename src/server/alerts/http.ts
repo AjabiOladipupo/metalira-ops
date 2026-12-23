@@ -35,6 +35,8 @@ const INPUTS = {
   forget: z.strictObject({ endpoint: address.nullish() }),
   choose: z.strictObject({
     showNames: z.boolean(),
+    /** Left out: as it was. */
+    brief: z.boolean().optional(),
     hours: z
       .strictObject({
         from: time,
@@ -55,8 +57,14 @@ const stateSchema = z
     from: z.string(),
     to: z.string(),
     days: z.array(z.number()),
+    brief: z.boolean(),
+    has_brief: z.boolean(),
   })
-  .transform(({ show_names, ...rest }): AlertsState => ({ ...rest, showNames: show_names }));
+  .transform(({ show_names, has_brief, ...rest }): AlertsState => ({
+    ...rest,
+    showNames: show_names,
+    hasBrief: has_brief,
+  }));
 
 class Refused extends Error {}
 
@@ -122,13 +130,14 @@ async function run(op: Op, input: unknown, ctx: ChatContext, key: AlertKey, app:
     if (error) throw refused(error);
     return { devices: data };
   }
-  const { showNames, hours } = INPUTS.choose.parse(input);
+  const { showNames, brief, hours } = INPUTS.choose.parse(input);
   const { error } = await supabase.rpc("phone_alert_choose", {
     p_organisation_id: organisationId,
     p_show_names: showNames,
     p_from: hours?.from,
     p_to: hours?.to,
     p_days: hours?.days,
+    p_brief: brief,
   });
   if (error) throw refused(error);
   return {};

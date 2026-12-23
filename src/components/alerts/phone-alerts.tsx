@@ -134,7 +134,7 @@ export function PhoneAlerts({
       ) : null}
       {state.devices > 0 ? (
         <Choices
-          key={`${state.showNames}${state.from}${state.to}${state.days.join("")}`}
+          key={`${state.showNames}${state.brief}${state.from}${state.to}${state.days.join("")}`}
           state={state}
           busy={busy}
           onSave={(chosen) => void act(() => alertsCall(app, me, "choose", chosen), SAVED)}
@@ -205,6 +205,7 @@ function InTheWay({ what }: { what: Obstacle }) {
 
 type Chosen = {
   showNames: boolean;
+  brief?: boolean;
   hours?: { from: string; to: string; days: number[] };
 };
 
@@ -218,6 +219,7 @@ function Choices({
   onSave: (chosen: Chosen) => void;
 }) {
   const [showNames, setShowNames] = useState(state.showNames);
+  const [brief, setBrief] = useState(state.brief);
   const [from, setFrom] = useState(state.from);
   const [to, setTo] = useState(state.to);
   const [days, setDays] = useState(state.days);
@@ -235,7 +237,11 @@ function Choices({
       className="flex flex-col gap-4 border-t border-line pt-5"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave({ showNames, ...(state.manager ? { hours: { from, to, days } } : {}) });
+        onSave({
+          showNames,
+          ...(state.hasBrief ? { brief } : {}),
+          ...(state.manager ? { hours: { from, to, days } } : {}),
+        });
       }}
     >
       <label className="flex min-h-11 items-start gap-3 text-[15px]">
@@ -255,6 +261,25 @@ function Choices({
           </span>
         </span>
       </label>
+      {state.hasBrief ? (
+        <label className="flex min-h-11 items-start gap-3 text-[15px]">
+          <input
+            type="checkbox"
+            checked={brief}
+            onChange={(event) => setBrief(event.target.checked)}
+            className="mt-0.5 size-5 shrink-0 accent-foreground"
+            data-testid="alerts-brief"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="font-semibold">Tell me when my morning brief is ready</span>
+            <span className="text-sm text-fg-muted">
+              {state.manager
+                ? "Once a day, inside your hours. It never says what is in the brief."
+                : "Once a day, from 30 minutes before you start. It never says what is in the brief."}
+            </span>
+          </span>
+        </label>
+      ) : null}
       {state.manager ? (
         <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
           <legend className="mb-2 p-0 text-[15px] font-semibold">Your hours</legend>

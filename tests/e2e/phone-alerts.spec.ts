@@ -16,6 +16,7 @@ import {
   uniqueSuffix,
   type TestOwner,
 } from "./helpers/auth";
+import { TEST_CRON_SECRET } from "./helpers/server-env";
 import { deliver, shown, startPushService } from "./helpers/push-service";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -240,6 +241,68 @@ test("a manager turns alerts on, chooses their hours and turns them off", async 
   await expect(seen(page, "alerts-turn-on")).toBeVisible(NAV);
   expect(await scopes(page)).toEqual([]);
   expect(await kept(page)).toEqual([]);
+  await push.stop();
+});
+
+test("a manager is told once that their morning brief is ready, and reading it clears the alert (ML.2)", async ({
+  page,
+}) => {
+  const owner = await company();
+  const db = await pgClient();
+  // Between 11:00 and 12:00 there now, so the brief is ready whenever the test runs.
+  const ahead = 11 - new Date().getUTCHours();
+  const zone = ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+  // No chat: the brief is reason enough for alerts.
+  await db.query(
+    `update public.organisations set timezone = $2, brief_mode = 'managers', chat_mode = 'off'
+     where id = $1`,
+    [owner.orgId, zone],
+  );
+  await db.end();
+  const push = await startPushService();
+  await push.use(page.context());
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app/, NAV);
+  await page.goto("/app/settings/account");
+  await expect(page.getByText("Know when your morning brief is ready").first()).toBeVisible(NAV);
+  await turnOn(page);
+  await fits(page);
+  const run = async (secret = TEST_CRON_SECRET) =>
+    (
+      await page.request.get("/api/cron/brief-alerts", {
+        headers: { authorization: `Bearer ${secret}` },
+      })
+    ).status();
+  const save = () => seen(page, "phone-alerts").getByRole("button", { name: "Save" }).click();
+
+  // Left out by their own tick, then taken back.
+  await seen(page, "alerts-brief").uncheck();
+  await save();
+  await expect(seen(page, "phone-alerts").getByText("Saved.")).toBeVisible(NAV);
+  expect(await run("wrong")).toBe(404);
+  expect(await run()).toBe(200);
+  expect(push.alerts).toEqual([]);
+  await page.reload();
+  await expect(seen(page, "alerts-brief")).not.toBeChecked(NAV);
+  await seen(page, "alerts-brief").check();
+  await save();
+  await expect(seen(page, "phone-alerts").getByText("Saved.")).toBeVisible(NAV);
+
+  expect(await run()).toBe(200);
+  await expect.poll(() => push.alerts.length, SENT).toBe(1);
+  expect(push.alerts[0]).toMatchObject({
+    title: "Your morning brief is ready",
+    tag: "morning_brief",
+    path: "/app/brief",
+  });
+  expect(await run()).toBe(200);
+  expect(push.alerts).toHaveLength(1);
+  await deliver(page, "/app/", push.alerts[0]!);
+  expect(await shown(page, "/app/")).toEqual(["Your morning brief is ready"]);
+  await page.goto("/app/brief");
+  await expect(seen(page, "brief-headline")).toBeVisible(NAV);
+  await expect(seen(page, "brief-alerts-link")).toBeVisible(NAV);
+  await expect.poll(() => shown(page, "/app/"), NAV).toEqual([]);
   await push.stop();
 });
 

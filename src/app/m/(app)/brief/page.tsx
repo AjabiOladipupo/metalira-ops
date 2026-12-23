@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { BriefSkeleton, BriefView } from "@/components/brief/brief-view";
 import { workerMessages } from "@/lib/messages/worker";
+import { workerPageAlerts } from "@/server/alerts/page";
 import { markBriefSeenAction, setWorkerBriefAction } from "@/server/brief/actions";
 import { workerPageBrief, workerPageBriefText } from "@/server/brief/page";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
@@ -20,6 +21,7 @@ async function MyBrief() {
       mine={mine}
       brief={on ? await workerPageBriefText() : null}
       home="/m"
+      alertsHref={(await workerPageAlerts()) ? "/m/me/alerts" : null}
       onSwitch={setWorkerBriefAction}
       onSeen={markBriefSeenAction}
     />
