@@ -4,6 +4,7 @@ import { labelInWords } from "@/lib/label-words";
 import type { Say } from "@/lib/words";
 import { useSay } from "@/components/words";
 import Link, { useLinkStatus } from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState, useTransition } from "react";
 
 import { CorrectionExplainer } from "@/components/correction-explainer";
@@ -35,10 +36,10 @@ import {
   workUnitText,
 } from "@/lib/timesheets/approval";
 import {
+  CLEAN_PART,
   cleanInChunks,
   cleanRunText,
   cleanStoppedText,
-  cleanUnconfirmedText,
 } from "@/lib/timesheets/clean-chunks";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { moreText as moreDaysText, shownText as daysShownText } from "@/lib/timesheets/shown";
@@ -162,6 +163,7 @@ export function TimesheetBoard({
   moreHref,
   canCorrect,
   canReopen,
+  canExport,
   canSeeSelfie,
   filtered = false,
   hidden = false,
@@ -187,6 +189,8 @@ export function TimesheetBoard({
   moreHref: string;
   canCorrect: boolean;
   canReopen: boolean;
+  /** The server's own export rule: a finance user who reads their team's days makes no file. */
+  canExport: boolean;
   canSeeSelfie: boolean;
   /** Slice TS.1: the People filters narrow the days (the page has already applied them). */
   filtered?: boolean;
@@ -210,13 +214,20 @@ export function TimesheetBoard({
   const days = review.days;
   const shownText = daysShownText(days.length, counts.days);
   const partial = counts.days > days.length;
-  // The list itself, however much of it is drawn: another period or filter starts afresh.
+  // Somebody who can do nothing with ticked days gets no boxes to tick.
+  const canTick = canCorrect || canReopen || canExport;
+  // The list itself, however much of it is drawn: another period or filter starts afresh, with no day
+  // open, nothing ticked and no "Approve N clean" waiting for its confirmation.
   const list = `${review.period.start}?${filterQuery}`;
-  const [pickedOn, setPickedOn] = useState({ list, day: days[0] ?? null });
+  const [pickedOn, setPickedOn] = useState<{ list: string; day: ReviewDay | null }>({
+    list,
+    day: null,
+  });
   const picked = pickedOn.list === list ? pickedOn.day : null;
   const drawn = days.find((d) => d.id === picked?.id);
-  // Decided, a day goes to the end of the list, which may not be drawn: what was said about it stays.
-  const moved = partial && picked !== null && drawn === undefined;
+  // Decided, a day leaves the filter or goes to the end of a long list: what was said about it stays,
+  // and no other day takes its place under the pointer.
+  const moved = picked !== null && drawn === undefined;
   const selected = drawn ?? (moved ? picked : days[0]) ?? null;
   const detailRef = useRef<HTMLElement>(null);
 
@@ -243,7 +254,7 @@ export function TimesheetBoard({
           Period {formatDate(review.period.start)} – {formatDate(review.period.end)}
         </span>
         <span className="hidden flex-1 sm:block" />
-        {canCorrect && !hidden ? <ApproveClean lineIds={cleanIds} /> : null}
+        {canCorrect && !hidden ? <ApproveClean key={list} lineIds={cleanIds} /> : null}
       </header>
 
       <div className="flex flex-col gap-1.5">
@@ -333,30 +344,33 @@ export function TimesheetBoard({
             period={review.period.start}
             canDecide={canCorrect}
             canReopen={canReopen}
+            canExport={canExport}
           />
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
             <section
               aria-label="Timesheet days"
               className="min-w-0 overflow-hidden rounded-xl border border-line"
             >
-              <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
-                <SelectAllCheckbox
-                  label={
-                    partial
-                      ? `Select the ${days.length} days shown`
+              {canTick ? (
+                <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
+                  <SelectAllCheckbox
+                    label={
+                      partial
+                        ? `Select the ${days.length} days shown`
+                        : filtered
+                          ? `Select all ${days.length} days matching the filters`
+                          : "Select every day in this period"
+                    }
+                  />
+                  <span aria-hidden className="text-[13px] text-fg-muted">
+                    {partial
+                      ? `Select the ${days.length} shown`
                       : filtered
-                        ? `Select all ${days.length} days matching the filters`
-                        : "Select every day in this period"
-                  }
-                />
-                <span aria-hidden className="text-[13px] text-fg-muted">
-                  {partial
-                    ? `Select the ${days.length} shown`
-                    : filtered
-                      ? `Select all ${days.length} filtered`
-                      : "Select all"}
-                </span>
-              </div>
+                        ? `Select all ${days.length} filtered`
+                        : "Select all"}
+                  </span>
+                </div>
+              ) : null}
               <ul className="m-0 list-none p-0" data-testid="timesheet-list">
                 {days.map((day) => {
                   const on = selected?.id === day.id;
@@ -366,12 +380,14 @@ export function TimesheetBoard({
                       key={day.id}
                       className={cn("flex items-stretch border-b border-line", selectableRowClass)}
                     >
-                      <span className="flex shrink-0 items-start pt-4 pl-4">
-                        <RowCheckbox
-                          rowId={day.id}
-                          label={`Select ${day.workerName}, ${formatShortDay(day.workDate)}`}
-                        />
-                      </span>
+                      {canTick ? (
+                        <span className="flex shrink-0 items-start pt-4 pl-4">
+                          <RowCheckbox
+                            rowId={day.id}
+                            label={`Select ${day.workerName}, ${formatShortDay(day.workDate)}`}
+                          />
+                        </span>
+                      ) : null}
                       <button
                         type="button"
                         aria-pressed={on}
@@ -428,6 +444,7 @@ export function TimesheetBoard({
                   href={moreHref}
                   params={{ list: "timesheets", period: review.period.start, filters: filterQuery }}
                   total={counts.days}
+                  canExport={canExport}
                 />
               ) : null}
             </section>
@@ -436,6 +453,8 @@ export function TimesheetBoard({
               <section
                 ref={detailRef}
                 aria-label="Day detail"
+                // The first day is open without a click: deciding it picks it.
+                onSubmitCapture={() => setPickedOn({ list, day: selected })}
                 className="flex min-w-0 scroll-mt-4 flex-col gap-4 self-start rounded-xl border border-line p-4 sm:p-5"
                 data-testid="timesheet-detail"
               >
@@ -465,12 +484,14 @@ function MoreDays({
   href,
   params,
   total,
+  canExport,
 }: {
   text: string;
   more: string | null;
   href: string;
   params: ExportParams;
   total: number;
+  canExport: boolean;
 }) {
   const [notice, setNotice] = useState<string | null>(null);
   return (
@@ -486,13 +507,15 @@ function MoreDays({
           </Link>
         </Button>
       ) : null}
-      <ExportSelectedButton
-        params={params}
-        ids="all"
-        label={`Export all ${total.toLocaleString("en-NG")} days`}
-        noun={{ one: "day", many: "days" }}
-        onDone={setNotice}
-      />
+      {canExport ? (
+        <ExportSelectedButton
+          params={params}
+          ids="all"
+          label={`Export all ${total.toLocaleString("en-NG")} days`}
+          noun={{ one: "day", many: "days" }}
+          onDone={setNotice}
+        />
+      ) : null}
       <p role="status" className="m-0 w-full text-sm empty:hidden">
         {notice ?? ""}
       </p>
@@ -596,7 +619,7 @@ function Detail({
 
       {moved ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="detail-moved">
-          This day has moved further down the list. Show more days, or filter by name, to open it
+          This day is no longer in the days shown. Show more days or change the filters to open it
           again.
         </p>
       ) : null}
@@ -810,42 +833,64 @@ type CleanShown =
 
 const NOT_SAVED = "That was not saved. Try again in a minute.";
 
-/** One request of at most 500 days. */
-async function sendClean(mode: "preview" | "apply", chunk: string[]) {
+/** One part of at most 100 days. */
+async function sendClean(mode: "preview" | "apply", part: string[], runId: string, more: boolean) {
   const form = new FormData();
-  form.set("lineIds", chunk.join(","));
+  form.set("lineIds", part.join(","));
   form.set("mode", mode);
-  // A lost reply throws: cleanInChunks counts those days as unconfirmed, never as refused.
+  form.set("runId", runId);
+  if (more) form.set("more", "1");
+  // A lost reply throws: cleanInChunks doesn't count those days either way.
   const state = await approveCleanTimesheetLinesAction(null, form);
-  return state?.preview ?? state?.result ?? { error: state?.formError ?? NOT_SAVED };
+  return (
+    state?.preview ??
+    state?.result ?? { error: state?.formError ?? NOT_SAVED, again: state?.again ?? true }
+  );
 }
 
 function ApproveClean({ lineIds }: { lineIds: string[] }) {
+  const router = useRouter();
   const [shown, setShown] = useState<CleanShown | null>(null);
+  /** "300 of 5,000", while a run of several parts goes on. */
+  const [progress, setProgress] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  // Slice 13.10: more days than one request takes go one request after another.
   const run = (mode: "preview" | "apply", ids: readonly string[]) =>
     start(async () => {
-      const { approved, refused, notDone, unconfirmed, error } = await cleanInChunks(ids, (chunk) =>
-        sendClean(mode, chunk),
+      // The same id on every part's row in the activity log.
+      const runId = crypto.randomUUID();
+      const sent = (days: number) => {
+        if (ids.length <= CLEAN_PART) return;
+        setProgress(`${days.toLocaleString("en-NG")} of ${ids.length.toLocaleString("en-NG")}`);
+      };
+      sent(0);
+      const result = await cleanInChunks(
+        ids,
+        (part, last) => sendClean(mode, part, runId, !last),
+        sent,
       );
-      if (unconfirmed > 0) {
-        const message =
+      setProgress(null);
+      const { approved, refused, failure } = result;
+      const stopped = cleanStoppedText(result, ids.length);
+      if (stopped === null) {
+        setShown(
           mode === "preview"
-            ? "We couldn't check the clean days. Nothing was approved. Try again in a minute."
-            : cleanUnconfirmedText({ approved: approved.length, unconfirmed, notDone });
-        setShown({ step: "failed", message });
-      } else if (error !== null) {
-        const message =
-          mode === "preview"
-            ? error
-            : cleanStoppedText({ approved: approved.length, notDone, error });
-        setShown({ step: "failed", message });
+            ? { step: "preview", preview: { approved, refused } }
+            : {
+                step: "done",
+                message: cleanRunText({ approved: approved.length, refused: refused.length }),
+              },
+        );
       } else if (mode === "preview") {
-        setShown({ step: "preview", preview: { approved, refused } });
+        // Nothing is saved by a preview, however far it got.
+        const message =
+          failure && !failure.again
+            ? failure.error
+            : "We couldn't check the clean days. Nothing was approved. Try again in a minute.";
+        setShown({ step: "failed", message });
       } else {
-        const message = cleanRunText({ approved: approved.length, refused: refused.length });
-        setShown({ step: "done", message });
+        setShown({ step: "failed", message: stopped });
+        // What did go through shows, and the button counts what is left.
+        router.refresh();
       }
     });
   const preview = shown?.step === "preview" ? shown.preview : null;
@@ -859,7 +904,11 @@ function ApproveClean({ lineIds }: { lineIds: string[] }) {
         onClick={() => run("preview", lineIds)}
         data-testid="approve-clean"
       >
-        {n === 0 ? "No clean days" : `Approve ${n} clean`}
+        {progress && !preview
+          ? `Checking ${progress}`
+          : n === 0
+            ? "No clean days"
+            : `Approve ${n} clean`}
       </Button>
       {shown?.step === "failed" ? <FormAlert message={shown.message} className="w-full" /> : null}
       {shown?.step === "done" ? (
@@ -909,7 +958,11 @@ function ApproveClean({ lineIds }: { lineIds: string[] }) {
               }
               data-testid="confirm-clean"
             >
-              {pending ? "Approving…" : `Confirm ${preview.approved.length}`}
+              {pending
+                ? progress
+                  ? `Approving ${progress}`
+                  : "Approving…"
+                : `Confirm ${preview.approved.length}`}
             </Button>
             <Button
               type="button"

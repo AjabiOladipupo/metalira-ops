@@ -62,7 +62,7 @@ export function BulkPreviewSheet<T>({
   preview: () => Promise<Result<T>>;
   confirm: (signed: { expectedDigest: string; actIds: string[] }) => Promise<Result<T>>;
   plan: (value: T) => BulkPlan;
-  onDone: (message: string) => void;
+  onDone: (message: string, value: T) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<BulkPlan | null>(null);
@@ -170,7 +170,7 @@ export function BulkPreviewSheet<T>({
                           return;
                         }
                         close();
-                        onDone(result.message ?? "Done.");
+                        onDone(result.message ?? "Done.", result.value);
                       })
                     }
                   >

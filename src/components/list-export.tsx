@@ -104,11 +104,12 @@ export function ListSelectionBar({
   label = "Bulk actions",
   children,
 }: {
-  params: ExportParams;
+  /** Null leaves "Export CSV" out: the server refuses this person the file. */
+  params: ExportParams | null;
   noun: { one: string; many: string };
   label?: string;
-  /** Other actions for the ticked ids, before the export. */
-  children?: (ids: string[], done: (message: string) => void) => React.ReactNode;
+  /** Other actions for the ticked ids, before the export. `keep` leaves them ticked. */
+  children?: (ids: string[], done: (message: string, keep?: boolean) => void) => React.ReactNode;
 }) {
   const { rowIds } = useRowSelection();
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,14 +118,16 @@ export function ListSelectionBar({
       <SelectionBar label={label}>
         {(value, clear) => {
           const ids = selectedIds(value, rowIds);
-          const done = (message: string) => {
+          const done = (message: string, keep = false) => {
             setNotice(message);
-            clear();
+            if (!keep) clear();
           };
           return (
             <>
               {children?.(ids, done)}
-              <ExportSelectedButton params={params} ids={ids} noun={noun} onDone={setNotice} />
+              {params ? (
+                <ExportSelectedButton params={params} ids={ids} noun={noun} onDone={setNotice} />
+              ) : null}
             </>
           );
         }}

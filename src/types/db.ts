@@ -6740,7 +6740,7 @@ isOneToOne: false
             }[]
                            },
 "approve_clean_timesheet_lines":
-{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_strict"?: boolean }; Returns: Json
+{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_run_id"?: string,"p_strict"?: boolean }; Returns: Json
                            },
 "approve_payroll_reversal":
 { Args: { "p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string }; Returns: string

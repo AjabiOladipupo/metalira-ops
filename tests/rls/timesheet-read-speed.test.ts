@@ -14,7 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accessFromRole } from "@/lib/access";
 import { addDays, lagosToday } from "@/lib/dates";
+import type { Role } from "@/lib/roles";
 import { exportTimesheetsSpec } from "@/server/exports/specs";
+import { runMutation } from "@/server/identity/mutate";
 
 import {
   adminClient,
@@ -148,6 +150,7 @@ beforeAll(async () => {
   who.stranger = other;
   const member: Record<string, string> = {};
   for (const [name, role] of [
+    ["superAdmin", "super_admin"],
     ["admin", "admin"],
     ["hr", "hr"],
     ["ops", "ops_manager"],
@@ -172,10 +175,11 @@ beforeAll(async () => {
     );
     member[name] = rows[0]!.id;
   }
-  // Two custom roles: Ops with People hidden, and HR showing Timesheets only.
+  // Custom roles: Ops with People hidden, HR showing Timesheets only, and Ops hiding Timesheets.
   for (const [name, pack, areas] of [
     ["customOps", "ops_manager", ["timesheets", "roster"]],
     ["customHr", "hr", ["timesheets"]],
+    ["hidesTimesheets", "ops_manager", ["roster", "people"]],
   ] as const) {
     who[name] = await createTestUser(`tsr-${name}`);
     const role = await owner.client.rpc("create_custom_role", {
@@ -197,7 +201,8 @@ beforeAll(async () => {
     });
     expect(joined.error).toBeNull();
   }
-  for (const name of ["supervisor", "worker"]) who[name] = await createTestUser(`tsr-${name}`);
+  for (const name of ["supervisor", "endedSupervisor", "worker"])
+    who[name] = await createTestUser(`tsr-${name}`);
 
   await aside(async () => {
     await addWorker("Nobody");
@@ -211,9 +216,12 @@ beforeAll(async () => {
     await addWorker("LinkedLines", { membership: member.linkedLine! });
     await addWorker("Supervisor");
     await addWorker("Crew", { worker: W.Supervisor! });
+    await addWorker("EndedSupervisor");
+    await addWorker("EndedCrew", { worker: W.EndedSupervisor! });
     await addWorker("Worker");
     for (const [name, worker] of [
       ["supervisor", "Supervisor"],
+      ["endedSupervisor", "EndedSupervisor"],
       ["worker", "Worker"],
     ] as const) {
       await db.query(
@@ -222,6 +230,11 @@ beforeAll(async () => {
         [owner.orgId, who[name]!.id, W[worker]],
       );
     }
+    // Left the company; the login is still there, as it is until someone signs it out.
+    await db.query(
+      "update public.workers set status = 'ended', end_date = $2::date - 30 where id = $1",
+      [W.EndedSupervisor, DAY],
+    );
     for (const [name, worker, status] of [
       ["linkedOps", "LinkedOps", "accepted"],
       ["linkedLine", "LinkedLine", "accepted"],
@@ -255,6 +268,19 @@ beforeAll(async () => {
     await addDaysFor(theirs, other.orgId);
     delete W.Elsewhere;
   });
+  // One login in two companies: a line manager here, the operations manager there.
+  for (const [orgId, role] of [
+    [owner.orgId, "line_manager"],
+    [other.orgId, "ops_manager"],
+  ] as const) {
+    who.twoCompanies ??= await createTestUser("tsr-two");
+    const { error } = await insertMembership(admin, {
+      organisation_id: orgId,
+      user_id: who.twoCompanies.id,
+      role,
+    });
+    expect(error, role).toBeNull();
+  }
   // A paid cycle over the first of the days, so some approved days can't be reopened.
   const rules = await db.query<{ id: string }>(
     "select private.ensure_tax_rule_set_core($1)::text as id",
@@ -301,6 +327,8 @@ const DECIDES: Record<string, string[] | "all but" | string> = {
   hrLead: ["Hrs"],
   linkedLine: ["LinkedLines"],
   supervisor: ["Crew"],
+  endedSupervisor: [],
+  twoCompanies: [],
 };
 
 describe("whose days someone may decide", () => {
@@ -325,6 +353,33 @@ describe("whose days someone may decide", () => {
       expect(named, name).toEqual([...expected].sort());
     }
   });
+
+  it("is the same with Shifts off, once signed out everywhere, and in the other of two companies", async () => {
+    const ask = async (user: TestUser, orgId: string, first?: string) => {
+      const { rows } = await as<{ one: boolean; all: boolean }>(
+        user,
+        `select private.timesheet_can_decide($1, w.id) as one,
+           w.id in (select private.timesheet_decidable_worker_ids($1)) as all
+         from public.workers w where w.organisation_id = $1`,
+        [orgId],
+        "postgres",
+        first,
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(row.all).toBe(row.one);
+      return rows.filter((r) => r.all).length;
+    };
+    const off = `update public.organisations set shifts_enabled = false where id = '${owner.orgId}'`;
+    for (const [name, user] of Object.entries(who)) {
+      const on = await ask(user, owner.orgId);
+      // Only a supervisor's answer hangs on the switch here; the reads refuse everyone (below).
+      expect(await ask(user, owner.orgId, off), name).toBe(name === "supervisor" ? 0 : on);
+      const revoked = `delete from auth.sessions where user_id = '${user.id}'`;
+      expect(await ask(user, owner.orgId, revoked), name).toBe(0);
+    }
+    expect(await ask(who.twoCompanies!, owner.orgId)).toBe(0);
+    expect(await ask(who.twoCompanies!, other.orgId)).toBe(1);
+  }, 60_000);
 
   it("names nobody of another company, whoever asks, and nobody may ask it directly", async () => {
     const { rows } = await as<{ id: string }>(
@@ -398,6 +453,7 @@ describe("the reads", () => {
       admin: all,
       hr: all,
       ops: all,
+      superAdmin: all,
       customOps: all,
       customHr: all,
       linkedOps: all,
@@ -407,6 +463,7 @@ describe("the reads", () => {
       finance: -1,
       worker: -1,
       supervisor: -1,
+      endedSupervisor: -1,
       stranger: -1,
     });
   });
@@ -530,5 +587,42 @@ describe("Export all", () => {
       "Nothing to export.",
     );
     await expect(run(who.line!, big.orgId, { all: true, filters: "" })).rejects.toThrow();
+  }, 60_000);
+
+  it("refuses a finance user who line-manages, and logs one row holding only the count", async () => {
+    const asked = { list: "timesheets", period: DAY, all: true, filters: "" };
+    const logged = async () =>
+      (
+        await db.query<Record<string, unknown>>(
+          `select actor_id::text, entity, entity_id, before, after, reason from public.audit_log
+           where organisation_id = $1 and action = 'timesheets.exported'`,
+          [owner.orgId],
+        )
+      ).rows;
+    const call = (user: TestUser, role: Role, input: object = asked) =>
+      runMutation(
+        { supabase: user.client, organisationId: owner.orgId, userId: user.id, role },
+        exportTimesheetsSpec,
+        input,
+      );
+    await expect(call(who.financeLead!, "finance")).rejects.toMatchObject({ code: "forbidden" });
+    await expect(call(owner, "owner", { ...asked, filters: "q=Nobody+here" })).rejects.toThrow(
+      "Nothing to export.",
+    );
+    expect(await logged()).toEqual([]);
+
+    const file = await call(owner, "owner");
+    expect(file.count).toBeGreaterThan(0);
+    const rows = await logged();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actor_id: owner.id,
+      entity: "timesheet_lines",
+      entity_id: null,
+      before: null,
+      after: { count: file.count },
+      reason: null,
+    });
+    expect(Object.keys(rows[0]!.after as object)).toEqual(["count"]);
   }, 60_000);
 });

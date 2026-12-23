@@ -19,7 +19,7 @@ A **missed** shift is one with no clock-in. Check it before you decide: the pers
 
 ## The quick way
 
-Days that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once.
+Days that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once. A long list goes 100 days at a time; if it stops part way, press again to finish.
 
 ## Days that need a look
 

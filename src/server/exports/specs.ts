@@ -65,8 +65,11 @@ export interface ListExport {
 }
 
 const ids = idsSchema(LIST_EXPORT_LIMIT);
-/** "Export all" on a list: the rows come from the server's own read, not from the browser. */
-const EXPORT_ALL_LIMIT = 50_000;
+/**
+ * "Export all" on a list: the rows come from the server's own read, not from the browser. The limit
+ * keeps the file inside what one response of the host may hold (4.5 MB).
+ */
+export const EXPORT_ALL_LIMIT = 25_000;
 
 export const LIST_EXPORTS = [
   "clients",
@@ -248,7 +251,8 @@ export const exportTimesheetsSpec = spec({
       throw new MutationError("invalid", "Nothing to export.", { selection: "Nothing to export." });
     }
     if (rows.length > EXPORT_ALL_LIMIT) {
-      const message = `Choose fewer than ${EXPORT_ALL_LIMIT.toLocaleString("en-NG")} days with the filters, then export.`;
+      // Thrown before the log row is written: no file, no "exported".
+      const message = `One file holds up to ${EXPORT_ALL_LIMIT.toLocaleString("en-NG")} days, and this list has ${rows.length.toLocaleString("en-NG")}. Choose fewer dates or one department, then export.`;
       throw new MutationError("invalid", message, { selection: message });
     }
     return { csv: timesheetsCsv(rows, timeZone), count: rows.length };

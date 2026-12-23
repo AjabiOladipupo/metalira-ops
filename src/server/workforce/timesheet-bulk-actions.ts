@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { bulkSummary, NOT_IN_PREVIEW, TIMESHEET_SKIP_TEXT } from "@/lib/bulk-approve";
+import { partDoneText } from "@/lib/timesheets/clean-chunks";
 import { listBulkRefusal, type ListBulkResult } from "@/server/identity/bulk-action-result";
 import { mutate } from "@/server/identity/mutate";
 
@@ -33,6 +34,13 @@ export async function bulkApproveTimesheetAction(
   try {
     const result = await mutate(bulkApproveTimesheetSpec, input);
     revalidatePath("/app/timesheets");
+    if (result.notDone.length > 0) {
+      return {
+        ok: true,
+        value: result,
+        message: partDoneText(result.approved.length, result.selection.act.length, "approved"),
+      };
+    }
     return {
       ok: true,
       value: result,

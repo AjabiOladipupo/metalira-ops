@@ -328,6 +328,7 @@ async function TimesheetsPage({
       }
       canCorrect={canCorrect}
       canReopen={hasAnyPack(access, TIMESHEET_REOPENERS)}
+      canExport={hasAnyPack(access, TIMESHEET_READERS)}
       canSeeSelfie={hasAnyPack(access, SELFIE_READERS)}
       billing={!billingOff(access)}
       canOpenRoster={(await canOpenPages("/app/roster"))["/app/roster"]}
