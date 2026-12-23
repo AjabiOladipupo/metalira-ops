@@ -9,7 +9,7 @@ import { setAlertHoursAction } from "@/server/chat/settings-actions";
 const FIELD =
   "h-11 rounded-lg border border-line bg-background px-3 text-base text-foreground disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal";
 
-/** Settings > Company > Team chat (slice 14.5): when people with no rota may get phone alerts. */
+/** Settings > App and features > Team chat (slice 14.5): when people with no rota may get phone alerts. */
 export function AlertHoursForm({
   from: savedFrom,
   to: savedTo,

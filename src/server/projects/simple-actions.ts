@@ -126,7 +126,7 @@ export async function quickSaveTaskAction(input: unknown): Promise<QuickResult> 
   }
 }
 
-/** Settings, Company: Simple or Advanced project tools. */
+/** Settings, App and features: Simple or Advanced project tools. */
 export async function setProjectToolsAction(input: unknown): Promise<QuickResult> {
   try {
     await mutate(setProjectToolsSpec, input);

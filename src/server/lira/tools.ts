@@ -173,6 +173,13 @@ export const SITE_STAFF_READS: ReadonlySet<string> = new Set([
   "sites.without_geofence",
 ]);
 
+/**
+ * Slice 13.6: the late and no-show minutes moved to a page that goes with Shifts. Who is offered
+ * the read didn't change with it: `SITE_STAFF_READS` still decides, and the link is left out while
+ * the page is off.
+ */
+const NOT_BY_SCREEN: ReadonlySet<string> = new Set(["company.attendance_settings"]);
+
 export type LiraToolAvailability = "offered" | "no_screen" | "switched_off" | "not_applicable";
 
 /** Whether the company is offered one of Lira's reads, and if not, why. */
@@ -183,7 +190,10 @@ export function liraToolAvailability(
   // Fail closed: a read with no screen has no module switch to check, so Lira doesn't use it.
   const link = LIRA_LINKS[capability.name];
   if (!link) return "no_screen";
-  const parts = [moduleForHref(link.href), READ_MODULE[capability.name]];
+  const parts = [
+    NOT_BY_SCREEN.has(capability.name) ? null : moduleForHref(link.href),
+    READ_MODULE[capability.name],
+  ];
   if (parts.some((part) => part && !company.modules[part])) return "switched_off";
   if (
     SITE_STAFF_READS.has(capability.name) &&

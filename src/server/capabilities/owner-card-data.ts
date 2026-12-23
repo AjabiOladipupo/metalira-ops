@@ -24,7 +24,7 @@ function failed(what: string, cause: unknown): never {
   throw new MutationError("failed", `Could not read ${what}.`, {}, { cause });
 }
 
-/** The company settings the owner and admin save on Settings > Company, as stored. */
+/** The company settings the owner and admin save on Settings > Company details, as stored. */
 export interface CompanySettings {
   name: string;
   legalName: string | null;

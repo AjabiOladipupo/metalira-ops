@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { personHref } from "@/lib/person-tabs";
 import { hasAnyPack } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
@@ -197,10 +198,10 @@ async function PayrollRulesPage({
           The pay cycle, the pay day and the hourly-rate divisor are in{" "}
           {hasAnyPack(ctx.access, ["owner", "super_admin", "admin"]) ? (
             <Link href="/app/settings/company" className="text-signal">
-              company settings
+              company details
             </Link>
           ) : (
-            "company settings"
+            "company details"
           )}
           .
         </p>
@@ -420,7 +421,7 @@ async function PayrollRulesPage({
                 key={a.id}
                 className="flex flex-col gap-0.5 rounded-lg border border-line p-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
               >
-                <Link href={`/app/people/${a.workerId}#tax`} className="text-sm font-semibold">
+                <Link href={personHref(a.workerId, "tax")} className="text-sm font-semibold">
                   {a.workerName}
                 </Link>
                 <span className="text-sm text-fg-muted">

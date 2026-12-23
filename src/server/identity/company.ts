@@ -197,7 +197,7 @@ export const advanceStepSchema = z.object({
 });
 
 /**
- * Settings > Company > Modules (slice 3.0). Each switch is a checkbox: present ("on") when ticked.
+ * Settings > App and features > Modules (slice 3.0). Each switch is a checkbox: present ("on") when ticked.
  * `confirmed` comes from the confirm step and is required when any part is being turned off
  * (checked against the saved switches in the mutation).
  */

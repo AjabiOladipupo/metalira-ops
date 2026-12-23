@@ -9,7 +9,7 @@ industries: all
 screens: /app/brief
 updated: 2026-12-23
 ---
-An owner turns it on in [Settings](/app/settings), under Company, for managers only or for everyone, and chooses the time. It is off until then.
+An owner turns it on in [Settings > App and features](/app/settings/app), under **Morning brief**, for managers only or for everyone, and chooses the time. It is off until then.
 
 ## Read it
 

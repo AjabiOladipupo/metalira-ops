@@ -23,7 +23,7 @@
         ]
       },
       {
-        "text": "I can't turn parts of the app off. Turn Shifts off in Settings > Company > Modules; nothing is deleted, and turning it back on shows everything again."
+        "text": "I can't turn parts of the app off. Turn Shifts off in Settings > App and features > Modules; nothing is deleted, and turning it back on shows everything again."
       }
     ]
   },
@@ -80,7 +80,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "The Operations manager role can't switch parts of the app on or off. The company's owners and admins can, in Settings > Company."
+        "text": "The Operations manager role can't switch parts of the app on or off. The company's owners and admins can, in Settings > Company details."
       }
     ]
   }

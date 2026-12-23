@@ -16,7 +16,7 @@ This is one worked example, not something Metalira sets up for you. Every name b
 2. On its page set the **Geofence**, the area clock-in is checked against. Stand in the shop and choose **Use my location**.
 3. Add each of your other branches the same way.
 
-To say branch or outlet everywhere, open [Settings > Company](/app/settings/company) and find **Words**.
+To say branch or outlet everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.
 
 ## 2. Who you need there
 

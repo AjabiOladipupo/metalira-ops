@@ -11,7 +11,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { toVatVersionPreview, type VatVersionPreview } from "./billing-settings-data";
 
 /**
- * Settings > Billing (slice 6.0; docs/PHASE_6.md "Roles and access"): owner, admin and finance
+ * Settings > Invoice settings (slice 6.0; docs/PHASE_6.md "Roles and access"): owner, admin and finance
  * read; owner and finance add a dated VAT version (from tomorrow, with a reason) and turn
  * reminders on or off; only an owner records the accountant's confirmation. A contract's VAT
  * treatment is set by owner, admin or finance (as the client's tax settings are). Every write is
@@ -333,7 +333,7 @@ const declaredResult = z.object({ id: z.uuid(), qualifies: z.boolean() });
 
 /**
  * Records the company's small-business declaration (AC.2): owner, super admin or Finance, from
- * Settings > Billing, only while the company isn't VAT registered (MLSB1). Insert-only; the row
+ * Settings > Invoice settings, only while the company isn't VAT registered (MLSB1). Insert-only; the row
  * trigger writes the audit row.
  */
 export const declareSmallBusinessSpec: MutationSpec<

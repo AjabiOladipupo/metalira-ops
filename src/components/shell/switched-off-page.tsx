@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { moduleName, sectionLabel, type ModuleId, type SectionId } from "@/lib/modules";
 
 /** Where owners and admins turn parts of the app on and off (slice 3.0). */
-export const MODULES_SETTINGS_HREF = "/app/settings/company#modules";
+export const MODULES_SETTINGS_HREF = "/app/settings/app#modules";
 
 /**
  * Shown in place of a page whose module the company has switched off (slice 3.0), whether it was
@@ -34,7 +34,7 @@ export function SwitchedOffPage({
       <EmptyState
         message={
           canManage
-            ? `Turn ${name} on under Settings, Company, Modules.`
+            ? `Turn ${name} on under Settings, App and features, Modules.`
             : `Ask an owner or an admin to turn ${name} on.`
         }
         action={

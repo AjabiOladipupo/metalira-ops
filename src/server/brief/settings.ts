@@ -22,7 +22,7 @@ function refused(error: { code: string }, what: string, forbidden: string): neve
 }
 
 /**
- * Slice ML.1: Settings > Company > Morning brief. An owner chooses who gets it and when. Never
+ * Slice ML.1: Settings > App and features > Morning brief. An owner chooses who gets it and when. Never
  * through Lira (MLMB0), not while Metalira support has paused Lira (MLFK1). Audited as
  * company.brief_changed.
  */

@@ -254,7 +254,7 @@ export const FK_KP: RefusalEntries = {
   MLINC: [
     "Every invoice prints your company's TIN, and it isn't set.",
     "An owner, a super admin or Finance.",
-    "Add your company's TIN in Settings, Company first.",
+    "Add your company's TIN in Settings, Company details first.",
   ],
   MLIND: ["This client has no billing contact.", "", "Add a billing contact for the client first."],
   MLINE: [
@@ -342,18 +342,18 @@ export const FK_KP: RefusalEntries = {
   MLJS0: [
     "Project tools, stage completion and stage amounts are changed on screen, not through Lira.",
     "",
-    "Open the project page or Settings, Company.",
+    "Open the project page or Settings, App and features.",
   ],
   MLJS1: [
     "This is part of Advanced project tools.",
-    "An owner or a super admin can turn them on in Settings, Company.",
+    "An owner or a super admin can turn them on in Settings, App and features.",
     "Ask one of them, or use the Simple tools.",
   ],
   MLJS2: ["Your company uses Advanced project tools.", "", "Ask for a stage check instead."],
   MLJS3: [
     "This stage is done already, or a stage check from Advanced project tools waits on it.",
     "",
-    "Turn Advanced on in Settings, Company, to decide the check.",
+    "Turn Advanced on in Settings, App and features, to decide the check.",
   ],
   MLJS4: [
     "Only the project's manager, an owner, a super admin or an operations manager marks a stage done.",

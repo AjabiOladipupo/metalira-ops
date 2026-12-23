@@ -28,7 +28,7 @@ import type { Database } from "@/types/db";
  * 20261217120000_simple_projects.sql).
  *
  * - The company's project tools, Simple (default) or Advanced: read from organisations, changed by
- *   an owner or a super admin in Settings, Company (`setProjectToolsSpec`, set_project_tools,
+ *   an owner or a super admin in Settings, App and features (`setProjectToolsSpec`, set_project_tools,
  *   audited). Never through Lira (MLJS0).
  * - "Mark done and bill" (`markStageDoneSpec`, mark_project_stage_done): Simple only; one person
  *   (the project's manager, an owner, a super admin or an operations manager) marks a stage done

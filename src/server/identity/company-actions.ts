@@ -136,7 +136,7 @@ export async function uploadLogo(
 }
 
 /**
- * Settings > Company > Modules (slice 3.0): switches Shifts, People and Payroll on or off.
+ * Settings > App and features > Modules (slice 3.0): switches Shifts, People and Payroll on or off.
  * Turning a part off needs the form's confirm step; nothing is deleted.
  */
 export async function saveModules(
@@ -166,7 +166,7 @@ export async function readBillingWaiting(): Promise<BillingWaiting | null> {
   }
 }
 
-/** Settings > Company > Modules: Clients and billing, and Projects (slice 12.0). */
+/** Settings > App and features > Modules: Clients and billing, and Projects (slice 12.0). */
 export async function saveSections(
   _prev: CompanyFormState,
   formData: FormData,

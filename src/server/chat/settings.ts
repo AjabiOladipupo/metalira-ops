@@ -28,7 +28,7 @@ function refuse(error: { code: string }): never {
 }
 
 /**
- * Slice 14.0: Settings > Company > Team chat. An owner turns it on for managers or for everyone, or
+ * Slice 14.0: Settings > App and features > Team chat. An owner turns it on for managers or for everyone, or
  * off. Never through Lira (MLCH0), not on the Services plan (MLCH2), not while Metalira support has
  * paused it (MLFK1). Audited as company.chat_changed.
  */

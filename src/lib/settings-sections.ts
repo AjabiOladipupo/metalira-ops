@@ -12,12 +12,12 @@ export type SettingsSection = { href: string; title: string; body: string };
  * about invoices or clients. Cards of that part itself are gone (canAccessHref).
  */
 const WITHOUT_BILLING: Readonly<Record<string, Partial<Omit<SettingsSection, "href">>>> = {
-  "/app/settings/company": { body: "Business details, logo, pay cycle, modules and plan." },
+  "/app/settings/company": { body: "Business details, logo, pay cycle and plan." },
   "/app/settings/documents": {
     body: "One style and three colours for payslips and other PDFs.",
   },
   "/app/settings/subscription": {
-    body: "Your Metalira plan, active workers, paying for it, and Lira questions.",
+    body: "What you pay Metalira: the plan, active workers and Lira questions.",
   },
   "/app/settings/bank-account": {
     title: "Company bank account",
@@ -37,8 +37,23 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
     sections: [
       {
         href: "/app/settings/company",
-        title: "Company",
-        body: "Business details, logo, pay cycle, invoices, modules and plan.",
+        title: "Company details",
+        body: "Business details, logo, pay cycle, invoice email and plan.",
+      },
+      {
+        href: "/app/settings/app",
+        title: "App and features",
+        body: "Parts of the app on or off, your own words, team chat and the morning brief.",
+      },
+      {
+        href: "/app/settings/attendance-rules",
+        title: "Attendance",
+        body: "When a clock-in counts as late, and when a missing one counts as a no-show.",
+      },
+      {
+        href: "/app/settings/lira",
+        title: "Lira",
+        body: "Turn the assistant on or off, and see how much it is used.",
       },
       {
         href: "/app/settings/team",
@@ -52,8 +67,8 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
       },
       {
         href: "/app/settings/subscription",
-        title: "Subscription",
-        body: "Your Metalira plan, active workers, invoices and paying them, and Lira questions.",
+        title: "Your Metalira plan",
+        body: "What you pay Metalira: the plan, active workers, invoices and Lira questions.",
       },
     ],
   },
@@ -72,7 +87,7 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
       },
       {
         href: "/app/settings/billing",
-        title: "Billing",
+        title: "Invoice settings",
         body: "VAT rate as dated versions, invoice numbers, reminders and your accountant's check.",
       },
       {

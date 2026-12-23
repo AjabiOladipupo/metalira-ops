@@ -9,7 +9,7 @@ industries: all
 screens: /app/settings/subscription
 updated: 2026-12-23
 ---
-Open [Settings > Subscription](/app/settings/subscription). Owners, super admins and Finance users can open it.
+Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.
 
 ## The trial
 

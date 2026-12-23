@@ -12,7 +12,7 @@ export const generateMetadata = titleInWords("Your {offices}");
 
 /**
  * The company's own offices (slice 6.11) for the roles that edit sites: owner, admin and
- * ops_manager; HR opens them for their posts (slice HO.2). The same card as Settings > Company > Head office, reached from Clients, since
+ * ops_manager; HR opens them for their posts (slice HO.2). The same card as Settings > Company details > Head office, reached from Clients, since
  * Settings is closed to ops managers.
  */
 async function Offices() {

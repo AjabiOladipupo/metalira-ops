@@ -76,7 +76,7 @@ function Question<W extends string>({
 }
 
 /**
- * Settings > Company > Words (slice 12.5): what the company calls its premises and its people. An
+ * Settings > App and features > Words (slice 12.5): what the company calls its premises and its people. An
  * owner or an admin changes it; others read it. The kind of organisation suggests a pair and never
  * sets it.
  */

@@ -27,7 +27,7 @@ import {
 } from "./subscriptions";
 
 /**
- * Settings > Subscription (slice 9.4). Each action goes through `mutate()` (roles, the Settings
+ * Settings > Your Metalira plan (slice 9.4). Each action goes through `mutate()` (roles, the Settings
  * area, audit) and the database checks again. Never through Lira: every capability is
  * `agent: false` and the database refuses the Lira channel (MLSU5). Logs error names only.
  */

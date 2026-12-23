@@ -120,8 +120,8 @@ export interface Checklist {
   words: { href: string } | null;
 }
 
-/** Where Clients and billing, and Projects, are switched (Settings > Company > Modules). */
-const MODULES_HREF = "/app/settings/company";
+/** Where Clients and billing, and Projects, are switched (Settings > App and features > Modules). */
+const MODULES_HREF = "/app/settings/app";
 
 export interface ChecklistInput {
   answers: SetupAnswers;

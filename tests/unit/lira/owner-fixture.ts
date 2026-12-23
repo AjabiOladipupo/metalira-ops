@@ -1,6 +1,6 @@
 /**
  * Rows for the role-parity owner and admin cards and reads (docs/LIRA.md "What role parity owner
- * and admin built"): a made-up company as Settings > Company would read it, and stand-ins for the
+ * and admin built"): a made-up company as Settings > Company details would read it, and stand-ins for the
  * loaders in src/server/capabilities/owner-card-data.ts. All of it is fake.
  */
 import type {

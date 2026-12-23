@@ -110,7 +110,7 @@ const STAYS: readonly { file: string; text: string; why: string }[] = [
     why: "Metalira's own staff, not the company's people.",
   },
   {
-    file: "src/app/app/settings/company/page.tsx",
+    file: "src/app/app/settings/app/page.tsx",
     text: "A client's site is still called a site.",
     why: "Says which word doesn't change.",
   },

@@ -86,7 +86,7 @@ export function PlanForm({
         />
         <p className="m-0 text-[13px] text-fg-muted sm:flex-1">
           {say(
-            "Every company starts with a 30-day trial of everything, up to 50 {workers}. An owner chooses the paid plan on Settings, Subscription.",
+            "Every company starts with a 30-day trial of everything, up to 50 {workers}. An owner chooses the paid plan on Settings, Your Metalira plan.",
           )}
         </p>
       </div>

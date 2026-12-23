@@ -8,9 +8,12 @@ import type { LiraLink } from "@/lib/lira";
  * when the person's role may open it, and only internal `/app/` paths.
  */
 export const LIRA_LINKS: Record<string, LiraLink> = {
-  "company.attendance_settings": { href: "/app/settings/company", label: "Company settings" },
+  "company.attendance_settings": {
+    href: "/app/settings/attendance-rules",
+    label: "Attendance settings",
+  },
   // Role parity owner and admin.
-  "company.profile": { href: "/app/settings/company", label: "Company settings" },
+  "company.profile": { href: "/app/settings/company", label: "Company details" },
   "company.managers": { href: "/app/settings/team", label: "Team" },
   "team.members": { href: "/app/team", label: "My team" },
   "team.summary": { href: "/app/team", label: "My team" },
@@ -84,7 +87,7 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "leave.summary": { href: "/app/leave", label: "Leave" },
   "leave.requests": { href: "/app/leave", label: "Leave" },
   "leave.balances": { href: "/app/leave/balances", label: "Leave balances" },
-  "billing.settings_summary": { href: "/app/settings/billing", label: "Billing settings" },
+  "billing.settings_summary": { href: "/app/settings/billing", label: "Invoice settings" },
   // Phase 6 reads (6.1, 6.4). The panel shows a link only when the role may open the screen
   // (canAccessHref): Unbilled is owner, admin, finance and ops_manager; Collections is owner,
   // admin and finance.
@@ -105,7 +108,7 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "setup.progress": { href: "/app", label: "Home" },
   "help.search": { href: "/app/help", label: "Help" },
   "billing.cash_pipeline": { href: "/app/collections", label: "Money in" },
-  "billing.readiness": { href: "/app/settings/billing", label: "Billing settings" },
+  "billing.readiness": { href: "/app/settings/billing", label: "Invoice settings" },
   "invoices.readiness": { href: "/app/unbilled", label: "Ready to bill" },
   "collections.call_list": { href: "/app/collections/ageing", label: "Ageing" },
   "coverage.vs_contract": { href: "/app/roster", label: "Rota" },

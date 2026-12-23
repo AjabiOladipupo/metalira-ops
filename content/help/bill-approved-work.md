@@ -15,6 +15,10 @@ Once you have a client, Home shows a **Get ready to bill** checklist until your 
 
 Every approved timesheet day at a client's site is priced from the contract's rate card and waits in [Ready to bill](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example "No rate for Guard · Night") needs the rate card fixed first.
 
+## New invoice
+
+**New invoice** on [Invoices](/app/invoices) lists each way to make one and when to use it: from approved work, a finished job, a cost to pass on and, for services companies, a deposit. You see the ones your role and company can use.
+
 ## Draft, post, send
 
 1. In [Ready to bill](/app/unbilled), pick the clients and choose **Draft invoices**.

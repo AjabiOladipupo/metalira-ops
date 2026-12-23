@@ -14,7 +14,7 @@ import {
 import { MutationError, type MutationContext, type MutationSpec } from "./mutate";
 
 /**
- * Settings -> Company -> Attendance (slice 3.1): the late grace period and when a missing
+ * Settings > Attendance (slice 3.1): the late grace period and when a missing
  * clock-in becomes a no-show. Owner and admin only, here and in the database
  * (organisations_update policy and a column grant); the organisations_audit trigger logs each
  * change. Slices 3.5 and 3.7 read them.

@@ -3,7 +3,7 @@
  * creates a client project in one step (the client's only live contract is picked), adds a stage
  * with its amount and tasks from the "+ Add task" row, changes a task's status in place, opens a
  * task in the side panel, marks the stage done and bills it in one step, and sees it on Unbilled.
- * Then Settings, Company switches to Advanced and everything shows again; back on Simple it hides.
+ * Then Settings, App and features switches to Advanced and everything shows again; back on Simple it hides.
  * At 1440px and 390px with no sideways scroll.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -140,13 +140,13 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
 
   // Settings: Advanced shows everything again; Simple hides it, nothing lost.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await page.getByTestId("project-tools-advanced").click();
   await expect(page.getByTestId("project-tools-saved")).toContainText("Advanced", NAV);
   await page.goto(projectUrl);
   await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible(NAV);
   await expect(page.getByTestId("phase-reviews")).toBeVisible();
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await page.getByTestId("project-tools-simple").click();
   await expect(page.getByTestId("project-tools-saved")).toContainText("Simple", NAV);
   await page.goto(projectUrl);

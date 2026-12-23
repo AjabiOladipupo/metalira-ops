@@ -384,7 +384,7 @@ export function payrollChecklistItems(input: PayrollInput): CardItem[] | null {
   add({
     key: "pay_day",
     title: "Check your pay day",
-    detail: "Set the pay cycle and pay day in company settings.",
+    detail: "Set the pay cycle and pay day in company details.",
     note: payDayText(facts.payCycleStartDay, facts.payDay),
     href: "/app/settings/company",
     // A value from the day the company was made, never a click: ticked, with a way to change it.

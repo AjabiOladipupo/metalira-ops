@@ -10,6 +10,7 @@ import {
   activationIssuesFromDb,
   datesBetween,
   defaultGoLiveDate,
+  draftNextPart,
   expandRequiredShifts,
   planActivation,
   planEndContract,
@@ -452,5 +453,68 @@ describe("planEndContract", () => {
       ok: false,
     });
     expect(planEndContract({ ...base, status: "draft" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("what a draft contract leads with (slice 13.6)", () => {
+  const next = (over: Partial<ActivationInput>, clientHasSites = true) => {
+    const given = input(over);
+    return draftNextPart({
+      plan: planActivation(given),
+      clientId: "c1",
+      contractId: "k1",
+      versions: given.versions.length,
+      headcount: given.headcount.length,
+      sites: given.sites,
+      clientHasSites,
+    });
+  };
+  const base = "/app/clients/c1/contracts/k1";
+
+  it("goes through the parts in the order Home does, one button each to the form itself", () => {
+    const nothing = next({ headcount: [], versions: [], hasBillingContact: false });
+    expect(nothing.button).toEqual({ label: "Add headcount", href: `${base}/headcount/new` });
+    expect(nothing.text).toBe("A manned-post contract needs headcount. Add the posts first.");
+    expect(nothing.unfinishedTabs).toEqual(["rates", "headcount"]);
+    expect(next({ versions: [], hasBillingContact: false }).button).toEqual({
+      label: "Add rate card",
+      href: `${base}/rates`,
+    });
+    expect(next({ hasBillingContact: false }).button).toEqual({
+      label: "Add a billing contact",
+      href: "/app/clients/c1?tab=contacts",
+    });
+  });
+
+  it("edits the one rate card that misses a rate, and lists them when there are several", () => {
+    const headcount = [row({ id: "h5", band: "Supervisor" })];
+    expect(next({ headcount }).button).toEqual({
+      label: "Edit rate card",
+      href: `${base}/rates`,
+    });
+    const two = [
+      { ...card, effectiveTo: "2026-12-31" },
+      { ...card, id: "v2", effectiveFrom: "2027-01-01" },
+    ];
+    expect(next({ headcount, versions: two }).button.href).toBe(`${base}?tab=rates`);
+  });
+
+  it("opens the site without a geofence, or the place to choose or add one", () => {
+    const sites = [
+      { id: APAPA, name: "Apapa Warehouse 3", archived: false, hasGeofence: true },
+      { id: GATE_B, name: "Gate B", archived: false, hasGeofence: false },
+    ];
+    expect(next({ sites }).button).toEqual({
+      label: "Open Gate B",
+      href: `/app/clients/c1/sites/${GATE_B}`,
+    });
+    expect(next({ sites: [] }).button.href).toBe(`${base}/edit`);
+    expect(next({ sites: [] }, false).button.href).toBe("/app/clients/c1/sites/new");
+  });
+
+  it("offers to activate only once nothing is left", () => {
+    const ready = next({});
+    expect(ready.button).toEqual({ label: "Activate contract", href: `${base}/activate` });
+    expect([ready.done, ready.total, ready.unfinishedTabs]).toEqual([8, 8, []]);
   });
 });

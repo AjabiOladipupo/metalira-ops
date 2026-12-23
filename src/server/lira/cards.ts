@@ -340,7 +340,7 @@ async function modulesOnOnly(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   for (const id of ["shifts", "people", "payroll"] as const) {
     const next = id in raw ? ["on", "true", "yes"].includes(String(raw[id])) : current[id];
     if (current[id] && !next) {
-      return "Lira can only turn parts of the app on. Turn a part off in Settings > Company > Modules.";
+      return "Lira can only turn parts of the app on. Turn a part off in Settings > App and features > Modules.";
     }
     out[id] = next ? "on" : "";
   }
@@ -685,7 +685,7 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: modulesOnOnly,
     done: () => ({
       message: "Saved. The menu now shows the parts that are on.",
-      link: { href: "/app/settings/company", label: "Open company settings" },
+      link: { href: "/app/settings/app", label: "Open App and features" },
     }),
     revalidate: [{ path: "/app", type: "layout" }],
   },
@@ -1431,7 +1431,7 @@ export const SUBSCRIPTION_PAUSED_CARDS: ReadonlySet<string> = new Set([
 ]);
 
 const READ_ONLY_REFUSAL =
-  "Paused until the subscription is paid. An owner can pay on Settings > Subscription.";
+  "Paused until the subscription is paid. An owner can pay on Settings > Your Metalira plan.";
 
 /** The person's Confirm click on a manager card: takes the card once and runs its stored input. */
 export async function confirmCard(

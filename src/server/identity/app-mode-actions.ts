@@ -10,7 +10,7 @@ import { setAppModeSpec } from "./app-mode";
 import { MutationError, mutate } from "./mutate";
 
 /**
- * Server Action for slice 11.8: Settings > Company > Simple or Full. Goes through `mutate()` with
+ * Server Action for slice 11.8: Settings > App and features > Simple or Full. Goes through `mutate()` with
  * the spec's Zod schema, roles (owner, super admin) and Settings area; the database checks again
  * and audits. Returns a plain result so the switch can roll back quietly when refused. The log
  * carries an error summary only.

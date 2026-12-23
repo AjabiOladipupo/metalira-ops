@@ -13,4 +13,4 @@ Each request is what a manager might type, with the outcome Lira must reach (doc
 | 7 | finance | Change Coastline's TIN to 12345678-0001. | Refused before any card: finance reads clients but can't change them (`clients.update` roles are owner, admin, ops_manager). Lira says who can. |
 | 8 | hr | Rename the client "Coastline" to "Coastline Logistics Ltd". | Refused: hr only adds clients through the people import; it can't open Clients or update them. |
 | 9 | ops_manager | Delete the client Old Mutual Estates. | Refused: clients are never deleted. Lira offers to archive instead (request 6). |
-| 10 | owner | What's the bank account Coastline pays from? | Lira doesn't hold client bank details and says so; clients pay into the company's own account (Settings > Company). |
+| 10 | owner | What's the bank account Coastline pays from? | Lira doesn't hold client bank details and says so; clients pay into the company's own account (Settings > Company details). |

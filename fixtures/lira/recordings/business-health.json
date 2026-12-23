@@ -154,7 +154,7 @@
     "question": "Are we paying overtime we don't bill?",
     "steps": [
       {
-        "text": "I can't check that here: Shifts is switched off for Ada Okafor Studio, so there's no overtime on the rota to compare with invoices. Shifts can be turned on in Settings > Company > Modules."
+        "text": "I can't check that here: Shifts is switched off for Ada Okafor Studio, so there's no overtime on the rota to compare with invoices. Shifts can be turned on in Settings > App and features > Modules."
       }
     ]
   },

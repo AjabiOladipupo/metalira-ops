@@ -9,7 +9,7 @@ import { planName } from "@/lib/subscriptions/plans";
  * The sidebar's plan card (slice 9.4). Every manager sees the plan and, when the account is
  * read-only, that new work is paused (so a refusal is never a surprise). Money words (an invoice
  * due, the grace period) go only to owners and super admins, as the proposal says; billing readers
- * (owner, super admin, Finance) get the link to Settings > Subscription. Read through
+ * (owner, super admin, Finance) get the link to Settings > Your Metalira plan. Read through
  * `my_subscription_status`, the status only.
  */
 

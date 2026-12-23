@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { setProjectToolsAction } from "@/server/projects/simple-actions";
 
 /**
- * Settings > Company > Project tools (slice PJ.S): Simple (tasks, stages and billing) or Advanced
+ * Settings > App and features > Project tools (slice PJ.S): Simple (tasks, stages and billing) or Advanced
  * (everything 8.x built). An owner or a super admin changes it; nothing is deleted either way.
  */
 export function ProjectToolsForm({ mode, canSwitch }: { mode: ProjectTools; canSwitch: boolean }) {

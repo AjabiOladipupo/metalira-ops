@@ -46,9 +46,9 @@ test("the owner turns Lira on, and the panel says it isn't connected yet", async
   await askLira(page).click();
   const panel = page.getByTestId("lira-panel");
   await expect(panel.getByText("Lira is off for your company.", { exact: false })).toBeVisible();
-  await panel.getByRole("link", { name: "Open company settings" }).click();
+  await panel.getByRole("link", { name: "Open Lira settings" }).click();
 
-  await expect(page).toHaveURL(/\/app\/settings\/company/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/settings\/lira/, { timeout: 15_000 });
   const section = page.getByRole("region", { name: "Lira" });
   await expect(section.getByTestId("lira-state")).toHaveText("Lira is off");
   await section.getByRole("button", { name: "Turn Lira on" }).click();
@@ -77,7 +77,7 @@ test("Lira's floating button sits bottom-left, opens the panel by keyboard, and 
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/lira");
   const section = page.getByRole("region", { name: "Lira" });
   await section.getByRole("button", { name: "Turn Lira on" }).click();
   await expect(section.getByTestId("lira-state")).toHaveText("Lira is on");
@@ -148,7 +148,7 @@ test("a manager sees no Lira while it is off, and can't switch it on", async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(askLira(page)).toHaveCount(0);
 
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/lira");
   const section = page.getByRole("region", { name: "Lira" });
   await expect(section.getByTestId("lira-state")).toHaveText("Lira is off");
   await expect(section.getByText("Only an owner can change this.")).toBeVisible();

@@ -94,7 +94,7 @@ export async function createOwner(
   if (error || !data) throw new Error(`Could not create ${orgName}: ${error?.message}`);
   // Slice 11.8: a new company starts on Simple mode (a shorter menu). The specs written before it
   // were made for the whole menu, as the companies that already existed keep it: switch to Full,
-  // as an owner would in Settings, Company (so the audit rows carry the owner as actor, not a null
+  // as an owner would in Settings, App and features (so the audit rows carry the owner as actor, not a null
   // actor from the secret key). tests/e2e/simple-mode.spec.ts covers Simple.
   const full = await client.rpc("set_app_mode", { p_organisation_id: data, p_mode: "full" });
   if (full.error) throw new Error(`Could not set ${orgName} to Full: ${full.error.message}`);
@@ -213,7 +213,7 @@ export async function followEmailLink(page: Page, email: { html: string; text: s
 
 /**
  * Slice PJ.S: a new company starts on Simple project tools. Specs of the Advanced tools switch
- * their company to Advanced first, as an owner would in Settings, Company.
+ * their company to Advanced first, as an owner would in Settings, App and features.
  */
 export async function useAdvancedProjectTools(orgId: string): Promise<void> {
   const { error } = await adminClient()

@@ -52,7 +52,7 @@ export function DailyDigestEmail({
       <EmailButton href={homeUrl}>Open Home</EmailButton>
       <EmailText muted>
         {billing
-          ? "Home also shows payroll due, overdue invoices and work ready to bill, when they apply to you."
+          ? "Home also shows payroll due, payments to match, overdue invoices and work ready to bill, when they apply to you."
           : "Home also shows payroll due, when it applies to you."}{" "}
         <EmailLink href={settingsUrl}>Stop this email for {company}</EmailLink>
       </EmailText>

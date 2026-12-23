@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { setAppModeAction } from "@/server/identity/app-mode-actions";
 
 /**
- * Settings > Company > How much of the app to show (slice 11.8): Keep it simple (a shorter menu)
+ * Settings > App and features > How much of the app to show (slice 11.8): Keep it simple (a shorter menu)
  * or Show everything. An owner or a super admin changes it; others read it. It hides screens from
  * the menu only: nothing is deleted, locked or switched off, and every page still opens by its link.
  */

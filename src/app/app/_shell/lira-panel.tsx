@@ -484,11 +484,11 @@ export function LiraPanel({
             </p>
             {status === "off" ? (
               <Link
-                href="/app/settings/company#lira"
+                href="/app/settings/lira"
                 onClick={() => setOpen(false)}
                 className="text-sm font-medium text-signal"
               >
-                Open company settings
+                Open Lira settings
               </Link>
             ) : null}
           </div>

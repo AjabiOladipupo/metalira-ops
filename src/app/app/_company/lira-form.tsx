@@ -1,15 +1,14 @@
 "use client";
 
-import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
+import { LiraFacts } from "@/components/lira/lira-facts";
 import { Button } from "@/components/ui/button";
-import { LIRA_TRANSFER_NEVER, LIRA_TRANSFER_NOTICE } from "@/lib/messages/consent";
 import { setCompanyLiraAction } from "@/server/lira/actions";
 
 /**
- * Settings > Company > Lira (docs/LIRA_STAGE_1.md decision 3): the owner turns Lira on or off
+ * Settings > Lira (docs/LIRA_STAGE_1.md decision 3): the owner turns Lira on or off
  * for the company; it is off by default. Admins see the setting without the switch. The server
  * checks the owner role again and audits the change.
  */
@@ -18,14 +17,16 @@ export function LiraForm({
   canSwitch,
   connected,
   usage,
+  supervisors,
 }: {
   enabled: boolean;
   canSwitch: boolean;
   connected: boolean;
+  /** Whether crew supervisors may ask too, while Lira is on. */
+  supervisors: boolean;
   /** This month's questions and tokens, for owner and admin. */
   usage: { questions: number; tokens: number } | null;
 }) {
-  const say = useSay();
   const [on, setOn] = useState(enabled);
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
@@ -41,21 +42,7 @@ export function LiraForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-fg-muted">
-        <li>
-          Lira answers managers&apos; questions from the same records and screens they can open.
-        </li>
-        <li>
-          It never sees full NIN, BVN, bank or RSA numbers. It can prepare a change as a card, and
-          nothing changes until the person presses Confirm.
-        </li>
-        <li>
-          {LIRA_TRANSFER_NOTICE} {LIRA_TRANSFER_NEVER}{" "}
-          {say(
-            " Turning Lira on is your company's choice, and your company tells its {staff} (the worker app's notice says so).",
-          )}
-        </li>
-      </ul>
+      <LiraFacts supervisors={supervisors} />
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-4">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">

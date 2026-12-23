@@ -31,7 +31,7 @@ export const LABEL_TEMPLATES: readonly string[] = [
   "If the bank account is left out, the bank details the {employee} entered are discarded and they will need to type them again.",
   "Clients, {sites}, rotas and timesheets.",
   "Rotas, attendance, {sites} and projects.",
-  // Settings > Company, Modules.
+  // Settings > App and features, Modules.
   "Your {employees}, their teams, leave and timesheets.",
   "Clients, contracts, invoices, money in and revenue. Turn it off if you only run your own {staff} at your own {branches}.",
 ];

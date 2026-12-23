@@ -119,7 +119,7 @@ test("an owner turns it on; the brief is on Home until it is read, and each pers
   await page.goto("/app/brief");
   await expect(seen(page, "brief-none")).toContainText("The morning brief is off.", NAV);
 
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await expect(seen(page, "brief-mode-off")).toHaveAttribute("aria-checked", "true", NAV);
   await pressUntil(
     () => seen(page, "brief-mode-managers").click({ timeout: 2_000 }),

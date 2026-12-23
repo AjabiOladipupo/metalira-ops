@@ -15,7 +15,7 @@ This is one worked example, not something Metalira sets up for you. Every name b
 1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Sagamu plant**.
 2. On its page set the **Geofence**, the area clock-in is checked against. **Draw an outline** suits a large compound.
 
-To say plant everywhere, open [Settings > Company](/app/settings/company) and find **Words**.
+To say plant everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.
 
 ## 2. Who you need there
 
@@ -44,7 +44,7 @@ If the line runs at weekends, read [Let the rota decide working days for pay](/a
 2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.
 3. They clock in at the plant, and it shows on [Live attendance](/app/attendance).
 
-Stock and materials are in [Stores](/app/stores). A new company's menu leaves it out: choose **Show everything** in [Settings > Company](/app/settings/company) to see it.
+Stock and materials are in [Stores](/app/stores). A new company's menu leaves it out: choose **Show everything** in [Settings > App and features](/app/settings/app) to see it.
 
 ## 5. A draft pay run
 
