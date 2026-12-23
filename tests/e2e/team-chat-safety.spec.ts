@@ -92,8 +92,9 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
     owner.orgId,
   ]);
   const client = await signedIn(owner);
-  const rude = await createAccount("chat-safety-ops", "Bola Adeyemi");
-  await addMembership(owner.orgId, rude.userId, "ops_manager");
+  const rude = await createAccount("chat-safety-fin", "Bola Adeyemi");
+  // Not one of those a worker can't block.
+  await addMembership(owner.orgId, rude.userId, "finance");
   const hr = await createAccount("chat-safety-hr", "Chika Obi");
   await addMembership(owner.orgId, hr.userId, "hr");
   const peter = await onPhone(browser, baseURL, owner, client, "Peter");
