@@ -8,15 +8,22 @@ import { COMPANY, PAYSLIP, SITES, sum } from "./sample";
  * The payslip and the invoice as the app prints them (slice LP.4): the Classic PDF style of
  * src/server/pdf, same words and order. Paper stays white in dark mode, as the PDF does.
  */
-const label = "text-[10px] font-semibold tracking-[0.08em] uppercase text-fg-muted";
+export const paperLabel = "text-[10px] font-semibold tracking-[0.08em] uppercase text-fg-muted";
 
-function Paper({
+export function Paper({
+  company = COMPANY,
+  address = "12 Marina, Lagos",
+  mark = <DocumentMark />,
   describe,
   title,
   sub,
   line,
   children,
 }: {
+  company?: string;
+  address?: string;
+  /** The company's logo, as its invoices carry it. */
+  mark?: React.ReactNode;
   describe: string;
   title: string;
   sub: string;
@@ -29,10 +36,10 @@ function Paper({
       <div inert className="light paper flex flex-col gap-5 overflow-hidden bg-background p-5 text-foreground sm:p-8 lg:h-[510px]">
         <div className="flex items-start justify-between gap-4 border-b border-foreground pb-5">
           <span className="flex min-w-0 items-center gap-3">
-            <DocumentMark />
+            {mark}
             <span className="flex min-w-0 flex-col">
-              <span className="text-[15px] font-bold">{COMPANY}</span>
-              <span className="text-[12px] text-fg-muted">12 Marina, Lagos</span>
+              <span className="text-[15px] font-bold">{company}</span>
+              <span className="text-[12px] text-fg-muted">{address}</span>
             </span>
           </span>
           <span className="flex flex-col items-end text-right">
@@ -61,7 +68,7 @@ function Lines({
   const sign = minus ? "−" : "";
   return (
     <div className="flex flex-col text-[13px]">
-      <span className={cn(label, "mb-1.5")}>{title}</span>
+      <span className={cn(paperLabel, "mb-1.5")}>{title}</span>
       {rows.map(([name, kobo]) => (
         <span key={name} className="flex justify-between gap-3 border-b border-line py-2">
           {name}
@@ -96,7 +103,7 @@ export function PayslipPaper() {
     >
       <div className="flex justify-between gap-4 text-[13px]">
         <span className="flex flex-col">
-          <span className={label}>Employee</span>
+          <span className={paperLabel}>Employee</span>
           <span className="mt-1 font-semibold">{PAYSLIP.name}</span>
           <span className="text-fg-muted">
             Staff ID {PAYSLIP.staffId} · {PAYSLIP.job}
@@ -104,7 +111,7 @@ export function PayslipPaper() {
         </span>
       </div>
       <div className="flex flex-col gap-1 rounded-lg bg-surface p-4">
-        <span className={label}>You received · November 2026</span>
+        <span className={paperLabel}>You received · November 2026</span>
         <span className="text-[28px] leading-tight font-bold tracking-tight tabular-nums">
           {formatNaira(TAKE_HOME)}
         </span>
@@ -142,18 +149,18 @@ export function InvoicePaper() {
     >
       <div className="flex justify-between gap-4 text-[13px]">
         <span className="flex flex-col">
-          <span className={label}>Bill to</span>
+          <span className={paperLabel}>Bill to</span>
           <span className="mt-1 font-semibold">Coastline Foods</span>
           <span className="text-fg-muted">4 Wharf Road, Apapa, Lagos</span>
         </span>
         <span className="hidden flex-col sm:flex">
-          <span className={label}>Work</span>
+          <span className={paperLabel}>Work</span>
           <span className="mt-1 font-semibold">Apapa Warehouse</span>
           <span className="text-fg-muted">1–31 Oct 2026</span>
         </span>
       </div>
       <div className="flex flex-col text-[13px]">
-        <span className={cn(label, "flex justify-between border-b border-foreground pb-2")}>
+        <span className={cn(paperLabel, "flex justify-between border-b border-foreground pb-2")}>
           Description <span>Amount</span>
         </span>
         {rows.map(([name, hours, rate]) => (

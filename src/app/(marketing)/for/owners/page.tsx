@@ -1,7 +1,9 @@
-import { RolePage, roleMetadata } from "@/components/marketing/role-page";
+import { roleMetadata } from "@/components/marketing/role-page";
+import { roleBySlug } from "@/components/marketing/roles";
+import { OwnersPage } from "@/components/marketing/role-pages/owners";
 
 export const metadata = roleMetadata("owners");
 
 export default function ForOwnersPage() {
-  return <RolePage slug="owners" />;
+  return <OwnersPage role={roleBySlug("owners")} />;
 }
