@@ -686,7 +686,8 @@ begin
     raise exception 'Only managers send urgent messages.' using errcode = 'MLAL3';
   end if;
   -- Holds the sender's lock from here on, so the counts below are right.
-  v_sent := private.chat_send(p_organisation_id, p_conversation_id, p_client_key, p_body);
+  -- By its public name, so a parameter another slice adds keeps its default.
+  v_sent := public.chat_send(p_organisation_id, p_conversation_id, p_client_key, p_body);
   if (v_sent ->> 'repeated')::boolean then
     return v_sent;
   end if;
@@ -817,7 +818,10 @@ begin
       returning a.user_id
     )
     select d.id, d.user_id, d.endpoint, d.p256dh, d.auth, d.owner_mark, d.app,
-      coalesce(t.show_names, true), v_msg.conversation_id, v_chat.kind = 'direct', v_chat.title,
+      coalesce(t.show_names, true), v_msg.conversation_id, v_chat.kind = 'direct',
+      -- 14.3's groups take their name from the team, site, department or project.
+      coalesce(v_chat.title,
+        private.chat_group_title(v_msg.organisation_id, v_chat.kind, v_chat.source_id)),
       (select n.name from private.chat_names(v_msg.organisation_id, array[v_msg.sender_user_id]) n),
       v_urgent, private.phone_alert_company(v_msg.organisation_id, d.user_id)
     from claimed c

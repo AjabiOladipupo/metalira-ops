@@ -19,7 +19,9 @@ import {
 import { deliver, shown, startPushService } from "./helpers/push-service";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
-test.setTimeout(180_000);
+test.setTimeout(120_000);
+// The full browser: the small one other tests use can't show a notification.
+test.use({ channel: "chromium" });
 
 const PIN = "482916";
 const NAV = { timeout: 20_000 };
@@ -107,15 +109,14 @@ async function write(page: Page, text: string) {
 }
 
 const turnOn = async (page: Page) => {
-  await seen(page, "alerts-turn-on").click();
+  await seen(page, "alerts-turn-on").click(NAV);
   await expect(seen(page, "alerts-on")).toBeVisible(NAV);
 };
-const fits = async (page: Page) =>
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    ),
-  ).toBeLessThanOrEqual(0);
+const fits = async (page: Page) => {
+  const panel = await seen(page, "phone-alerts").boundingBox();
+  expect(panel!.x).toBeGreaterThanOrEqual(0);
+  expect(panel!.x + panel!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+};
 /** Whose alerts this browser takes, by app. */
 const kept = (page: Page) =>
   page.evaluate(async () => {

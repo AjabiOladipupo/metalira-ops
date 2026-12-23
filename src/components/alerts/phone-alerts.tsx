@@ -18,6 +18,7 @@ import {
   type Obstacle,
 } from "./this-device";
 
+const SAVED = "Saved.";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -109,7 +110,8 @@ export function PhoneAlerts({
       ) : (
         <InTheWay what={stands} />
       )}
-      <p role="status" className={said ? "m-0 text-sm font-medium" : "sr-only"}>
+      {/* On and off show in the box above; a screen reader hears them here. */}
+      <p role="status" className={said === SAVED ? "m-0 text-sm font-medium" : "sr-only"}>
         {said}
       </p>
       <FormAlert message={error ?? undefined} />
@@ -135,7 +137,7 @@ export function PhoneAlerts({
           key={`${state.showNames}${state.from}${state.to}${state.days.join("")}`}
           state={state}
           busy={busy}
-          onSave={(chosen) => void act(() => alertsCall(app, me, "choose", chosen), "Saved.")}
+          onSave={(chosen) => void act(() => alertsCall(app, me, "choose", chosen), SAVED)}
         />
       ) : null}
       <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg-muted">
@@ -164,7 +166,7 @@ function InTheWay({ what }: { what: Obstacle }) {
       {what === "home_screen" ? (
         <>
           <p className="m-0 font-semibold">On an iPhone, add the app to your home screen first.</p>
-          <ol className="m-0 flex flex-col gap-1.5 pl-5">
+          <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-5">
             <li>In Safari, press Share, then Add to Home Screen.</li>
             <li>Open Metalira Ops from your home screen and sign in.</li>
             <li>Come back to this page and turn alerts on.</li>
@@ -175,7 +177,7 @@ function InTheWay({ what }: { what: Obstacle }) {
         <>
           <p className="m-0 font-semibold">Alerts are blocked for Metalira Ops on this device.</p>
           <p className="m-0">Only you can allow them again, in the device&apos;s own settings:</p>
-          <ul className="m-0 flex flex-col gap-1.5 pl-5">
+          <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5">
             <li>
               In a browser: press the icon beside the web address, open the site&apos;s settings and
               set Notifications to Allow.
