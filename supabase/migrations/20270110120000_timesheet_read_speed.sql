@@ -52,42 +52,46 @@ do $$
 declare
   v_def text;
   v_part record;
+  -- "Materialized": asked once, however the days are then read.
+  v_decides constant text := $c$
+  return query
+    -- 20270110120000: asked once for everyone, not once a day.
+    with decides as materialized (
+      select private.timesheet_decidable_worker_ids(p_organisation_id) as worker_id
+    )
+    select l.id, l.worker_id,
+$c$;
 begin
-  -- The Timesheets read.
-  v_def := pg_get_functiondef('private.timesheet_review_days(uuid, date, date)'::regprocedure);
   for v_part in
     select * from (values
-      ($a$      private.timesheet_can_decide(p_organisation_id, l.worker_id),
+      (1, 'private.timesheet_review_days(uuid, date, date)', $a$
+  return query
+    select l.id, l.worker_id,
+$a$, v_decides),
+      (2, 'private.timesheet_review_days(uuid, date, date)', $a$
+      private.timesheet_can_decide(p_organisation_id, l.worker_id),
       v_reopen and private.timesheet_can_decide(p_organisation_id, l.worker_id)
-$a$, $b$      decides.worker_id is not null,
-      v_reopen and decides.worker_id is not null
+$a$, $b$
+      l.worker_id in (select dc.worker_id from decides dc),
+      v_reopen and l.worker_id in (select dc.worker_id from decides dc)
 $b$),
-      ($a$    left join public.sites si on si.organisation_id = l.organisation_id and si.id = l.site_id
-$a$, $b$    -- 20270110120000: asked once for everyone, not once a day.
-    left join (
-      select private.timesheet_decidable_worker_ids(p_organisation_id) as worker_id
-    ) decides on decides.worker_id = l.worker_id
-    left join public.sites si on si.organisation_id = l.organisation_id and si.id = l.site_id
+      (3, 'private.crew_timesheet_days(uuid)', $a$
+  return query
+    select l.id, l.worker_id,
+$a$, v_decides),
+      (4, 'private.crew_timesheet_days(uuid)', $a$
+      and private.timesheet_can_decide(p_organisation_id, l.worker_id)
+$a$, $b$
+      and l.worker_id in (select dc.worker_id from decides dc)
 $b$)
-    ) as t (was, now)
+    ) as t (n, fn, was, now)
+    order by t.n
   loop
+    v_def := pg_get_functiondef(v_part.fn::regprocedure);
     if (length(v_def) - length(replace(v_def, v_part.was, ''))) / length(v_part.was) <> 1 then
-      raise exception 'private.timesheet_review_days is not the definition expected';
+      raise exception '% is not the definition expected', v_part.fn;
     end if;
-    v_def := replace(v_def, v_part.was, v_part.now);
+    execute replace(v_def, v_part.was, v_part.now);
   end loop;
-  execute v_def;
-
-  -- My team's days.
-  v_def := pg_get_functiondef('private.crew_timesheet_days(uuid)'::regprocedure);
-  v_part.was := $a$      and private.timesheet_can_decide(p_organisation_id, l.worker_id)
-$a$;
-  v_part.now := $b$      -- 20270110120000: asked once for everyone, not once a day.
-      and l.worker_id in (select private.timesheet_decidable_worker_ids(p_organisation_id))
-$b$;
-  if (length(v_def) - length(replace(v_def, v_part.was, ''))) / length(v_part.was) <> 1 then
-    raise exception 'private.crew_timesheet_days is not the definition expected';
-  end if;
-  execute replace(v_def, v_part.was, v_part.now);
 end;
 $$;

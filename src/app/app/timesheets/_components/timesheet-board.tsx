@@ -3,12 +3,13 @@
 import { labelInWords } from "@/lib/label-words";
 import type { Say } from "@/lib/words";
 import { useSay } from "@/components/words";
-import Link from "next/link";
-import { useActionState, useMemo, useRef, useState, useTransition } from "react";
+import Link, { useLinkStatus } from "next/link";
+import { useActionState, useRef, useState, useTransition } from "react";
 
 import { CorrectionExplainer } from "@/components/correction-explainer";
 import { EmptyState } from "@/components/empty-state";
 import { FormAlert } from "@/components/form";
+import { ExportSelectedButton, type ExportParams } from "@/components/list-export";
 import { Illustration } from "@/components/illustration";
 import {
   RowCheckbox,
@@ -25,7 +26,6 @@ import {
   CLEAN_REFUSAL_TEXT,
   DECISION_TEXT,
   LINE_STATUS_TEXT,
-  cleanLineIds,
   deviceVsServer,
   distanceText,
   exceptionLabels,
@@ -41,6 +41,7 @@ import {
   cleanUnconfirmedText,
 } from "@/lib/timesheets/clean-chunks";
 import { formatMinutes } from "@/lib/timesheets/minutes";
+import { moreText as moreDaysText, shownText as daysShownText } from "@/lib/timesheets/shown";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { punchSelfieLinkAction } from "@/server/workforce/punch-actions";
@@ -143,8 +144,22 @@ function punchLine(p: ReviewPunch | null, zone: string): string {
   return parts.join(" · ");
 }
 
+/** What every day of the list adds up to, whatever part of it is drawn. */
+export interface BoardCounts {
+  days: number;
+  /** Pending or disputed days the person may decide. */
+  toDecide: number;
+  /** Every pending or disputed day. */
+  waiting: number;
+  pending: number;
+  approved: number;
+}
+
 export function TimesheetBoard({
   review,
+  counts,
+  cleanIds,
+  moreHref,
   canCorrect,
   canReopen,
   canSeeSelfie,
@@ -163,7 +178,13 @@ export function TimesheetBoard({
   billing?: boolean;
   /** Slice 11.3: the person may open the roster, so the empty screen can point there. */
   canOpenRoster?: boolean;
+  /** `days` are the ones drawn: the first of the list, in its order. */
   review: TimesheetReview;
+  counts: BoardCounts;
+  /** Every clean day of the list, drawn or not: "Approve N clean" covers them all. */
+  cleanIds: string[];
+  /** The same list with 200 more days. */
+  moreHref: string;
   canCorrect: boolean;
   canReopen: boolean;
   canSeeSelfie: boolean;
@@ -187,23 +208,26 @@ export function TimesheetBoard({
   const say = useSay();
   const zone = review.timeZone;
   const days = review.days;
-  const toDecide = days.filter(
-    (d) => (d.status === "pending" || d.status === "disputed") && d.canDecide,
-  ).length;
-  const openForAll = days.filter((d) => d.status === "pending" || d.status === "disputed").length;
-  const cleanIds = useMemo(() => cleanLineIds(days), [days]);
-  const [selectedId, setSelectedId] = useState<string | null>(days[0]?.id ?? null);
-  const selected = days.find((d) => d.id === selectedId) ?? days[0] ?? null;
+  const shownText = daysShownText(days.length, counts.days);
+  const partial = counts.days > days.length;
+  // The list itself, however much of it is drawn: another period or filter starts afresh.
+  const list = `${review.period.start}?${filterQuery}`;
+  const [pickedOn, setPickedOn] = useState({ list, day: days[0] ?? null });
+  const picked = pickedOn.list === list ? pickedOn.day : null;
+  const drawn = days.find((d) => d.id === picked?.id);
+  // Decided, a day goes to the end of the list, which may not be drawn: what was said about it stays.
+  const moved = partial && picked !== null && drawn === undefined;
+  const selected = drawn ?? (moved ? picked : days[0]) ?? null;
   const detailRef = useRef<HTMLElement>(null);
 
-  const pick = (id: string) => {
-    setSelectedId(id);
+  const pick = (day: ReviewDay) => {
+    setPickedOn({ list, day });
     if (window.matchMedia("(max-width: 1023px)").matches) {
       requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "start" }));
     }
   };
 
-  const open = canCorrect ? toDecide : openForAll;
+  const open = canCorrect ? counts.toDecide : counts.waiting;
   const headline = hidden
     ? null
     : days.length === 0
@@ -285,12 +309,10 @@ export function TimesheetBoard({
           noAction="Roles that can't open the roster see the sentence only."
           help="approve-timesheets"
         />
-      ) : (canCorrect ? toDecide : openForAll) === 0 &&
-        days.every((d) => d.status !== "pending") &&
-        !bySite ? (
+      ) : open === 0 && counts.pending === 0 && !bySite ? (
         <EmptyState
           illustration={<Illustration name="all-covered" size="empty" decorative />}
-          message={`Every day in this period is decided: ${days.filter((d) => d.status === "approved").length} approved.`}
+          message={`Every day in this period is decided: ${counts.approved} approved.`}
           noAction="Nothing is waiting, so there is nothing to do."
         />
       ) : null}
@@ -301,9 +323,10 @@ export function TimesheetBoard({
         // Slice U.2: tick days to approve them together or export them. Keyed by the period, so
         // another period starts with nothing ticked.
         <RowSelection
-          key={`${review.period.start}?${filterQuery}`}
+          key={list}
           rowIds={days.map((d) => d.id)}
           matchingCount={days.length}
+          shownOnly={partial}
           noun={{ one: "day", many: "days" }}
         >
           <TimesheetBulkBar
@@ -319,13 +342,19 @@ export function TimesheetBoard({
               <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
                 <SelectAllCheckbox
                   label={
-                    filtered
-                      ? `Select all ${days.length} days matching the filters`
-                      : "Select every day in this period"
+                    partial
+                      ? `Select the ${days.length} days shown`
+                      : filtered
+                        ? `Select all ${days.length} days matching the filters`
+                        : "Select every day in this period"
                   }
                 />
                 <span aria-hidden className="text-[13px] text-fg-muted">
-                  {filtered ? `Select all ${days.length} filtered` : "Select all"}
+                  {partial
+                    ? `Select the ${days.length} shown`
+                    : filtered
+                      ? `Select all ${days.length} filtered`
+                      : "Select all"}
                 </span>
               </div>
               <ul className="m-0 list-none p-0" data-testid="timesheet-list">
@@ -346,7 +375,7 @@ export function TimesheetBoard({
                       <button
                         type="button"
                         aria-pressed={on}
-                        onClick={() => pick(day.id)}
+                        onClick={() => pick(day)}
                         data-testid="timesheet-row"
                         data-status={day.status}
                         className={cn(
@@ -392,6 +421,15 @@ export function TimesheetBoard({
                   );
                 })}
               </ul>
+              {shownText ? (
+                <MoreDays
+                  text={shownText}
+                  more={moreDaysText(days.length, counts.days)}
+                  href={moreHref}
+                  params={{ list: "timesheets", period: review.period.start, filters: filterQuery }}
+                  total={counts.days}
+                />
+              ) : null}
             </section>
 
             {selected ? (
@@ -404,6 +442,7 @@ export function TimesheetBoard({
                 <Detail
                   key={selected.id}
                   day={selected}
+                  moved={moved}
                   zone={zone}
                   canCorrect={canCorrect}
                   canReopen={canReopen}
@@ -419,8 +458,56 @@ export function TimesheetBoard({
   );
 }
 
+/** Under a long list: how much of it is drawn, 200 more, and a file of all of it. */
+function MoreDays({
+  text,
+  more,
+  href,
+  params,
+  total,
+}: {
+  text: string;
+  more: string | null;
+  href: string;
+  params: ExportParams;
+  total: number;
+}) {
+  const [notice, setNotice] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+      <p className="m-0 w-full text-sm text-fg-muted" data-testid="days-shown">
+        {text}. Days waiting for approval come first.
+      </p>
+      {more ? (
+        <Button asChild variant="outline" className="h-11 rounded-lg lg:h-9">
+          {/* The same list, longer: the page keeps its place and the ticks. */}
+          <Link href={href} scroll={false} replace prefetch={false} data-testid="show-more-days">
+            <Loading>{more}</Loading>
+          </Link>
+        </Button>
+      ) : null}
+      <ExportSelectedButton
+        params={params}
+        ids="all"
+        label={`Export all ${total.toLocaleString("en-NG")} days`}
+        noun={{ one: "day", many: "days" }}
+        onDone={setNotice}
+      />
+      <p role="status" className="m-0 w-full text-sm empty:hidden">
+        {notice ?? ""}
+      </p>
+    </div>
+  );
+}
+
+function Loading({ children }: { children: string }) {
+  const { pending } = useLinkStatus();
+  return <>{pending ? "Loading…" : children}</>;
+}
+
 function Detail({
   day,
+  moved,
   zone,
   canCorrect,
   canReopen,
@@ -428,6 +515,8 @@ function Detail({
   billing,
 }: {
   day: ReviewDay;
+  /** No longer among the days drawn, so what is known of it is from before. */
+  moved: boolean;
   zone: string;
   canCorrect: boolean;
   canReopen: boolean;
@@ -442,8 +531,8 @@ function Detail({
   );
   const open = day.status === "pending" || day.status === "disputed";
   const flag = headlineFlag(day.exceptions);
-  const decide = open && day.canDecide && canCorrect;
-  const reopen = canReopen && day.canReopen;
+  const decide = !moved && open && day.canDecide && canCorrect;
+  const reopen = !moved && canReopen && day.canReopen;
   const shift =
     day.startsAt && day.endsAt
       ? `${timeIn(day.startsAt, zone)}–${timeIn(day.endsAt, zone)}`
@@ -452,9 +541,11 @@ function Detail({
   return (
     <>
       <div className="flex flex-col gap-1">
-        <span className="type-label text-fg-muted" data-testid="detail-work-unit">
-          {workUnitText(day)}
-        </span>
+        {moved ? null : (
+          <span className="type-label text-fg-muted" data-testid="detail-work-unit">
+            {workUnitText(day)}
+          </span>
+        )}
         <h2 className="m-0 type-h2 break-words">{day.workerName}</h2>
         <span className="text-sm break-words text-fg-muted">
           {where(day, billing, say)} · {formatShortDay(day.workDate)} · {shift}
@@ -487,17 +578,28 @@ function Detail({
         <dd className="m-0">{deviceVsServer(day.inPunch?.driftSeconds ?? null)}</dd>
         <dt className="text-fg-muted">Method</dt>
         <dd className="m-0">{methodText(day.inPunch?.source ?? null)}</dd>
-        <dt className="text-fg-muted">Status</dt>
-        <dd className="m-0">
-          <Status tone={STATUS_TONE[day.status]}>{LINE_STATUS_TEXT[day.status]}</Status>
-          {day.lastDecision && !open ? (
-            <span className="block text-[13px] text-fg-muted">
-              {labelInWords(DECISION_TEXT[day.lastDecision], say)}
-            </span>
-          ) : null}
-        </dd>
+        {moved ? null : (
+          <>
+            <dt className="text-fg-muted">Status</dt>
+            <dd className="m-0">
+              <Status tone={STATUS_TONE[day.status]}>{LINE_STATUS_TEXT[day.status]}</Status>
+              {day.lastDecision && !open ? (
+                <span className="block text-[13px] text-fg-muted">
+                  {labelInWords(DECISION_TEXT[day.lastDecision], say)}
+                </span>
+              ) : null}
+            </dd>
+          </>
+        )}
       </dl>
       {canSeeSelfie && day.inPunch?.hasSelfie ? <SelfieButton punchId={day.inPunch.id} /> : null}
+
+      {moved ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="detail-moved">
+          This day has moved further down the list. Show more days, or filter by name, to open it
+          again.
+        </p>
+      ) : null}
 
       {decide ? (
         <div className="flex flex-col gap-3">
@@ -566,7 +668,7 @@ function Detail({
             on record.
           </p>
         </div>
-      ) : open && !day.canDecide ? (
+      ) : !moved && open && !day.canDecide ? (
         <p className="m-0 text-[13px] text-fg-muted">
           {canCorrect
             ? "You can't decide this day: it is your own, or the person doesn't report to you."

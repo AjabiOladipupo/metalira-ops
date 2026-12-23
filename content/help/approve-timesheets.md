@@ -31,6 +31,8 @@ The list shows disputed days first, then days that need review (with why), then 
 
 To work on many days at once, tick them and choose what to do with the selected days.
 
+A long list shows 200 days at a time, those waiting for approval first. Choose **Show 200 more** for the next ones. The totals, the filters, **Approve N clean** and **Export all** always cover every day; ticking the box at the top takes only the days shown.
+
 ## Who decides
 
 A line manager decides the days of the people who report to them. Nobody decides their own days.

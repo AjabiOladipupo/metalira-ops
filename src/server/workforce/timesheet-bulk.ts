@@ -73,7 +73,11 @@ export async function loadPeriodDays(
   supabase: Client,
   organisationId: string,
   date: string,
-): Promise<{ timeZone: string; days: ReviewDay[] }> {
+): Promise<{
+  timeZone: string;
+  period: { start: string; end: string };
+  days: ReviewDay[];
+}> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const period = periodFor(date, settings.payCycleStartDay);
   // Every day the list shows, past the 1,000 rows one answer holds (slice 13.10).
@@ -83,6 +87,7 @@ export async function loadPeriodDays(
   ]);
   return {
     timeZone: settings.timeZone,
+    period,
     days: rows.map((row) => toReviewDay(row, offices)),
   };
 }
