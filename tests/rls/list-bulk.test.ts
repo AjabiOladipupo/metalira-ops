@@ -693,6 +693,62 @@ describe("bulk approve timesheets", () => {
     expect(await lineStatus(flagged)).toBe("pending");
   });
 
+  it("goes in parts of 100 tied by one run id, and a second press does nothing twice", async () => {
+    const ctx = {
+      supabase: owner.client,
+      organisationId: owner.orgId,
+      userId: owner.id,
+      role: "owner" as const,
+    };
+    const days: string[] = [];
+    for (let i = 0; i < 103; i += 1) days.push(await timesheetDay(await addWorker()));
+    const rows = async () =>
+      (
+        await db.query<{ approved: number; run_id: string | null }>(
+          `select (after->>'approved')::int as approved, after->>'run_id' as run_id
+           from public.audit_log where organisation_id = $1 and action = 'timesheet.clean_approved'
+           order by at, id`,
+          [owner.orgId],
+        )
+      ).rows;
+    const written = async () =>
+      (
+        await db.query<{ decisions: number; units: number }>(
+          `select (select count(*)::int from public.timesheet_decisions where line_id = any($1)) as decisions,
+             (select count(*)::int from public.work_units where timesheet_line_id = any($1)) as units`,
+          [days],
+        )
+      ).rows[0];
+    const earlier = await rows();
+    const data = { period: DAY, lineIds: days };
+    const preview = await previewBulkTimesheetSpec.run({ ...ctx, data });
+    expect(preview.approved).toHaveLength(103);
+    expect(await rows()).toHaveLength(earlier.length);
+
+    const confirm = {
+      ...data,
+      actIds: preview.selection.act,
+      expectedDigest: preview.selection.digest,
+    };
+    const done = await bulkApproveTimesheetSpec.run({ ...ctx, data: confirm });
+    expect(done.approved).toHaveLength(103);
+    expect(done.notDone).toEqual([]);
+    const added = (await rows()).slice(earlier.length);
+    expect(added.map((r) => r.approved)).toEqual([100, 3]);
+    expect(added[0]!.run_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(added[1]!.run_id).toBe(added[0]!.run_id);
+    const after = await written();
+    expect(after!.decisions).toBe(103);
+
+    // The same press again: every day is already decided, and nothing is written.
+    const again = await bulkApproveTimesheetSpec.run({ ...ctx, data: confirm });
+    expect(again.approved).toEqual([]);
+    expect(new Set(again.refused.map((r) => r.code))).toEqual(new Set(["decided"]));
+    expect(again.refused).toHaveLength(103);
+    expect(await written()).toEqual(after);
+    expect(await rows()).toHaveLength(earlier.length + 2);
+  }, 120_000);
+
   it("refuses at the server a day the caller can't read", async () => {
     const stranger = await timesheetDay(await addWorker());
     await expect(

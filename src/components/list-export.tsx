@@ -42,11 +42,14 @@ export function ExportSelectedButton({
   params,
   ids,
   noun,
+  label = "Export CSV",
   onDone,
 }: {
   params: ExportParams;
-  ids: readonly string[];
+  /** The ticked rows; "all" for every row on the list, which the server finds again itself. */
+  ids: readonly string[] | "all";
   noun: { one: string; many: string };
+  label?: string;
   onDone: (message: string) => void;
 }) {
   const [pending, start] = useTransition();
@@ -66,7 +69,7 @@ export function ExportSelectedButton({
               response = await fetch("/app/export", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ ...params, ids }),
+                body: JSON.stringify(ids === "all" ? { ...params, all: true } : { ...params, ids }),
               });
             } catch {
               setError("The file couldn't be made. Try again in a minute.");
@@ -83,7 +86,7 @@ export function ExportSelectedButton({
           })
         }
       >
-        {pending ? "Exporting…" : "Export CSV"}
+        {pending ? "Exporting…" : label}
       </Button>
       {error ? (
         <p role="alert" className="m-0 w-full text-sm font-medium">
@@ -101,11 +104,12 @@ export function ListSelectionBar({
   label = "Bulk actions",
   children,
 }: {
-  params: ExportParams;
+  /** Null leaves "Export CSV" out: the server refuses this person the file. */
+  params: ExportParams | null;
   noun: { one: string; many: string };
   label?: string;
-  /** Other actions for the ticked ids, before the export. */
-  children?: (ids: string[], done: (message: string) => void) => React.ReactNode;
+  /** Other actions for the ticked ids, before the export. `keep` leaves them ticked. */
+  children?: (ids: string[], done: (message: string, keep?: boolean) => void) => React.ReactNode;
 }) {
   const { rowIds } = useRowSelection();
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,14 +118,16 @@ export function ListSelectionBar({
       <SelectionBar label={label}>
         {(value, clear) => {
           const ids = selectedIds(value, rowIds);
-          const done = (message: string) => {
+          const done = (message: string, keep = false) => {
             setNotice(message);
-            clear();
+            if (!keep) clear();
           };
           return (
             <>
               {children?.(ids, done)}
-              <ExportSelectedButton params={params} ids={ids} noun={noun} onDone={setNotice} />
+              {params ? (
+                <ExportSelectedButton params={params} ids={ids} noun={noun} onDone={setNotice} />
+              ) : null}
             </>
           );
         }}

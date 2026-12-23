@@ -19,7 +19,7 @@ A **missed** shift is one with no clock-in. Check it before you decide: the pers
 
 ## The quick way
 
-Days that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once.
+Days that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once. A long list goes 100 days at a time; if it stops part way, press again to finish.
 
 ## Days that need a look
 
@@ -30,6 +30,8 @@ The list shows disputed days first, then days that need review (with why), then 
 - **Reject** it with a reason. The worker is told by inbox and email.
 
 To work on many days at once, tick them and choose what to do with the selected days.
+
+A long list shows 200 days at a time, those waiting for approval first. Choose **Show 200 more** for the next ones. The totals, the filters, **Approve N clean** and **Export all** always cover every day; ticking the box at the top takes only the days shown.
 
 ## Who decides
 

@@ -585,3 +585,47 @@ Review fixes (12 Dec 2026, same migration; the review found no High):
   day listed.
 - **L4.** The wording "off-cycle runs included" is replaced, here and in the migration header, by the
   checks above.
+
+## Reading a big period (owner, 23 Dec 2026: "Yes, measure the Timesheets page and fix it"; "Yes, show 200 days at a time")
+
+Branch `slice/timesheet-read-speed`, migration `20270110120000_timesheet_read_speed.sql`.
+
+- **What was slow.** The page's read asked `private.timesheet_can_decide` for every day, twice, and each time that checked the session, the role
+  and the person's own records again: 6 or 7 session checks a day. 1,100 days took about 5 seconds, and from about 5,000 the read passed the
+  database's 8 seconds and the page failed. No index was missing: the joins took 0.1 seconds.
+- **Now** `private.timesheet_decidable_worker_ids` answers for everyone at once, and `timesheet_review_days` (the page, its bulk tools, exports,
+  dashboards and Lira) and `crew_timesheet_days` (My team) look each day up in it. Same days, columns, order and refusals.
+  `timesheet_can_decide` is unchanged and still decides every approval, rejection, change and reopening. **Change the two together.**
+- **Measured** on a busy 4-core machine, one 30-day period:
+
+  | Days (people) | Read before | Read now | Page before | Page now | Size before | Size now |
+  |---|---|---|---|---|---|---|
+  | 1,100 (44) | 4.5 to 4.7 s | 0.1 to 0.2 s | 2.5 to 2.8 s | 0.3 s | 3.8 MB | 0.9 MB |
+  | 5,000 (200) | failed | 0.5 to 1.5 s | failed | 1.1 to 1.4 s | failed | 0.9 MB |
+  | 15,000 (600) | failed | 1.9 to 3.5 s | failed | 5.4 to 5.7 s | failed | 1 MB |
+
+- **200 days at a time.** A list longer than 200 days shows the first 200 in its own order (waiting for approval first, the id breaking ties),
+  "Showing 200 of 5,000 days" and "Show 200 more". Only the days shown are sent. `?show=` holds how many, and the list is always drawn from the
+  top, so an approval or a reload never doubles or skips a day; ticks and the place on the page stay.
+- **What still covers every day:** the headline, cards, charts, "By site", every filter, "Approve N clean" (the page holds those days' ids only)
+  and the new "Export all N days", which the server makes again from the filters. A day past the first 200 is found with any filter.
+- **What covers the days shown:** "Select the 200 shown", which says "200 shown days selected". Bulk actions keep their limit of 500.
+- A decided day goes to the end of the list. When that isn't drawn, its panel stays open with what was said and no buttons.
+- **Left as it is.** Opening the page still rebuilds the period's days first (0.1 seconds at 1,100 days, about 2.4 at 15,000). It can't safely be
+  skipped when nothing was saved: time alone makes a shift start, run or become a no-show.
+- **Approving many days goes in parts.** 500 clean days in one request took about 10 seconds, past the database's 8, so nothing was approved.
+  "Approve N clean" and "Approve selected" now send 100 days a request, as bulk adjust and bulk reopen did. Each part's activity log row
+  carries the same `run_id` (migration `20270110121000_approve_clean_run_id.sql`: `approve_clean_timesheet_lines` takes `p_run_id`, a label
+  in the log only). A run that stops says "300 of 500 days approved. Press again to finish."; the days stay ticked, and a day already decided
+  is refused, never approved twice. When an answer is lost it says "At least 300 of 500". Approving tells no worker, one day or many, so there is
+  still no notice.
+- **Review fixes (23 Dec 2026; no High, no Medium).** An open "Approve N clean" confirmation closes when the list changes (it was already on
+  `main`: one site's days could be approved with another site on screen). The export buttons show only to people the server makes the file
+  for; a finance user who line-manages still has no file. "Export all" stops at 25,000 days, before anything is logged. A decided day that leaves
+  the list stays open in the panel, so the next day's Approve never comes under a second click.
+- **Follow-up: the lasting fix (owner, 23 Dec 2026: "Yes, build the lasting speed fix and merge"), its own slice.** Approve clean, bulk adjust and
+  bulk reopen ask `timesheet_can_decide`, and each trigger asks for the session, for every day: about 18 session checks and 20 ms an approved day.
+  It takes: the once-a-call list of people the caller may decide for, with only the day's own checks left per day, in the three
+  functions and any body they share with the single buttons; and, because they write Work Units, a comparison of every row written by the old
+  and the new functions, for every role and every reason a day is skipped, before the money and security reviews.
+- Tests: `tests/rls/timesheet-read-speed.test.ts` compares both reads with the per-day version for every role, and counts session checks, not seconds.

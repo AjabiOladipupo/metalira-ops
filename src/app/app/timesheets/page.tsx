@@ -8,19 +8,8 @@ import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate } from "@/lib/dates";
-import {
-  NONE,
-  activeFilterCount,
-  isFiltered,
-  parsePeopleFilters,
-  peopleFilterParams,
-} from "@/lib/people-filters";
-import {
-  dayFilterCount,
-  dayFilterParams,
-  filterDaysByDay,
-  parseDayFilters,
-} from "@/lib/timesheet-day-filters";
+import { NONE, activeFilterCount, isFiltered, peopleFilterParams } from "@/lib/people-filters";
+import { dayFilterCount, dayFilterParams } from "@/lib/timesheet-day-filters";
 import { cleanLineIds } from "@/lib/timesheets/approval";
 import {
   NO_SITE,
@@ -30,6 +19,7 @@ import {
   quickRanges,
 } from "@/lib/timesheets/dashboard";
 import { periodFor } from "@/lib/timesheets/minutes";
+import { DAYS_A_PART, daysToShow } from "@/lib/timesheets/shown";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { loadTeamMembers } from "@/server/people/team";
@@ -38,9 +28,9 @@ import { SELFIE_READERS } from "@/server/workforce/punch-selfie-link";
 import { TIMESHEET_REOPENERS } from "@/server/workforce/timesheet-approval";
 import {
   TIMESHEET_DEFAULT_STATUS,
-  filterDaysByPeople,
   loadTimesheetFilterChoices,
 } from "@/server/workforce/timesheet-filters";
+import { filterTimesheetDays, parseTimesheetFilters } from "@/server/workforce/timesheet-list";
 import { loadTimesheetReview, recentPeriods } from "@/server/workforce/timesheet-review-data";
 import { TIMESHEET_CORRECTORS, TIMESHEET_READERS } from "@/server/workforce/timesheets";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
@@ -54,7 +44,6 @@ import { TimesheetBoard } from "./_components/timesheet-board";
 export const metadata: Metadata = { title: "Timesheets" };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SITE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** "1 Dec – 22 Dec 2026", or one date. */
 function rangeText(from: string, to: string): string {
@@ -71,6 +60,8 @@ function rangeText(from: string, to: string): string {
  *
  * Slice 13.10: the dashboard format on top (filter bar, cards, two charts), from the days the list
  * shows. `at` is the site a day was worked at; `site` stays the people filter, where they are mapped.
+ *
+ * A long list is drawn 200 days at a time (`?show=`, src/lib/timesheets/shown.ts).
  */
 async function TimesheetsPage({
   searchParams,
@@ -97,17 +88,15 @@ async function TimesheetsPage({
     loadTimesheetSettings(supabase, organisationId),
   ]);
   // Slice TS.1: the People filters narrow the days the caller already reads, never widen them.
-  const filters = parsePeopleFilters(query, TIMESHEET_DEFAULT_STATUS);
-  const choices = await loadTimesheetFilterChoices(supabase, organisationId, access, review.today);
   // Slice TS.2: dates inside the period and the day's status narrow them further, and so does the
   // site the day was worked at (slice 13.10).
-  const dayFilters = parseDayFilters(query, review.period);
-  const askedSite = typeof query.at === "string" ? query.at : "";
-  const at = askedSite === NO_SITE || SITE_ID.test(askedSite) ? askedSite : "";
-  const inView = filterDaysByDay(review.days, dayFilters).filter(
-    (d) => !at || (d.siteId ?? NO_SITE) === at,
+  const { people: filters, day: dayFilters, at } = parseTimesheetFilters(query, review.period);
+  const choices = await loadTimesheetFilterChoices(supabase, organisationId, access, review.today);
+  const { inView, days } = filterTimesheetDays(
+    review.days,
+    { people: filters, day: dayFilters, at },
+    choices.people,
   );
-  const days = filterDaysByPeople(inView, choices.people, filters);
   const byPeople = isFiltered(filters, TIMESHEET_DEFAULT_STATUS);
   const readable = new Set(choices.people.map((p) => p.id));
   const unreadable = byPeople ? inView.filter((d) => !readable.has(d.workerId)).length : 0;
@@ -238,9 +227,20 @@ async function TimesheetsPage({
       : []),
   ];
   const show = days.length > 0 || hidden;
+  // Only these rows go to the browser; every figure above and below is from every day.
+  const shown = days.slice(0, daysToShow(query.show));
   return (
     <TimesheetBoard
-      review={{ ...review, days }}
+      review={{ ...review, days: shown }}
+      counts={{
+        days: days.length,
+        toDecide: days.filter((d) => isWaiting(d) && d.canDecide).length,
+        waiting: days.filter(isWaiting).length,
+        pending: days.filter((d) => d.status === "pending").length,
+        approved: days.filter((d) => d.status === "approved").length,
+      }}
+      cleanIds={canCorrect ? cleanLineIds(days) : []}
+      moreHref={href({ show: String(shown.length + DAYS_A_PART) })}
       filtered={filtered}
       hidden={hidden}
       filterQuery={filterQuery}
@@ -328,6 +328,7 @@ async function TimesheetsPage({
       }
       canCorrect={canCorrect}
       canReopen={hasAnyPack(access, TIMESHEET_REOPENERS)}
+      canExport={hasAnyPack(access, TIMESHEET_READERS)}
       canSeeSelfie={hasAnyPack(access, SELFIE_READERS)}
       billing={!billingOff(access)}
       canOpenRoster={(await canOpenPages("/app/roster"))["/app/roster"]}
