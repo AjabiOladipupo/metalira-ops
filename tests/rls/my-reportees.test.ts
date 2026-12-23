@@ -28,6 +28,7 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
+import { searchable } from "./helpers/searchable";
 
 type Role = Database["public"]["Enums"]["membership_role"];
 
@@ -300,9 +301,12 @@ describe("my_reportees", () => {
 
   it("returns exactly the safe columns and never a personal number", async () => {
     const { data } = await reportees(staff.lineManager.client);
+    expect(data!.length).toBeGreaterThan(0);
     for (const row of data!) {
       expect(Object.keys(row)).toEqual(SAFE_COLUMNS);
-      const values = JSON.stringify(row);
+      // Every value but the ids, which are random and hold "5678" now and then.
+      const values = searchable(row);
+      expect(values).toContain("Guard");
       for (const secret of ["1234", "5678", "TIN-0001", "Zenith", "Test PFA", "Kin Name"]) {
         expect(values).not.toContain(secret);
       }

@@ -26,6 +26,7 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
+import { searchable } from "./helpers/searchable";
 
 let admin: Client;
 let db: pg.Client;
@@ -308,7 +309,8 @@ describe("confirming alone", () => {
     expect(stored.applies_after!.getTime() - stored.decided_at!.getTime()).toBe(7 * 86_400_000);
     const logged = await audits(c.owner.orgId, "billing.bank_account_solo_change");
     expect(logged).toHaveLength(1);
-    expect(JSON.stringify(logged[0])).not.toContain("2222");
+    // The account's last 4, looked for in everything but the ids and times, which hold it by chance.
+    expect(searchable(logged[0])).not.toContain("2222");
   });
 
   it("refuses a sign-in older than 5 minutes", async () => {
