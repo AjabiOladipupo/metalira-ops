@@ -194,6 +194,11 @@ export const LB_OW: RefusalEntries = {
     "",
     "An owner switches it in Settings, Company. Stop your own on its page.",
   ],
+  MLMB2: [
+    "You've stopped or started your morning brief 20 times this hour.",
+    "",
+    "Wait an hour, then change it again.",
+  ],
   MLMB1: [
     "The morning brief is off for you.",
     "An owner of your company.",

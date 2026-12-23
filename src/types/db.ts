@@ -6984,7 +6984,7 @@ isOneToOne: false
 { Args: { "p_bytes": number,"p_conversation_id": string,"p_ext": string,"p_file_id": string,"p_kind": string,"p_name"?: string,"p_organisation_id": string }; Returns: Json
                            },
 "chat_files_open":
-{ Args: { "p_file_ids": (string)[],"p_organisation_id": string }; Returns: {
+{ Args: { "p_file_ids": (string)[],"p_organisation_id": string,"p_small"?: boolean }; Returns: {
               "id": string,"key": string,"small_key": string
             }[]
                            },

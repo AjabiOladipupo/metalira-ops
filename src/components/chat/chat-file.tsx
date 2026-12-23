@@ -15,8 +15,12 @@ import { VoiceBar } from "./chat-voice";
 
 const PROBLEMS: Record<FileProblem, string> = {
   gone: "This file isn't there for you any more.",
+  too_much: "You've opened 300 MB of chat files today, the most in a day. Try again tomorrow.",
   no_answer: "Couldn't load it. Check your network and try again.",
 };
+
+const isProblem = (answer: unknown): answer is FileProblem =>
+  typeof answer === "string" && Object.hasOwn(PROBLEMS, answer);
 
 /** Data saving is on in the phone: nothing loads by itself. */
 const savingData = () =>
@@ -143,7 +147,7 @@ function PhotoView({
     if (!open || !store) return;
     let left = false;
     void store.load(file.id).then((answer) => {
-      if (!left) setProblem(answer === "gone" || answer === "no_answer" ? answer : null);
+      if (!left) setProblem(isProblem(answer) ? answer : null);
     });
     return () => {
       left = true;
@@ -227,7 +231,7 @@ function Voice({ file, at, mine }: { file: ChatFile; at: string; mine: boolean }
       onInk={mine}
       load={async () => {
         const answer = (await store?.load(file.id)) ?? "no_answer";
-        if (answer === "gone" || answer === "no_answer") throw { what: answer };
+        if (isProblem(answer)) throw { what: answer };
         return answer;
       }}
       onSave={() =>
