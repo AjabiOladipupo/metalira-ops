@@ -82,7 +82,8 @@ describe("the chat route", () => {
     const again = await ask(first.json.tag);
     expect(again.text).toBe('{"ok":true,"same":true}');
     // The database was still asked, as this person, before "same" was said.
-    expect(hoisted.rpc).toHaveBeenCalledTimes(2);
+    const reads = hoisted.rpc.mock.calls.filter(([name]) => name === "chat_messages_page");
+    expect(reads).toHaveLength(2);
     hoisted.rpc.mockResolvedValue({ data: [row("changed")], error: null });
     expect((await ask(first.json.tag)).json.data).toMatchObject([{ body: "changed" }]);
     hoisted.rpc.mockResolvedValue({ data: null, error: { code: "42501" } });

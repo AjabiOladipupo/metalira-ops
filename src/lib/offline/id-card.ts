@@ -56,7 +56,9 @@ export async function savedIdCard(
   today: string,
   now = Date.now(),
 ): Promise<SavedIdCard | null> {
-  if (!(await Dexie.exists(nameOf(owner)))) return null;
+  // By name only: Dexie.exists opens one that isn't there and then deletes it, and with it a card being
+  // saved at that moment.
+  if (!(await Dexie.getDatabaseNames()).includes(nameOf(owner))) return null;
   const card = await withDb(owner, (db) => db.cards.get("card"));
   if (card && card.validUntil >= today && checkedLately(card.checkedAt, now)) return card;
   await forgetIdCard(owner);

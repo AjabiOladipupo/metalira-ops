@@ -90,6 +90,9 @@ const AREA_FREE: Record<string, string> = {
   // the database checks the caller is in the chat, or may message the person, on every call.
   "src/app/app/chat/api/[op]/route.ts POST": "team chat",
   "src/app/m/(app)/chat/api/[op]/route.ts POST": "team chat",
+  // Slice 14.5: a person's own phone alerts, on their own devices.
+  "src/app/app/alerts/api/[op]/route.ts POST": "the person's own",
+  "src/app/m/(app)/alerts/api/[op]/route.ts POST": "the person's own",
   // Always refuses: only Lira's card runs it, and its spec names Roster.
   "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
   // Role parity HR (security review L1 of PR #147): only the card adds; the action refuses.

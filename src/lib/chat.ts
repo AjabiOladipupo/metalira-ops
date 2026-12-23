@@ -31,7 +31,7 @@ export function managersOnlyWarning(people: number | null): string {
       : people === 1
         ? "1 person on the phone app is in a group and leaves it."
         : `${people.toLocaleString("en-NG")} people on the phone app are in groups and leave them.`;
-  return `${who} If you turn chat back on for everyone, a manager adds them again, and they read only what is said from then on. Chats between two people stay.`;
+  return `${who} If you turn chat back on for everyone, the groups the app makes take them back and a manager adds them to the others, and they read only what is said from then on. Chats between two people stay.`;
 }
 
 export const CHAT_MODE_HINTS: Record<ChatMode, string> = {
@@ -55,6 +55,34 @@ export const CHAT_LIMITS = {
   groupNameChars: 80,
   editMinutes: 15,
 } as const;
+
+/** Slice 14.3: the kinds of group the app makes and keeps up to date (`organisations.chat_groups`). */
+export const CHAT_GROUP_KINDS = ["team", "site", "department", "project"] as const;
+export type ChatGroupKind = (typeof CHAT_GROUP_KINDS)[number];
+
+/** Who writes in a kind of group. A kind that isn't set is off. */
+export const CHAT_GROUP_WRITERS = ["everyone", "leaders"] as const;
+export type ChatGroupWriters = (typeof CHAT_GROUP_WRITERS)[number];
+export type ChatGroupKinds = Partial<Record<ChatGroupKind, ChatGroupWriters>>;
+
+export const CHAT_GROUP_LABELS: Record<ChatGroupKind, string> = {
+  team: "Teams",
+  site: "Places of work",
+  department: "Departments",
+  project: "Projects",
+};
+
+/** Why someone is in a group nobody made by hand. */
+export const CHAT_GROUP_WHO: Record<ChatGroupKind, string> = {
+  team: "A supervisor who uses the phone app, everyone who reports to them, and the supervisor's own manager.",
+  site: "Everyone who works there today, and the people they report to.",
+  department:
+    "Everyone in the department and the departments under it, its head, and the people they report to.",
+  project: "The project's manager and members, and everyone working on it, until it is done.",
+};
+
+/** Slice 14.5: urgent messages a manager may send. `private.phone_alert_limits()` holds the same. */
+export const URGENT_LIMITS = { anHour: 3, aDay: 10 } as const;
 
 /** What a message looks like it holds. */
 export type PrivateNumberKind = "bvn_or_nin" | "account_number" | "pension_pin";

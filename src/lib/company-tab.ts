@@ -152,5 +152,6 @@ export function mightSave(method: string, url: string, origin: string): boolean 
  * every call and says so in the chat when refused, so a refusal there isn't a save being stopped.
  */
 export function answersForItself(url: string, origin: string): boolean {
-  return new URL(url, origin).pathname.startsWith("/app/chat/api/");
+  // So do a person's own phone alerts (slice 14.5).
+  return /^\/app\/(chat|alerts)\/api\//.test(new URL(url, origin).pathname);
 }

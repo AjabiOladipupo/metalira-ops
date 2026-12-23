@@ -390,7 +390,7 @@ switch the phone to flight mode, send, and switch it back.
   session that ended by itself, deletes the copy; the waiting messages stay for their writer for 7 days, never shown to, counted for or sent
   by anyone else, and are then deleted. Accepting an invite on the phone clears the last person's copy and ID card too.
 - **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open, or look at again, with a network. Taken out of one
-  group: that chat goes when they next open Chat with a network. A read that failed isn't a no, and deletes nothing.
+  group: that chat goes when they next open Chat with a network, or as soon as a message of theirs to it is refused (added in 14.3). A read that failed isn't a no, and deletes nothing.
 - **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
   (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never
   hidden.
@@ -410,6 +410,149 @@ network again or the 3 days end. The copy isn't encrypted, as the clock-in queue
 **How to check on the preview.** As a worker, open Chat once, then switch the phone to flight mode and open the app again: Chat, your chats and the
 time they were saved. Write a message, close the app, switch flight mode off and open the app: it goes. Sign out, switch flight mode on: no
 chats.
+
+## 14.3 design and what it built
+
+23 Dec 2026, on `slice/14-3-auto-groups`, migration `20270107100000_chat_auto_groups.sql` (owner, 23 Dec 2026: "Let's continue with team chat, build
+and merge").
+
+**Which groups, and who is in them.** Each kind is off until an owner turns it on, with the count shown first.
+
+| Kind | In it |
+|---|---|
+| Team | A crew supervisor on the phone app, everyone who reports to them, and the person the supervisor reports to |
+| Place of work | Everyone mapped to an active site or office today, and the people they report to |
+| Department | Its people and those of the departments under it (as 12.6 reads a department), its head, and the people they report to |
+| Project | Its manager, its members and everyone mapped to it, until it is done or cancelled |
+
+Only people who can use chat are in one, so never a client's people. A group starts once it has 2 people. Its name is read from the record each
+time; two active sites with one name also show the client's to a manager, and only the state to anyone else.
+
+- **One rule, read each time.** `private.chat_group_places` says who belongs where from the records as they are. Every read and send asks it, in the
+  functions and in the policies, and so does the signal for a new message: someone who moves loses the group at once, before any job runs.
+- **Stays follow.** `private.chat_sync_groups` ends the stays of those who no longer belong and starts the newcomers' at the next message, so coming back
+  is a new stay, as in 14.0.
+- **An import never waits for chat.** Triggers add one row a transaction to a queue. A job (pg_cron, each minute) empties it: 20 companies a run, and
+  none started after 10 seconds. With nothing waiting it looks at one empty table. Each hour every company with groups is asked for, for dates that
+  pass. Opening the chat list settles one's own groups straight away. A paused company keeps its place in the queue.
+- **One company never holds up the others.** Each has its own transaction, so its locks go as soon as it is done, and at most 30 seconds. One that
+  fails is left for 2 minutes, then longer, up to an hour. The admin portal's System page counts those waiting and those failing. pg_cron's run
+  history is pruned for every job: 3 days for runs that worked, 90 days for those that failed.
+- **Who writes.** For each kind: everyone, or only managers and supervisors (MLCHJ). Above 100 people it is always the second, and the group's people
+  list shows only those who write, with the full count.
+- **Nobody adds, takes out or leaves by hand** (MLCHB, MLCHG). Anyone can mute a group for themselves (`chat_mutes`, read only by them): its messages
+  leave the unread number, and 14.5 sends no alert for it.
+- **What people see of each other:** a name, and "Manager" or "Supervisor". A worker sees no job title. Someone on leave, or with a query, looks no
+  different. Sharing a group doesn't let two people message each other one to one.
+- **The activity log** holds the switch and nothing else: the change that moved someone is already there.
+- **A closed site, department or project,** a kind turned off, or Projects or Clients and billing switched off closes the group. A site opened again
+  gets the same group, read from then on.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. The owner, HR and operations managers aren't put in every group. They are in one only through a record: someone in it reports to them, they head
+   the department or they are on the project. Each can still message anyone.
+2. A department's group includes the departments under it, so someone can be in up to three.
+3. Teams are crews with a supervisor on the phone app. A manager's direct reports aren't a team group; that manager can make one.
+4. A group without a manager in it still works: the app runs it, and its people may already message each other or work side by side.
+5. A group nobody has written in sits at the foot of the list.
+6. Over 100 people, only managers and supervisors write.
+7. "Everyone writes" and "only managers and supervisors" are set for a kind, not for one group.
+
+**Accepted:** someone who leaves a group and comes back before the job has run, without opening their chats meanwhile, keeps one stay and can read
+what was said while they were away. That is normally within a minute; it is up to an hour for a company whose job is failing, and for a date that
+passed by itself. While they are away they read nothing.
+
+**Speed**, 500 people in 50 sites, one department and 40 crews, on the local stack: mapping 490 people at once took the same with chat's trigger as
+without it; the job took 130 ms when every group was new and 30 ms when nothing had changed; opening the list 12 ms.
+
+**Review fixes** (security review of 7a3ac13, 23 Dec 2026: no High, 1 Medium, 6 Low), in the same migration: each company in a transaction of its own
+(M1); the company's row before its chats when stays change (L1); this section's words on the gap, and a paused company's place kept (L2); one's
+own groups read while holding the lock (L3); the tables give who is in a chat now, not who was and when, nor how far they had read, and in a group of
+over 100 only oneself (L4); no client's name for workers (L5); failed runs kept 90 days (L6). A manager's login that outlives their own employment no
+longer counts as a head or a boss. `private.chat_recipients` is the one rule for who a message is for.
+
+**Two bugs from 14.2 fixed here,** found through a browser test that failed twice in CI:
+
+- Someone taken out of a group, whose waiting message was then refused, kept that group's saved words on the phone until the chat list was next
+  read, up to 3 days with no network. The refusal now takes the chat off the phone at once, and so does the list the server draws with the page.
+- Looking whether a phone has a store used `Dexie.exists`, which opens a missing store and then deletes it, and with it one being made at that
+  moment: a message just written could go. Chat and the saved ID card now look the name up. The clock-in queue never used it.
+
+**How to check on the preview.** Settings, Company, Team chat, "Groups the app makes": turn on Places of work. As someone mapped to an office, open Chat: the
+office is at the foot of the list. Map them somewhere else and open Chat again: the old one is gone and the new one is there.
+
+## What 14.5 built
+
+23 Dec 2026, on `slice/14-5-phone-alerts`, migration `20270108100000_phone_alerts.sql`. Rule 8 in CLAUDE.md now allows a phone alert for team
+chat and the morning brief (owner, 22 Dec 2026: "Yes to all your suggestions, build and merge"; 23 Dec 2026: "Let's continue with team chat,
+build and merge").
+
+- **What a person gets.** Me, Phone alerts in the worker app; Settings, Your account in the manager app; and a link to it in Chat. The browser's
+  question comes only when they press the button. "Ngozi Eze sent you a message", or "Ngozi Eze sent a message in Night team"; with names
+  hidden, "You have a new message". Never a word of the message. Pressing it opens that chat. It goes from the lock screen once the chat is read.
+- **One alert a chat until it is read.** None to the writer, to someone who has read it within 4 seconds, to someone who muted the chat, or on
+  a device where the app is on screen.
+- **Hours (decision 7).** A worker: from 30 minutes before a shift to 30 minutes after, or up to 2 hours after while still clocked in; or clocked in with no shift, for at most 16 hours. With no shift from 7 days ago to
+  14 days ahead: the company's working hours (Settings, Company, Team chat; 08:00 to 17:00 until an owner changes them) on their usual working
+  days, not on a public holiday or on leave. A manager: the hours and days they choose, 07:00 to 20:00 every day at first. A message
+  held back is never alerted later: the unread number is there when they open the app.
+- **Urgent.** A manager presses the bell beside the box. It comes through hours, a mute and an earlier alert. 3 an hour and 10 a day for each
+  manager, and outside a person's hours at most 3 a day from everyone together: the rest wait in Chat like any other message. The box says it may
+  not ring for everyone. Readers see "Urgent from" and the name; the activity log says how many people, never who or which chat.
+- **Sending.** After the answer to the person who wrote, in the same run (`after()`), so it never slows or fails a message. The
+  database claims who gets one, 100 people at a time, in the statement that notes they were alerted: two runs at once alert nobody twice, and a
+  message sent again alerts nobody again. Everything is asked then, not when the message was written: still in the chat, chat on, company
+  not held, sign-in still there. Who is in a chat is one rule, `private.chat_recipients`, which the live signal uses too: someone moved to another
+  site gets nothing from the old site's group, before any job has run. It goes on until everyone is told or 48 seconds are up; whoever nothing
+  reached may be told of the next message. A lost alert is lost. No package and no company in between: `src/server/alerts/web-push.ts` holds the
+  encryption (RFC 8291) and the signature (RFC 8292), tested against the standards' own examples.
+- **A device's address is a secret.** The five new tables are in the private schema: no signed-in person and no API key reads them, and no
+  export holds them. The address goes in by one function and comes out only to the server that sends. It is taken out of error reports, and no log
+  line holds one. Only four push services are ever asked, by exact host over https (`src/lib/alerts/push-hosts.ts`, and the same rule in the
+  database), and no redirect is followed.
+- **A shared phone.** A device belongs to one person and one sign-in. Signing out, a sign-in page, an accepted invite and every page someone
+  else is signed in on turn the last person's alerts off, in both apps. If one still arrives, the service worker compares its mark with whose
+  phone this is now and shows nothing. Alerts already on the lock screen go too. An ended sign-in gets none from that moment; its row goes with the daily tidy. A lost job or login takes the
+  device away at once, and so does an address the push service no longer knows. At most 5 devices a person.
+- **Service workers.** The worker app's own shows its alerts. The manager app has a second, small one at `/app/`, registered only while
+  alerts are on: it has no fetch handler and keeps no page, so it can't hold back a new version or touch `/m`.
+- **For slice ML.1:** `sendPlainAlert("morning_brief", { organisationId, userIds })` in `src/server/alerts/send.ts`. Fixed words, once a day each,
+  chat on or off. Someone outside their hours isn't counted, so a later call the same day reaches them from 30 minutes before their shift.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. The 30 minutes around a shift, the 4 seconds, 5 devices, and a push service keeping an alert at most 30 minutes for a phone that is off.
+2. No rota means no shift from 7 days ago to 14 days ahead. A worker with a rota gets none on a day off, urgent aside.
+3. Hidden names hide the group's name too. Names show at first.
+4. Urgent comes through a mute, reaches managers outside their hours as well, and rings a person at most 3 times a day outside their hours (the
+   coordinator's decisions).
+5. Signing out turns alerts off on that device (for a manager on all of them, because it signs them out everywhere), and the person turns them on again after signing in: safer on a shared phone.
+6. Turning alerts on and off and changing the choices are in the activity log, without the device, at most 20 an hour for one person.
+7. Someone in two companies turns alerts on in each. The alert names the company, and pressing it opens Chat in the company they are in.
+8. Managers can add the app to an iPhone's home screen (`public/manager.webmanifest`), because alerts on an iPhone need it.
+
+**Phone alerts: the owner's steps.** Until these are done nothing shows and nothing is sent. The key is one secret; the public half is worked out from it.
+
+1. On the Windows PC open PowerShell and paste this. It makes the key and puts it on the clipboard; nothing is shown.
+
+   ```powershell
+   $b = New-Object byte[] 32; $r = [Security.Cryptography.RandomNumberGenerator]::Create(); $r.GetBytes($b); [Convert]::ToBase64String($b) | Set-Clipboard; Remove-Variable b, r
+   ```
+
+2. In Vercel open the project, Settings, Environment Variables, and add `PHONE_ALERTS_PRIVATE_KEY`. Paste the key as its value. Tick **Production
+   and Preview**, mark it Sensitive and save. The same key in both. Never paste it into chat, an email or a file.
+3. Copy something else, so the key leaves the clipboard. Then redeploy.
+4. Check: open Chat, press Phone alerts and turn them on. Write to yourself from another person's login, with the app closed.
+
+Changing the key later stops everyone's alerts until each person turns them on again. Change it only if it may have been seen.
+
+**How to check on the preview.** With the key set: turn alerts on as a worker inside working hours, close the app, and write from a manager's login. An
+alert comes within about 10 seconds. Write again: none. Mark one Urgent: it comes. Sign out on the phone and write again: none.
+
+**Accepted.** A phone that was off keeps the 30-minute limit but may show an alert after it was read elsewhere. Browser makers' push services see
+that a device got an alert and when, not what it says. A phone set to silent, or to save battery, may show alerts late or not at all. An
+Android phone may say the site was updated in the background when an alert for the last person arrives and nothing is shown.
 
 ## Risks
 
@@ -436,7 +579,7 @@ Sources: [Realtime pricing](https://supabase.com/docs/guides/realtime/pricing),
 
 ## What ML.1 built
 
-23 Dec 2026, on `slice/ml-1-morning-brief`, migration `20270107120000_morning_brief.sql`. Owner, 23 Dec 2026: "Also add a feature that Lira
+23 Dec 2026, on `slice/ml-1-morning-brief`, migration `20270108120000_morning_brief.sql`. Owner, 23 Dec 2026: "Also add a feature that Lira
 sends a morning brief to people in the morning".
 
 - **What it is.** Each morning Lira tells a person what their day looks like, in the app: a card on Home ("Good morning, Ada."), and a page

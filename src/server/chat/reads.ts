@@ -78,6 +78,7 @@ export async function listChats(
           removed: r.last_removed,
         }
       : null,
+    muted: r.muted ?? false,
   }));
 }
 
@@ -86,14 +87,15 @@ export async function readMessages(
   ctx: ChatContext,
   input: z.output<typeof readMessagesSchema>,
 ): Promise<ChatMessage[]> {
-  const { data, error } = await ctx.supabase.rpc("chat_messages_page", {
-    p_organisation_id: ctx.organisationId,
-    p_conversation_id: input.conversationId,
-    p_before_seq: input.beforeSeq,
-    p_after_seq: input.afterSeq,
-    p_limit: input.limit,
-  });
+  const chat = { p_organisation_id: ctx.organisationId, p_conversation_id: input.conversationId };
+  const between = { p_before_seq: input.beforeSeq, p_after_seq: input.afterSeq };
+  const [{ data, error }, urgent] = await Promise.all([
+    ctx.supabase.rpc("chat_messages_page", { ...chat, ...between, p_limit: input.limit }),
+    // Slice 14.5. Which are urgent is a label: when it can't be read, the messages still show.
+    ctx.supabase.rpc("chat_urgent_seqs", { ...chat, ...between }),
+  ]);
   if (error) throw chatError(error, "read the messages");
+  const urgentSeqs = new Set(urgent.data ?? []);
   return data.map((r) => ({
     id: r.id,
     seq: r.seq,
@@ -104,6 +106,7 @@ export async function readMessages(
     createdAt: r.created_at,
     editedAt: r.edited_at,
     removedAt: r.removed_at,
+    ...(urgentSeqs.has(r.seq) ? { urgent: true } : {}),
   }));
 }
 
@@ -116,8 +119,11 @@ const conversationSchema = z
     from_seq: z.number(),
     can_send: z.boolean(),
     can_manage: z.boolean(),
-    closed: z.enum(["pair", "no_manager"]).nullable(),
+    closed: z.enum(["pair", "no_manager", "leaders"]).nullable(),
     last_manager: z.boolean(),
+    // Slice 14.3. Not there between a deploy and its migration.
+    people_count: z.number().optional(),
+    muted: z.boolean().default(false),
     people: z.array(
       z
         .object({
@@ -125,6 +131,7 @@ const conversationSchema = z
           name: z.string(),
           job_title: z.string().nullable(),
           is_manager: z.boolean(),
+          leads: z.boolean().default(false),
           active: z.boolean(),
           read_seq: z.number(),
         })
@@ -153,6 +160,8 @@ const conversationSchema = z
     /** The only manager in a group with other people: they add another before leaving (MLCHH). */
     lastManager: c.last_manager,
     people: c.people,
+    peopleCount: c.people_count ?? c.people.length,
+    muted: c.muted,
   }));
 
 /** One chat: its people by name, how far each has read, and what the person can do in it. */

@@ -14,6 +14,8 @@ import { maskAccount } from "@/lib/mask";
 import { workerMessages } from "@/lib/messages/worker";
 import { myProfileSections, type ProfileSection } from "@/lib/worker-profile";
 import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
+import { alertKey } from "@/server/alerts/keys";
+import { workerPageChat } from "@/server/chat/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
@@ -305,6 +307,7 @@ async function ProfilePanel() {
       </Link>
       <MeLiraLink />
       <MeBriefLink />
+      <MeAlertsLink />
       <Link
         href="/m/me/consent"
         data-testid="me-consent-link"
@@ -411,6 +414,24 @@ async function MeBriefLink() {
             ? "Stopped. Start it again here."
             : `Ready at ${mine.state.time} on the days you work. Stop it here.`}
         </span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> Phone alerts (slice 14.5), while the server can send any and there is chat to tell about. */
+async function MeAlertsLink() {
+  if (!alertKey() || !(await workerPageChat())?.state.canRead) return null;
+  return (
+    <Link
+      href="/m/me/alerts"
+      data-testid="me-alerts-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">Phone alerts</span>
+        <span className="text-sm text-fg-muted">Know when someone writes to you</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

@@ -94,7 +94,12 @@ export function chatSession(base: string, me: ChatMe, openPhone?: OpenChatPhone)
   current?.end();
   const phone = openPhone?.(base, me) ?? null;
   const outbox = new ChatOutbox(
-    (input) => chatCall<SentMessage>(base, me, "send", input),
+    async (input) => {
+      const result = await chatCall<SentMessage>(base, me, "send", input);
+      // Taken out of the chat: its saved copy goes now, not when the list is next read.
+      if (!result.ok) phone?.sendRefused(input.conversationId, result.code);
+      return result;
+    },
     () => navigator.onLine,
     phone,
   );
