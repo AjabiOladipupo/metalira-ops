@@ -8,6 +8,7 @@ import {
   byHandNote,
   byHandText,
   lookText,
+  near,
   NO_HAND,
   sameMoney,
   type HandEntry,
@@ -57,13 +58,15 @@ describe("sameMoney", () => {
     expect(sameMoney(credit(500n), list)).toBeNull();
   });
 
-  it("leaves out a credit too early, and cash after 45 days", () => {
+  it("leaves out a credit too early; money of the same amount has no end", () => {
     expect(sameMoney(credit(51_250_000n, "2026-10-03"), [entry()])).toBeNull();
     expect(sameMoney(credit(51_250_000n, "2026-10-04"), [entry()])).not.toBeNull();
     const cash = entry({ method: "cash" });
-    expect(sameMoney(credit(51_250_000n, "2027-01-17"), [cash])).not.toBeNull();
-    expect(sameMoney(credit(51_250_000n, "2027-01-18"), [cash])).toBeNull();
-    // A transfer has no end: late money is still asked about.
+    expect(sameMoney(credit(51_250_000n, "2027-06-01"), [cash])).not.toBeNull();
+    // Cash of another amount is asked about for 45 days; a transfer or cheque with no end.
+    expect(near(cash, "2027-01-17")).toBe(true);
+    expect(near(cash, "2027-01-18")).toBe(false);
+    expect(near(entry(), "2027-06-01")).toBe(true);
     expect(sameMoney(credit(51_250_000n, "2027-06-01"), [entry()])).not.toBeNull();
   });
 });
@@ -112,6 +115,7 @@ describe("the words", () => {
     );
     expect(byHandText({ status: "paid" }, NO_HAND, 300n)).toBeNull();
     expect(byHandNote(NO_HAND)).toBeNull();
+    expect(lookText("again", entry())).toBe("Entered again after being reversed.");
     expect(lookText("days", entry())).toBe("No bank statement has shown it after 7 days.");
   });
   it("says how the money came on a receipt", () => {

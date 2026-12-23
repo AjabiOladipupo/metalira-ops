@@ -13,7 +13,6 @@ import { formFields } from "@/server/identity/schemas";
 import {
   apartHandSpec,
   checkCashSpec,
-  CreditWaitingError,
   linkHandSpec,
   owesNow,
   previewApartHand,
@@ -26,6 +25,7 @@ import {
   recordHandSpec,
   replaceHandSpec,
   reverseHandSpec,
+  SameAmountError,
   unlinkHandSpec,
 } from "./hand-payments";
 import {
@@ -218,7 +218,7 @@ export async function recordHandPaymentAction(
       );
       return { ok: true, status: 200, preview, values: { ...fields, owes } };
     } catch (error) {
-      const alike = error instanceof CreditWaitingError ? error.lineIds.join(",") : undefined;
+      const alike = error instanceof SameAmountError ? error.found.join(",") : undefined;
       return refusal(error, alike ? { ...fields, alike } : fields);
     }
   }

@@ -66,8 +66,12 @@ export const recordHandSchema = z
       .string()
       .regex(/^([0-9a-f-]{36}:[0-9]{1,15}(,|$))*$/i, reload)
       .optional(),
-    /** The waiting credits of the same amount the person ticked as other payments. */
-    different: idList,
+    /** Money of the same amount the person ticked as other payments: "line:<id>,payment:<id>". */
+    different: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v.split(",") : []))
+      .pipe(z.array(z.string().regex(/^(line|payment):[0-9a-f-]{36}$/, reload)).max(400)),
     note: optionalReason,
     ...rowShape,
   })
@@ -117,8 +121,46 @@ export async function creditsLikeIt(
     .limit(200);
   if (error) throw new Error(`Could not read the statement credits (${error.code})`);
   return data
-    .filter((l) => near(entry, l.value_date))
+    .filter((l) => near(entry, l.value_date, true))
     .map((l) => ({ id: l.id, valueDate: l.value_date }));
+}
+
+/**
+ * The client's payments of the same amount within 27 days, whatever became of them (matched, kept as
+ * credit, linked, or entered by hand): any may be this very payment (record_hand_payment, MLHE2).
+ */
+export async function paymentsLikeIt(
+  ctx: Ctx,
+  entry: { clientId: string; paidOn: string; amountKobo: Kobo },
+): Promise<{ id: string; text: string }[]> {
+  const { data, error } = await ctx.supabase
+    .from("payment_facts")
+    .select("id, source, method, value_date, seen")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("client_id", entry.clientId)
+    .eq("amount_kobo", Number(entry.amountKobo))
+    .eq("reversed", false)
+    .gte("value_date", addDays(entry.paidOn, -27))
+    .lte("value_date", addDays(entry.paidOn, 27))
+    .order("value_date")
+    .limit(200)
+    .overrideTypes<
+      {
+        id: string;
+        source: string;
+        method: HandMethod | null;
+        value_date: string;
+        seen: boolean;
+      }[],
+      { merge: false }
+    >();
+  if (error) throw new Error(`Could not read the client's payments (${error.code})`);
+  return data.map((p) => ({
+    id: p.id,
+    text: p.seen
+      ? `the ${formatNaira(entry.amountKobo)} your bank shows on ${formatDate(p.value_date)}`
+      : `the ${entryText({ method: p.method ?? "transfer", amountKobo: entry.amountKobo, paidOn: p.value_date })} entered by hand`,
+  }));
 }
 
 async function balancesOf(
@@ -133,12 +175,18 @@ async function balancesOf(
   return new Map(list.map((b) => [b.invoiceId, b]));
 }
 
-/** Raised when a waiting credit of the same amount wasn't ticked as another payment. */
-export class CreditWaitingError extends MutationError {
-  constructor(readonly lineIds: readonly string[]) {
+/** Raised when money of the same amount wasn't ticked as another payment. */
+export class SameAmountError extends MutationError {
+  constructor(
+    /** "line:<id>" or "payment:<id>", what the tick answers for. */
+    readonly found: readonly string[],
+    known: readonly string[],
+  ) {
     super(
       "invalid",
-      `A bank credit of the same amount is waiting on Money in. Match that one to the invoice instead, or tick below that this is a different payment.`,
+      known.length > 0
+        ? `This client already has a payment of the same amount on record: ${known.join("; ")}. If it is that payment, stop here: it is counted already. If not, tick below.`
+        : "A bank credit of the same amount is waiting on Money in. Match that one to the invoice instead, or tick below that this is a different payment.",
       { different: "Is it the same payment?" },
     );
   }
@@ -207,8 +255,17 @@ export async function previewRecordHand(ctx: Ctx, data: RecordHand): Promise<Cap
     throw new MutationError("invalid", "A payment pays invoices of one client only.");
   }
   const amountKobo = data.allocations.reduce((s, a) => s + a.amountKobo, 0n);
-  const like = (await creditsLikeIt(ctx, { ...data, amountKobo })).map((l) => l.id);
-  if (like.some((id) => !data.different.includes(id))) throw new CreditWaitingError(like);
+  const [credits, known] = await Promise.all([
+    creditsLikeIt(ctx, { ...data, amountKobo }),
+    paymentsLikeIt(ctx, { clientId: [...clients][0]!, paidOn: data.paidOn, amountKobo }),
+  ]);
+  const found = [...credits.map((l) => `line:${l.id}`), ...known.map((p) => `payment:${p.id}`)];
+  if (found.some((f) => !data.different.includes(f))) {
+    throw new SameAmountError(
+      found,
+      known.map((p) => p.text),
+    );
+  }
   return {
     summary: `Records that the client paid ${entryText({ ...data, amountKobo })}. No money moves: this is a note of what you were paid.`,
     changes: [
@@ -236,6 +293,9 @@ const formatMonth = (day: string) =>
   new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(
     new Date(`${day}T00:00:00Z`),
   );
+
+const idsOf = (found: readonly string[], kind: "line" | "payment") =>
+  found.flatMap((f) => (f.startsWith(`${kind}:`) ? [f.slice(kind.length + 1)] : []));
 
 /** "id:kobo" of the invoices chosen: what they owe now, for the confirm step to hold to. */
 export async function owesNow(ctx: Ctx, ids: readonly string[]): Promise<string> {
@@ -270,7 +330,8 @@ export const recordHandSpec: MutationSpec<
         // Confirmed without a preview it names no balance, and the database refuses it.
         ...(owes.has(a.invoice_id) ? { owes_kobo: owes.get(a.invoice_id)! } : {}),
       })),
-      p_different_lines: data.different,
+      p_different_lines: idsOf(data.different, "line"),
+      p_different_payments: idsOf(data.different, "payment"),
       ...(data.note ? { p_note: data.note } : {}),
     });
     if (error) fromPaymentDbError(error);

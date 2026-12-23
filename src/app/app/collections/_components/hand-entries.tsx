@@ -67,7 +67,9 @@ export function creditQuestion(
   balances: ReadonlyMap<string, InvoiceBalance>,
 ): CreditQuestion | null {
   const open = hand.open.filter(
-    (p) => near(asEntry(p), line.valueDate) && !hand.apart.has(`${p.id}:${line.id}`),
+    (p) =>
+      near(asEntry(p), line.valueDate, p.amountKobo === line.amountKobo) &&
+      !hand.apart.has(`${p.id}:${line.id}`),
   );
   if (open.length === 0) return null;
   const found = sameMoney(line, open.map(asEntry));

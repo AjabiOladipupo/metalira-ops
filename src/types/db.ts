@@ -1327,14 +1327,14 @@ isOneToOne: false
                   ]
                 },"hand_payment_events": {
                   Row: {
-                    "actor_id": string,"bank_value_date": string | null,"created_at": string,"id": string,"kind": string,"organisation_bank_account_id": string | null,"organisation_id": string,"payment_id": string,"reason": string | null,"statement_line_id": string | null,"undoes": string | null
+                    "actor_id": string,"bank_value_date": string | null,"created_at": string,"id": string,"kind": string,"organisation_bank_account_id": string | null,"organisation_id": string,"other_payment_id": string | null,"payment_id": string,"reason": string | null,"statement_line_id": string | null,"undoes": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id": string,"bank_value_date"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"organisation_bank_account_id"?: string | null,"organisation_id": string,"payment_id": string,"reason"?: string | null,"statement_line_id"?: string | null,"undoes"?: string | null
+                    "actor_id": string,"bank_value_date"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"organisation_bank_account_id"?: string | null,"organisation_id": string,"other_payment_id"?: string | null,"payment_id": string,"reason"?: string | null,"statement_line_id"?: string | null,"undoes"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string,"bank_value_date"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"organisation_bank_account_id"?: string | null,"organisation_id"?: string,"payment_id"?: string,"reason"?: string | null,"statement_line_id"?: string | null,"undoes"?: string | null
+                    "actor_id"?: string,"bank_value_date"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"organisation_bank_account_id"?: string | null,"organisation_id"?: string,"other_payment_id"?: string | null,"payment_id"?: string,"reason"?: string | null,"statement_line_id"?: string | null,"undoes"?: string | null
                   }
                   Relationships: [
                     {
@@ -1355,6 +1355,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hand_payment_events_other_fkey"
+      columns: ["organisation_id","other_payment_id"]
+isOneToOne: false
+      referencedRelation: "payment_facts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "hand_payment_events_other_fkey"
+      columns: ["organisation_id","other_payment_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "hand_payment_events_payment_fkey"
       columns: ["organisation_id","payment_id"]
@@ -8715,7 +8727,7 @@ isOneToOne: false
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_latitude": number,"p_longitude": number,"p_organisation_id": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
 "record_hand_payment":
-{ Args: { "p_allocations": Json,"p_client_id": string,"p_different_lines"?: (string)[],"p_method": string,"p_note"?: string,"p_organisation_id": string,"p_paid_on": string }; Returns: string
+{ Args: { "p_allocations": Json,"p_client_id": string,"p_different_lines"?: (string)[],"p_different_payments"?: (string)[],"p_method": string,"p_note"?: string,"p_organisation_id": string,"p_paid_on": string }; Returns: string
                            },
 "record_id_card_notice_given":
 { Args: { "p_organisation_id": string,"p_version": string,"p_worker_id": string }; Returns: undefined

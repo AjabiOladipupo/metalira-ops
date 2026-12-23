@@ -91,9 +91,9 @@ export const FK_KP: RefusalEntries = {
     "Open Money in and say whether it is the same payment or a different one.",
   ],
   MLHE2: [
-    "A credit of the same amount is waiting on your bank statement.",
+    "Money of the same amount is already on your bank statement or on record for this client.",
     "It may be this payment.",
-    "Match that credit on Money in, or tick that this is a different payment.",
+    "Look on Money in first, or tick that this is a different payment.",
   ],
   MLHE3: [
     "Choose the day the client paid, up to 60 days back and not after today.",
@@ -118,9 +118,9 @@ export const FK_KP: RefusalEntries = {
     "Reverse the whole entry instead.",
   ],
   MLHE9: [
-    "This credit note would give the client credit for a payment no bank statement shows yet.",
+    "This credit note would give the client credit for a payment no bank statement shows yet, or cash nobody has checked.",
     "",
-    "Link the payment to its bank line, or reverse it, first.",
+    "Link it to its bank line, have the cash checked, or reverse it, first.",
   ],
   MLHEA: [
     "Someone else checks the cash you entered.",

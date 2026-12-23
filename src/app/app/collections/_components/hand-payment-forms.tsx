@@ -200,7 +200,7 @@ export function MarkPaidForm({
                   defaultChecked={valueOf(state, "different") === alike}
                   className="mt-0.5 size-4 shrink-0"
                 />
-                This is a different payment from the bank credit of the same amount
+                This is a different payment from the one of the same amount
               </label>
             ) : null}
           </>

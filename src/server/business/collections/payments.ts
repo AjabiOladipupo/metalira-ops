@@ -513,11 +513,40 @@ export async function previewConfirmPayment(
       after: `${formatNaira(data.creditKeptKobo)} kept`,
     });
   }
+  // Slice 13.8 (money review L3): cash entered by hand for this client that no credit is linked to. The
+  // database stops a credit that may be it; one 45 days later or of another amount is only named here.
+  const clientIds = [
+    ...new Set([
+      ...(data.clientId ? [data.clientId] : []),
+      ...[...balances.values()].map((b) => b.clientId),
+    ]),
+  ];
+  const cash = (
+    await Promise.all(
+      clientIds.map((clientId) =>
+        loadPayments(ctx.supabase, ctx.organisationId, { clientId, kind: "open" }),
+      ),
+    )
+  )
+    .flat()
+    .filter((p) => p.method === "cash");
+  if (cash.length > 0) {
+    changes.push({
+      label: "Cash entered by hand",
+      before: "",
+      after: `${cash
+        .slice(0, 3)
+        .map((p) => `${formatNaira(p.amountKobo)} on ${formatDate(p.paidOn)}`)
+        .join(
+          ", ",
+        )}${cash.length > 3 ? ` and ${cash.length - 3} more` : ""}. If this credit is that cash banked, stop and link it instead`,
+    });
+  }
   return {
     summary: `Records the ${formatNaira(line.amountKobo)} credit of ${formatDate(line.valueDate)} as a payment${
       data.allocations.length
         ? ` for ${changes
-            .filter((c) => c.label !== "Client credit")
+            .filter((c) => c.label !== "Client credit" && c.label !== "Cash entered by hand")
             .map((c) => c.label)
             .join(", ")}`
         : ""

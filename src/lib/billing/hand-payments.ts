@@ -77,10 +77,14 @@ export interface WaitingCredit {
 }
 
 /** Whether a credit of that day could be an entry's money (private.hand_near). */
-export function near(entry: Pick<HandEntry, "method" | "paidOn">, valueDate: string): boolean {
+export function near(
+  entry: Pick<HandEntry, "method" | "paidOn">,
+  valueDate: string,
+  sameAmount = false,
+): boolean {
   return (
     valueDate >= addDays(entry.paidOn, -HAND_DAYS_BACK) &&
-    (entry.method !== "cash" || valueDate <= addDays(entry.paidOn, 45))
+    (sameAmount || entry.method !== "cash" || valueDate <= addDays(entry.paidOn, 45))
   );
 }
 
@@ -103,7 +107,11 @@ export function sameMoney(
 ): HandEntry[] | null {
   const days = (e: HandEntry) => Math.abs(Date.parse(e.paidOn) - Date.parse(credit.valueDate));
   const open = entries
-    .filter((e) => near(e, credit.valueDate) && e.amountKobo <= credit.amountKobo)
+    .filter(
+      (e) =>
+        e.amountKobo <= credit.amountKobo &&
+        near(e, credit.valueDate, e.amountKobo === credit.amountKobo),
+    )
     .sort(
       (a, b) =>
         Number(usual(b, credit.valueDate)) - Number(usual(a, credit.valueDate)) ||
@@ -176,10 +184,14 @@ export function bankFigures(
 }
 
 /** Why an entry is on the list of entries to look at (public.hand_payments_to_look_at). */
-export type LookWhy = "cash" | "statement" | "days";
+export type LookWhy = "cash" | "again" | "apart" | "statement" | "days";
 
 export function lookText(why: LookWhy, entry: Pick<HandEntry, "amountKobo" | "paidOn">): string {
   if (why === "cash") return "Cash. Someone else checks it was received.";
+  if (why === "again") return "Entered again after being reversed.";
+  if (why === "apart") {
+    return "Money of the same amount is on record too, and someone said it is another payment. Check that both came in.";
+  }
   if (why === "statement") {
     return `Your bank statement for ${formatDate(entry.paidOn)} is in and shows no payment linked to this ${formatNaira(entry.amountKobo)}.`;
   }

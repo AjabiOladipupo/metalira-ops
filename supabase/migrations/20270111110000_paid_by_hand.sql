@@ -18,7 +18,7 @@
 -- 4. Receipts: cash at once ("Received in cash"); a transfer or cheque only when a link shows it, with the
 --    bank's date. A reversed entry cancels its receipt (rule 5).
 -- 5. An unseen entry's money moves only as a whole: reversed with a reason, never re-allocated in part,
---    and a transfer or cheque nobody has seen never becomes client credit through a credit note.
+--    and one nobody has seen, or cash nobody checked, never becomes client credit through a credit note.
 --
 -- Everyone who may confirm payments may do this (owner, super admin, Finance; Money in shown); an owner
 -- alone may do all of it. Never from a Lira card.
@@ -89,11 +89,14 @@ create table public.hand_payment_events (
   kind text not null constraint hand_payment_events_kind_value check (
     kind in ('linked', 'unlinked', 'different', 'checked', 'reversed')
   ),
+  -- For reversed: the credit whose own figures replaced the entry; null when a person took it back.
   statement_line_id uuid,
   -- The bank's own date and the account, copied from the line when linked (an admin reads payments but
   -- not statement lines).
   bank_value_date date,
   organisation_bank_account_id uuid,
+  -- For different: the payment already on record that a person said is another one (else the credit).
+  other_payment_id uuid,
   -- The link an unlinked row ends.
   undoes uuid,
   reason text constraint hand_payment_events_reason_text check (
@@ -107,6 +110,8 @@ create table public.hand_payment_events (
   constraint hand_payment_events_undone_once unique (undoes),
   constraint hand_payment_events_payment_fkey foreign key (organisation_id, payment_id)
     references public.payments (organisation_id, id),
+  constraint hand_payment_events_other_fkey foreign key (organisation_id, other_payment_id)
+    references public.payments (organisation_id, id),
   constraint hand_payment_events_line_fkey foreign key (organisation_id, statement_line_id)
     references public.bank_statement_lines (organisation_id, id),
   constraint hand_payment_events_account_fkey foreign key (organisation_id, organisation_bank_account_id)
@@ -114,7 +119,11 @@ create table public.hand_payment_events (
   constraint hand_payment_events_undoes_fkey foreign key (organisation_id, undoes)
     references public.hand_payment_events (organisation_id, id),
   constraint hand_payment_events_shape check (
-    (statement_line_id is not null) = (kind in ('linked', 'unlinked', 'different'))
+    case kind
+      when 'different' then num_nonnulls(statement_line_id, other_payment_id) = 1
+      when 'reversed' then other_payment_id is null
+      else other_payment_id is null and (statement_line_id is not null) = (kind in ('linked', 'unlinked'))
+    end
     and (bank_value_date is not null) = (kind = 'linked')
     and (organisation_bank_account_id is not null) = (kind = 'linked')
     and (undoes is not null) = (kind = 'unlinked')
@@ -285,14 +294,17 @@ as $$
 $$;
 
 -- Whether a credit of that day could be the money of an entry: from 60 days before the date typed (the
--- furthest back one may be dated); cash up to 45 days after, a transfer or cheque with no end.
-create function private.hand_near(p_method text, p_paid_on date, p_value_date date)
+-- furthest back one may be dated), with no end. Only cash of another amount ends, after 45 days: a client
+-- who once paid cash isn't asked about every later transfer, and the confirm step names that cash.
+create function private.hand_near(p_method text, p_paid_on date, p_value_date date, p_same_amount boolean)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select p_value_date >= p_paid_on - 60 and (p_method <> 'cash' or p_value_date <= p_paid_on + 45)
+  select p_value_date >= p_paid_on - 60 and (
+    p_same_amount or p_method <> 'cash' or p_value_date <= p_paid_on + 45
+  )
 $$;
 
 -- Whether a person said a credit and an entry are different payments, and nobody linked them since.
@@ -326,7 +338,7 @@ as $$
     on l.organisation_id = p.organisation_id and l.id = p_line_id
   where p.organisation_id = p_organisation_id and p.source = 'hand'
     and (p.client_id = p_client_id or p.amount_kobo = l.amount_kobo)
-    and private.hand_near(p.method, p.value_date, l.value_date)
+    and private.hand_near(p.method, p.value_date, l.value_date, p.amount_kobo = l.amount_kobo)
     and private.hand_open(p.organisation_id, p.id)
     and not private.hand_apart(p.id, l.id)
 $$;
@@ -335,7 +347,7 @@ revoke all on function private.hand_apart(uuid, uuid) from public, anon, authent
 revoke all on function private.hand_link(uuid, uuid) from public, anon, authenticated;
 revoke all on function private.hand_unseen(uuid, uuid) from public, anon, authenticated;
 revoke all on function private.hand_open(uuid, uuid) from public, anon, authenticated;
-revoke all on function private.hand_near(text, date, date) from public, anon, authenticated;
+revoke all on function private.hand_near(text, date, date, boolean) from public, anon, authenticated;
 revoke all on function private.hand_in_the_way(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- What each posted invoice was paid by hand and no statement showed yet: transfers and cheques, and cash,
@@ -356,6 +368,9 @@ as $$
   where p.organisation_id = p_organisation_id and p.source = 'hand'
     and private.hand_open(p.organisation_id, p.id)
     and private.has_role(p_organisation_id, array['owner', 'admin', 'finance', 'ops_manager'])
+    and p_organisation_id not in (
+      select private.hidden_all_area_org_ids(array['collections', 'invoices', 'revenue'])
+    )
     and not private.section_off(p_organisation_id, 'billing')
   group by pa.invoice_id
   having sum(pa.amount_kobo) > 0
@@ -452,11 +467,15 @@ create trigger client_credit_entries_hand_check before insert on public.client_c
 alter table public.payment_allocations enable always trigger payment_allocations_hand_check;
 alter table public.client_credit_entries enable always trigger client_credit_entries_hand_check;
 
--- What an invoice's credit notes moved to the client's credit (plus p_more) beyond the cash that is
--- really there: bank money, credit used, and cash; not a transfer or cheque nobody has seen, nor the
--- payments in p_without.
+-- Whether an invoice's credit notes give the client more credit than the money really there covers (13.8
+-- reviews: security M1, money M2). Real: settled by bank money, by credit used, by an entry linked to its
+-- bank line or by cash someone checked, with the WHT and VAT withheld recorded with it; never an entry
+-- nobody has seen or checked, nor the links in p_without. Credit is then at most what is really settled,
+-- less the WHT and VAT the notes kept, beyond what the invoice still comes to after its notes.
+-- p_credit, p_credited, p_kept: a note being written, on top of those on record.
 create function private.hand_credit_beyond(
-  p_organisation_id uuid, p_invoice_id uuid, p_more bigint, p_without uuid[]
+  p_organisation_id uuid, p_invoice_id uuid, p_credit bigint, p_credited bigint, p_kept bigint,
+  p_without uuid[]
 )
 returns boolean
 language sql
@@ -464,22 +483,29 @@ stable
 security definer
 set search_path = ''
 as $$
-  select t.credit + p_more > 0 and t.credit + p_more > coalesce((
-    select sum(pa.amount_kobo)
+  select n.credit > 0 and n.credit > greatest(0, coalesce((
+    select sum(pa.amount_kobo + pa.wht_kobo + pa.vat_withheld_kobo)
     from public.payment_allocations pa
     left join public.payments p on p.organisation_id = pa.organisation_id and p.id = pa.payment_id
     where pa.organisation_id = p_organisation_id and pa.invoice_id = p_invoice_id
-      and (p.id is null or p.source = 'statement' or p.method = 'cash' or (
+      and (p.id is null or p.source = 'statement' or exists (
+        select 1 from public.hand_payment_events k
+        where k.organisation_id = p.organisation_id and k.payment_id = p.id and k.kind = 'checked'
+      ) or (
         private.hand_link(p.organisation_id, p.id) is not null and p.id <> all (p_without)
       ))
-  ), 0)
-  from (
-    select coalesce(sum(cn.to_credit_kobo), 0)::bigint as credit
+  ), 0) - n.kept - (i.total_kobo - n.credited))
+  from public.invoices i
+  cross join lateral (
+    select coalesce(sum(cn.to_credit_kobo), 0) + p_credit as credit,
+           coalesce(sum(-cn.total_kobo), 0) + p_credited as credited,
+           coalesce(sum(cn.wht_kept_kobo + cn.vat_kept_kobo), 0) + p_kept as kept
     from public.credit_notes cn
-    where cn.organisation_id = p_organisation_id and cn.invoice_id = p_invoice_id
-  ) t
+    where cn.organisation_id = i.organisation_id and cn.invoice_id = i.id
+  ) n
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id
 $$;
-revoke all on function private.hand_credit_beyond(uuid, uuid, bigint, uuid[])
+revoke all on function private.hand_credit_beyond(uuid, uuid, bigint, bigint, bigint, uuid[])
   from public, anon, authenticated;
 
 create function private.credit_notes_hand_check()
@@ -489,8 +515,11 @@ security definer
 set search_path = ''
 as $$
 begin
-  if private.hand_credit_beyond(new.organisation_id, new.invoice_id, new.to_credit_kobo, '{}') then
-    raise exception 'This credit note would give the client credit for a payment entered by hand that no bank statement shows yet. Link the payment to its bank line, or reverse it, first.'
+  if private.hand_credit_beyond(
+    new.organisation_id, new.invoice_id, new.to_credit_kobo, -new.total_kobo,
+    new.wht_kept_kobo + new.vat_kept_kobo, '{}'
+  ) then
+    raise exception 'This credit note would give the client credit for a payment entered by hand that no bank statement shows yet, or cash nobody has checked. Link it to its bank line, have the cash checked, or reverse it, first.'
       using errcode = 'MLHE9';
   end if;
   return new;
@@ -603,8 +632,8 @@ revoke all on function private.require_hand_editor(uuid) from public, anon, auth
 
 -- One event, with its audit row. The caller holds the payment lock.
 create function private.hand_event(
-  p_organisation_id uuid, p_payment_id uuid, p_kind text, p_line_id uuid, p_undoes uuid, p_reason text,
-  p_actor uuid
+  p_organisation_id uuid, p_payment_id uuid, p_kind text, p_line_id uuid, p_other_payment_id uuid,
+  p_undoes uuid, p_reason text, p_actor uuid
 )
 returns void
 language plpgsql
@@ -616,10 +645,10 @@ begin
   perform set_config('metalira.audit_channel', 'web', true);
   perform set_config('metalira.hand_write', 'on', true);
   insert into public.hand_payment_events (
-    organisation_id, payment_id, kind, statement_line_id, bank_value_date, organisation_bank_account_id,
-    undoes, reason, actor_id
+    organisation_id, payment_id, kind, statement_line_id, other_payment_id, bank_value_date,
+    organisation_bank_account_id, undoes, reason, actor_id
   )
-  select p_organisation_id, p_payment_id, p_kind, p_line_id,
+  select p_organisation_id, p_payment_id, p_kind, p_line_id, p_other_payment_id,
          case when p_kind = 'linked' then l.value_date end,
          case when p_kind = 'linked' then l.organisation_bank_account_id end,
          p_undoes, p_reason, p_actor
@@ -631,19 +660,22 @@ begin
   select p_organisation_id, p_actor, 'billing.hand_payment_' || p_kind, 'payments', p.id, null,
          jsonb_build_object(
            'client_id', p.client_id, 'amount_kobo', p.amount_kobo::text, 'method', p.method,
-           'paid_on', p.value_date, 'statement_line_id', p_line_id
+           'paid_on', p.value_date, 'statement_line_id', p_line_id,
+           'other_payment_id', p_other_payment_id
          ), p_reason
   from public.payments p
   where p.organisation_id = p_organisation_id and p.id = p_payment_id;
 end;
 $$;
-revoke all on function private.hand_event(uuid, uuid, text, uuid, uuid, text, uuid)
+revoke all on function private.hand_event(uuid, uuid, text, uuid, uuid, uuid, text, uuid)
   from public, anon, authenticated;
 
 -- Records a payment nobody has seen on a statement: the client's invoices it pays, with WHT and VAT
 -- withheld under matching's own limits. Each allocation names what the invoice owed when the person
--- looked (owes_kobo). p_different_lines: the waiting credits of the same amount the person said are
--- other payments; one left out refuses the entry.
+-- looked (owes_kobo). p_different_lines and p_different_payments: the waiting credits, and the client's
+-- payments already on record (matched to an invoice, kept as credit, linked or entered by hand), of the
+-- same amount near that date, that the person said are other payments. One left out refuses the entry;
+-- each answer is kept.
 create function private.record_hand_payment(
   p_organisation_id uuid,
   p_client_id uuid,
@@ -651,6 +683,7 @@ create function private.record_hand_payment(
   p_paid_on date,
   p_allocations jsonb,
   p_different_lines uuid[],
+  p_different_payments uuid[],
   p_note text
 )
 returns uuid
@@ -668,6 +701,7 @@ declare
   v_amount bigint;
   v_line uuid;
   v_waiting uuid[];
+  v_known uuid[];
 begin
   if p_method is null or p_method not in ('transfer', 'cheque', 'cash') then
     raise exception 'Choose how the client paid: bank transfer, cheque or cash.' using errcode = '22023';
@@ -703,9 +737,18 @@ begin
   from public.bank_statement_lines l
   where l.organisation_id = p_organisation_id and l.direction = 'credit'
     and l.status in ('new', 'suspected_duplicate') and l.amount_kobo = v_amount
-    and private.hand_near(p_method, p_paid_on, l.value_date);
+    and private.hand_near(p_method, p_paid_on, l.value_date, true);
   if not v_waiting <@ coalesce(p_different_lines, '{}') then
     raise exception 'A credit of the same amount is waiting on your bank statement. Match that one instead, or say this is a different payment.'
+      using errcode = 'MLHE2';
+  end if;
+  -- 27 days either side: a client who pays the same every month isn't asked about last month's.
+  select coalesce(array_agg(f.id order by f.id), '{}') into v_known
+  from public.payment_facts f
+  where f.organisation_id = p_organisation_id and f.client_id = v_client and f.amount_kobo = v_amount
+    and not f.reversed and f.value_date between p_paid_on - 27 and p_paid_on + 27;
+  if not v_known <@ coalesce(p_different_payments, '{}') then
+    raise exception 'A payment of the same amount from this client is already recorded near that date. Say this is a different payment, or leave it.'
       using errcode = 'MLHE2';
   end if;
 
@@ -731,7 +774,10 @@ begin
     ), v_note
   );
   foreach v_line in array v_waiting loop
-    perform private.hand_event(p_organisation_id, v_id, 'different', v_line, null, null, v_uid);
+    perform private.hand_event(p_organisation_id, v_id, 'different', v_line, null, null, null, v_uid);
+  end loop;
+  foreach v_line in array v_known loop
+    perform private.hand_event(p_organisation_id, v_id, 'different', null, v_line, null, null, v_uid);
   end loop;
   if p_method = 'cash' then
     perform private.issue_receipt(p_organisation_id, v_id, v_uid, null);
@@ -740,10 +786,10 @@ begin
 end;
 $$;
 
--- Reverses a whole open entry: every invoice owes its part again and the receipt is cancelled. The caller
--- holds the lock and checked the reason.
+-- Reverses a whole open entry: every invoice owes its part again and the receipt is cancelled. p_line_id:
+-- the bank credit whose figures replace it, or null. The caller holds the lock and checked the reason.
 create function private.hand_reverse(
-  p_organisation_id uuid, p_payment_id uuid, p_reason text, p_actor uuid
+  p_organisation_id uuid, p_payment_id uuid, p_reason text, p_actor uuid, p_line_id uuid
 )
 returns void
 language plpgsql
@@ -782,7 +828,7 @@ begin
   perform set_config('metalira.payment_write', '', true);
   perform set_config('metalira.hand_write', '', true);
   perform private.cancel_payment_receipt(p_organisation_id, p_payment_id, p_actor, p_reason, null);
-  perform private.hand_event(p_organisation_id, p_payment_id, 'reversed', null, null, p_reason, p_actor);
+  perform private.hand_event(p_organisation_id, p_payment_id, 'reversed', p_line_id, null, null, p_reason, p_actor);
 end;
 $$;
 
@@ -798,7 +844,7 @@ declare
   v_reason text := private.payment_reason(p_reason, true);
 begin
   perform private.payment_lock(p_organisation_id);
-  perform private.hand_reverse(p_organisation_id, p_payment_id, v_reason, v_uid);
+  perform private.hand_reverse(p_organisation_id, p_payment_id, v_reason, v_uid, null);
 end;
 $$;
 
@@ -862,7 +908,7 @@ begin
     raise exception 'The bank shows a different amount. Use the bank''s figures instead.' using errcode = 'MLHE6';
   end if;
   foreach v_id in array v_ids loop
-    perform private.hand_event(p_organisation_id, v_id, 'linked', v_line.id, null, null, v_uid);
+    perform private.hand_event(p_organisation_id, v_id, 'linked', v_line.id, null, null, null, v_uid);
   end loop;
   perform set_config('metalira.hand_write', 'on', true);
   perform set_config('metalira.statement_line_change', v_line.id::text, true);
@@ -914,7 +960,7 @@ begin
   ) or exists (
     select 1 from public.payment_allocations pa
     where pa.organisation_id = p_organisation_id and pa.payment_id = any (v_ids)
-      and private.hand_credit_beyond(p_organisation_id, pa.invoice_id, 0, v_ids)
+      and private.hand_credit_beyond(p_organisation_id, pa.invoice_id, 0, 0, 0, v_ids)
   ) then
     raise exception 'This payment''s money was moved since it was linked: an invoice''s part was reversed, kept as credit or credited to the client. It can''t be unlinked now.'
       using errcode = 'MLHE7';
@@ -928,7 +974,7 @@ begin
     order by e.payment_id
   loop
     perform private.hand_event(
-      p_organisation_id, v_e.payment_id, 'unlinked', p_line_id, v_e.id, v_reason, v_uid
+      p_organisation_id, v_e.payment_id, 'unlinked', p_line_id, null, v_e.id, v_reason, v_uid
     );
     if v_e.method <> 'cash' then
       perform private.cancel_payment_receipt(p_organisation_id, v_e.payment_id, v_uid, v_reason, null);
@@ -972,7 +1018,7 @@ begin
     raise exception 'Choose the entry the bank line replaces.' using errcode = '22023';
   end if;
   for v_id in select distinct x from unnest(p_payment_ids) x order by x loop
-    perform private.hand_reverse(p_organisation_id, v_id, v_reason, v_uid);
+    perform private.hand_reverse(p_organisation_id, v_id, v_reason, v_uid, p_line_id);
   end loop;
   return private.apply_payment(
     p_organisation_id, p_line_id, p_client_id, coalesce(p_allocations, '[]'::jsonb),
@@ -1007,14 +1053,14 @@ begin
         using errcode = 'MLHE5';
     end if;
     if not private.hand_apart(v_id, p_line_id) then
-      perform private.hand_event(p_organisation_id, v_id, 'different', p_line_id, null, null, v_uid);
+      perform private.hand_event(p_organisation_id, v_id, 'different', p_line_id, null, null, null, v_uid);
     end if;
   end loop;
 end;
 $$;
 
 -- Whether this person may check cash that p_entered_by entered: anyone but them, or they themselves while
--- nobody else in the company confirms payments.
+-- nobody else in the company confirms payments with Money in shown.
 create function private.hand_may_check(p_organisation_id uuid, p_entered_by uuid, p_user_id uuid)
 returns boolean
 language sql
@@ -1026,12 +1072,16 @@ as $$
     select 1 from public.memberships m
     where m.organisation_id = p_organisation_id and m.user_id <> p_user_id
       and m.packs::text[] && array['owner', 'finance']
+      and not private.member_area_hidden(p_organisation_id, m.user_id, 'collections')
   )
 $$;
 revoke all on function private.hand_may_check(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- The entries that want a look, for one person: cash nobody checked (theirs to check), and a transfer or
--- cheque no statement shows, 7 days after the day typed or as soon as a statement for that day is in.
+-- cheque no statement shows, 7 days after the day typed or as soon as a statement for that day is in. At
+-- once when a person already reversed another entry on one of its invoices (entering it again never
+-- starts the 7 days over); a reversal by the bank's own figures doesn't count. At once too when a person
+-- said that money of the same amount, on the bank's side or on record, is another payment.
 -- The one rule behind Home, the morning email and Money in's list.
 create function private.hand_to_look_at(p_organisation_id uuid, p_user_id uuid)
 returns table (payment_id uuid, why text)
@@ -1049,6 +1099,27 @@ as $$
             select 1 from public.hand_payment_events e
             where e.payment_id = p.id and e.kind = 'checked'
           ) then 'cash' end
+        when exists (
+          select 1
+          from public.payment_allocations own
+          join public.payment_allocations before
+            on before.organisation_id = own.organisation_id and before.invoice_id = own.invoice_id
+            and before.payment_id <> own.payment_id
+          join public.hand_payment_events r
+            on r.organisation_id = before.organisation_id and r.payment_id = before.payment_id
+            and r.kind = 'reversed' and r.statement_line_id is null
+          where own.organisation_id = p.organisation_id and own.payment_id = p.id
+        ) then 'again'
+        when exists (
+          select 1
+          from public.hand_payment_events d
+          left join public.bank_statement_lines l
+            on l.organisation_id = d.organisation_id and l.id = d.statement_line_id
+          where d.organisation_id = p.organisation_id and d.payment_id = p.id and d.kind = 'different'
+            and (d.other_payment_id is not null or (
+              l.amount_kobo = p.amount_kobo and private.hand_apart(p.id, l.id)
+            ))
+        ) then 'apart'
         when exists (
           select 1 from public.bank_statement_imports i
           where i.organisation_id = p.organisation_id
@@ -1122,7 +1193,7 @@ begin
     raise exception 'Someone else checks the cash you entered: an owner, a super admin or Finance.'
       using errcode = 'MLHEA';
   end if;
-  perform private.hand_event(p_organisation_id, p_payment_id, 'checked', null, null, null, v_uid);
+  perform private.hand_event(p_organisation_id, p_payment_id, 'checked', null, null, null, null, v_uid);
 end;
 $$;
 
@@ -1140,13 +1211,26 @@ begin
 end;
 $patch$;
 
+-- The audit rows of these changes come only from the changes themselves (security review L1): the
+-- payment functions alone write that a payment was confirmed, or entered by hand and what became of it.
+do $patch$
+begin
+  perform private.patch_once(
+    'public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure,
+    '  or p_action like ''payroll.leave\_days\_%''', '  or p_action like ''payroll.leave\_days\_%''
+  or p_action = ''billing.payment_confirmed'' -- 13.8
+  or p_action like ''billing.hand\_payment\_%''');
+end;
+$patch$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 7. Public wrappers
 -- ---------------------------------------------------------------------------------------------
 
 create function public.record_hand_payment(
   p_organisation_id uuid, p_client_id uuid, p_method text, p_paid_on date, p_allocations jsonb,
-  p_different_lines uuid[] default '{}', p_note text default null
+  p_different_lines uuid[] default '{}', p_different_payments uuid[] default '{}',
+  p_note text default null
 )
 returns uuid
 language sql
@@ -1155,7 +1239,8 @@ security invoker
 set search_path = ''
 as $$
   select private.record_hand_payment(
-    p_organisation_id, p_client_id, p_method, p_paid_on, p_allocations, p_different_lines, p_note
+    p_organisation_id, p_client_id, p_method, p_paid_on, p_allocations, p_different_lines,
+    p_different_payments, p_note
   )
 $$;
 create function public.reverse_hand_payment(p_organisation_id uuid, p_payment_id uuid, p_reason text)
@@ -1220,14 +1305,14 @@ as $$
   select private.check_hand_cash(p_organisation_id, p_payment_id)
 $$;
 
-revoke all on function private.hand_reverse(uuid, uuid, text, uuid) from public, anon, authenticated;
+revoke all on function private.hand_reverse(uuid, uuid, text, uuid, uuid) from public, anon, authenticated;
 revoke all on function private.hand_waiting_line(uuid, uuid) from public, anon, authenticated;
 do $grants$
 declare
   v_sig text;
 begin
   foreach v_sig in array array[
-    'record_hand_payment(uuid, uuid, text, date, jsonb, uuid[], text)',
+    'record_hand_payment(uuid, uuid, text, date, jsonb, uuid[], uuid[], text)',
     'reverse_hand_payment(uuid, uuid, text)',
     'link_hand_payments(uuid, uuid, uuid[])',
     'unlink_hand_payments(uuid, uuid, text)',
