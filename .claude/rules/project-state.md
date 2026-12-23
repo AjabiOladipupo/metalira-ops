@@ -97,9 +97,8 @@ Keep it up to date: when the owner decides something durable, add it here in the
   the shared header and footer refined). Purple may colour part of a heading, the active tab, the frame's edge and one accent a
   picture on the landing only. The owner approved the hero's direction and gave nine photographs the same day ("You can use where
   this pictures fit"): five are on the landing (warehouse, cleaning, construction, team-yard, ac-technician); security-lobby is
-  left out (garbled badge lettering, a maker's logo), the others are kept for the role pages. Rules and where each picture comes from: docs/DESIGN_SYSTEM.md "Marketing pages". **Awaiting the
-  owner's look before it is published;** then the role pages follow.
-  Status: the owner approved the direction (hero and product tabs) on 23 Dec 2026; the finished page is on a preview for them. Never publish it before their yes.
+  left out (garbled badge lettering, a maker's logo), the others are kept for the role pages. Rules and where each picture comes from: docs/DESIGN_SYSTEM.md "Marketing pages".
+  **Owner, 23 Dec 2026, on the finished page: "Shall I publish this landing page? Yes"; on removing the 4-second loading screen: "Don't remove".** Next: the `/for/*` pages in the same style.
 - **GS.1 Sign in with Google (owner, 16 Dec 2026)**, built in GS.1 (docs/GOOGLE_SIGN_IN.md):
   1. Who: managers and owners only. Owners, super admins, admins, HR, Finance, ops managers, line managers,
      custom roles and new company sign-up get "Continue with Google". Workers and supervisors in the worker
