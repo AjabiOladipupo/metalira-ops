@@ -297,7 +297,7 @@ describe("a device's address is a secret", () => {
       ).rows.map((r) => r.proname);
     expect(await fn("anon")).toEqual([]);
     expect(await fn("service_role")).toEqual([
-      "phone_alert_claim",
+      "phone_alert_claim_briefs",
       "phone_alert_claim_chat",
       "phone_alert_result",
       "phone_alert_tidy",
@@ -721,6 +721,61 @@ describe("who gets an alert", () => {
     expect(await changed()).toBe(21);
   });
 
+  it("never names a client: two sites with one name show no more than a worker sees in the app", async () => {
+    await db.query("begin");
+    try {
+      const client = async (name: string) =>
+        (
+          await db.query<{ id: string }>(
+            "insert into public.clients (organisation_id, name) values ($1, $2) returning id::text",
+            [org, name],
+          )
+        ).rows[0]!.id;
+      const place = async (of: string, state: string) =>
+        (
+          await db.query<{ id: string }>(
+            `insert into public.sites (organisation_id, client_id, name, kind, state)
+             values ($1, $2, 'Apapa Warehouse', 'client', $3) returning id::text`,
+            [org, of, state],
+          )
+        ).rows[0]!.id;
+      const one = await place(await client("Harbour Freight"), "Lagos");
+      await place(await client("Coastline"), "Ogun");
+      await db.query("alter table public.chat_conversations disable trigger user");
+      await db.query(
+        "update public.chat_conversations set kind = 'site', source_id = $2, title = null, created_by = null where id = $1",
+        [chat, one],
+      );
+      await db.query(
+        'update public.organisations set chat_groups = \'{"site": "everyone"}\' where id = $1',
+        [org],
+      );
+      for (const name of ["ada", "bola", "chidi"]) {
+        await db.query(
+          `insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
+           values ($1, $2, $3, private.org_today($1))`,
+          [org, W[name], one],
+        );
+      }
+      const { rows: sent } = await db.query<{ id: string }>(
+        `insert into public.chat_messages (organisation_id, conversation_id, seq, sender_user_id, client_key, body)
+         values ($1, $2, 1, $3, gen_random_uuid(), 'x') returning id::text`,
+        [org, chat, U.chidi],
+      );
+      const { rows } = await db.query<Claim>(
+        "select * from private.phone_alert_claim_chat($1, $2, 25)",
+        [sent[0]!.id, KEY],
+      );
+      expect(rows.map((r) => nameOf(r.user_id)).sort()).toEqual(["ada", "bola"]);
+      for (const row of rows) {
+        expect(row.chat_title).toMatch(/^Apapa Warehouse/);
+        expect(row.chat_title).not.toMatch(/Harbour|Coastline/);
+      }
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
   it("names can be left out, for that person only", async () => {
     await as("ada", "select public.phone_alert_choose($1, false)", [org]);
     const rows = await claimRows((await send("owner", chat)).id);
@@ -1009,46 +1064,6 @@ describe("hours", () => {
       { before: { from: "00:00", to: "23:59" }, after: { from: "06:00", to: "22:00" } },
     ]);
     await set("owner", "00:00", "23:59");
-  });
-});
-
-describe("a plain alert (slice ML.1)", () => {
-  it("once a day each, chat on or off, only inside their hours, and the same refusals", async () => {
-    await turnOn("ada");
-    await turnOn("hr");
-    await turnOn("ops");
-    const day = ((new Date().getUTCDay() + 2) % 7) + 1;
-    await as("ops", "select public.phone_alert_choose($1, true, '10:00', '11:00', $2)", [
-      org,
-      [day],
-    ]);
-    const ask = async (names: string[]) =>
-      (
-        await server<Claim>("select * from public.phone_alert_claim($1, $2, 'morning_brief', $3)", [
-          org,
-          names.map((n) => U[n]),
-          KEY,
-        ])
-      )
-        .map((r) => nameOf(r.user_id))
-        .sort();
-    await db.query("update public.organisations set chat_mode = 'off' where id = $1", [org]);
-    expect(await ask(["ada", "ops", "bola"])).toEqual(["ada"]);
-    expect(await ask(["ada", "hr", "ops"])).toEqual(["hr"]);
-    // Their hours begin: the next call reaches them.
-    await as(
-      "ops",
-      "select public.phone_alert_choose($1, true, '00:00', '00:00', '{1,2,3,4,5,6,7}')",
-      [org],
-    );
-    expect(await ask(["ada", "hr", "ops"])).toEqual(["ops"]);
-    // Someone nothing reached may be asked for again the same day.
-    await server("select public.phone_alert_result('{}', $1, null, $2, 'morning_brief')", [
-      [U.ada],
-      org,
-    ]);
-    expect(await ask(["ada", "hr"])).toEqual(["ada"]);
-    await db.query("update public.organisations set chat_mode = 'everyone' where id = $1", [org]);
   });
 });
 

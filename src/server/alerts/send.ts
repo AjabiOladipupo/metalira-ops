@@ -4,13 +4,7 @@ import { createHash } from "node:crypto";
 
 import { suppressTracing } from "@sentry/nextjs";
 
-import {
-  chatAlert,
-  plainAlert,
-  type Alert,
-  type AlertApp,
-  type PlainAlertKind,
-} from "@/lib/alerts/alert";
+import { chatAlert, plainAlert, type Alert, type AlertApp } from "@/lib/alerts/alert";
 import { pushAddressOk } from "@/lib/alerts/push-hosts";
 import { errorSummary } from "@/lib/observability/scrub";
 import { configuredAppOrigin } from "@/server/identity/origin";
@@ -42,16 +36,25 @@ const KEEP_SECONDS = 30 * 60;
 /** Every alert is this long before it is encrypted, so its size says nothing. */
 const PAD_TO = 700;
 
+/** After this many answers that never came from one push service, it isn't asked again in this run. */
+const SILENT_MOST = 10;
+
 interface Target {
   deviceId: string;
   userId: string;
+  /** The company, for a brief: one person can have one in each of theirs. */
+  organisationId?: string;
   endpoint: string;
   p256dh: string;
   auth: string;
   alert: Alert;
 }
 
-type Outcome = "sent" | "gone" | "failed";
+/**
+ * `unclear`: the push service was asked and didn't say, so the alert may have arrived. It counts as
+ * sent and is never sent again: one missed is better than two.
+ */
+type Outcome = "sent" | "gone" | "failed" | "unclear";
 
 /**
  * The browser tests' own push service on this machine, only in the test build
@@ -97,18 +100,25 @@ async function sendOne(
     );
     void response.body?.cancel().catch(() => {});
     if (response.status >= 200 && response.status < 300) return "sent";
-    return response.status === 404 || response.status === 410 ? "gone" : "failed";
+    if (response.status === 404 || response.status === 410) return "gone";
+    // A gateway that gave up says nothing about what became of it.
+    return response.status === 502 || response.status === 504 ? "unclear" : "failed";
   } catch {
-    return "failed";
+    return "unclear";
   }
 }
 
-/** Sends to each, some at once. Whatever hasn't begun when the time is up has failed. */
+/**
+ * Sends to each, some at once. Whatever hasn't begun when the time is up has failed, and so has
+ * whatever is for a push service that stopped answering (`silent` counts, by host, over a run): a
+ * slow one never takes the time of the others.
+ */
 async function sendAll(
   targets: readonly Target[],
   key: AlertKey,
   contact: string,
   until: number,
+  silent: Map<string, number>,
 ): Promise<Map<Target, Outcome>> {
   const outcomes = new Map<Target, Outcome>();
   const queue = [...targets];
@@ -117,10 +127,13 @@ async function sendAll(
     Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const left = until - Date.now();
-        outcomes.set(
-          next,
-          left <= 0 ? "failed" : await sendOne(next, key, contact, Math.min(left, SEND_TIMEOUT_MS)),
-        );
+        const host = new URL(next.endpoint).host;
+        const skip = left <= 0 || (silent.get(host) ?? 0) >= SILENT_MOST;
+        const outcome = skip
+          ? "failed"
+          : await sendOne(next, key, contact, Math.min(left, SEND_TIMEOUT_MS));
+        if (outcome === "unclear") silent.set(host, (silent.get(host) ?? 0) + 1);
+        outcomes.set(next, outcome);
       }
     }),
   );
@@ -136,8 +149,10 @@ function pushContact(): string {
 
 type Admin = ReturnType<typeof createAdminSupabase>;
 
-/** What the run is about, for the database: a message, or a plain alert of a kind in a company. */
-type About = { p_message_id: string } | { p_organisation_id: string; p_kind: PlainAlertKind };
+/** Who wasn't reached, given back to the database: for a message, or each in their company. */
+type GiveBack = (failed: readonly Target[]) => { p_message_id: string } | { p_failed_in: string[] };
+
+const personOf = (t: Target) => `${t.organisationId ?? ""}:${t.userId}`;
 
 /**
  * Claims and sends until the database finds nobody more or the time is up. Whoever failed is given
@@ -145,9 +160,9 @@ type About = { p_message_id: string } | { p_organisation_id: string; p_kind: Pla
  */
 async function runTurns(
   what: string,
-  about: About,
   until: number,
   claim: (admin: Admin, key: AlertKey) => Promise<Target[]>,
+  giveBack: GiveBack,
 ): Promise<number> {
   const key = alertKey();
   if (!key) return 0;
@@ -155,8 +170,9 @@ async function runTurns(
   const contact = pushContact();
   const gone: string[] = [];
   const reached = new Set<string>();
-  const missed = new Set<string>();
-  let [all, failed] = [0, 0];
+  const missed = new Map<string, Target>();
+  const silent = new Map<string, number>();
+  let [all, failed, unclear] = [0, 0, 0];
   let finished = false;
   try {
     while (Date.now() < until) {
@@ -166,27 +182,30 @@ async function runTurns(
         break;
       }
       all += targets.length;
-      for (const [target, outcome] of await sendAll(targets, key, contact, until)) {
-        if (outcome === "sent") reached.add(target.userId);
-        else if (outcome === "gone") gone.push(target.deviceId);
-        else {
+      for (const [target, outcome] of await sendAll(targets, key, contact, until, silent)) {
+        if (outcome === "gone") gone.push(target.deviceId);
+        else if (outcome === "failed") {
           failed += 1;
-          missed.add(target.userId);
+          missed.set(personOf(target), target);
+        } else {
+          if (outcome === "unclear") unclear += 1;
+          reached.add(personOf(target));
         }
       }
     }
   } finally {
     // Also when a claim failed: those already claimed are given back all the same.
     if (failed > 0) console.warn(`phone_alerts.${what}_not_sent: ${failed} of ${all}`);
+    if (unclear > 0) console.warn(`phone_alerts.${what}_no_answer: ${unclear} of ${all}`);
     if (!finished && Date.now() >= until) {
       console.warn(`phone_alerts.${what}_stopped_early: ${reached.size} people reached`);
     }
-    const failedPeople = [...missed].filter((id) => !reached.has(id));
-    if (gone.length > 0 || failedPeople.length > 0) {
+    const people = [...missed].filter(([person]) => !reached.has(person)).map(([, t]) => t);
+    if (gone.length > 0 || people.length > 0) {
       const { error } = await admin.rpc("phone_alert_result", {
         p_gone: gone,
-        p_failed: failedPeople,
-        ...about,
+        p_failed: people.map((t) => t.userId),
+        ...giveBack(people),
       });
       if (error) console.error(`phone_alerts.result_failed: ${error.code}`);
     }
@@ -205,7 +224,7 @@ export async function sendChatAlerts(
   const until = Date.now() + stopAfter;
   try {
     await pause(wait);
-    await runTurns("chat", { p_message_id: messageId }, until, async (admin, key) => {
+    const claim = async (admin: Admin, key: AlertKey): Promise<Target[]> => {
       const { data, error } = await admin.rpc("phone_alert_claim_chat", {
         p_message_id: messageId,
         p_key_id: key.id,
@@ -231,53 +250,43 @@ export async function sendChatAlerts(
           companyName: row.company_name,
         }),
       }));
-    });
+    };
+    await runTurns("chat", until, claim, () => ({ p_message_id: messageId }));
   } catch (error) {
     console.error("phone_alerts.chat_failed:", errorSummary(error));
   }
 }
 
 /**
- * One alert with fixed words, for another part of the app: `sendPlainAlert("morning_brief", …)`.
- * Only people of that company who turned alerts on, who may still use the app and who are inside
- * their hours get it, once a day each. Someone outside their hours isn't counted, so calling again
- * later the same day reaches them then (a worker: from 30 minutes before their shift). Give at most
- * 100 people a call. Someone nothing reached is asked again at the next call. Returns how many
- * were reached; never throws.
+ * Slice ML.2, every 30 minutes: tells people their morning brief is ready, once a day each. The
+ * database finds them, one from each company in turn; someone outside their hours, or whom nothing
+ * reached, is found again at the next run. Returns how many were told; throws when it couldn't ask,
+ * so the job's record says so.
  */
-export async function sendPlainAlert(
-  kind: PlainAlertKind,
-  { organisationId, userIds }: { organisationId: string; userIds: readonly string[] },
-): Promise<number> {
-  if (userIds.length === 0) return 0;
-  try {
-    const about = { p_organisation_id: organisationId, p_kind: kind };
-    return await runTurns(kind, about, Date.now() + STOP_AFTER_MS, async (admin, key) => {
-      const { data, error } = await admin.rpc("phone_alert_claim", {
-        p_organisation_id: organisationId,
-        p_user_ids: [...userIds],
-        p_kind: kind,
-        p_key_id: key.id,
-        p_people: PEOPLE_AT_ONCE,
-      });
-      if (error) throw new Error(`claim failed (${error.code})`);
-      return data.map((row) => ({
-        deviceId: row.device_id,
-        userId: row.user_id,
-        endpoint: row.endpoint,
-        p256dh: row.p256dh,
-        auth: row.auth,
-        alert: plainAlert(kind, {
-          owner: row.owner_mark,
-          app: row.app as AlertApp,
-          companyName: row.company_name,
-        }),
-      }));
+export async function sendBriefAlerts({ stopAfter = STOP_AFTER_MS } = {}): Promise<number> {
+  const claim = async (admin: Admin, key: AlertKey): Promise<Target[]> => {
+    const { data, error } = await admin.rpc("phone_alert_claim_briefs", {
+      p_key_id: key.id,
+      p_people: PEOPLE_AT_ONCE,
     });
-  } catch (error) {
-    console.error("phone_alerts.plain_failed:", errorSummary(error));
-    return 0;
-  }
+    if (error) throw new Error(`Could not claim brief alerts (${error.code})`);
+    return data.map((row) => ({
+      deviceId: row.device_id,
+      userId: row.user_id,
+      organisationId: row.organisation_id,
+      endpoint: row.endpoint,
+      p256dh: row.p256dh,
+      auth: row.auth,
+      alert: plainAlert("morning_brief", {
+        owner: row.owner_mark,
+        app: row.app as AlertApp,
+        companyName: row.company_name,
+      }),
+    }));
+  };
+  return runTurns("brief", Date.now() + stopAfter, claim, (failed) => ({
+    p_failed_in: failed.map((t) => t.organisationId!),
+  }));
 }
 
 /** Daily, from the clean-up cron: devices of people who are signed out, gone or long away. */

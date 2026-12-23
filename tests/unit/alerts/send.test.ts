@@ -6,7 +6,7 @@ const hoisted = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/server/supabase/admin", () => ({ createAdminSupabase: () => ({ rpc: hoisted.rpc }) }));
 vi.mock("@sentry/nextjs", () => ({ suppressTracing: (work: () => unknown) => work() }));
 
-import { sendChatAlerts, sendPlainAlert } from "@/server/alerts/send";
+import { sendBriefAlerts, sendChatAlerts } from "@/server/alerts/send";
 
 /** Slice 14.5: sending, with a pretend push service. Nothing here leaves this process. */
 
@@ -61,9 +61,7 @@ describe("sending phone alerts", () => {
       vi.stubEnv("PHONE_ALERTS_PRIVATE_KEY", key);
       vi.spyOn(console, "error").mockImplementation(() => {});
       await sendChatAlerts("m", { wait: 0 });
-      expect(await sendPlainAlert("morning_brief", { organisationId: "o", userIds: ["u"] })).toBe(
-        0,
-      );
+      expect(await sendBriefAlerts()).toBe(0);
     }
     expect(hoisted.rpc).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
@@ -101,10 +99,9 @@ describe("sending phone alerts", () => {
   it("a dead address goes; someone with no device reached may be told of the next one", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     claims([device(1), device(2), device(3, 1), device(4), device(5)]);
-    const answers = [410, 503, 201, 302, 0];
+    const answers = [410, 503, 201, 302, 429];
     fetcher.mockImplementation(async (url) => {
       const status = answers[Number(String(url).split("/").pop()) - 1]!;
-      if (status === 0) throw new Error(`no route to ${String(url)}`);
       return new Response(null, { status });
     });
     await sendChatAlerts("m", { wait: 0 });
@@ -197,14 +194,79 @@ describe("sending phone alerts", () => {
     expect(result()).toEqual([{ p_gone: [], p_failed: ["u1"], p_message_id: "m" }]);
   });
 
-  it("a plain alert has fixed words and says how many it reached", async () => {
-    claims([device(1), device(2, 1)]);
-    const options = { organisationId: "o", userIds: ["u1", "u2"] };
-    expect(await sendPlainAlert("morning_brief", options)).toBe(1);
-    expect(calls("phone_alert_claim")[0]![1]).toMatchObject({
-      p_organisation_id: "o",
-      p_user_ids: ["u1", "u2"],
-      p_kind: "morning_brief",
+  it("no answer counts as sent: it may have arrived, so nobody is told twice", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    claims([device(1), device(2), device(3)]);
+    fetcher.mockImplementation(async (url) => {
+      const n = String(url).split("/").pop();
+      if (n === "1") throw new DOMException("The operation timed out.", "TimeoutError");
+      return new Response(null, { status: n === "2" ? 504 : 503 });
     });
+    await sendChatAlerts("m", { wait: 0 });
+    expect(result()).toEqual([{ p_gone: [], p_failed: ["u3"], p_message_id: "m" }]);
+  });
+
+  it("a push service that stopped answering isn't waited for again; the others go on", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const apple = (n: number) => device(n, n, `https://web.push.apple.com/${n}`);
+    const google = Array.from({ length: 40 }, (_, i) => device(i + 1_000));
+    claims([...Array.from({ length: 100 }, (_, i) => apple(i + 1)), ...google]);
+    fetcher.mockImplementation(async (url) => {
+      if (String(url).includes("apple")) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        throw new Error("no answer");
+      }
+      return new Response(null, { status: 201 });
+    });
+    await sendChatAlerts("m", { wait: 0 });
+    const asked = fetcher.mock.calls.map(([url]) => new URL(String(url)).host);
+    expect(asked.filter((h) => h === "fcm.googleapis.com")).toHaveLength(40);
+    // The 25 already on their way when it went quiet, and the few begun before the tenth.
+    expect(asked.filter((h) => h === "web.push.apple.com").length).toBeLessThan(40);
+    const failed = (result()[0] as { p_failed: string[] }).p_failed;
+    expect(failed.length).toBeGreaterThan(60);
+  });
+});
+
+describe("brief alerts (slice ML.2)", () => {
+  const brief = (n: number, user: number, organisation: string) => ({
+    ...device(n, user),
+    organisation_id: organisation,
+  });
+
+  it("have fixed words, and say how many people they reached", async () => {
+    claims([brief(1, 1, "a"), brief(2, 1, "a"), brief(3, 1, "b")]);
+    expect(await sendBriefAlerts()).toBe(2);
+    expect(calls("phone_alert_claim_briefs")[0]![1]).toMatchObject({ p_people: 100 });
+    expect(result()).toEqual([]);
+  });
+
+  it("give back whoever nothing reached, each in their own company", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    claims([brief(1, 1, "a"), brief(2, 1, "b"), brief(3, 2, "b")]);
+    fetcher.mockImplementation(
+      async (url) => new Response(null, { status: String(url).endsWith("/1") ? 201 : 503 }),
+    );
+    expect(await sendBriefAlerts()).toBe(1);
+    expect(result()).toEqual([{ p_gone: [], p_failed: ["u1", "u2"], p_failed_in: ["b", "b"] }]);
+  });
+
+  it("stop when told to, and throw when the database can't be asked, so the job says it failed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let n = 0;
+    hoisted.rpc.mockImplementation(async (name: string) =>
+      name === "phone_alert_result"
+        ? { error: null }
+        : { data: [brief((n += 1), n, "a")], error: null },
+    );
+    fetcher.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(null, { status: 201 });
+    });
+    const begun = Date.now();
+    await sendBriefAlerts({ stopAfter: 80 });
+    expect(Date.now() - begun).toBeLessThan(1_000);
+    hoisted.rpc.mockResolvedValue({ data: null, error: { code: "57014", message: "Ngozi Eze" } });
+    await expect(sendBriefAlerts()).rejects.toThrow("Could not claim brief alerts (57014)");
   });
 });

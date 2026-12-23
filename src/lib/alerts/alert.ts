@@ -67,7 +67,7 @@ export function chatAlert(claim: {
 
 /** Alerts with fixed words, once a day each. `private.phone_alert_days` lists the same kinds. */
 export const PLAIN_ALERTS = {
-  morning_brief: { title: "Your morning brief is ready", path: { m: "/m", app: "/app" } },
+  morning_brief: { title: "Your morning brief is ready", path: { m: "/m/brief", app: "/app/brief" } },
 } as const satisfies Record<string, { title: string; path: Record<AlertApp, string> }>;
 export type PlainAlertKind = keyof typeof PLAIN_ALERTS;
 
