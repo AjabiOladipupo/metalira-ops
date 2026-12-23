@@ -45,9 +45,13 @@ async function send(page: Page, text: string) {
   await expect(message(page, text)).toBeVisible(NAV);
 }
 
+/** The message itself, not an answer that quotes it. */
+const original = (page: Page, text: string) =>
+  seen(page, "chat-message").filter({ hasText: text }).first();
+
 /** A finger to the right on a message. */
 async function swipe(page: Page, text: string) {
-  const row = message(page, text);
+  const row = original(page, text);
   const box = (await row.boundingBox())!;
   const at = (x: number) => [{ identifier: 1, clientX: box.x + x, clientY: box.y + 10 }];
   await row.dispatchEvent("touchstart", { touches: at(30) });
@@ -99,7 +103,7 @@ test("two managers answer, name and react to each other", async ({ page, browser
   await expect(answer.getByTestId("chat-quote")).toContainText("You");
 
   // The original is changed: the quote says the new words.
-  await message(page, "north gate").first().getByTestId("chat-options").click();
+  await original(page, "north gate").getByTestId("chat-options").click();
   await page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).click();
   await seen(page, "chat-box").fill("The south gate is open");
   await seen(page, "chat-send").click();
@@ -167,12 +171,13 @@ test("two managers answer, name and react to each other", async ({ page, browser
   await db.end();
   await page.reload();
   await expect(message(page, "Is it shut?")).toBeVisible(NAV);
-  const original = seen(page, "chat-message").filter({ hasText: "The south gate is open" }).first();
-  await expect(original).toHaveCount(0);
+  // Not read yet: only its answers are here, and the first of those is the one with the quote.
+  await expect(page.locator('[data-seq="1"]')).toHaveCount(0);
+  const first = page.locator('[data-seq="1"]').filter({ visible: true });
   await message(page, "Is it shut?").getByTestId("chat-quote").click();
-  await expect(original).toBeInViewport(NAV);
-  await expect(original).toBeFocused();
-  await expect(original).not.toHaveAttribute("data-marked", "true", NAV);
-  await expect(original).toBeInViewport();
+  await expect(first).toBeInViewport(NAV);
+  await expect(first).toBeFocused();
+  await expect(first).not.toHaveAttribute("data-marked", "true", NAV);
+  await expect(first).toBeInViewport();
   await context.close();
 });
