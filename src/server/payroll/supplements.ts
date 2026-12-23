@@ -103,7 +103,7 @@ export const confirmSupplementSchema = z.object({
 export const SUPPLEMENT_MAKER_MESSAGE =
   "You made this supplementary file, so a different person must confirm it went to the bank.";
 export const SUPPLEMENT_TWO_PERSON_MESSAGE =
-  "You prepared or changed this run, so a different person must confirm its supplementary file. Ask Finance or another owner.";
+  "You prepared or changed this run, so a different person must confirm its supplementary file. Entering a worker's rent or tax records counts as changing it. Ask Finance or another owner.";
 
 /** Database refusals in plain English. Messages carry names, never numbers. */
 export function fromSupplementDbError(error: Pick<PostgrestError, "code" | "message">): never {

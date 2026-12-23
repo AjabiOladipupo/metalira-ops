@@ -199,11 +199,11 @@ describe("plain refusals (slice 11.0)", () => {
   it("joins the parts into one sentence list", () => {
     expect(plainRefusal("MLBF8")).toEqual({
       why: "You prepared or changed this run, so you can't release it.",
-      who: "An owner, a super admin or someone in Finance who didn't prepare it.",
+      who: "An owner, a super admin or someone in Finance who didn't prepare it, or enter its workers' rent or tax records.",
       next: "Ask them to release it.",
     });
     expect(refusalText("MLBF8")).toBe(
-      "You prepared or changed this run, so you can't release it. An owner, a super admin or someone in Finance who didn't prepare it. Ask them to release it.",
+      "You prepared or changed this run, so you can't release it. An owner, a super admin or someone in Finance who didn't prepare it, or enter its workers' rent or tax records. Ask them to release it.",
     );
     // No "who": two parts only, each ending in a full stop.
     expect(refusalText("MLBF9")).toBe(

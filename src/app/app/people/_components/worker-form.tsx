@@ -498,7 +498,7 @@ export function WorkerForm({
               name="annualRentDeclared"
               inputMode="decimal"
               placeholder="0.00"
-              hint="In naira, for rent relief."
+              hint="In naira, for rent relief. If you change it, you won't be able to approve or release a payroll run that is still open."
               defaultValue={defaults.annualRentDeclared}
               error={errors?.annualRentDeclared}
             />
