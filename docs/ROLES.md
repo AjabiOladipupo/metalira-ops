@@ -711,7 +711,7 @@ took its pages away, while a role with Admin, HR or Operations work still reache
 - **L1.** `leave_dates` answers for at most 62 days a call, and by a request's id only when it is approved. **L2.** `leave_request_pay` keeps
   one's own rows. **L3.** `leave_day_count` follows the own-team rule.
 - **L4.** Settings, Team says who is left to decide leave before the last person in HR who does is removed or given a role that doesn't.
-- **The activity log.** An Admin role that hides Leave no longer reads its rows about leave requests, decisions, balances and leave pay: they
+- **The activity log.** An Admin role that hides Leave no longer reads its rows about leave requests, decisions, balances, leave pay and answers about leave days: they
   carry reasons and notes, and most don't say whose they are, so they are left out whole, the role's own team's too. The rows stay in the
   log for everyone else. A person's data copy built by an HR role that hides Leave leaves the same rows out.
 

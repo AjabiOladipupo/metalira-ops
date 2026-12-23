@@ -55,7 +55,10 @@ begin
     '    and a.entity not in (''incidents'', ''incident_notes'', ''incident_photos'')',
     '    and a.entity not in (''incidents'', ''incident_notes'', ''incident_photos'')
     and not (
-      a.entity in (''leave_requests'', ''leave_decisions'', ''leave_ledger'', ''leave_request_pay'')
+      a.entity in (
+        ''leave_requests'', ''leave_decisions'', ''leave_ledger'', ''leave_request_pay'',
+        ''leave_day_answers''
+      )
       and private.member_area_hidden(v_export.organisation_id, private.session_uid(), ''leave'')
     )');
 end;
@@ -101,12 +104,14 @@ $$;
 -- 5. The activity log
 -- ---------------------------------------------------------------------------------------------
 
--- An Admin role reads the log. Its rows about leave carry the reason somebody gave, a decision's note and
--- the type, and most don't say whose they are, so where the role hides Leave they are left out whole,
+-- An Admin role reads the log. Its rows about leave (12.10's answers about leave days with them) carry the
+-- reason somebody gave, a decision's note and the type, and most don't say whose they are, so where the role hides Leave they are left out whole,
 -- its own team's too (My team shows those). The rows stay in the log for everyone else.
 create policy audit_log_leave_hidden on public.audit_log as restrictive
   for select to authenticated
   using (
-    entity <> all (array['leave_requests', 'leave_decisions', 'leave_ledger', 'leave_request_pay'])
+    entity <> all (array[
+      'leave_requests', 'leave_decisions', 'leave_ledger', 'leave_request_pay', 'leave_day_answers'
+    ])
     or not (organisation_id in (select private.hidden_area_org_ids(array['leave'])))
   );

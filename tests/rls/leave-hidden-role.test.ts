@@ -564,6 +564,7 @@ describe("what other parts read from leave", () => {
       ('${org}', 'leave_decisions.insert', 'leave_decisions', null, '{"note": "A private note"}'),
       ('${org}', 'leave.balance_adjusted', 'leave_ledger', 'A private reason', '{}'),
       ('${org}', 'leave_request_pay.insert', 'leave_request_pay', null, '{}'),
+      ('${org}', 'leave_day_answers.insert', 'leave_day_answers', 'A private reason', '{}'),
       ('${org}', 'leave_types.update', 'leave_types', null, '{}'),
       ('${org}', 'company.updated', 'organisations', null, '{}')`;
     const read = (name: string) =>
@@ -579,6 +580,7 @@ describe("what other parts read from leave", () => {
         setup,
       );
     const all = [
+      "leave_day_answers",
       "leave_decisions",
       "leave_ledger",
       "leave_request_pay",
@@ -611,11 +613,19 @@ describe("what other parts read from leave", () => {
         },
         `insert into public.audit_log (organisation_id, action, entity, after) values
           ('${org}', 'leave_requests.insert', 'leave_requests', '{"worker_id": "${W.managed}"}'),
+          ('${org}', 'payroll.leave_days_answered', 'leave_day_answers', '{"worker_id": "${W.managed}"}'),
           ('${org}', 'workers.note', 'worker_assignments', '{"worker_id": "${W.managed}"}')`,
       );
-    expect(await history("hr hides")).not.toContain("leave_requests");
-    expect(await history("hr hides")).toContain("worker_assignments");
-    for (const name of ["hr", "hr shows"]) expect(await history(name)).toContain("leave_requests");
+    const hidden = await history("hr hides");
+    for (const entity of ["leave_requests", "leave_day_answers"]) {
+      expect(hidden).not.toContain(entity);
+    }
+    expect(hidden).toContain("worker_assignments");
+    for (const name of ["hr", "hr shows"]) {
+      const shown = await history(name);
+      expect(shown, name).toContain("leave_requests");
+      expect(shown, name).toContain("leave_day_answers");
+    }
   });
 
   it("leave_change_counts: numbers only, for who changes leave settings", async () => {
