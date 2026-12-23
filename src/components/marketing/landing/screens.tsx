@@ -514,6 +514,7 @@ const WAITING: readonly Day[] = [
   { name: "Ibrahim Musa", where: "Apapa Warehouse · Main gate", hours: "12 h" },
   { name: "Halima Sani", where: "Ikeja Retail Park · Reception", hours: "8 h" },
   { name: "Emeka Nwosu", where: "Apapa Warehouse · Night gate", hours: "12 h" },
+  { name: "Grace Udo", where: "Yaba office · Stores", hours: "8 h" },
 ];
 const DETAIL = [
   ["Worked", "0 min"],
@@ -624,14 +625,32 @@ export function Rows({
   );
 }
 
+/** The four steps of a pay run, the one it is at in black (run-top.tsx). */
+export function RunSteps({ at }: { at: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
+      {["Check", "Approve", "Pay", "Payslips"].map((name, i) => (
+        <span
+          key={name}
+          className={cn(
+            "flex h-10 items-center gap-2.5 rounded-lg border px-3 text-[13px] font-medium",
+            i + 1 === at
+              ? "border-foreground bg-foreground text-background"
+              : i + 1 < at
+                ? "border-surface bg-surface"
+                : "border-line text-fg-muted",
+          )}
+        >
+          <span className="font-display text-[12px] font-bold">{i + 1 < at ? "✓" : i + 1}</span>
+          {name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function PayrollScreen() {
   const whole = (kobo: Kobo) => formatNaira(kobo, { whole: true });
-  const steps = [
-    ["✓", "Check"],
-    ["2", "Approve"],
-    ["3", "Pay"],
-    ["4", "Payslips"],
-  ] as const;
   return (
     <Screen
       describe={`The November 2026 pay run for ${PAY_RUN.people} workers, net pay ${whole(PAY_RUN.net)}, at the Approve step. It says it is your turn, shows PAYE, pension and NSITF, and compares the run with October: who joined, who left and whose pay changed. A different person prepared it.`}
@@ -655,24 +674,7 @@ export function PayrollScreen() {
         <span>Check it against the last run and the problems HR looked at.</span>
         <span className="text-fg-muted">By 25 Nov 2026, pay day.</span>
       </div>
-      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-        {steps.map(([n, name]) => (
-          <span
-            key={name}
-            className={cn(
-              "flex h-10 items-center gap-2.5 rounded-lg border px-3 text-[13px] font-medium",
-              n === "2"
-                ? "border-foreground bg-foreground text-background"
-                : n === "✓"
-                  ? "border-surface bg-surface"
-                  : "border-line text-fg-muted",
-            )}
-          >
-            <span className="font-display text-[12px] font-bold">{n}</span>
-            {name}
-          </span>
-        ))}
-      </div>
+      <RunSteps at={2} />
       <div className="grid gap-4 @2xl:grid-cols-2">
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           <span className="font-display text-[18px] font-medium">Approval</span>

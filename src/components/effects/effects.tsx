@@ -44,15 +44,13 @@ export function tiltFor(
 const APP_CARD =
   ":is(section,article,div,li,aside,details,a,dl,fieldset,form,figure).border:is(.rounded-lg,.rounded-xl):not(.border-dashed,[data-slot],[data-no-fx])";
 
-/** Everything that reacts to the pointer: landing cards, app tiles, app cards and tables. */
-export const SURFACE_SELECTOR = `[data-tilt],[data-fx-tilt],.fx-app [data-slot="data-table"],.fx-app ${APP_CARD}`;
+/** Everything that reacts to the pointer: app tiles, app cards and tables. */
+export const SURFACE_SELECTOR = `[data-fx-tilt],.fx-app [data-slot="data-table"],.fx-app ${APP_CARD}`;
 
 const FIELD = "input,select,textarea,[contenteditable],[role=combobox]";
 
 /** How far a surface may lean, read once when the pointer arrives on it. */
 export function maxTiltFor(el: Element): number {
-  const landing = el.getAttribute("data-tilt");
-  if (landing !== null) return landing === "" ? MAX_TILT_DEG : Number(landing) || 0;
   const app = el.getAttribute("data-fx-tilt");
   if (app !== null) return Number(app) || 0;
   // Tables never lean: their text stays upright and sharp.
@@ -139,7 +137,7 @@ export function Effects() {
       if (el && el !== active) {
         activeMax = maxTiltFor(el);
         window.clearTimeout(settle.get(el));
-        if (!el.hasAttribute("data-tilt")) el.setAttribute("data-fx-on", "");
+        el.setAttribute("data-fx-on", "");
       }
       active = el;
       if (el) {

@@ -114,14 +114,17 @@ describe("marketing copy", () => {
   });
 
   it("gives every role three problem-to-outcome blocks and a task list", () => {
-    expect(ROLES.map((r) => [r.slug, r.illustration])).toEqual([
-      ["owners", "role-owner"],
-      ["hr", "role-hr"],
-      ["finance", "role-finance"],
-      ["operations", "role-operations"],
-      ["workers", "role-worker"],
-      ["freelancers", "role-freelancer"],
+    expect(ROLES.map((r) => r.slug)).toEqual([
+      "owners",
+      "hr",
+      "finance",
+      "operations",
+      "workers",
+      "freelancers",
     ]);
+    // Each page ends on its own line, and its accent is words of its own headline (slice LP.5).
+    expect(new Set(ROLES.map((r) => r.cta)).size).toBe(ROLES.length);
+    for (const role of ROLES) expect(role.headline).toContain(role.accent);
     for (const role of ROLES) {
       expect(role.blocks).toHaveLength(3);
       expect(role.tasks.length).toBeGreaterThanOrEqual(3);

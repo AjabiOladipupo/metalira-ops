@@ -2,7 +2,7 @@ import { AppWindow } from "../landing/app-frame";
 import { PayTurn, WhoDidWhat } from "../landing/role-screens";
 import { ProfitScreen, TodayRows } from "../landing/screens";
 import { Container } from "../primitives";
-import { Change, LiraLine, RoleButtons, RoleClose, RoleHeadline, RoleLead } from "../role-parts";
+import { Change, LiraLine, RoleButtons, RoleClose, RoleHeadline, RoleLead } from "../role-page";
 import type { Role } from "../roles";
 
 /** For owners: what each site leaves over, open on the first screen, then what needs them today. */

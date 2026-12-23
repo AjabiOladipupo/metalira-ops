@@ -13,7 +13,7 @@ import {
   WaitingDays,
 } from "../landing/screens";
 import { Container } from "../primitives";
-import { Change, LiraLine, RoleButtons, RoleClose, RoleHeadline, RoleLead } from "../role-parts";
+import { Change, LiraLine, RoleButtons, RoleClose, RoleHeadline, RoleLead } from "../role-page";
 import type { Role } from "../roles";
 
 const SCREENS = [
@@ -72,7 +72,7 @@ export function OperationsPage({ role }: { role: Role }) {
             label="Rota and attendance"
             tabs={SCREENS}
             sidebar={<FrameSidebar />}
-            topBar={<FrameTopBar />}
+            topBar={<FrameTopBar who="EE" />}
             screens={[
               <RotaScreen key="rota" />,
               <AttendanceScreen key="live" />,
@@ -119,7 +119,7 @@ export function OperationsPage({ role }: { role: Role }) {
       </Container>
 
       <LiraLine role="operations" />
-      <RoleClose role={role} />
+      <RoleClose role={role} wide />
     </>
   );
 }

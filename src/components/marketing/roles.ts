@@ -16,8 +16,8 @@ export type Role = {
   blocks: readonly { problem: string; outcome: string }[];
   /** "What you do in Metalira Ops". */
   tasks: readonly string[];
-  /** The closing call to action's heading, when the staff-list line doesn't fit the reader. */
-  cta?: string;
+  /** The last line of the page, about this person's job. */
+  cta: string;
 };
 
 export const ROLES: readonly Role[] = [
@@ -32,6 +32,7 @@ export const ROLES: readonly Role[] = [
     title: "For owners",
     description:
       "Your people, attendance and payroll in one record, with margin per site and client, work ready to bill and money in if you bill clients.",
+    cta: "Start with one site. See what it leaves you.",
     blocks: [
       {
         problem: "Staff records, leave and pay sit in different files, and nobody has the full picture.",
@@ -64,25 +65,23 @@ export const ROLES: readonly Role[] = [
     headline: "One record for every worker.",
     accent: "for every worker.",
     subline:
-      "Staff records, line managers, leave, probation and payroll in one place, for head office, branches and client sites. Bank changes stay under two approvers.",
+      "Job, leave, probation, certificates and pay details in one place, for head office, branches and client sites.",
     title: "For HR",
     description:
       "Staff records, leave, probation, certificates and payroll for your whole organisation, with worker invites and bank-detail changes that need two approvers.",
+    cta: "Bring your three staff lists. Keep one.",
     blocks: [
       {
         problem: "Your staff list lives in three spreadsheets and none of them agree.",
-        outcome:
-          "Import once from our template. Each person has a department, a line manager and a place of work, plus a client and projects if you have them.",
+        outcome: "Import it once from our template. Each person has a department, a line manager and a place of work.",
       },
       {
         problem: "New workers wait days before they can use any system.",
-        outcome:
-          "Send an invite by email, or print a sheet of invite QR codes for workers with no email. They sign in on their own phone.",
+        outcome: "Email an invite, or print a sheet of invite QR codes for people with no email. They sign in on their own phone.",
       },
       {
         problem: "One changed account number can send a salary to the wrong person.",
-        outcome:
-          "Every bank-detail change needs a second approver before payroll uses it, and both names stay on the record.",
+        outcome: "Every bank change needs a second approver before payroll uses it, and both names stay on record.",
       },
     ],
     tasks: [
@@ -101,25 +100,23 @@ export const ROLES: readonly Role[] = [
     headline: "Payroll you can explain, invoices you can trace.",
     accent: "invoices you can trace.",
     subline:
-      "Payroll built on approved timesheets, with every payslip worked out step by step. If you bill clients, invoices and bank-statement matching use the same record.",
+      "Payroll from approved timesheets, every payslip worked out step by step. If you bill clients, invoices and bank statements use the same record.",
     title: "For finance",
     description:
       "Payroll from approved timesheets with PAYE and pension worked out, invoices drafted from the same hours, and bank statements matched to invoices.",
+    cta: "Run the next payroll with the working shown.",
     blocks: [
       {
         problem: "Payroll inputs arrive late, on paper, with overtime nobody can explain.",
-        outcome:
-          "Approved timesheets feed payroll, with PAYE, pension, NSITF and ITF worked out and an explanation for each worker.",
+        outcome: "Approved timesheets feed payroll. PAYE, pension, NSITF and ITF are worked out, with an explanation for each worker.",
       },
       {
         problem: "Invoices are typed up from memory and miss shifts.",
-        outcome:
-          "Draft invoices come from approved hours at contract rates, with 7.5% VAT, ready to send.",
+        outcome: "Drafts come from approved hours at contract rates, with 7.5% VAT, ready to check and send.",
       },
       {
         problem: "Matching transfers to invoices takes days every month.",
-        outcome:
-          "Upload your bank statement and each credit is matched to an invoice, including part payments and amounts net of WHT. Receipts go out by email.",
+        outcome: "Upload your bank statement and each credit is matched to an invoice, part payments and amounts net of WHT included. Receipts go out by email.",
       },
     ],
     tasks: [
@@ -141,6 +138,7 @@ export const ROLES: readonly Role[] = [
     title: "For operations",
     description:
       "Rotas for your own branches and client sites, live attendance by location, and one tray for uncovered shifts.",
+    cta: "Publish next week's rota with no gaps in it.",
     blocks: [
       {
         problem: "The rota is a spreadsheet that doesn't know how many people each place needs.",
@@ -173,10 +171,11 @@ export const ROLES: readonly Role[] = [
     headline: "Clock in from your phone, even with no data.",
     accent: "even with no data.",
     subline:
-      "See your shifts, ask for leave and read your payslips in one app that works on a cheap Android phone.",
+      "Your shifts, your leave and your payslips in one app that works on a cheap Android phone.",
     title: "For workers",
     description:
       "Clock in on a cheap phone even offline, see your shifts, leave and payslips, and change your details safely.",
+    cta: "Ask your employer for an invite",
     blocks: [
       {
         problem: "No data at work means no record that you came in.",
@@ -188,8 +187,7 @@ export const ROLES: readonly Role[] = [
       },
       {
         problem: "Payslips arrive late, and changing your bank account feels risky.",
-        outcome:
-          "Read every payslip in the app. Bank-detail changes need a second approver, so nobody can quietly redirect your pay.",
+        outcome: "Read every payslip in the app. A bank change needs a second approver, so nobody can quietly redirect your pay.",
       },
     ],
     tasks: [
@@ -207,25 +205,22 @@ export const ROLES: readonly Role[] = [
     headline: "Invoice your clients and see who has paid.",
     accent: "see who has paid.",
     subline:
-      "Clients, contracts and rate cards in one place. Invoices show 7.5% VAT and the WHT your client deducts, and your bank statement shows which ones are paid. No staff or payroll needed.",
+      "Clients, contracts and rate cards in one place. Invoices show 7.5% VAT and the WHT your client deducts, and your bank statement shows which are paid. No staff or payroll needed.",
     title: "For freelancers",
     description:
       "Clients, contracts, dated rate cards, invoices with WHT and VAT, and payments matched from your bank statement, for freelancers and sole proprietors.",
     blocks: [
       {
         problem: "Each client's rate lives in a different email thread.",
-        outcome:
-          "Every client has a contract with a dated rate card, so a new rate starts on the day you agreed and earlier invoices keep the old one.",
+        outcome: "Every client has a contract with a dated rate card. A new rate starts on the day you agreed; earlier invoices keep the old one.",
       },
       {
         problem: "A client pays 2% or 5% less than the invoice and you can't tell why.",
-        outcome:
-          "Each invoice line carries its WHT rate, 2% on services and 5% on management fees, worked out before 7.5% VAT, so a short payment is explained.",
+        outcome: "Each line carries its WHT rate, 2% on services and 5% on management fees, so a short payment is explained.",
       },
       {
         problem: "You scroll through bank alerts to work out who has paid.",
-        outcome:
-          "Upload your bank statement and each credit is matched to an invoice, including part payments and amounts net of WHT. Receipts go out by email.",
+        outcome: "Upload your bank statement and each credit is matched to an invoice, part payments and amounts net of WHT included. Receipts go out by email.",
       },
     ],
     tasks: [

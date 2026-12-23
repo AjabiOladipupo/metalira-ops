@@ -365,7 +365,7 @@
   overflow: hidden;
   padding: 40px 16px 64px;
 }
-@media (width >= 64rem) {
+@media (width >= 76rem) {
   .hero-bleed {
     grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
     align-items: center;
@@ -373,7 +373,6 @@
     padding: 56px 0 96px max(24px, calc(50vw - 576px));
   }
   .hero-bleed-window {
-    margin-right: -110px;
     border-right: 0;
     border-radius: 12px 0 0 12px;
   }
@@ -436,6 +435,95 @@
 @media (width >= 64rem) {
   .moment-rail > li {
     padding: 0 0 104px 48px;
+  }
+}
+
+/* HR: the record stands on the section's lower edge. */
+.record-window {
+  height: 560px;
+  margin-bottom: -2px;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+
+/* Finance: the page's dots behind the headline and the pay run. */
+.finance-top {
+  background:
+    linear-gradient(to bottom, transparent 40%, var(--bg)),
+    radial-gradient(circle at center, var(--line) 1px, transparent 1.4px) 0 0 / 18px 18px;
+}
+
+/* A bank credit joined to its invoice by a line; dashed while it waits for a person. */
+.match-row {
+  display: grid;
+  gap: 14px;
+}
+.match-join {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(var(--signal), var(--signal)) 0 50% / 100% 2px no-repeat;
+}
+.match-join-waits {
+  background: repeating-linear-gradient(90deg, var(--signal) 0 6px, transparent 6px 12px) 0 50% /
+    100% 2px no-repeat;
+}
+.match-join > span {
+  margin-left: 24px;
+}
+@media (width >= 64rem) {
+  .match-row {
+    grid-template-columns: minmax(0, 340px) minmax(180px, 1fr) minmax(0, 440px);
+    align-items: center;
+    gap: 32px;
+  }
+  .match-join {
+    justify-content: center;
+  }
+  .match-join > span {
+    margin-left: 0;
+  }
+}
+
+/* Workers: the photo, with the phone over its corner once. */
+.worker-photo {
+  position: relative;
+  height: 460px;
+  margin-top: 40px;
+  padding-bottom: 60px;
+}
+.worker-photo-phone {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  zoom: 0.62;
+}
+@media (width >= 64rem) {
+  .worker-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 620px);
+    align-items: center;
+    gap: 64px;
+  }
+  .worker-photo {
+    height: 640px;
+    margin-top: 0;
+  }
+  .worker-photo-phone {
+    right: 40px;
+    zoom: 0.82;
+  }
+}
+
+/* Freelancers: a sum set as large as a headline. */
+.short-payment {
+  display: grid;
+  gap: 32px;
+}
+@media (width >= 64rem) {
+  .short-payment {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    align-items: end;
   }
 }
 
