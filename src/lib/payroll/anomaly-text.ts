@@ -206,13 +206,18 @@ export function describeAnomaly(
         const [a, b] = [str(detail, from), str(detail, to)];
         return a && b ? formatLeaveRange(a, b) : "an earlier cycle";
       };
+      const kobo = str(detail, "correction_kobo");
+      const runs = (Array.isArray(detail.correction_runs) ? detail.correction_runs : [])
+        .map(String)
+        .map((r) => formatLeaveRange(r.slice(0, 10), r.slice(11)));
+      const fixed = `${kobo ? `a deduction of ${formatNaira(BigInt(kobo))}` : "a deduction"} correcting that payslip${runs.length > 0 ? `, on the run for ${runs.join(" and ")}` : ""}`;
       const what = `Leave on ${range("from", "to")} was approved after a missed-worker or final-pay run had paid ${range("period_start", "period_end")} in full.`;
       return {
         title: `Late leave to check · ${name}`,
         body:
           detail.older === true
-            ? `${what} Payroll doesn't take this one back by itself: it may have been settled by hand already. ${detail.corrected === true ? "A deduction correcting that payslip is on file: check it covers these days. " : ""}If it wasn't settled, add a deduction that corrects that payslip, or settle it outside payroll. Then acknowledge; it isn't asked again once this run is approved.`
-            : `${what} Payroll takes it back by itself, and someone also added a deduction correcting that payslip. If both are for this leave, remove the deduction where the run is still a draft, or give the difference back as an earning adjustment. Then acknowledge.`,
+            ? `${what} Payroll doesn't take this one back by itself: it may have been settled by hand already. ${detail.corrected === true ? "There is ${fixed}: check it covers these days. " : ""}If it wasn't settled, add a deduction that corrects that payslip, or settle it outside payroll. Then acknowledge; it isn't asked again once this run is approved.`
+            : `${what} Payroll takes it back by itself, and someone also added ${fixed}. If both are for this leave, remove the deduction where the run is still a draft, or give the difference back as an earning adjustment. Then acknowledge.`,
       };
     }
     case "rotation_leave_refused":
@@ -363,7 +368,7 @@ export function describeAnomaly(
         // Slice 12.8c: a run that only takes money off can't be approved, so it isn't offered here.
         body:
           detail.final_pay === true
-            ? `${plural(num(detail, "arrears"), "unpaid or part-paid leave")} approved after their final pay is waiting, and no later payslip can take it. Agree it with them and settle it outside payroll, then acknowledge.`
+            ? `${plural(num(detail, "arrears"), "unpaid or part-paid leave")} approved after their final pay is waiting, and no later payslip can take it. Agree it with them and settle it outside payroll, then acknowledge; it isn't asked again once this run is approved.`
             : `${num(detail, "arrears")} leave arrears and ${num(detail, "refunds")} leave refunds are waiting for this worker, who isn't in this run (they left, or a final-pay or missed-worker run pays them). Settle it with a correction run, or on their final pay.`,
       };
     case "not_paid_here_has_days": {

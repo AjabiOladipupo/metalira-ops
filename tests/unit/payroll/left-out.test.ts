@@ -125,10 +125,19 @@ describe("people not paid here (slice 12.4)", () => {
     expect(older.body).toContain("doesn't take this one back by itself");
     const both = describeAnomaly(
       "leave_by_hand",
-      { ...detail, older: false, corrected: true },
+      {
+        ...detail,
+        older: false,
+        corrected: true,
+        correction_kobo: "5000000",
+        correction_runs: ["2026-10-20/2026-11-19"],
+      },
       "Musa Ibrahim",
     );
-    expect(both.body).toContain("takes it back by itself, and someone also added a deduction");
+    expect(both.body).toContain(
+      "takes it back by itself, and someone also added a deduction of ₦50,000.00",
+    );
+    expect(both.body).toContain("on the run for 20 Oct to 19 Nov 2026");
     const pending = (extra: Record<string, unknown>) =>
       describeAnomaly(
         "leave_correction_pending",

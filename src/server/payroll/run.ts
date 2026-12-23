@@ -1554,6 +1554,12 @@ export async function calculateRun(
           to: h.to,
           older: h.older,
           corrected: h.corrected,
+          ...(h.correctionKobo === null
+            ? {}
+            : {
+                correction_kobo: h.correctionKobo.toString(),
+                correction_runs: h.correctionRuns,
+              }),
         },
       });
     }
@@ -1574,17 +1580,19 @@ export async function calculateRun(
       if (inRun.has(workerId)) continue;
       byHand(workerId, c.leaveByHand);
       // Slice 12.10: only paid cycles to check, nothing waiting to be taken or paid back.
-      if (c.leaveArrears.length + c.leaveRefunds.length === 0) continue;
+      // Slice 12.8c: nor leave of someone who has had their final pay, once an approved run said so.
+      const arrears = c.leaveArrears.filter((l) => !l.asked);
+      if (arrears.length + c.leaveRefunds.length === 0) continue;
       anomalies.push({
         workerId,
         code: "leave_correction_pending",
         severity: "warning",
         detail: {
-          arrears: c.leaveArrears.length,
+          arrears: arrears.length,
           refunds: c.leaveRefunds.length,
           // Slice 12.8c: only leave no later payslip can take.
-          ...(c.leaveRefunds.length === 0 && c.leaveArrears.every((l) => l.finalPay)
-            ? { final_pay: true }
+          ...(c.leaveRefunds.length === 0 && arrears.every((l) => l.finalPay)
+            ? { final_pay: true, requests: arrears.map((l) => l.requestId) }
             : {}),
         },
       });

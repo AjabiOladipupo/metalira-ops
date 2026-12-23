@@ -506,6 +506,21 @@ async function writeRuns(org: string, claims: string, rows: RunRows) {
 }
 
 describe("project_totals on made-up companies", () => {
+  it("never joins row by row, so a company the database has no statistics for is quick too", async () => {
+    // 20270110143000: 6 to 24 seconds became 0.3. A later migration that writes one of these again
+    // must keep the setting.
+    const { rows } = await db.query<{ fn: string; kept: boolean }>(
+      `select proname as fn, coalesce('enable_nestloop=off' = any (proconfig), false) as kept
+       from pg_proc where pronamespace = 'private'::regnamespace
+         and proname in ('payslip_paid_days', 'project_budget', 'project_totals') order by 1`,
+    );
+    expect(rows).toEqual([
+      { fn: "payslip_paid_days", kept: true },
+      { fn: "project_budget", kept: true },
+      { fn: "project_totals", kept: true },
+    ]);
+  });
+
   it.each([13, 1313, 20261222])(
     "answers every project as project_budget does (seed %i)",
     async (seed) => {

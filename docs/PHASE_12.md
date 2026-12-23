@@ -1119,8 +1119,8 @@ only companies with a missed-worker or final-pay run and late leave differ.
 
 **Good to know**
 - A company whose only owner is linked to an employee record, with no admin or operations manager, can't put that owner on a rotation.
-- A missed-worker or final-pay run already approved is looked at too: late unpaid leave of its cycle, up to 400 days back, comes off the
-  next run. If the leave has no working days in it, the next run records it at ₦0, as after a regular run.
+- A missed-worker or final-pay run already approved is looked at too, up to 400 days back, but only for late unpaid leave decided since 12.8c
+  went live; older leave is named to HR instead (below). If the leave has no working days in it, the next run records it at ₦0, as after a regular run.
 
 ##### Late leave, made safe (12.8c)
 
@@ -1131,9 +1131,10 @@ missed-worker or final-pay runs and no approved leave when it was written, so no
   the migration) is taken back by itself. After a regular run nothing changes.
 - **Older leave** is never taken back. The next run names it to HR ("Late leave to check", to acknowledge, never blocking). It is asked once:
   not again after a run with that warning is approved, unless that run is reversed.
-- **A deduction added by hand** that corrects that very payslip: the run says so beside the leave it takes back, so it isn't taken twice.
-- **Someone who has had their final pay:** the warning says to agree it with them and settle it outside payroll. A run that only takes money
-  off can't be approved.
+- **A deduction added by hand** that corrects that very payslip: the run says so, with its amount and which run it is on, beside the leave it takes back, so it isn't
+  taken twice.
+- **Someone who has had their final pay:** the warning says to agree it with them and settle it outside payroll, and is asked once too. A run that
+  only takes money off can't be approved.
 - **The worker's pay estimate:** late days settled outside never hide a cycle that a payslip here already pays.
 - **Lira's comparison of two runs** lists people paid here again apart (`paidHereAgain`), never as having joined.
 

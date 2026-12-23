@@ -52,9 +52,19 @@ declare
 begin
   perform private.patch_once(v_late, 'then jsonb_build_object(''pay_date'', r.pay_date) else ''{}''::jsonb end as item',
     'then jsonb_build_object(''pay_date'', r.pay_date)
-          -- 12.8c: no later payslip takes it from someone who has had their final pay.
+          -- 12.8c: no later payslip takes it from someone who has had their final pay. Asked once: by
+          -- the first run approved with the warning on it.
           || case when r.off_cycle_reason = ''final_pay''
-            then jsonb_build_object(''final_pay'', true) else ''{}''::jsonb end
+            then jsonb_build_object(''final_pay'', true, ''asked'', exists (
+              select 1
+              from public.payroll_anomalies a
+              join public.payroll_runs ar
+                on ar.organisation_id = a.organisation_id and ar.id = a.run_id
+              where a.organisation_id = p_organisation_id and a.worker_id = q.worker_id
+                and a.code = ''leave_correction_pending'' and a.detail -> ''requests'' ? q.id::text
+                and ar.status in (''approved'', ''released'')
+                and (p_run_id is null or ar.id <> p_run_id)
+            )) else ''{}''::jsonb end
         else ''{}''::jsonb end as item');
   perform private.patch_once(v_late, '          and r.off_cycle_reason in (''final_pay'', ''missed_worker'')
           and exists (
@@ -71,19 +81,12 @@ begin
     select x.worker_id, x.period_start, x.start_date, x.id, jsonb_build_object(
       ''request_id'', x.id, ''period_start'', x.period_start, ''period_end'', x.period_end,
       ''from'', greatest(x.start_date, x.period_start), ''to'', least(x.end_date, x.period_end),
-      ''older'', x.older, ''corrected'', x.corrected
-    ) as item
+      ''older'', x.older, ''corrected'', x.kobo is not null
+    ) || case when x.kobo is null then ''{}''::jsonb
+      else jsonb_build_object(''correction_kobo'', x.kobo::text, ''correction_runs'', x.runs) end as item
     from (
       select q.id, q.worker_id, q.start_date, q.end_date, r.period_start, r.period_end,
-        q.decided_at < private.late_leave_from() as older,
-        exists (
-          select 1
-          from public.payroll_adjustments j
-          join public.payroll_runs jr on jr.organisation_id = j.organisation_id and jr.id = j.run_id
-          where j.organisation_id = p_organisation_id and j.worker_id = q.worker_id
-            and j.kind = ''deduction'' and j.corrects_payslip_id = s.id
-            and jr.status <> ''reversed'' and jr.discarded_at is null
-        ) as corrected
+        q.decided_at < private.late_leave_from() as older, fixed.kobo, fixed.runs
       from public.leave_requests q
       join public.workers w on w.organisation_id = q.organisation_id and w.id = q.worker_id
       left join public.leave_request_pay lp
@@ -96,6 +99,16 @@ begin
           <= least(q.end_date, r.period_end, w.end_date)
       join public.payslips s on s.organisation_id = r.organisation_id and s.run_id = r.id
         and s.worker_id = q.worker_id
+      -- What was taken off by hand for that very payslip, and on which cycles'' runs.
+      cross join lateral (
+        select sum(j.amount_kobo) as kobo,
+          jsonb_agg(distinct jr.period_start || ''/'' || jr.period_end) as runs
+        from public.payroll_adjustments j
+        join public.payroll_runs jr on jr.organisation_id = j.organisation_id and jr.id = j.run_id
+        where j.organisation_id = p_organisation_id and j.worker_id = q.worker_id
+          and j.kind = ''deduction'' and j.corrects_payslip_id = s.id
+          and jr.status <> ''reversed'' and jr.discarded_at is null
+      ) fixed
       where coalesce(current_setting(''metalira.own_pay_estimate'', true), '''') = ''''
         and q.organisation_id = p_organisation_id and q.status = ''approved''
         and (p_worker_ids is null or q.worker_id = any (p_worker_ids))
@@ -107,7 +120,7 @@ begin
           greatest(q.start_date, r.period_start), least(q.end_date, r.period_end), p_run_id
         )
     ) x
-    where x.corrected and not x.older
+    where x.kobo is not null and not x.older
       -- Older leave: asked once, by the first run approved with the warning on it.
       or x.older and not exists (
         select 1
