@@ -168,16 +168,14 @@
     opacity: 1;
   }
 
-  /* ----------------------------------------------------- landing tilt (LP.1) */
+  /* ----------------------------------------------------- tilt (LP.1) */
 
-  [data-tilt],
   [data-fx-tilt] {
     position: relative;
     isolation: isolate;
   }
 
   /* The edge light: a grey ring that follows the cursor along the card's border. */
-  [data-tilt]::after,
   [data-fx-tilt]::after {
     content: "";
     pointer-events: none;
@@ -202,7 +200,6 @@
   }
 
   /* A faint sheen under the cursor, inside the card. */
-  [data-tilt]::before,
   [data-fx-tilt]::before {
     content: "";
     pointer-events: none;
@@ -220,15 +217,8 @@
   }
 
   @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
-    html[data-fx] [data-tilt] {
-      transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-      transition: transform 450ms cubic-bezier(0.2, 0.7, 0.2, 1);
-    }
-    html[data-fx] [data-tilt][data-active] {
-      transition-duration: 120ms;
-    }
-    html[data-fx] :is([data-tilt], [data-fx-tilt])[data-active]::after,
-    html[data-fx] :is([data-tilt], [data-fx-tilt])[data-active]::before {
+    html[data-fx] [data-fx-tilt][data-active]::after,
+    html[data-fx] [data-fx-tilt][data-active]::before {
       opacity: 1;
     }
   }

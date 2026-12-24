@@ -1,33 +1,34 @@
 import { expect, type Page, test } from "@playwright/test";
 
+/** `opensOn`: words of the real screen each role page opens on (slice LP.5). */
 const PAGES = [
   // The landing hero is Nigeria in dots and the app itself (slice LP.4), not an ink scene.
-  { path: "/", heading: "Your people, pay and business in one place.", scene: null },
+  { path: "/", heading: "Your people, pay and business in one place.", opensOn: null },
   {
     path: "/for/owners",
     heading: "Know what your people cost and what their work earns.",
-    scene: "role-owner",
+    opensOn: "Tin Can Yard is losing money.",
   },
-  { path: "/for/hr", heading: "One record for every worker.", scene: "role-hr" },
+  { path: "/for/hr", heading: "One record for every worker.", opensOn: "Job and mapping" },
   {
     path: "/for/finance",
     heading: "Payroll you can explain, invoices you can trace.",
-    scene: "role-finance",
+    opensOn: "Bank file ready",
   },
   {
     path: "/for/operations",
     heading: "Every shift covered, every clock-in seen.",
-    scene: "role-operations",
+    opensOn: "Week of 23 Nov 2026",
   },
   {
     path: "/for/workers",
     heading: "Clock in from your phone, even with no data.",
-    scene: "role-worker",
+    opensOn: "Hello, Ibrahim",
   },
   {
     path: "/for/freelancers",
     heading: "Invoice your clients and see who has paid.",
-    scene: "role-freelancer",
+    opensOn: "If you deduct WHT",
   },
 ] as const;
 
@@ -37,20 +38,25 @@ async function horizontalOverflow(page: Page): Promise<number> {
   );
 }
 
-for (const { path, heading, scene } of PAGES) {
-  test(`${path} renders with its scene and no horizontal scroll`, async ({ page }) => {
+for (const { path, heading, opensOn } of PAGES) {
+  test(`${path} renders with its picture of the app and no horizontal scroll`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-    // One ink scene per role page; the landing has the map and the app's own screens (slice LP.4).
-    const illustrations = page.locator("main svg[data-illustration]");
-    if (scene) {
-      await expect(illustrations).toHaveCount(1);
-      await expect(page.locator(`svg[data-illustration="${scene}"]`)).toBeVisible();
+    // Each page opens on the app's own screen, a picture nothing in it takes focus in; the
+    // cartoon figures are gone from all of them (slices LP.4 and LP.5).
+    await expect(page.locator("main svg[data-illustration], main svg[data-figure]")).toHaveCount(0);
+    if (opensOn) {
+      const picture = page
+        .locator("main section")
+        .first()
+        .locator("[inert]")
+        .filter({ hasText: opensOn });
+      await expect(picture).toHaveCount(1);
+      await expect(picture).toBeVisible();
+      await expect(page.getByTestId("role-change")).toHaveCount(3);
     } else {
-      await expect(illustrations).toHaveCount(0);
       await expect(page.getByTestId("nigeria-map")).toBeVisible();
       await expect(page.getByRole("tablist", { name: "Screens of Metalira Ops" })).toBeVisible();
-      await expect(page.locator("main svg[data-figure]")).toHaveCount(0);
     }
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
@@ -83,8 +89,18 @@ test("the landing says it is open to freelancers, and /for/freelancers fits a ph
     "Bring your client list. Leave with your first invoice.",
   );
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-  const text = await main.innerText();
-  expect(text).not.toMatch(/₦\s?\d|NGN\s?\d/);
+  // Amounts stand only in the pictures of an invoice and its payment, each with its sentence for
+  // screen readers: nowhere does the page's own copy give a price (slice LP.5).
+  const copy = await main.evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>("*")]
+      .filter((e) => !e.closest("[inert], .sr-only") && e.checkVisibility())
+      .flatMap((e) => [...e.childNodes])
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent)
+      .join(" "),
+  );
+  expect(copy).toContain("rate card");
+  expect(copy).not.toMatch(/₦\s?\d|NGN\s?\d/);
 });
 
 test("the landing speaks to any organisation, and names no school or hospital (slice LP.3)", async ({
@@ -254,7 +270,7 @@ test("the role pages are reachable from the header", async ({ page }, testInfo) 
 
 test("dark mode renders the landing and role pages", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  for (const { path, scene } of [PAGES[0], PAGES[5]]) {
+  for (const { path, opensOn } of [PAGES[0], PAGES[5]]) {
     await page.goto(path);
     await expect(page.locator("html")).toHaveClass(/dark/);
     const colours = await page.evaluate(() => ({
@@ -263,7 +279,9 @@ test("dark mode renders the landing and role pages", async ({ page }) => {
     }));
     expect(colours).toEqual({ body: "rgb(10, 10, 10)", heading: "rgb(250, 250, 250)" });
     await expect(
-      scene ? page.locator(`svg[data-illustration="${scene}"]`) : page.getByTestId("nigeria-map"),
+      opensOn
+        ? page.locator("main section").first().locator("[inert]")
+        : page.getByTestId("nigeria-map"),
     ).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   }
@@ -350,7 +368,7 @@ test("sitemap and robots list the public pages", async ({ request }) => {
   expect(og.headers()["content-type"]).toContain("image/png");
 });
 
-test("at 360px the header fits with 44px controls, and a role page's back arrow comes before its scene", async ({
+test("at 360px the header fits with 44px controls, and a role page's back arrow comes before its picture", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile-390", "Phone widths only.");
@@ -376,10 +394,10 @@ test("at 360px the header fits with 44px controls, and a role page's back arrow 
   const footerLink = page.getByRole("contentinfo").getByRole("link", { name: "For HR" });
   expect((await footerLink.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 
-  // /for/workers was the last page visited: the scene sits below the copy, as on the landing.
+  // /for/workers was the last page visited: the picture sits below the copy, as on the landing.
   const back = await page.getByTestId("back-link").boundingBox();
-  const scene = await page.locator('svg[data-illustration="role-worker"]').boundingBox();
-  expect(back!.y).toBeLessThan(scene!.y);
+  const picture = await page.locator("main section").first().locator("[inert]").boundingBox();
+  expect(back!.y).toBeLessThan(picture!.y);
   // The closing call to action is a button-sized link, like the hero's.
   const ctas = page.getByRole("main").getByRole("link", { name: "Worker sign-in" });
   await expect(ctas).toHaveCount(2);
