@@ -73,7 +73,8 @@ function Person({
           {[
             details ||
               (node.id.startsWith("m:") && !me ? say("Manager, not on the {employee} list") : ""),
-            under > 0 ? count(under, "person", "people") : "",
+            // A line manager doesn't see everyone under the people above them, so no count there.
+            under > 0 && (chart.scope === "all" || me) ? count(under, "person", "people") : "",
           ]
             .filter(Boolean)
             .join(" · ")}

@@ -288,6 +288,8 @@ test("the org chart shows who reports to whom, finds a person, and shows a line 
   await expect(own.getByTestId("chart-person")).toHaveCount(4);
   await expect(own).toContainText("Ngozi Bello");
   await expect(own).not.toContainText("Managing director");
+  // Only their own count: they don't see everyone under the people above them.
+  await expect(own.getByTestId("chart-person").first()).toHaveText(/^NBNgozi Bello$/);
   await expect(theirs.locator("body")).not.toContainText("Tunde");
   await look(theirs, "7-line-manager");
 });
