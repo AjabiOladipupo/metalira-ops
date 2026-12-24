@@ -153,10 +153,23 @@ revoke all on function private.payroll_unpaid_lines(uuid, uuid[], date, date, uu
 -- their ISO week: which shift day of it each is, how many it has before the cycle, and how many of them a
 -- standing payslip paid as off-day work. Days on the usual days at one of the company's own premises
 -- (private.on_usual_office_day) are nobody's shift days.
+--
+-- A monthly-paid person's rostered day that their salary already paid owes nothing and is left out: without
+-- this every past month came along with every run. A day stays whenever anything could still be owed, or be
+-- said, for it. All of this must hold for it to go:
+--   - it has a shift, no overtime, isn't a public holiday, and isn't at one of the company's own premises;
+--   - a standing payslip of a posted run pays a salary for that very day, on the monthly rate in force then
+--     (so a reversed run, a cycle they were left out of, the days before joining or after leaving, and a
+--     change from daily or hourly pay all keep it);
+--   - its week owes no off day, and nothing else of the same date stays;
+--   - no posted run deducted it (a rotation's unapproved day off);
+--   - the person was never left out of pay, settled outside or switched off clocking in (p_keep).
+-- A correction run keeps every day (p_keep null): having one is what puts someone on it.
 create function private.payroll_arrears_json(
-  p_organisation_id uuid, p_worker_ids uuid[], p_from date, p_start date, p_run_id uuid, p_start_day integer
+  p_organisation_id uuid, p_worker_ids uuid[], p_from date, p_start date, p_run_id uuid, p_start_day integer,
+  p_work_days_per_week integer, p_keep uuid[]
 )
-returns table (worker_id uuid, arrears jsonb)
+returns table (worker_id uuid, arrears jsonb, cycles date[])
 language sql
 stable
 security definer
@@ -227,9 +240,10 @@ as $$
   usual_office as materialized (
     select d.worker_id, d.work_date
     from (
-      select x.worker_id, x.work_date from shift_days x
+      -- Most companies have nobody mapped to an office: then there is nothing to go through.
+      select x.worker_id, x.work_date from shift_days x where (select count(*) from offices) > 0
       union
-      select x.worker_id, x.work_date from off_days x
+      select x.worker_id, x.work_date from off_days x where (select count(*) from offices) > 0
     ) d
     where exists (
         select 1 from offices o where o.worker_id = d.worker_id and d.work_date between o.f and o.t
@@ -261,6 +275,75 @@ as $$
       select 1 from usual_office u where u.worker_id = d.worker_id and u.work_date = d.work_date
     )
     group by d.worker_id, d.week
+  ),
+  -- What each person's standing payslips say about past days: salary paid on a rate, or a day deducted.
+  salaries as materialized (
+    select s.worker_id, s.source_kind, s.source_id, s.from_date, s.to_date
+    from people p
+    cross join lateral (
+      select s.worker_id, s.source_kind, s.source_id, s.from_date, s.to_date
+      from public.payslip_sources s
+      where s.organisation_id = p_organisation_id and s.worker_id = p.id
+        and s.source_kind || '' in ('pay_rate', 'rotation_day') and s.stands
+        and s.from_date < p_start and s.to_date >= p_from
+        and (p_run_id is null or s.run_id <> p_run_id)
+        and (
+          select r.status in ('approved', 'released') and r.kind <> 'reversal'
+          from public.payroll_runs r
+          where r.organisation_id = s.organisation_id and r.id = s.run_id
+        )
+      offset 0
+    ) s
+  ),
+  rates as materialized (
+    select r.id, r.worker_id, r.effective_from as f, coalesce(r.effective_to, 'infinity') as t
+    from people p
+    cross join lateral (
+      select r.id, r.worker_id, r.effective_from, r.effective_to
+      from public.pay_rates r
+      where r.organisation_id is not distinct from p_organisation_id and r.worker_id = p.id
+        and r.pay_type = 'monthly'
+      offset 0
+    ) r
+  ),
+  settled as materialized (
+    select o.id, o.worker_id, o.work_date
+    from owed o
+    left join week_shifts s on s.worker_id = o.worker_id and s.week = o.week
+    left join week_offs f on f.worker_id = o.worker_id and f.week = o.week
+    where p_keep is not null and not (o.worker_id = any (p_keep))
+      and o.has_shift and o.ot_minutes = 0
+      and coalesce(cardinality(s.days), 0) - p_work_days_per_week - coalesce(f.n, 0) <= 0
+      and exists (
+        select 1
+        from salaries p
+        join rates r on r.id = p.source_id and r.worker_id = p.worker_id
+        where p.worker_id = o.worker_id and p.source_kind = 'pay_rate'
+          and o.work_date between p.from_date and p.to_date and o.work_date between r.f and r.t
+      )
+      and not exists (
+        select 1 from salaries p
+        where p.worker_id = o.worker_id and p.source_kind = 'rotation_day'
+          and o.work_date between p.from_date and p.to_date
+      )
+      and not exists (
+        select 1 from offices x where x.worker_id = o.worker_id and o.work_date between x.f and x.t
+      )
+      and not exists (
+        select 1 from public.public_holidays h
+        where h.organisation_id = p_organisation_id and h.removed_at is null
+          and h.holiday_date = o.work_date
+      )
+  ),
+  -- A date goes as a whole or not at all: the engine reads its lines together.
+  covered as materialized (
+    select c.id
+    from settled c
+    where not exists (
+      select 1 from owed o
+      where o.worker_id = c.worker_id and o.work_date = c.work_date
+        and not exists (select 1 from settled x where x.id = o.id)
+    )
   )
   select o.worker_id, jsonb_agg(
     jsonb_build_object(
@@ -280,15 +363,17 @@ as $$
       'week_shift_days', coalesce(cardinality(s.days), 0),
       'week_off_days_paid', coalesce(f.n, 0)
     ) order by o.work_date, o.id
-  )
+  ),
+  array_agg(distinct private.timesheet_period_start(o.work_date, p_start_day))
   from owed o
   left join week_shifts s on s.worker_id = o.worker_id and s.week = o.week
   left join week_offs f on f.worker_id = o.worker_id and f.week = o.week
+  where not exists (select 1 from covered c where c.id = o.id)
   group by o.worker_id
 $$;
 
 revoke all on function
-  private.payroll_arrears_json(uuid, uuid[], date, date, uuid, integer)
+  private.payroll_arrears_json(uuid, uuid[], date, date, uuid, integer, integer, uuid[])
   from public, anon, authenticated;
 
 create or replace function private.payroll_run_inputs(p_organisation_id uuid, p_period_start date, p_worker_ids uuid[], p_run_id uuid)
@@ -307,6 +392,7 @@ declare
   v_workers uuid[];
   v_owed uuid[] := '{}'; -- 14.1
   v_arrears jsonb; -- 14.1
+  v_keep uuid[]; -- 14.1
   v_result jsonb;
   -- 12.4: whether anyone is, was or will be paid outside Metalira, and who is left out.
   v_any_excluded boolean;
@@ -404,9 +490,27 @@ begin
   v_rota := private.office_rota_json(p_organisation_id, v_workers, v_arrears_from, v_end);
 
   -- 14.1: approved days of posted cycles nobody has paid, with their week's shift days.
-  select coalesce(jsonb_object_agg(a.worker_id, a.arrears), '{}'::jsonb) into v_arrears
+  -- Days a salary already paid stay out, except of a correction run, and of people whose past days are
+  -- anybody's question: left out of pay, settled outside, or switched off clocking in.
+  if not exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+      and r.kind = 'off_cycle' and r.off_cycle_reason not in ('final_pay', 'missed_worker')
+  ) then
+    v_keep := array(
+      select e.worker_id from public.worker_pay_exclusions e where e.organisation_id = p_organisation_id
+      union
+      select t.worker_id from public.worker_pay_settlements t where t.organisation_id = p_organisation_id
+      union
+      select k::uuid from jsonb_object_keys(v_attendance) k
+    );
+  end if;
+  select coalesce(
+    jsonb_object_agg(a.worker_id, jsonb_build_object('arrears', a.arrears, 'cycles', a.cycles)), '{}'::jsonb
+  ) into v_arrears
   from private.payroll_arrears_json(
-    p_organisation_id, v_workers, v_arrears_from, v_start, p_run_id, v_org.pay_cycle_start_day
+    p_organisation_id, v_workers, v_arrears_from, v_start, p_run_id, v_org.pay_cycle_start_day,
+    v_org.work_days_per_week, v_keep
   ) a;
 
   select jsonb_build_object(
@@ -515,7 +619,7 @@ begin
               and l.work_date between v_context_from and v_end
           ), '[]'::jsonb),
           -- 14.1: worked out for everyone at once (private.payroll_arrears_json).
-          'arrears', coalesce(v_arrears -> w.id::text, '[]'::jsonb),
+          'arrears', coalesce(v_arrears -> w.id::text -> 'arrears', '[]'::jsonb),
           'no_show_dates', coalesce((
             select jsonb_agg(distinct l.work_date order by l.work_date)
             from public.timesheet_lines l
@@ -548,15 +652,22 @@ begin
           ), '[]'::jsonb),
           -- Slice 6.11 (money review H1-a): shifts in the posted periods arrears come from, so a
           -- no-shift arrears day is an off day only when its own period's calendar has it off.
+          -- 14.1: only the cycles a day above is from, the only ones the engine asks about.
           'arrears_shifts', coalesce((
             select jsonb_agg(
               jsonb_build_object('date', a.shift_date, 'on_leave', a.status = 'removed')
               order by a.shift_date, a.id
             )
-            from public.shift_assignments a
-            where a.organisation_id is not distinct from p_organisation_id and a.worker_id = w.id
-              and a.shift_date >= v_arrears_from and a.shift_date < v_start
-              and (a.status = 'assigned' or a.removed_reason = 'on_leave')
+            from jsonb_array_elements_text(v_arrears -> w.id::text -> 'cycles') c
+            cross join lateral (
+              select a.shift_date, a.status, a.id
+              from public.shift_assignments a
+              where a.organisation_id is not distinct from p_organisation_id and a.worker_id = w.id
+                and a.shift_date between greatest(c::date, v_arrears_from)
+                  and least(private.timesheet_period_end(c::date), v_start - 1)
+                and (a.status = 'assigned' or a.removed_reason = 'on_leave')
+              offset 0
+            ) a
           ), '[]'::jsonb),
           'leave', coalesce((
             select jsonb_agg(
