@@ -666,6 +666,7 @@ describe("customer list export and system health", () => {
       [
         "announcements_live",
         "chat_files",
+        "checklists",
         "closures",
         "data_requests",
         "emails",
