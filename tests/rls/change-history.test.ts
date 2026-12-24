@@ -27,6 +27,7 @@ const ADMINS_READ_OTHERWISE = new Set([
   "worker_documents",
   "worker_document_requests",
   "person_field_values",
+  "worker_checklist_events:open",
 ]);
 
 let db: pg.Client;
@@ -107,11 +108,13 @@ async function seedEveryRule() {
         : split
           ? table === "person_fields"
             ? { visibility: split }
-            : /^(letter|polic)/.test(table!)
-              ? { private: split === "private" }
-              : table === "manager_emails"
-                ? { kind: "letter_declined" }
-                : { contract_id: split === "office" ? null : randomUUID() }
+            : table === "worker_checklist_events"
+              ? { about: split }
+              : /^(letter|polic)/.test(table!)
+                ? { private: split === "private" }
+                : table === "manager_emails"
+                  ? { kind: "letter_declined" }
+                  : { contract_id: split === "office" ? null : randomUUID() }
           : // 2.1's own policy on the log lets an admin read an ordinary type's rows only.
             /document/.test(r.name)
             ? { restricted: "false", document_type_id: ordinaryType }
@@ -218,7 +221,7 @@ beforeAll(async () => {
     [worker, org],
   );
   await db.query(
-    "update public.organisations set documents_enabled = true, letters_enabled = true where id = $1",
+    "update public.organisations set documents_enabled = true, letters_enabled = true, checklists_enabled = true where id = $1",
     [org],
   );
   await db.query(
@@ -327,6 +330,18 @@ describe("complete: a new audited table or event needs a rule and words", () => 
       ],
       "letter_template.": ["added", "changed", "archived", "brought_back"],
       "letter_policy.": ["sent", "stopped"],
+      "checklist.": [
+        "started",
+        "moved",
+        "closed",
+        "cancelled",
+        "reopened",
+        "ticked",
+        "tick_taken_back",
+        "skipped",
+        "skip_taken_back",
+      ],
+      "checklist_template.": ["added", "changed", "archived", "brought_back"],
       "worker_document_request.": ["asked", "answered", "cancelled", "opened_again"],
     };
     const found = new Set<string>();
