@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { CodeAgainField } from "@/app/_two-step/code-again-field";
 import { CLOSURE_REASONS, CLOSURE_REASON_LABELS } from "@/lib/closure-reasons";
 import { RETENTION_MONTHS } from "@/lib/data-export";
 import { keepForm } from "@/lib/keep-form";
@@ -69,10 +70,16 @@ export function CloseAccountForm({ deletionDue }: { deletionDue: string }) {
           required
           error={errors?.password}
         />
+        <CodeAgainField error={errors?.code} />
       </div>
       <FormAlert
         message={
-          state && !state.ok && !errors?.password && !errors?.confirm && !errors?.reason
+          state &&
+          !state.ok &&
+          !errors?.password &&
+          !errors?.code &&
+          !errors?.confirm &&
+          !errors?.reason
             ? state.formError
             : undefined
         }
@@ -109,7 +116,12 @@ export function ReopenAccountForm() {
         error={errors?.password}
         className="max-w-sm"
       />
-      <FormAlert message={state && !state.ok && !errors?.password ? state.formError : undefined} />
+      <CodeAgainField error={errors?.code} className="max-w-sm" />
+      <FormAlert
+        message={
+          state && !state.ok && !errors?.password && !errors?.code ? state.formError : undefined
+        }
+      />
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton pendingLabel="Reopening…" className="w-auto px-5">
           Reopen the account

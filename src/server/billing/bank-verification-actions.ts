@@ -8,7 +8,6 @@ import { isOwner } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/dates";
 import { errorSummary } from "@/lib/observability/scrub";
-import { createServerSupabase } from "@/lib/supabase/server";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate, runMutation } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -31,6 +30,7 @@ import {
 } from "./bank-verification-notices";
 import { REAUTH_WINDOW_MINUTES, soloReauthAllowed } from "./solo-bank-change";
 import { passwordMissingForSession } from "@/server/identity/google";
+import { signInAgain } from "@/server/identity/two-step";
 
 /**
  * Server Actions for Settings > Where clients pay > Bank account verification (slice 9.5). Each runs
@@ -154,8 +154,6 @@ export async function withdrawVerificationAction(
   return { ok: true, status: 200, message: "Withdrawn. Send the documents again when ready." };
 }
 
-const WRONG_PASSWORD = "That password isn't right.";
-
 /**
  * The owner, as the company's only possible approver, confirms their own documents alone (FP.3's
  * rules). They sign in again with their password first (the database needs a password sign-in in
@@ -166,7 +164,7 @@ export async function confirmSoloVerificationAction(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
-  const { password = "", ...fields } = formFields(formData);
+  const { password = "", code, ...fields } = formFields(formData);
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active || !isOwner(session.active.access)) {
@@ -195,25 +193,19 @@ export async function confirmSoloVerificationAction(
   }
   let confirmed;
   try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: session.user.email,
-      password,
-    });
-    if (error || data.user?.id !== session.user.id) {
-      if (data.user && data.user.id !== session.user.id) {
-        await supabase.auth.signOut({ scope: "local" });
-      }
+    // Slice 2.6a: and the two-step code, for an owner who has it on.
+    const again = await signInAgain(session.user, password, code);
+    if (!again.ok) {
       return {
         ok: false,
         status: 400,
-        formError: WRONG_PASSWORD,
-        fieldErrors: { password: WRONG_PASSWORD },
+        formError: again.message,
+        fieldErrors: { [again.field]: again.message },
       };
     }
     confirmed = await runMutation(
       {
-        supabase,
+        supabase: again.supabase,
         userId: session.user.id,
         organisationId: session.active.organisationId,
         role: session.active.role,

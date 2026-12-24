@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { CodeAgainField } from "@/app/_two-step/code-again-field";
 import { Field, FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { MAX_DECLINE_REASON, type MyLetter } from "@/lib/letters";
@@ -39,6 +40,7 @@ export function AnswerLetter({
   const [step, setStep] = useState<"read" | "sign" | "decline">("read");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [codeError, setCodeError] = useState<string | undefined>();
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -56,10 +58,11 @@ export function AnswerLetter({
       return setError("You're offline. Letters are answered online: connect, then try again.");
     }
     setError(undefined);
+    setCodeError(undefined);
     start(async () => {
       try {
         const result = await run();
-        if (!result.ok) return setError(result.message);
+        if (!result.ok) return (result.needsCode ? setCodeError : setError)(result.message);
         router.refresh();
       } catch {
         setError("That was not saved. Check your connection and try again.");
@@ -138,6 +141,7 @@ export function AnswerLetter({
                 typedName: f.get("typedName"),
                 agreed,
                 secret: f.get("secret"),
+                code: f.get("code"),
               }),
             );
           }}
@@ -175,6 +179,8 @@ export function AnswerLetter({
                 }
               : { autoComplete: "current-password", hint: "Shows it is you at this screen." })}
           />
+          {/* Slice 2.6a: for a manager with two-step sign-in on. Never beside a PIN. */}
+          {secret === "password" ? <CodeAgainField error={codeError} /> : null}
           <FormAlert message={error} />
           <Button type="submit" className={BIG} disabled={pending}>
             {pending ? "Signing…" : "Sign the letter"}

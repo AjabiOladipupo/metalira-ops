@@ -319,6 +319,7 @@ describe("complete: a new audited table or event needs a rule and words", () => 
       "people.id_card_": ["lost", "ended", "left", "photo_removed", "replaced", "renewed"],
       "people.id_card_notice_": ["app", "given"],
       "people.id_cards_": ["on", "off"],
+      "two_step.device_": ["added", "removed"],
       "people.profile_photo_": ["added", "replaced", "removed", "expired"],
       "punches.": ["insert", "update"],
       "invoice.draft_": [

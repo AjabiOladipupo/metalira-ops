@@ -2,6 +2,11 @@ import { sendVerificationSoloNotices } from "@/server/billing/bank-verification-
 import { runCompanyBankJob } from "@/server/billing/company-bank-notices";
 import { sendGoogleLinkNotices } from "@/server/identity/google-notices";
 import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
+import {
+  sendTwoStepDeviceNotices,
+  sendTwoStepLockNotices,
+} from "@/server/identity/two-step-notices";
+import { applyDueResets } from "@/server/identity/two-step-reset";
 import { runBankChangeJob } from "@/server/people/bank-change-notices";
 import { expireOnboardingSubmissions } from "@/server/people/self-onboarding-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
@@ -15,7 +20,8 @@ import { cronRoute } from "@/server/ops/cron-runs";
 // within 14 days and clears their personal data (slice U.4, security review L4), and sends the
 // owners' emails about sensitive grants the actions didn't get to (CR.2 review M1), and the
 // cancel-link emails and reminders of bank account verifications confirmed alone (slice 9.5), and
-// the owners' emails about Google accounts linked to manager logins (slice GS.1, re-review L-R1).
+// the owners' emails about Google accounts linked to manager logins (slice GS.1, re-review L-R1). It
+// also applies two-step sign-in resets whose 3 days are over (slice 2.6a).
 
 function notFound() {
   return new Response(null, { status: 404 });
@@ -32,6 +38,9 @@ async function handle(request: Request): Promise<Response> {
     roleGrantNotices,
     verificationSolo,
     googleLinked,
+    twoStepResets,
+    twoStepLocks,
+    twoStepDevices,
   ] = await Promise.all([
     runBankChangeJob(),
     runCompanyBankJob(),
@@ -39,6 +48,9 @@ async function handle(request: Request): Promise<Response> {
     sendRoleGrantNotices(null),
     sendVerificationSoloNotices(),
     sendGoogleLinkNotices(),
+    applyDueResets(),
+    sendTwoStepLockNotices(),
+    sendTwoStepDeviceNotices(),
   ]);
   return Response.json({
     ...workers,
@@ -47,6 +59,9 @@ async function handle(request: Request): Promise<Response> {
     roleGrantNotices,
     verificationSolo,
     googleLinked,
+    twoStepResets,
+    twoStepLocks,
+    twoStepDevices,
   });
 }
 

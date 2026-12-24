@@ -1,6 +1,6 @@
 # Phase 12 wave 2: the staff file
 
-**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) is not merged until the owner has tried signing in with it. Building starts once wave 1 is finished.** The outline is in
+**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) was to wait until the owner had tried it; on 24 Dec 2026 the owner said "Yes, release two-step sign-in without my try-out". Building starts once wave 1 is finished.** The outline is in
 [docs/PHASE_12.md](PHASE_12.md) "Wave 2". This page replaces it where the two differ.
 
 **The idea:** everything a company keeps about a person in one place: their papers, their signed contract, what still has to be done when
@@ -391,7 +391,7 @@ joins their Documents when they become an employee.
 
 #### What 2.2b built
 
-Built 24 Dec 2026 on `slice/w2-2b-offers`, migration `20270112200000_job_offers.sql`. Part of Letters, so off until a company turns Letters on.
+Built 24 Dec 2026 on `slice/w2-2b-offers`, merged the same day (PR #333), migration `20270112200000_job_offers.sql`. Part of Letters, so off until a company turns Letters on.
 
 **Two differences from the plan above.** Offers have tables of their own (`job_offers`, `job_offer_contents`, `letter_links`, `job_offer_answers`): every rule of 2.2a reads the
 letter's employee, and an offer has none. And **nobody in the company ever sees the link**. HR knows the address, so with the link they could accept as the person. The server makes the link, only the
@@ -838,6 +838,95 @@ five password steps; a revoked session; the 14-day date; reset; lock; the admin 
 **Reviews:** security, before and after, and a test sign-in for every kind of login on a preview. **Risks:** the highest in this wave: a
 mistake locks everyone out. So it ships with nobody required, the owner's own login is tried first, and a tested migration that takes the
 check out is kept ready. **Needs:** nothing. **Merge alone, on a quiet day.**
+
+### What 2.6a built
+
+Built 24 Dec 2026 on `slice/w2-6a-two-step`, migration `20270112210000_two_step_sign_in.sql`. The owner waived the
+try-out (24 Dec 2026: "Yes, release two-step sign-in without my try-out"); it merges alone once CI is green.
+
+**For a manager.** Settings > Your account > Two-step sign-in. We email them an 8-digit code first (it shows the address is theirs), then they add Metalira
+Ops to a code app on their phone (Google Authenticator, Microsoft Authenticator, Apple Passwords and 2FAS are free) and type its 6 digits. On the
+phone itself a link opens the code app. Their other sign-ins end. From then on every new sign-in, by password, Google or emailed link, goes to
+`/two-step` for a code. Up to 3 phone apps, so a spare. Off needs a code.
+
+**For an owner.** Settings > Team shows who has it on, who must (nobody; everyone who sees pay and bank details; every manager) and **Lost their
+phone**. People asked to set it up see a banner with their date for 14 days; after it, `/two-step` is a set-up page and nothing else opens.
+
+**Nobody is required on release, and nothing changes for a login that hasn't switched it on.** Being on is a row the person makes
+(`private.two_step_logins`), not the mere presence of a phone app: live has one login with a phone app, a Metalira admin's.
+
+**The check.**
+
+| Function | What it says |
+|---|---|
+| `private.session_signed_in()` | What `session_trusted()` said before: a live session (9.0), no banned company (AP.3), Google's rules (GS.1), a trusted password or an emailed link. Copied from the definition in force |
+| `private.two_step_passed()` | This session owes no code. PIN logins never do. With it on: only a session that passed a code. Past the date and not on: nobody, whatever phone app they bring |
+| `private.session_trusted()` | Both. Every access rule still reads this one |
+| `private.fresh_password_sign_in()` | "Typed the password in the last 5 minutes" now needs the code too, so all five steps do |
+
+The one deliberate difference for an existing session: an emailed link followed by a code still counts as an emailed link (it is how a password is
+reset with two-step on).
+
+**The five steps that ask for the password again** (the sole owner's bank change and verification, linking one's own record, closing or reopening the
+company, turning Google back on) go through one helper, `signInAgain`. With two-step on, the password and the code are checked on a client apart
+from the browser's; the browser moves to the new sign-in only when both are right, so a wrong code never signs anybody out. Without it: the
+code that was there before.
+
+**Signing a letter** (2.2a) also asks a manager for the password again. With two-step on it asks for the code as well, beside the password
+(`samePersonAgain`). The sign-in opened to check is closed whatever the answer, and the browser's own is never replaced. A PIN is never asked for a code.
+
+**When someone is stuck.** A spare; an owner (a super admin for anyone but an owner); else Metalira support: the person confirms by email, 3 days pass, a
+second link stops it. The SQL route and the way to take the whole check out, and put it back, are in docs/OPERATIONS.md "Two-step sign-in".
+
+**Holes closed on the way**
+
+1. Anyone could make a company, invite a victim and "reset" their two-step. Somebody who manages another company too is reset only by support.
+2. A company's owner could remove a Metalira admin's phone app. Refused.
+3. Supabase's own API could remove the last phone app, or add one, with a session that typed its code hours ago. A trigger on
+   `auth.mfa_factors` refuses the last one while two-step is on (the secret key too); any other change is in the history, emailed to the person,
+   and closes the solo paths for 14 days. If that record fails, Supabase's step still goes through.
+4. The admin portal removed a manager's phone apps when it invited or removed them. It keeps them while two-step is on.
+5. Somebody with only the password could switch it on with their own phone and lock the owner out for good. The email code stops that, and a code can't
+   stop support's reset while two-step is younger than 14 days.
+6. Somebody with only the password could add a phone app without switching two-step on, and Supabase then refused the person their own phone and a new
+   password. Once the person types the emailed code, that phone app goes ("This isn't my phone"); an owner's reset, support and the SQL line accept it too.
+   This is possible in live today, before 2.6a: docs/OPERATIONS.md has the SQL.
+
+**Limits:** 5 wrong codes in 15 minutes lock the code step for 15 minutes, each try counted before the code is looked at; 5 email codes an hour, 5 tries each;
+3 resets a person a day. **Emails:** the code before switching on; on, off, phone app added or removed, reset, locked, support's two links, the rule
+asking fewer people. None carries a phone code or a link that skips the step. **Lira:** nothing (MLTW0).
+
+**Claude defaults under the owner's delegation (24 Dec 2026):**
+
+1. The 14 days run from the rule, from joining, or from beginning to see pay (a new role, or HR or Finance added to a custom role), whichever is
+   latest. Somebody who stops seeing pay and starts again under the same rule keeps the days they had left, at least one. Widening a rule starts them only for people it newly asks.
+2. The email code before switching on, and the owners emailed when somebody past their date sets it up.
+3. Asking fewer people needs a code typed now, and every owner is emailed.
+4. When every owner who could reset someone is stuck too (no code passed in 14 days), support may, with the same 3 days.
+5. Adding or removing a phone app closes the solo bank paths for 14 days. Not the first spare, when it is added within the hour by the session that
+   switched two-step on.
+6. A code step that is locked ends that try only; sign-ins already open go on.
+
+**Speed**, from `tests/rls/two-step-speed.test.ts` on a busy build machine, the middle of 3 to 5 runs. "Without" is the same transaction after the take-out file:
+
+| | Without | With |
+|---|---|---|
+| 1,000 times the check, a login with nothing on | 459 ms | 364 ms |
+| 1,000 times the check, a company's rule asks the login | 469 ms | 1,065 ms |
+| A list of 500 workers | 4 ms | 3 ms |
+| 500 shifts saved | 1,643 ms | 1,327 ms |
+| 500 timesheet days approved | 2,105 ms | 1,794 ms |
+
+It is quicker than before for nearly everybody because the check is now plpgsql, which keeps its plans. In a company with a rule each check costs
+about 0.6 ms more; a page asks a handful of times. The rota and approval rows are for a login with nothing on. With a rule, 500 rows asked about one by one would add about 0.3 seconds.
+
+**Accepted:** a first spare added within the hour, by the very session that switched two-step on, doesn't close the solo bank paths, and a copy of
+that session looks the same to us. Whoever holds one still needs the password for the bank step, which waits 7 days with a cancel link, and the
+person is emailed about the spare; codes tried straight against Supabase are held by its own limits; a code works more than once inside its window; a password thief can keep the
+code step locked, and the email says to change the password (docs/OPERATIONS.md).
+
+**How to check it.** As a manager, turn it on, sign out and in. As an owner with it on, choose "Every manager" on Settings > Team and see the banner as
+somebody else. In live: one spare login on a real phone first, then the owner (docs/OPERATIONS.md "Two-step sign-in").
 
 ## 2.6b Change history
 

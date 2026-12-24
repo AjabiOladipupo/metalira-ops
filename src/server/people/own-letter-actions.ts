@@ -23,7 +23,7 @@ import { ownRecord, type OwnRecord } from "./own-record";
  * password is checked, the database is told so for this letter and this session, then the person's own
  * call signs, with the fingerprint of the PDF they were shown.
  */
-export type OwnLetterResult = { ok: true } | { ok: false; message: string };
+export type OwnLetterResult = { ok: true } | { ok: false; message: string; needsCode?: true };
 
 const FAILED = "That was not saved. Try again in a minute.";
 const letterId = z.uuid();
@@ -65,13 +65,15 @@ const signSchema = z.object({
   agreed: z.literal(true, 'Tick "I agree to this letter" first.'),
   /** The PIN or the password. Checked and forgotten: never logged, stored or sent back. */
   secret: z.string().min(1, "Type your PIN or password again.").max(200),
+  /** The two-step code, for a manager who has it on (slice 2.6a). */
+  code: z.string().max(20).nullish(),
 });
 
 export async function signOwnLetterAction(input: unknown): Promise<OwnLetterResult> {
   return own(signSchema, input, async (me, data) => {
     const checked = me.staffId
       ? await pinTypedAgain({ ...me, staffId: me.staffId }, data.secret)
-      : await passwordTypedAgain({ id: me.userId, email: me.email ?? "" }, data.secret);
+      : await passwordTypedAgain({ id: me.userId, email: me.email ?? "" }, data.secret, data.code);
     if (!checked.ok) return checked;
     const sessionId = await currentSessionId();
     if (!sessionId) return { ok: false, message: "Sign in again, then sign the letter." };

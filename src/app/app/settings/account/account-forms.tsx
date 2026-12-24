@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { CodeAgainField } from "@/app/_two-step/code-again-field";
 import { setDailyEmailAction } from "@/server/home/email-preference-actions";
 import {
   changePasswordAction,
@@ -111,6 +112,7 @@ export function ReenableGoogleForm() {
         autoComplete="current-password"
         required
       />
+      <CodeAgainField />
       <Result state={state} />
       <SubmitButton pendingLabel="Turning on…" className="w-auto self-start px-5">
         Turn Google back on

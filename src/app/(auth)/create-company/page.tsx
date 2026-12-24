@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { APP_HOME_PATH, SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/auth/routes";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
+import { redirectIfCodeOwed } from "@/server/identity/two-step";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { signOut } from "@/server/identity/actions";
 import { sessionFromGoogle } from "@/server/identity/google";
@@ -43,6 +44,8 @@ async function CreateCompany() {
       </>
     );
   }
+  // Slice 2.6a: a sign-in that owes a two-step code makes nothing yet.
+  await redirectIfCodeOwed("/app");
   const { count } = await supabase
     .from("memberships")
     .select("id", { count: "exact", head: true })

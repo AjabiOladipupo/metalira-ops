@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { adminClient, anonClient, pgClient } from "../rls/helpers/supabase";
+import { signIn, turnOn } from "../rls/helpers/two-step";
 import {
   createOwner,
   NEEDS_SUPABASE,
@@ -22,6 +23,7 @@ import {
   type TestOwner,
 } from "./helpers/auth";
 import { linkedHr } from "./helpers/linked-manager";
+import { totpCode } from "./helpers/totp";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
@@ -303,11 +305,9 @@ test("letters: written, filled in, sent, signed on a phone, and followed", async
   await expect(page.getByTestId("letter-status")).toContainText("Withdrawn", NAV);
 });
 
-test("a manager linked to their own record signs with a password, and never sees it from the manager side", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(150_000);
-  const owner = await createOwner(`letters-own-${testInfo.project.name}`, `Own ${uniqueSuffix()}`);
+/** A company whose HR person is linked to their own record, with a letter waiting for them to sign. */
+async function ownLetterWaiting(project: string) {
+  const owner = await createOwner(`letters-own-${project}`, `Own ${uniqueSuffix()}`);
   const { hr, worker } = await linkedHr(owner);
   const client = anonClient();
   await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
@@ -333,6 +333,14 @@ test("a manager linked to their own record signs with a password, and never sees
     p_worker_ids: [worker],
   });
   expect(sent.error).toBeNull();
+  return { owner, hr };
+}
+
+test("a manager linked to their own record signs with a password, and never sees it from the manager side", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const { hr } = await ownLetterWaiting(testInfo.project.name);
 
   await signInViaUi(page, hr.email, hr.password);
   await expect(page).toHaveURL(/\/app/, NAV);
@@ -375,4 +383,54 @@ test("a manager linked to their own record signs with a password, and never sees
   await page.getByRole("button", { name: "Open Signed letters" }).click();
   expect((await copy).suggestedFilename()).toBe("document.pdf");
   await expect(page).toHaveURL(/my-documents/);
+});
+
+test("with two-step sign-in on, signing asks for the code too and leaves no sign-in behind", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const { hr } = await ownLetterWaiting(`two-step-${testInfo.project.name}`);
+  const phone = await turnOn(
+    await signIn({ id: hr.userId, email: hr.email, password: hr.password }),
+  );
+  await signInViaUi(page, hr.email, hr.password);
+  await expect(page).toHaveURL(/\/two-step$/, NAV);
+  await page.getByRole("textbox", { name: "6-digit code" }).fill(totpCode(phone.secret));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/app$/, NAV);
+  await page.goto("/app/my-letters");
+  await page
+    .getByTestId("my-letters")
+    .getByRole("link", { name: /Confirmation letter/ })
+    .click();
+  await page.getByTestId("letter-end").scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Sign it" }).click();
+  const sign = page.getByRole("form", { name: "Sign the letter" });
+  const code = sign.getByRole("textbox", { name: "6-digit code" });
+  await expect(code).toBeVisible(NAV);
+  await sign.getByLabel("Your full name").fill("Sade Bello");
+  await sign.getByLabel("I agree to this letter").check();
+  await sign.getByLabel("Your password again").fill(hr.password);
+  await sign.getByRole("button", { name: "Sign the letter" }).click();
+  await expect(sign.getByText("Type the 6-digit code from the app")).toBeVisible(NAV);
+  await code.fill("000000");
+  await sign.getByRole("button", { name: "Sign the letter" }).click();
+  await expect(sign.getByText("That code didn't work.")).toBeVisible(NAV);
+  await check(page, "13-own-letter-code");
+  await code.fill(totpCode(phone.secret));
+  await sign.getByRole("button", { name: "Sign the letter" }).click();
+  await expect(page.getByTestId("my-letter-answer")).toContainText("Signed electronically", NAV);
+  await page.goto("/app/people");
+  await expect(page).toHaveURL(/\/app\/people/, NAV);
+  // No sign-in with the password and no code is left, from the wrong code or the right one.
+  const db = await pgClient();
+  try {
+    const { rows } = await db.query(
+      "select 1 from auth.sessions where user_id = $1 and aal = 'aal1'",
+      [hr.userId],
+    );
+    expect(rows).toEqual([]);
+  } finally {
+    await db.end();
+  }
 });

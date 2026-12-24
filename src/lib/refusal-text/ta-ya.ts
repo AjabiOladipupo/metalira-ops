@@ -184,6 +184,67 @@ export const TA_YA: RefusalEntries = {
     "",
     "For a night shift, give a clock-out on the next day.",
   ],
+  MLTW0: ["Two-step sign-in is never set through Lira.", "", "Use Settings > Your account."],
+  MLTW1: ["Your sign-in has ended.", "", "Sign in again."],
+  MLTW2: ["A code from your phone app is needed first.", "", "Type the 6-digit code it shows now."],
+  MLTW3: ["No phone app is set up for this login.", "", "Set one up first."],
+  MLTW4: [
+    "Your company requires two-step sign-in, so it stays on.",
+    "An owner can change that on Settings > Team.",
+    "To change phones, add the new one as a spare, then remove the old one.",
+  ],
+  MLTW5: ["Only an owner decides who must use two-step sign-in.", "An owner.", "Ask an owner."],
+  MLTW6: [
+    "You don't have two-step sign-in on yourself.",
+    "",
+    "Turn it on in Settings > Your account, then choose who must use it.",
+  ],
+  MLTW7: [
+    "You can't reset this person's two-step sign-in.",
+    "An owner can for any other manager, and a super admin for anyone but an owner.",
+    "Ask one of them.",
+  ],
+  MLTW8: [
+    "You can't reset your own two-step sign-in.",
+    "Another owner or a super admin.",
+    "Ask them, or use your spare phone app.",
+  ],
+  MLTW9: [
+    "This person's two-step sign-in protects more than your company.",
+    "Metalira support.",
+    "Ask them to write to Metalira support.",
+  ],
+  MLTWA: ["This person doesn't have two-step sign-in on.", "", "There is nothing to reset."],
+  MLTWB: [
+    "This person's two-step sign-in was reset 3 times in the last 24 hours.",
+    "",
+    "Try again tomorrow, and check that it is really them asking.",
+  ],
+  MLTWC: [
+    "This link can't be used. It may have been used already or expired.",
+    "",
+    "Use the newest email, or ask Metalira support again.",
+  ],
+  MLTWD: [
+    "Someone in the company can reset this person's two-step sign-in.",
+    "An owner, or a super admin for anyone but an owner.",
+    "Ask them to use Settings > Team.",
+  ],
+  MLTWE: [
+    "This part of two-step sign-in's history is kept as it was written.",
+    "",
+    "Make a new choice instead.",
+  ],
+  MLTWF: [
+    "Your email address isn't confirmed for this yet.",
+    "",
+    "Type the 8-digit code we email you first.",
+  ],
+  MLTWG: [
+    "Two-step sign-in is on, so its last phone app stays.",
+    "",
+    "Add another phone app first, or turn two-step sign-in off.",
+  ],
   MLWD0: [
     "Details are asked for and applied on screen, not through Lira.",
     "",

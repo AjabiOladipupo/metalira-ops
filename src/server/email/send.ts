@@ -51,6 +51,8 @@ export const sendEmailSchema = z.object({
     .optional(),
   /** Resend drops a repeat send with the same key within 24 hours. */
   idempotencyKey: z.string().min(1).max(256).optional(),
+  /** The Playwright build may read this one in its local inbox (testEmailSink). Nowhere else. */
+  testInbox: z.boolean().optional(),
 });
 
 export type SendEmailInput = z.input<typeof sendEmailSchema>;
@@ -91,6 +93,19 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   const apiKey = process.env.RESEND_API_KEY?.trim();
 
   if (!apiKey) {
+    const sink = email.testInbox ? testEmailSink() : null;
+    if (sink) {
+      const { html, text } = await renderEmail(email.react);
+      const from = { name: "Metalira Ops", address: senderAddress(DEFAULT_EMAIL_FROM) };
+      const sent = await sendToSink(
+        sink,
+        from,
+        { ...email, to: [email.to], companyName: null },
+        html,
+        text,
+      );
+      if (sent.status === "sent") return sent;
+    }
     if (isProductionEmailEnv()) {
       throw new EmailConfigError("RESEND_API_KEY is not set");
     }

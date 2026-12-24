@@ -537,6 +537,101 @@ stronger than a small Supabase server's.
 
 Signals go only to people whose app is open, so the caps above last longer the fewer that is.
 
+## Two-step sign-in (slice 2.6a)
+
+After the password, Google or an emailed link, a manager who switched it on types a 6-digit code from an app on their phone. The check is in
+`private.session_trusted()`, which every access rule reads, so a mistake there could stop everybody. The ways out, smallest first.
+
+**The first days in live.** Nobody has it on after the release, and nobody tried it on a real phone before. So, in this order:
+
+1. One spare login (an ops manager in the pilot company, never the owner's own): turn it on in Settings > Your account on a real phone, sign out, sign in
+   with a code. This is also the first check that our emails with the 8-digit code arrive.
+2. Then the owner's own login, with a spare phone app added within the hour.
+3. Only then require it for others on Settings > Team.
+
+If step 1 goes wrong, clear that one login (1 below). Nobody else is affected.
+
+**1. One person can't get in, and nobody can help them.** First the ordinary ways: their spare; an owner on Settings > Team; Metalira support's
+reset in the admin portal (the only owner, or somebody who manages two companies; 3 days). When those 3 days start, the person and the company's
+owners are emailed. Super admins aren't, though one could have done the reset: tell them yourself if it matters. When none works, in the live project's SQL editor:
+
+```sql
+select private.two_step_clear_login('their@address');
+```
+
+It takes two-step sign-in off that login, signs it out everywhere, removes its phone apps (not a Metalira admin's) and writes the reset down. They
+then sign in with their password. It also takes off a phone app somebody else added, when two-step was never switched on. No API role can call it. Before you run it, check that it is really them: call a number you already
+have, and ask an owner of the company if there is one. It is also the way out when **somebody else switched it on**: a password alone can't do
+that (the email code stops it), but someone who also reads their email could. Then:
+
+1. run the line above;
+2. in Authentication > Users, send them a password reset, so the known password stops working;
+3. have them turn it on again themselves, with their own phone.
+
+**2. The only owner of the pilot company, who is also a Metalira admin.** Support is refused for a Metalira admin's login (MLPX6), and an owner is
+refused their own (MLTW8). The same phone app opens both doors, so losing it closes both.
+
+- *Before it happens:* add a spare phone app in Settings > Your account the day two-step is turned on. It answers in the admin portal too.
+- *If it happens:* run `private.two_step_clear_login` with the owner's address. Sign in to the manager app with the password. The admin portal
+  still asks for the lost phone app's code: a second owner admin removes them (Admins), then adds them again; removing them takes the old phone
+  app off. With no second admin, in the SQL editor:
+
+```sql
+-- The phone apps of that one login, once two_step_clear_login has run.
+delete from auth.mfa_factors where user_id = (select id from auth.users where lower(email) = 'their@address');
+```
+
+  The portal then asks them to set up a new one at the next sign-in.
+
+**3. Our emails don't arrive, and somebody is past their date.** They can't switch it on without the 8-digit code we email, so they can't get in at all.
+First look whether emails go out: Resend's dashboard, and the junk folder. While they don't, in this order:
+
+- **Relax the rule for a day.** An owner who can still get in chooses **Nobody has to** on Settings > Team (it asks for their phone's code). Everybody is back in at once with their
+  password. When emails work again, the owner chooses the rule again, and everybody gets a fresh 14 days.
+- No owner can get in either: lift that company's rule in the SQL editor. It is kept in the history like any other choice.
+
+```sql
+insert into public.two_step_rules (organisation_id, who, created_by)
+select r.organisation_id, 'nobody', r.created_by from public.two_step_rules r
+where r.organisation_id = 'the company''s id' order by r.seq desc limit 1;
+```
+
+- Many companies at once: take the check out (below), and put it back when emails work.
+
+Somebody who already has two-step on is not stopped by this: signing in needs their phone, not an email.
+
+**4. Nobody can get in: take the check out.** Paste all of `supabase/take-out/two-step-sign-in.sql` into the SQL editor and run it. `session_trusted()`
+is again word for word what it was before 2.6a, so a revoked session, a banned company and the Google rules still hold, and the app stops
+asking for codes at once, somebody half way through the code page included. Nothing is deleted. The admin portal keeps its own code.
+If the file stops with "The check did not come out", nothing was changed.
+
+**Putting it back.** Fix what was wrong with a new migration first. Then paste all of `supabase/take-out/two-step-sign-in-back.sql`. People who have it on are
+asked for a code at their next page. In companies that require it, everybody gets a fresh 14 days: without that, whoever's 14 days ran out while
+the check was out would be stopped that minute. Run it at a quiet time and tell the owners a day before. `tests/rls/two-step-take-out.test.ts` runs both files.
+
+**A phone app on a login that never switched two-step on.** Phone-app codes have been on in the live project since the admin portal (AP.1), so anybody who
+knows a manager's password can add a phone app to that login through Supabase, before and after 2.6a. It opens nothing for them, but Supabase then
+refuses the person a new password (a reset link ends in "couldn't set the password"). With 2.6a the person removes it themselves ("This isn't
+my phone", after a code to their email), or an owner does on Settings > Team. Before 2.6a is live, or if neither works, in the SQL editor:
+
+```sql
+-- Look first: a Metalira admin's phone app must stay.
+select f.id, f.friendly_name, f.created_at, exists (
+  select 1 from private.platform_admins a where a.user_id = u.id and a.removed_at is null) as metalira_admin
+from auth.users u join auth.mfa_factors f on f.user_id = u.id where lower(u.email) = 'their@address';
+-- Then, when metalira_admin is false:
+delete from auth.mfa_factors where user_id = (select id from auth.users where lower(email) = 'their@address');
+```
+
+Then have them choose a new password from an emailed link: somebody knows the old one.
+
+**Deleting a login.** Supabase's ordinary delete works for a login with two-step on. Its "soft delete" (keep the row, blank it) answers with an error; the app
+never uses it.
+
+**Accepted risks.** Codes tried straight against Supabase, past our pages, are held only by Supabase's own limits until the Team plan's hook is on
+(as AP.1). A code works more than once inside its 30 seconds or so: that is Supabase's window. Somebody who knows a password can keep
+the code step locked by typing 5 wrong codes every 15 minutes; the email tells the person to change their password.
+
 ## Follow-up: row-level security on older private tables
 
 Found 23 Dec 2026 (docs/ROLES.md "Roles that hide Leave" put Phase 14's four right). These tables in the `private` schema hold a company's

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
@@ -13,6 +14,9 @@ import { OrgSwitcherSkeleton, TopBarFiltersSkeleton } from "@/components/shell/t
 import { TopBarFilters } from "@/components/shell/top-bar-filters";
 import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
+import { Button } from "@/components/ui/button";
+import { TWO_STEP_SETTINGS } from "@/lib/auth/two-step";
+import { formatDate, lagosToday } from "@/lib/dates";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -36,6 +40,8 @@ import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/com
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { getStaffParts } from "@/server/identity/staff-parts";
+import { GoToCode } from "@/app/_two-step/go-to-code";
+import { codeOwed, getTwoStep } from "@/server/identity/two-step";
 import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
@@ -338,6 +344,40 @@ async function AnnouncementsInner() {
   return announcements.length > 0 ? <AnnouncementBanner announcements={announcements} /> : null;
 }
 
+/** Slice 2.6a: for somebody their company asks to set up two-step sign-in: the date, until it is on. */
+async function TwoStepDueInner() {
+  const session = await getPageSession();
+  if (!session?.active) return null;
+  const state = await getTwoStep();
+  if (state.on || !state.dueAt || state.overdue) return null;
+  return (
+    <div
+      role="status"
+      data-testid="two-step-due"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-foreground bg-surface px-4 py-3"
+    >
+      <p className="m-0 min-w-0 flex-1 basis-64 text-sm">
+        <span className="font-semibold">
+          {`Set up two-step sign-in by ${formatDate(lagosToday(new Date(state.dueAt)))}.`}
+        </span>{" "}
+        Your company asks for it. It takes about 2 minutes, and after that date the app opens only
+        once it is done.
+      </p>
+      <Button asChild className="h-11 rounded-lg px-5">
+        <Link href={TWO_STEP_SETTINGS}>Set it up</Link>
+      </Button>
+    </div>
+  );
+}
+
+export function TwoStepDueSlot() {
+  return (
+    <Suspense fallback={null}>
+      <TwoStepDueInner />
+    </Suspense>
+  );
+}
+
 /** Slice AP.4: Metalira's announcements for the signed-in manager's companies, dismissible. */
 export function AnnouncementsSlot() {
   return (
@@ -348,6 +388,11 @@ export function AnnouncementsSlot() {
 }
 
 async function AccessGateInner() {
+  // Slice 2.6a: a session that owes a two-step code goes to it and comes back to this very page.
+  const session = await getPageSession();
+  if (session && !session.active && (await codeOwed())) {
+    return <GoToCode />;
+  }
   await requireAppAccess("/app");
   return null;
 }

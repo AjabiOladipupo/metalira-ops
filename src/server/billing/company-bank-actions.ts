@@ -34,6 +34,7 @@ import {
 } from "./solo-bank-change";
 import { errorSummary } from "@/lib/observability/scrub";
 import { passwordMissingForSession } from "@/server/identity/google";
+import { signInAgain } from "@/server/identity/two-step";
 
 /**
  * Server Actions for the company bank account (slice 2.3). Each runs through `mutate()`, which
@@ -233,8 +234,6 @@ export async function revealCompanyBankAccount(input: unknown): Promise<CompanyB
   }
 }
 
-const WRONG_PASSWORD = "That password isn't right.";
-
 /**
  * FP.3: the owner, as the company's only approver, confirms their own request alone. They sign
  * in again with their password first (a fresh session, which the database requires: started in
@@ -246,7 +245,7 @@ export async function confirmSoloCompanyBankAction(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
-  const { password = "", ...fields } = formFields(formData);
+  const { password = "", code, ...fields } = formFields(formData);
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active || !isOwner(session.active.access)) {
@@ -276,25 +275,19 @@ export async function confirmSoloCompanyBankAction(
   }
   let confirmed;
   try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: session.user.email,
-      password,
-    });
-    if (error || data.user?.id !== session.user.id) {
-      if (data.user && data.user.id !== session.user.id) {
-        await supabase.auth.signOut({ scope: "local" });
-      }
+    // Slice 2.6a: and the two-step code, for an owner who has it on.
+    const again = await signInAgain(session.user, password, code);
+    if (!again.ok) {
       return {
         ok: false,
         status: 400,
-        formError: WRONG_PASSWORD,
-        fieldErrors: { password: WRONG_PASSWORD },
+        formError: again.message,
+        fieldErrors: { [again.field]: again.message },
       };
     }
     confirmed = await runMutation(
       {
-        supabase,
+        supabase: again.supabase,
         userId: session.user.id,
         organisationId: session.active.organisationId,
         role: session.active.role,

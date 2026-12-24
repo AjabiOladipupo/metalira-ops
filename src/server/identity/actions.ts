@@ -16,6 +16,7 @@ import {
   isWorkerAppMetadata,
   safeNextPath,
 } from "@/lib/auth/routes";
+import { twoStepHref } from "@/lib/auth/two-step";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -41,6 +42,7 @@ import {
 import { loginBlocked } from "./login-blocked";
 import { getSession } from "./session";
 import { ensureOrganisationForNewUser } from "./sign-up";
+import { twoStepAfterSignIn } from "./two-step";
 import { sendOwnerWelcome } from "./welcome";
 import { errorSummary } from "@/lib/observability/scrub";
 
@@ -156,6 +158,12 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
       await sendSetPasswordLink(parsed.data.email, safeNextPath(parsed.data.next));
     }
     redirect(`${CHECK_EMAIL_PATH}?sent=password`);
+  }
+
+  // Slice 2.6a: the two-step code, when this login owes one. Nothing opens before it, here or in the
+  // database, and the code page goes on from where this stops.
+  if ((await twoStepAfterSignIn(supabase)) !== "none") {
+    redirect(twoStepHref(safeNextPath(parsed.data.next)));
   }
 
   // Covers an owner who confirmed their email in another browser, where the link could not

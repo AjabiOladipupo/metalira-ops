@@ -6,13 +6,14 @@ import { BackLink } from "@/components/back-link";
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { INVITE_OTHER_EMAIL } from "@/lib/auth/google";
-import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { SIGN_IN_PATH, TEAM_JOIN_PATH } from "@/lib/auth/routes";
 import { ROLE_LABELS } from "@/lib/roles";
 import { teamInvitePath } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { invitePasswordStepFor } from "@/server/identity/invite-password";
 import { getPageSession } from "@/server/identity/session";
+import { redirectIfCodeOwed } from "@/server/identity/two-step";
 import { signOutForInviteAction } from "@/server/identity/team-actions";
 import { lookupTeamInvite } from "@/server/identity/team-invite-lookup";
 
@@ -118,6 +119,8 @@ async function Join({ token, error }: { token: string; error: string | null }) {
     );
   }
 
+  // Slice 2.6a: a sign-in that owes a two-step code can't accept anything yet.
+  await redirectIfCodeOwed(`${TEAM_JOIN_PATH}/${token}`);
   const signedInAs = session.user.email.toLowerCase();
   if (signedInAs !== invite.email) {
     return (

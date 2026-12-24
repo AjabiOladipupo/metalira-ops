@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { CodeAgainField } from "@/app/_two-step/code-again-field";
 import { Button } from "@/components/ui/button";
 import {
   BUSINESS_TYPES,
@@ -404,7 +405,12 @@ export function VerificationSoloConfirm({
         error={errors?.password}
         className="max-w-md"
       />
-      <FormAlert message={state && !state.ok && !errors?.password ? state.formError : undefined} />
+      <CodeAgainField error={errors?.code} className="max-w-md" />
+      <FormAlert
+        message={
+          state && !state.ok && !errors?.password && !errors?.code ? state.formError : undefined
+        }
+      />
       <SubmitButton pendingLabel="Confirming…" className="self-start sm:w-auto">
         Confirm on my own
       </SubmitButton>

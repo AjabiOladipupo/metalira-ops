@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
-import { SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
+import { SET_PASSWORD_PATH, SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
+import { twoStepHref } from "@/lib/auth/two-step";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { ACCOUNT_PATH } from "@/lib/auth/google";
 import { sessionFromEmailLink } from "@/server/identity/claims";
 import { sessionFromGoogle } from "@/server/identity/google";
 import { legalDocumentApproved } from "@/server/legal/approved";
+import { supabaseWantsCode } from "@/server/identity/two-step";
 import { sendSetPasswordLinkAction } from "@/server/identity/password-actions";
 
 import { SetPasswordForm } from "./set-password-form";
@@ -82,6 +85,10 @@ async function SetPassword({ next }: { next: string }) {
         </form>
       </>
     );
+  }
+  // Slice 2.6a: Supabase takes a new password only after the code, for a login with a phone app.
+  if (await supabaseWantsCode(supabase)) {
+    redirect(twoStepHref(`${SET_PASSWORD_PATH}?next=${encodeURIComponent(next)}`));
   }
   // A new company's owner (a pending company name from sign-up and no membership yet) confirms
   // their name and company name here; nothing parked on the account before is used unseen.

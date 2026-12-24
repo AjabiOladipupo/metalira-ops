@@ -21,6 +21,7 @@ import {
   resendWorkerInviteAction,
   sendPasswordLinkAction,
   signOutEverywhereAction,
+  startTwoStepResetAction,
   unlockPinAction,
   unlockSignInAction,
   type SupportFindState,
@@ -180,6 +181,15 @@ function ManagerCard({
           pending="Signing out…"
           confirm="End every session of this login, on every device? Sign in with Google stays off for it until they turn it back on in Settings > Your account with their password. The person is emailed about it."
           testId="support-fix-sign-out"
+        />
+        <Fix
+          action={startTwoStepResetAction}
+          organisationId={organisationId}
+          fields={{ userId: m.user_id }}
+          submit="Lost phone: reset two-step sign-in"
+          pending="Starting…"
+          confirm="Only when nobody in the company can do it (the only owner, or someone who manages more than one company). We email the person a link; nothing changes unless they confirm it, and then only after 3 days."
+          testId="support-fix-two-step"
         />
       </div>
     </Section>

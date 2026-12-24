@@ -161,6 +161,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   required_of: ["Who must have it", "choice"],
   withdrawn_kind: ["What was wrong", "choice"],
   visibility: ["Who sees it", "seen_by"],
+  who: ["Who must use it", "choice"],
   archived: ["Archived", "yes"],
   filter: ["Filters the People list", "yes"],
   choices: ["Choices", "number"],
@@ -796,6 +797,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   owner_changes: part("a change of owner", "kind new_role status"),
   manager_clock_links: part("a manager's link to their own {employee|adj} record", "status"),
   profiles: part("a sign-in"),
+  two_step_rules: part("who must use two-step sign-in", "who"),
 
   // Company settings and plan
   organisations: part(
@@ -1377,6 +1379,18 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   // Sign-in, company, plan
   "google.blocked": did("stopped Google sign-in for a manager"),
   "google.reenabled": did("turned Google sign-in back on"),
+  "two_step.on": did("turned on their two-step sign-in"),
+  "two_step.off": did("turned off their two-step sign-in"),
+  "two_step.reset": did("reset a manager's two-step sign-in", "membership_id"),
+  "two_step.device_added": did("added a phone app to a manager's two-step sign-in", "membership_id"),
+  "two_step.device_removed": did(
+    "removed a phone app from a manager's two-step sign-in",
+    "membership_id",
+  ),
+  "metalira_support.phone_app_removed": did(
+    "removed the phone app a manager had for Metalira's own portal",
+  ),
+  "two_step.locked": did("locked a manager's code step after 5 wrong codes", "membership_id"),
   "identity.password_sign_in_locked": did(
     "locked a manager's sign-in after wrong passwords",
     "failures locked_until",
@@ -1429,6 +1443,8 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "metalira_support.password_link_sent": did("sent someone a link to set a new password"),
   "metalira_support.password_link_not_sent": did("tried to send a password link, and it failed"),
   "metalira_support.sign_in_unlocked": did("unlocked a manager's sign-in"),
+  "metalira_support.two_step_reset_started": did("started a reset of a manager's two-step sign-in"),
+  "metalira_support.two_step_reset_done": did("reset a manager's two-step sign-in"),
   "metalira_support.worker_sign_in_unlocked": did("unlocked a worker app sign-in"),
   "metalira_support.signed_out_everywhere": did("signed someone out everywhere"),
   "metalira_support.company_suspended": did("made the company read-only"),
