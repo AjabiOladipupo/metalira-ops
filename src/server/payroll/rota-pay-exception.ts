@@ -8,6 +8,7 @@ import type { RotaPayException } from "@/lib/payroll/office-pay";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
+import { readAllById } from "@/server/supabase/read-all";
 
 import { loadPayPeriod } from "./inputs";
 import { NOT_THERE_YET, OFFICE_PAY_WRITERS } from "./office-pay";
@@ -134,13 +135,16 @@ export async function loadRotaPayExceptions(
   organisationId: string,
   periodStart: string,
 ): Promise<RotaPayException[]> {
-  const { data, error } = await supabase
-    .from("rota_pay_exceptions")
-    .select("worker_id, usual_days, reason, created_by, created_at, workers(first_name, last_name)")
-    .eq("organisation_id", organisationId)
-    .eq("period_start", periodStart)
-    .order("version", { ascending: false })
-    .limit(1000);
+  const { data, error } = await readAllById(() =>
+    supabase
+      .from("rota_pay_exceptions")
+      .select(
+        "id, worker_id, version, usual_days, reason, created_by, created_at, workers(first_name, last_name)",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("period_start", periodStart),
+  );
+  data.sort((a, b) => b.version - a.version);
   if (error) {
     if (NOT_THERE_YET.has(error.code)) return [];
     throw new Error(`Could not read who is on their usual days (${error.code})`);

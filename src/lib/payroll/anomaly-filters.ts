@@ -70,6 +70,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   no_opening_balance: "No opening balance",
   leaver_carry_unrecoverable: "Can't recover from a leaver",
   overpayment_window_passed: "Overpayment over 3 months old",
+  paid_after_leaving: "Paid past their last day",
 };
 
 /** The type's label; an unknown code reads as its words. */

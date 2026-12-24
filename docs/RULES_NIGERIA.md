@@ -606,6 +606,12 @@ staff check them; Metalira doesn't. Nothing below is a rule of law; no document 
   the account's (the app refuses anything else). Whether a client may treat payment into such an account as
   payment to the business is a contract matter for the company.
 
+## PAYE withheld from somebody who left (slice PS.2, open question, 24 Dec 2026; confirm with an adviser)
+
+PAYE is worked out over the year to date. Somebody who leaves part way may have had more withheld than the year's tax comes to, since they earn nothing with this employer afterwards. Payroll never
+refunds it (point 7 of the calculation rules above). Until PS.2 a warning, "More PAYE withheld than due", showed on their later payslips of ₦0; those payslips are gone, so nothing shows now.
+**Ask the tax adviser:** must the employer tell the person or the state tax office, and at what point (their last payslip, or the annual return)? The app does nothing about it until there is an answer.
+
 ## Rounding
 - Compute in kobo integers. Round once, at the final value of each line, half-up. Use `allocateKobo` when splitting so parts sum to the whole.
 

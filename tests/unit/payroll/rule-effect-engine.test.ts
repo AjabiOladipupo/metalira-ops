@@ -264,6 +264,7 @@ function client(c: Company) {
   const rpcs: Record<string, () => unknown> = {
     report_download_allowed: () => !c.limited,
     payroll_brought_back: () => [],
+    payroll_paid_after_leaving: () => [],
     payroll_run_inputs: () => {
       if (c.inputsFail) throw new Error("boom");
       return {
