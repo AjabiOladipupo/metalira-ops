@@ -428,7 +428,7 @@ and the PDFs. It is logged. A copy of an employee's own data says when an offer 
 
 **Metalira support** can pause job offers for a company (feature `job_offers`) and sees how many it sent in 7 and 30 days, never to whom or what they say.
 
-**Emails** have daily counts of their own: 20 links a company (8 on trial), 20 notices that somebody answered, and 40 of each kind overall; one that fails gives its place back (`OFFER_EMAIL_PLATFORM_CAP`, server only, raises the second on a paid email plan). To the person: the company, who sent it and what the page asks; never the job, the pay or their name. To the sender: that somebody
+**Emails** have daily counts of their own: 20 links a company (8 on trial), 20 notices that somebody answered, and 40 overall for both kinds together, 25 links and 15 notices; one that fails gives its place back (`OFFER_EMAIL_PLATFORM_CAP`, server only, raises the 40 on a paid email plan). To the person: the company, who sent it and what the page asks; never the job, the pay or their name. To the sender: that somebody
 answered. The person gets no reminder. HR's morning email says once that an offer had no answer in 14 days.
 
 **Defaults I chose** (Claude, under the owner's delegation): 20 offers a day a company, as planned, and 5 on trial; the pay is typed for the letter only and sets nobody's pay; a wording with a staff ID can't be an offer; an accepted offer is closed as "not joining" with a note, never withdrawn.

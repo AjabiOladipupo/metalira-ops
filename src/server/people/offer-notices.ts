@@ -26,9 +26,18 @@ import { newOfferSecret, offerUrl } from "./offer-links";
  */
 const PLATFORM_CAP = 40;
 
-function platformCap(): number {
-  const n = Number(process.env.OFFER_EMAIL_PLATFORM_CAP);
-  return Number.isInteger(n) && n > 0 ? Math.min(n, 5000) : PLATFORM_CAP;
+/**
+ * Offers' share of the day's emails for the whole platform, links and answer notices together: 25 and 15 of 40, so
+ * offers never use most of a small email plan (100 a day). OFFER_EMAIL_PLATFORM_CAP raises the total on a paid plan.
+ */
+export function offerPlatformCap(
+  kind: "link" | "answer",
+  raw = process.env.OFFER_EMAIL_PLATFORM_CAP,
+): number {
+  const n = Number(raw);
+  const total = Number.isInteger(n) && n > 1 ? Math.min(n, 5000) : PLATFORM_CAP;
+  const links = Math.round((total * 5) / 8);
+  return kind === "link" ? links : total - links;
 }
 
 async function claimAnswer(organisationId: string, offerId: string): Promise<boolean> {
@@ -38,7 +47,7 @@ async function claimAnswer(organisationId: string, offerId: string): Promise<boo
       p_organisation_id: organisationId,
       p_kind: "answer",
       p_ref: offerId,
-      p_platform_cap: platformCap(),
+      p_platform_cap: offerPlatformCap("answer"),
     },
   );
   if (error) throw new Error(`Could not check the day's emails (${error.code})`);
@@ -74,7 +83,7 @@ export async function emailOfferLink(
     const { data, error } = await admin.rpc("arm_offer_link", {
       p_link_id: linkId,
       p_token_hash: hash,
-      p_platform_cap: platformCap(),
+      p_platform_cap: offerPlatformCap("link"),
     });
     if (error) throw new Error(`The link was not made (${error.code})`);
     if (!data) {
