@@ -190,6 +190,33 @@ export async function loadOwnFieldHistory(
   }));
 }
 
+/**
+ * Whether a copy of a person's data would hold something kept as HR only, as the reader may see it: an
+ * HR person asking about their own record is told nothing.
+ */
+export async function hasHrOnlyAnswers(
+  supabase: Client,
+  organisationId: string,
+  workerId: string,
+): Promise<boolean> {
+  const hidden = (await loadOwnFields(supabase, organisationId, { archived: true })).filter(
+    (f) => f.visibility === "hr",
+  );
+  if (hidden.length === 0) return false;
+  const { data, error } = await supabase
+    .from("person_field_values")
+    .select("id")
+    .eq("organisation_id", organisationId)
+    .eq("worker_id", workerId)
+    .in(
+      "field_id",
+      hidden.map((f) => f.id),
+    )
+    .limit(1);
+  if (error) throw new Error(`Could not read the fields' answers (${error.code})`);
+  return (data ?? []).length > 0;
+}
+
 /** The worker app: one's own open fields. */
 export async function loadMyOwnFields(
   supabase: Client,
@@ -253,7 +280,7 @@ const FORM_FIELD: Readonly<Record<string, string>> = {
 };
 
 /** The database says exactly what is wrong for these; its words hold no personal number. */
-const OWN_WORDS = new Set(["MLOF2", "MLOF3", "MLOF4", "MLOF5", "MLOF7", "MLOF8", "MLOF9"]);
+const OWN_WORDS = new Set(["MLOF2", "MLOF3", "MLOF4", "MLOF5", "MLOF7", "MLOF8", "MLOF9", "MLOFA"]);
 
 function refused(error: PostgrestError): never {
   if (OWN_WORDS.has(error.code)) {
@@ -362,6 +389,8 @@ export interface OwnFieldRow {
   /** Null only when checking a new employee in a file. */
   worker_id: string | null;
   values: Record<string, string | null>;
+  /** What each answer said when it was read (null or "": nothing). Left out for a new employee. */
+  was?: Record<string, string | null>;
 }
 
 const savedSchema = z.object({
@@ -408,6 +437,8 @@ export function checkOwnFieldRows(
 export const fillOwnFieldsSchema = z.object({
   workerId: z.uuid(),
   values: z.record(z.uuid(), z.string().max(400, "Keep it to 200 characters.")),
+  /** What each said when the page was opened. */
+  was: z.record(z.uuid(), z.string().max(400)),
 });
 
 /** One person's fields, from their page. A blank value clears it. */
@@ -417,11 +448,15 @@ export const fillOwnFieldsSpec: MutationSpec<typeof fillOwnFieldsSchema, { chang
   schema: fillOwnFieldsSchema,
   roles: OWN_FIELD_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
-    if (Object.keys(data.values).length === 0) return { changes: 0 };
+    const ids = Object.keys(data.values);
+    if (ids.length === 0) return { changes: 0 };
+    if (ids.some((id) => data.was[id] === undefined)) {
+      throw new MutationError("invalid", "Open the person's page again, then save.");
+    }
     const saved = await sendRows(
       supabase,
       organisationId,
-      [{ worker_id: data.workerId, values: data.values }],
+      [{ worker_id: data.workerId, values: data.values, was: data.was }],
       false,
     );
     return { changes: saved.changes };
@@ -557,10 +592,22 @@ export async function planOwnFieldFile(
   for (const p of check.problems) {
     const line = lines[p.row - 1]!;
     problems.push({ row: line.row, message: `${nameOf.get(p.field_id)}: ${p.message}` });
-    delete rows[p.row - 1]!.values[p.field_id];
   }
   problems.sort((a, b) => a.row - b.row);
-  const send = rows.filter((r) => Object.keys(r.values).length > 0);
+  // Only what changes is sent, each with what it said in the preview: the database refuses the lot when
+  // one has moved since (MLOFA), after the digest and before anything is written.
+  const changing = new Map<number, OwnFieldRow>();
+  for (const c of check.cells) {
+    const at = changing.get(c.row) ?? {
+      worker_id: rows[c.row - 1]!.worker_id,
+      values: {},
+      was: {},
+    };
+    at.values[c.field_id] = c.becomes;
+    at.was![c.field_id] = c.was;
+    changing.set(c.row, at);
+  }
+  const send = [...changing.values()];
   return {
     rows: send,
     preview: {

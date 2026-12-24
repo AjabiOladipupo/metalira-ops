@@ -82,7 +82,8 @@ export async function moveOwnFieldAction(
 
 /**
  * A person's fields. Each input `f_<field>` comes with `was_<field>`, what it said when the page was
- * opened: only what this person changed is sent, so a page left open never undoes somebody else's.
+ * opened: only what this person changed is sent, and the database refuses it when somebody else changed
+ * the same answer meanwhile, so a page left open never undoes theirs.
  */
 export async function fillOwnFieldsAction(
   _prev: CompanyFormState,
@@ -90,14 +91,18 @@ export async function fillOwnFieldsAction(
 ): Promise<CompanyFormState> {
   const workerId = String(formData.get("workerId") ?? "");
   const values: Record<string, string> = {};
+  const was: Record<string, string> = {};
   for (const [name, value] of formData) {
     if (!name.startsWith("f_") || typeof value !== "string") continue;
     const id = name.slice(2);
-    if (value.trim() !== String(formData.get(`was_${id}`) ?? "")) values[id] = value;
+    const before = String(formData.get(`was_${id}`) ?? "");
+    if (value.trim() === before) continue;
+    values[id] = value;
+    was[id] = before;
   }
   return save(
     fillOwnFieldsSpec,
-    { workerId, values },
+    { workerId, values, was },
     ({ changes }) =>
       changes === 0
         ? "Nothing changed"

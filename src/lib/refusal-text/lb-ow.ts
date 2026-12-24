@@ -600,11 +600,31 @@ export const LB_OW: RefusalEntries = {
     "An owner, a super admin, an admin or HR.",
     "Fill them in on the person's page, or from a file on People.",
   ],
-  MLOF1: ["What was written in your own fields is kept.", "", "Add a change instead, or archive the field."],
-  MLOF2: ["That name can't be used for a field.", "", "Choose another name, with no personal number in it."],
-  MLOF3: ["The field can't be saved like that.", "", "Check its kind, its choices and how many fields you have."],
-  MLOF4: ["Somebody already has an answer, so the field's kind is fixed.", "", "Add a new field, and archive this one."],
-  MLOF5: ["One of the answers can't be kept.", "", "Check it fits the field, and leave out personal numbers."],
+  MLOF1: [
+    "What was written in your own fields is kept.",
+    "",
+    "Add a change instead, or archive the field.",
+  ],
+  MLOF2: [
+    "That name can't be used for a field.",
+    "",
+    "Choose another name, with no personal number in it.",
+  ],
+  MLOF3: [
+    "The field can't be saved like that.",
+    "",
+    "Check its kind, its choices and how many fields you have.",
+  ],
+  MLOF4: [
+    "Somebody already has an answer, so the field's kind is fixed.",
+    "",
+    "Add a new field, and archive this one.",
+  ],
+  MLOF5: [
+    "One of the answers can't be kept.",
+    "",
+    "Check it fits the field, and leave out personal numbers.",
+  ],
   MLOF6: [
     "This is your own record.",
     "Another owner, super admin, admin or HR.",
@@ -616,7 +636,16 @@ export const LB_OW: RefusalEntries = {
     "",
     "Add a new field that managers can see, and archive this one.",
   ],
-  MLOF9: ["Somebody has a choice you took off.", "", "Change their answer first, or keep the choice."],
+  MLOFA: [
+    "Somebody else changed this while you had it open.",
+    "",
+    "Open it again to see the new answer, then save.",
+  ],
+  MLOF9: [
+    "Somebody has a choice you took off.",
+    "",
+    "Change their answer first, or keep the choice.",
+  ],
   MLOH1: ["Overhead rules are kept as written.", "", "Add a new version instead."],
   MLOH2: [
     "Choose an active overhead cost category of your company.",

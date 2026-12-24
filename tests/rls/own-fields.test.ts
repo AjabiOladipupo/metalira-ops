@@ -24,6 +24,7 @@ import { exportPeopleSpec } from "@/server/people/bulk";
 import {
   checkOwnFieldFileSpec,
   fillOwnFieldsSpec,
+  hasHrOnlyAnswers,
   loadOwnFieldAnswers,
   loadOwnFields,
   saveOwnFieldFileSpec,
@@ -124,7 +125,11 @@ async function field(name: string, args: FieldArgs = {}, orgId = owner.orgId, by
 
 const fill = (
   by: Client,
-  rows: { worker_id: string | null; values: Record<string, string | null> }[],
+  rows: {
+    worker_id: string | null;
+    values: Record<string, string | null>;
+    was?: Record<string, string | null>;
+  }[],
   dryRun = false,
   orgId = owner.orgId,
 ) =>
@@ -334,6 +339,9 @@ const NUMBERS = {
   "RSA PIN": "PEN100200300400",
   "full-width digits": "１２３４５６７８９０１",
   "Bengali digits": "১২৩৪৫৬৭৮৯০১",
+  "Adlam digits":
+    "\u{1E951}\u{1E952}\u{1E953}\u{1E954}\u{1E955}\u{1E956}\u{1E957}\u{1E958}\u{1E959}\u{1E950}\u{1E951}",
+  "N'Ko digits": "\u07C1\u07C2\u07C3\u07C4\u07C5\u07C6\u07C7\u07C8\u07C9\u07C0\u07C1",
   "digits split by marks": "12-34/56.78_90",
 };
 
@@ -397,6 +405,13 @@ describe("personal numbers", () => {
       "National ID",
       "National identity number",
       "Email password",
+      "staffBVN",
+      "myNIN",
+      "Account",
+      "Acct",
+      "Salary account",
+      "Bank of hours BVN",
+      "NIN pin badge",
     ]) {
       expect((await saveField(owner.client, name)).error?.code, name).toBe("MLOF2");
     }
@@ -407,10 +422,39 @@ describe("personal numbers", () => {
       .is("archived_at", null);
     expect(data!.map((f) => f.name).sort()).toEqual(["Uniform size", "Welfare note"]);
     // Ordinary names that only look close.
-    for (const name of ["Training", "Banksman card", "Suspension notes", "Union branch"]) {
+    for (const name of [
+      "Training",
+      "Banksman card",
+      "Suspension notes",
+      "Union branch",
+      "Pin badge",
+      "Food bank",
+      "Power bank",
+      "Bank of hours",
+      "Account manager",
+    ]) {
       const id = await field(name);
       await field(name, { id, archived: true });
     }
+  });
+
+  it("are not mistaken for a date with a time", async () => {
+    const text = await field("Induction");
+    const date = await field("Induction day", { kind: "date" });
+    const saved = await fill(owner.client, [
+      { worker_id: bisi, values: { [text]: "2026-12-23 10:30", [date]: "2026-12-23 00:00:00" } },
+    ]);
+    expect(saved.error).toBeNull();
+    expect(await answers(owner.client, bisi)).toMatchObject({
+      [text]: "2026-12-23 10:30",
+      [date]: "2026-12-23",
+    });
+    const beside = await fill(owner.client, [
+      { worker_id: bisi, values: { [text]: "2026-12-23 10:30, 12345678901" } },
+    ]);
+    expect(beside.error?.code).toBe("MLOF5");
+    await field("Induction", { id: text, archived: true });
+    await field("Induction day", { id: date, kind: "date", archived: true });
   });
 
   it("are refused for the database owner too, and the secret key writes nothing", async () => {
@@ -531,10 +575,88 @@ describe("who reads what", () => {
     }
     expect(data!.map((r) => r.after)).toContainEqual({
       people: 2,
-      changes: 4,
+      changes: 2,
       fields: ["Uniform size"],
-      hr_only_fields: 1,
     });
+  });
+
+  it("tells an admin that an HR-only answer was written, and never about whom", async () => {
+    const id = await addWorker("Private");
+    const log = async () =>
+      (
+        await staff.admin.client
+          .from("audit_log")
+          .select("action, entity, entity_id, before, after, reason")
+          .eq("organisation_id", owner.orgId)
+          .like("action", "person_fields.%")
+          .order("at")
+          .order("id")
+      ).data!;
+    const before = (await log()).length;
+    const hrOnly = {
+      action: "person_fields.hr_only_filled_in",
+      entity: "person_field_values",
+      entity_id: null,
+      before: null,
+      after: null,
+      reason: null,
+    };
+    // Only HR-only: only its own row, whatever is saved with it.
+    await fill(staff.hr.client, [{ worker_id: id, values: { [note]: "One" } }]);
+    expect((await log()).slice(before)).toEqual([hrOnly]);
+    // Both at once: the open row counts the open answer alone.
+    await fill(staff.hr.client, [{ worker_id: id, values: { [size]: "Small", [note]: "Two" } }]);
+    const both = (await log()).slice(before + 1);
+    expect(both).toHaveLength(2);
+    expect(both).toContainEqual(hrOnly);
+    expect(both).toContainEqual({
+      action: "person_fields.filled_in",
+      entity: "workers",
+      entity_id: id,
+      before: null,
+      after: { people: 1, changes: 1, fields: ["Uniform size"] },
+      reason: null,
+    });
+    // Only open: nothing else is written.
+    await fill(staff.hr.client, [{ worker_id: id, values: { [size]: "Medium" } }]);
+    expect((await log()).length).toBe(before + 4);
+    // Set-up of an HR-only field names neither it nor its choices.
+    const secret = await field("Case type", {
+      kind: "choice",
+      choices: ["Grievance", "Appeal"],
+      visibility: "hr",
+    });
+    const setUp = (await log()).filter((r) => r.entity_id === secret);
+    expect(setUp).toHaveLength(1);
+    expect(setUp[0]!.after).toEqual({ visibility: "hr", archived: false });
+    await field("Case type", {
+      id: secret,
+      kind: "choice",
+      choices: ["Grievance", "Appeal"],
+      visibility: "hr",
+      archived: true,
+    });
+    // The history itself still says who and when, to those who may read the answer.
+    const kept = await staff.hr.client
+      .from("person_field_values")
+      .select("value, created_by")
+      .eq("worker_id", id)
+      .eq("field_id", note)
+      .order("seq");
+    expect(kept.data).toEqual([
+      { value: "One", created_by: staff.hr.id },
+      { value: "Two", created_by: staff.hr.id },
+    ]);
+  });
+
+  it("puts HR-only answers in the person's copy, and tells its maker unless it is about them", async () => {
+    expect(await hasHrOnlyAnswers(staff.hr.client, owner.orgId, musa)).toBe(true);
+    expect(await hasHrOnlyAnswers(staff.hr.client, owner.orgId, await addWorker("Plain"))).toBe(
+      false,
+    );
+    // The owner wrote one about the HR person: they aren't told there is one.
+    expect(await hasHrOnlyAnswers(owner.client, owner.orgId, hrSelf)).toBe(true);
+    expect(await hasHrOnlyAnswers(staff.hr.client, owner.orgId, hrSelf)).toBe(false);
   });
 
   it("exports an HR-only column only to those who may read it", async () => {
@@ -734,6 +856,67 @@ describe("history", () => {
     ).toBe("MLOF7");
   });
 
+  it("gives away nothing about an HR person's own answer when a choice is taken off", async () => {
+    const plan = await field("Leaving plan", {
+      kind: "choice",
+      choices: ["Stay", "Redundant"],
+      visibility: "hr",
+    });
+    await fill(owner.client, [{ worker_id: hrSelf, values: { [plan]: "Redundant" } }]);
+    const drop = (by: Client) =>
+      saveField(by, "Leaving plan", {
+        id: plan,
+        kind: "choice",
+        choices: ["Stay"],
+        visibility: "hr",
+      });
+    // An owner may see it, so they are told. The HR person's try goes the same way as if there were
+    // nothing, and the answer stays as it was written.
+    expect((await drop(owner.client)).error?.code).toBe("MLOF9");
+    expect((await drop(staff.hr.client)).error).toBeNull();
+    expect(await answers(owner.client, hrSelf)).toMatchObject({ [plan]: "Redundant" });
+    // Somebody else's is counted without theirs.
+    await field("Leaving plan", {
+      id: plan,
+      kind: "choice",
+      choices: ["Stay", "Redundant"],
+      visibility: "hr",
+    });
+    await fill(owner.client, [{ worker_id: bisi, values: { [plan]: "Redundant" } }]);
+    const told = await drop(staff.hr.client);
+    expect(told.error).toMatchObject({ code: "MLOF9" });
+    expect(told.error!.message).toMatch(/^1 person has/);
+    await field("Leaving plan", {
+      id: plan,
+      kind: "choice",
+      choices: ["Stay", "Redundant"],
+      visibility: "hr",
+      archived: true,
+    });
+  });
+
+  it("refuses an answer somebody else changed meanwhile, and writes none of the rest", async () => {
+    const id = await addWorker("Stale");
+    const save = (value: string, was: string | null) =>
+      fill(staff.hr.client, [
+        { worker_id: id, values: { [size]: value }, was: { [size]: was } },
+        { worker_id: bisi, values: { [size]: value }, was: { [size]: "Small" } },
+      ]);
+    expect((await save("Large", null)).error).toBeNull();
+    await fill(owner.client, [{ worker_id: bisi, values: { [size]: "Small" } }]);
+    const late = await save("Medium", "");
+    expect(late.error?.code).toBe("MLOFA");
+    expect(await answers(owner.client, id)).toEqual({ [size]: "Large" });
+    expect(await answers(owner.client, bisi)).toMatchObject({ [size]: "Small" });
+    await expect(
+      runMutation(ctxOf(staff.hr, "hr"), fillOwnFieldsSpec, {
+        workerId: id,
+        values: { [size]: "Small" },
+        was: { [size]: "Medium" },
+      }),
+    ).rejects.toThrow(/Somebody else changed this/);
+  });
+
   it("keeps to 30 fields, 5 filters and one of each name", async () => {
     const company = await createTenantUser("own-f-many", "Many Fields Org");
     const made: string[] = [];
@@ -835,10 +1018,18 @@ describe("a file", () => {
     const id = await addWorker("Gbenga");
     const hr = ctxOf(staff.hr, "hr");
     expect(
-      await runMutation(hr, fillOwnFieldsSpec, { workerId: id, values: { [size]: "Large" } }),
+      await runMutation(hr, fillOwnFieldsSpec, {
+        workerId: id,
+        values: { [size]: "Large" },
+        was: { [size]: "" },
+      }),
     ).toEqual({ changes: 1 });
     await expect(
-      runMutation(hr, fillOwnFieldsSpec, { workerId: id, values: { [note]: "0123456789" } }),
+      runMutation(hr, fillOwnFieldsSpec, {
+        workerId: id,
+        values: { [note]: "0123456789" },
+        was: { [note]: "" },
+      }),
     ).rejects.toThrow(/protected place/);
     await expect(
       runMutation(hr, saveOwnFieldSpec, { name: "Email", kind: "text", visibility: "open" }),

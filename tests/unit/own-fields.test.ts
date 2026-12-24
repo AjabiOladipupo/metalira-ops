@@ -297,6 +297,7 @@ describe("information only", () => {
       )
       .sort();
     expect(users).toEqual([
+      "src/app/app/people/_components/data-request-section.tsx", // says a copy holds HR-only answers
       "src/app/app/people/_components/own-fields-form.tsx",
       "src/app/app/people/_components/own-fields-section.tsx",
       "src/app/app/people/import/template/route.ts",
@@ -308,6 +309,8 @@ describe("information only", () => {
       "src/app/app/settings/own-fields/page.tsx",
       "src/app/m/(app)/me/page.tsx",
       "src/server/capabilities/registry.ts",
+      "src/server/data-export/readme.ts",
+      "src/server/data-export/worker-export.ts", // the fields' names in a person's copy
       "src/server/lira/reads/own-fields.ts",
       "src/server/people/bulk.ts",
       "src/server/people/import/index.ts",

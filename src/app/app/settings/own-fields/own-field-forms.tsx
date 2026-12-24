@@ -91,8 +91,8 @@ function Inputs({
             ]}
             hint={
               field?.visibility === "hr"
-                ? "Stays HR only once somebody has an answer."
-                : "HR only: other managers and the person never see it."
+                ? "Stays HR only once somebody has an answer. The person doesn't see it in the app, but it is in a copy of their own data if they ask for one."
+                : "HR only: other managers never see it. The person doesn't see it in the app, but it is in a copy of their own data if they ask for one."
             }
             error={errors?.visibility}
           />

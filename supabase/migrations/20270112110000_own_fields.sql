@@ -10,7 +10,8 @@
 -- 4. No field can hold a NIN, BVN, bank account or pension number, in a value, a choice or its name:
 --    table checks, so every writer is refused, the secret key too.
 -- 5. HR-only: the field and its values are readable by the owner, a super admin and HR alone (nobody
---    but an owner reads their own). The change log never has a value, nor the name of an HR-only field.
+--    but an owner reads their own). The change log never has a value, nor the name of an HR-only field,
+--    nor whom an HR-only answer is about: only that one was written.
 -- 6. Nobody fills in their own, owners included. Never through Lira.
 -- 7. org_chart: who reports to whom, 500 a page: names, job titles and departments, nothing else.
 -- 8. public.commit_import_batch and public.log_audit are patched in place, from whatever definition
@@ -19,13 +20,13 @@
 -- Refusals: MLOF0 through Lira; MLOF1 history kept as written; MLOF2 the field's name; MLOF3 the
 -- field's settings or a limit; MLOF4 its kind is fixed; MLOF5 the value; MLOF6 one's own record;
 -- MLOF7 the field isn't available; MLOF8 an HR-only field with answers can't be opened; MLOF9 a
--- choice somebody has.
+-- choice somebody has; MLOFA the answer changed since it was read.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. What a value and a name may hold
 -- ---------------------------------------------------------------------------------------------
 
--- The digits of every script as 0 to 9. private.has_personal_number knows Latin, full-width and
+-- The digits of every script (Unicode 17, Adlam and N'Ko among them) as 0 to 9. private.has_personal_number knows Latin, full-width and
 -- Arabic digits; a value typed in another script is read the same way here.
 create function private.person_field_digits(p_text text)
 returns text
@@ -37,9 +38,12 @@ as $$
     select coalesce(string_agg(coalesce((
       select (ascii(c.ch) - z)::text
       from unnest(array[
-        1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558, 3664, 3792,
-        3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248, 42528, 43216,
-        43264, 43472, 43504, 43600, 44016, 66720
+        1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558, 3664,
+        3792, 3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248,
+        42528, 43216, 43264, 43472, 43504, 43600, 44016, 66720, 68912, 68928, 69734, 69872,
+        69942, 70096, 70384, 70736, 70864, 71248, 71360, 71376, 71386, 71472, 71904, 72016,
+        72688, 72784, 73040, 73120, 73184, 73552, 90416, 92768, 92864, 93008, 93552, 123200,
+        123632, 124144, 124401, 125264
       ]) as z
       where ascii(c.ch) between z and z + 9
     ), c.ch), '' order by c.n), '')
@@ -48,7 +52,9 @@ as $$
 $$;
 
 -- Ten or more digits in a row once everything but letters and digits is left out (NIN and BVN have
--- 11, a bank account 10, an RSA PIN 12 after PEN).
+-- 11, a bank account 10, an RSA PIN 12 after PEN). A date with a time ("2026-12-23 10:30") is read as
+-- one, not as 12 digits. Digits with letters between them are not caught: it stops a mistake, not
+-- somebody set on it.
 create function private.person_field_has_number(p_text text)
 returns boolean
 language sql
@@ -56,9 +62,18 @@ immutable
 set search_path = ''
 as $$
   -- Plain text needs no more than this; anything else takes the long way round.
-  select case when p_text !~ '[^\x01-\x7f]'
-    then regexp_replace(p_text, '[^a-zA-Z0-9]', '', 'g') ~ '[0-9]{10}'
-    else private.has_personal_number(private.person_field_digits(p_text)) end
+  select case when v.t !~ '[^\x01-\x7f]'
+    then regexp_replace(v.t, '[^a-zA-Z0-9]', '', 'g') ~ '[0-9]{10}'
+    else private.has_personal_number(v.t) end
+  from (
+    select case when d.t ~ ':' then regexp_replace(d.t,
+      '\m((19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])|(0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/(19|20)[0-9]{2})[ T]([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?\M',
+      ' x ', 'g') else d.t end as t
+    from (
+      select case when p_text !~ '[^\x01-\x7f]' then p_text
+        else private.person_field_digits(p_text) end as t
+    ) d
+  ) v
 $$;
 
 -- One line of plain text: spaces collapsed, ends trimmed. Null when it holds control or invisible
@@ -81,7 +96,8 @@ $$;
 
 -- Whether a field's name asks for a number that has its own encrypted place (or a secret). Accents
 -- are dropped, letters of other scripts that look Latin are read as Latin, and N.I.N, N1N and B V N
--- are read as the words they are.
+-- are read as the words they are, and so is one at the end of another word (staffBVN). Everyday names
+-- that only share a word (pin badge, food bank, bank of hours) are let through.
 create function private.person_field_name_blocked(p_name text)
 returns boolean
 language sql
@@ -93,6 +109,8 @@ as $$
     or v.t ~ '(^|[^a-z])b[^a-z]*v[^a-z]*n[^a-z]*s?([^a-z]|$)'
     or v.t ~ '(^|[^a-z])r[^a-z]*s[^a-z]*a([^a-z]|$)'
     or v.t ~ '(^|[^a-z])p[^a-z]*i[^a-z]*n[^a-z]*s?([^a-z]|$)'
+    or v.t ~ '(nin|bvn)s?([^a-z]|$)'
+    or v.t ~ '^[^a-z]*((the|my|their|staff|employee|salary|pay)[^a-z]+)?(account|accounts|acct|accts)[^a-z]*$'
     or v.t ~ '(^|[^a-z])(ninnumber|bvnnumber|ninno|bvnno|rsapin|nuban|nubans|pencom|pfa|bank|banks|pension|pensions|cvv|password|passwords|passcode)([^a-z]|$)'
     or v.t ~ '(^|[^a-z])acc?(oun)?t[^a-z]*(no|nos|num|number|numbers|detail|details)([^a-z]|$)'
     or v.t ~ '(^|[^a-z])national[^a-z]*(id|identity|identification)([^a-z]|$)'
@@ -100,6 +118,10 @@ as $$
     or v.t ~ '(^|[^a-z])(retirement[^a-z]*savings|sort[^a-z]*code|card[^a-z]*(no|num|number))([^a-z]|$)'
   ), false)
   from (
+    select regexp_replace(n.t,
+      '(^|[^a-z])(pin[^a-z]+badges?|badge[^a-z]+pins?|(food|power|blood)[^a-z]+banks?|banks?[^a-z]+of[^a-z]+hours)(?![a-z])',
+      '\1-', 'g') as t
+    from (
     select f.t from (
       select translate(
         lower(regexp_replace(normalize(coalesce(p_name, ''), NFKD), '[\u0300-\u036f]', '', 'g')),
@@ -108,6 +130,7 @@ as $$
     ) f
     union all
     select translate(lower(normalize(coalesce(p_name, ''), NFKC)), '10|!', 'ioii')
+    ) n
   ) v
 $$;
 
@@ -168,6 +191,10 @@ declare
   v_parts text[];
   v_date date;
 begin
+  if p_kind = 'date' then
+    -- A spreadsheet's date with a time: the day is what is kept.
+    v_text := regexp_replace(v_text, '[ T][0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?$', '');
+  end if;
   if v_text is null then
     problem := 'Use plain text on one line.';
     return;
@@ -616,8 +643,10 @@ declare
   v_taken text;
   v_people integer;
   v_hidden boolean;
+  v_owner boolean;
 begin
   perform private.assert_person_field_editor(p_organisation_id, p_visibility is distinct from 'open');
+  v_owner := private.has_role(p_organisation_id, array['owner']);
   perform pg_advisory_xact_lock(hashtextextended('person_fields:' || p_organisation_id::text, 0));
   if p_field_id is not null then
     select f.* into v_old from public.person_fields f
@@ -656,6 +685,12 @@ begin
       select distinct on (v.worker_id) v.value
       from public.person_field_values v
       where v.organisation_id = p_organisation_id and v.field_id = p_field_id
+        -- An HR-only answer about the person asking, which they may not see, is neither counted nor
+        -- hinted at: it doesn't stop the change, and stays as it was written.
+        and (
+          v_old.visibility = 'open' or v_owner
+          or v.worker_id not in (select private.my_identity_worker_ids())
+        )
       order by v.worker_id, v.seq desc
     ) x
     where x.value is not null and not x.value = any (v_choices)
@@ -791,8 +826,10 @@ $$;
 -- 5. Filling them in
 -- ---------------------------------------------------------------------------------------------
 
--- p_rows: [{"worker_id": …, "values": {"<field>": "what was typed", …}}], at most 5,000 people (as
--- many as the people import takes); a null or blank value clears. Only what changes is written. All or
+-- p_rows: [{"worker_id": …, "values": {"<field>": "what was typed", …}, "was": {"<field>": "…"}}], at
+-- most 5,000 people (as many as the people import takes); a null or blank value clears. "was" is what
+-- the person saving saw: an answer that has changed since refuses the lot (MLOFA). It is left out only
+-- for people who are new. Only what changes is written. All or
 -- nothing: a value that can't be kept refuses the lot (MLOF5). p_dry_run writes nothing and says what
 -- is wrong and what would change instead: {"people", "changes", "problems": [{"row", "field_id",
 -- "message"}], "cells": [{"row", "field_id", "was", "becomes"}]}, rows counted from 1; a row there may
@@ -816,7 +853,9 @@ declare
   v_people integer;
   v_changes integer;
   v_names jsonb;
-  v_hr_only integer;
+  v_open_people integer;
+  v_open_changes integer;
+  v_moved boolean;
 begin
   perform private.assert_person_field_editor(p_organisation_id, false);
   if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) not between 1 and 5000
@@ -866,7 +905,8 @@ begin
 
   with typed as materialized (
     select r.n, (r.j ->> 'worker_id')::uuid as worker_id, c.field_id::uuid as field_id,
-      coalesce(c.raw, '') as raw
+      coalesce(c.raw, '') as raw, coalesce(r.j -> 'was', '{}'::jsonb) ? c.field_id as compared,
+      nullif(r.j -> 'was' ->> c.field_id, '') as seen
     from jsonb_array_elements(p_rows) with ordinality as r (j, n)
     cross join lateral jsonb_each_text(r.j -> 'values') as c (field_id, raw)
   ),
@@ -880,7 +920,8 @@ begin
   cells as materialized (
     select t.n, t.worker_id, t.field_id, p.name, p.position, p.visibility, p.value, p.problem,
       w.value as before,
-      p.problem is null and p.value is distinct from w.value as changes
+      p.problem is null and p.value is distinct from w.value as changes,
+      t.compared and t.seen is distinct from w.value as moved
     from typed t
     join parsed p on p.field_id = t.field_id and p.raw = t.raw
     -- One look-up an answer, so a second save of the same people is as quick as the first.
@@ -900,13 +941,19 @@ begin
     count(distinct c.n) filter (where c.changes),
     count(*) filter (where c.changes),
     coalesce(jsonb_agg(distinct c.name) filter (where c.changes and c.visibility = 'open'), '[]'::jsonb),
-    count(distinct c.field_id) filter (where c.changes and c.visibility <> 'open')
-  into v_problems, v_cells, v_people, v_changes, v_names, v_hr_only
+    count(distinct c.n) filter (where c.changes and c.visibility = 'open'),
+    count(*) filter (where c.changes and c.visibility = 'open'),
+    coalesce(bool_or(c.moved), false)
+  into v_problems, v_cells, v_people, v_changes, v_names, v_open_people, v_open_changes, v_moved
   from cells c;
 
   if v_dry then
     return jsonb_build_object(
       'people', v_people, 'changes', v_changes, 'problems', v_problems, 'cells', v_cells);
+  end if;
+  if v_moved then
+    raise exception 'Somebody else changed this while you had it open. Open it again, then save.'
+      using errcode = 'MLOFA';
   end if;
   if v_problems <> '[]'::jsonb then
     raise exception '%', (
@@ -919,17 +966,25 @@ begin
     insert into public.person_field_values (organisation_id, worker_id, field_id, value, created_by)
     select p_organisation_id, c.worker_id, c.field_id, c.becomes, v_uid
     from jsonb_to_recordset(v_cells) as c (worker_id uuid, field_id uuid, becomes text);
-    -- One row a save, with no value in it: the names of the open fields, and how many HR-only ones.
-    -- Who had what is in the values' own history.
-    perform private.log_audit_impl(
-      p_organisation_id, 'person_fields.filled_in',
-      case when jsonb_array_length(p_rows) = 1 then 'workers' else 'person_field_values' end,
-      case when jsonb_array_length(p_rows) = 1 then (p_rows -> 0 ->> 'worker_id')::uuid end,
-      null,
-      jsonb_build_object('people', v_people, 'changes', v_changes, 'fields', v_names,
-        'hr_only_fields', v_hr_only),
-      null
-    );
+    -- One row a save for the open fields, with their names and no answer. Admins read the change log,
+    -- so it says nothing about HR-only fields. Those get a row of their own that names no person, no
+    -- field and no number; who wrote what about whom is in the answers' own history, for those who may
+    -- read them.
+    if v_open_changes > 0 then
+      perform private.log_audit_impl(
+        p_organisation_id, 'person_fields.filled_in',
+        case when jsonb_array_length(p_rows) = 1 then 'workers' else 'person_field_values' end,
+        case when jsonb_array_length(p_rows) = 1 then (p_rows -> 0 ->> 'worker_id')::uuid end,
+        null,
+        jsonb_build_object('people', v_open_people, 'changes', v_open_changes, 'fields', v_names),
+        null
+      );
+    end if;
+    if v_open_changes < v_changes then
+      perform private.log_audit_impl(
+        p_organisation_id, 'person_fields.hr_only_filled_in', 'person_field_values', null,
+        null, null, null);
+    end if;
   end if;
   return jsonb_build_object('people', v_people, 'changes', v_changes, 'problems', v_problems);
 end;
