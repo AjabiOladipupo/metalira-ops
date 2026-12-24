@@ -94,6 +94,8 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLDS1",
   "MLDX3",
   "MLEM1",
+  "MLEQ6",
+  "MLEQ7",
   "MLFK1",
   "MLFZ2",
   "MLJL6",
@@ -194,6 +196,14 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLLT8: "the type and the copies the app keeps signed letters under (slice 2.2a)",
   MLLTA: "one's own letter, and one the sender would answer themselves (slice 2.2a)",
   MLLT9: "the limits on people, letters and openings (slice 2.2a)",
+  MLEQ1:
+    "a line, an answer, an item, a kind and a value, none of them edited or deleted (slice 2.4)",
+  MLEQ2: "an item, a person, a place, a kind or a paper that can't be used here (slice 2.4)",
+  MLEQ3:
+    "a step that doesn't follow from where the item is, or an answer given already (slice 2.4)",
+  MLEQ4: "an item, or the register behind a checked file, that changed meanwhile (slice 2.4)",
+  MLEQ8: "the limits on things a person holds, items, kinds and rows of a file (slice 2.4)",
+  MLEQ9: "a tag or a name that is taken (slice 2.4)",
   MLSD1:
     "a paper, its file, a request for one and a type, none of them edited or deleted (slice 2.1)",
   MLSD2: "a paper or a request that is gone, moved on, or not the person's to open (slice 2.1)",

@@ -30,7 +30,7 @@ vi.mock("@/server/supabase/admin", () => ({
       const filters: [string, unknown][] = [];
       let patch: unknown = null;
       const builder: Record<string, unknown> = {};
-      for (const name of ["select", "order", "limit", "is"]) builder[name] = () => builder;
+      for (const name of ["select", "order", "limit", "is", "not"]) builder[name] = () => builder;
       builder.eq = (column: string, value: unknown) => {
         filters.push([column, value]);
         return builder;

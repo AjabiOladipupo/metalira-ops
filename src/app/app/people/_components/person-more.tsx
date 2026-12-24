@@ -24,6 +24,7 @@ import { EndEmploymentForm } from "./end-employment-form";
 import { HrFileQueries } from "./hr-file";
 import type { PersonTabProps } from "./person-tab";
 import { SignInPanel } from "./sign-in-panel";
+import { StillHeld } from "./still-held";
 
 /** The HR file (slice 4.6, owner decision 10): queries with their replies. */
 function HrFileSection({
@@ -151,6 +152,13 @@ export async function PersonMore({ ctx, worker, viewer }: PersonTabProps) {
           title="End employment"
           description="Closes their assignments on the last working day. The record and pay history stay."
         >
+          <Suspense fallback={null}>
+            <StillHeld
+              supabase={supabase}
+              organisationId={organisationId}
+              people={[{ id: worker.id }]}
+            />
+          </Suspense>
           <EndEmploymentForm
             workerId={worker.id}
             today={today}

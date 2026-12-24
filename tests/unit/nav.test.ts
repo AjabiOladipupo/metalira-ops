@@ -348,7 +348,7 @@ describe("nav by role", () => {
     expect(canAccessHref("finance", "/app/people")).toBe(false);
   });
 
-  it("opens no People sub-page to line managers but the list, a person's page, the export and the org chart (slices 4.0b, U.1, 2.5)", () => {
+  it("opens no People sub-page to line managers but the list, a person's page, the export, the org chart and the equipment register (slices 4.0b, U.1, 2.5, 2.4)", () => {
     // Every page.tsx and route.ts under src/app/app/people, as an href with a sample uuid for
     // each dynamic segment. A new sub-page that forgets its EXTRA_PAGES entry would inherit the
     // People item's roles (line managers included) and fails here.
@@ -374,6 +374,9 @@ describe("nav by role", () => {
       `/app/people/${sample}`,
       "/app/people/export",
       "/app/people/org-chart",
+      // Slice 2.4: their own team's; adding and importing stay with those who keep the register.
+      "/app/people/equipment",
+      `/app/people/equipment/${sample}`,
       // Slice 2.3: their team's joiner and leaver lists.
       "/app/people/checklists",
     ]);

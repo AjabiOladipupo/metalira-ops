@@ -36,6 +36,7 @@ import {
 import { RouteGate } from "../_shell/slots";
 import { DecideLeaveForm } from "../leave/_components/leave-decision-forms";
 import { DocumentsSection } from "../people/_components/documents-section";
+import { EquipmentSection } from "../people/_components/equipment-section";
 import { QueryCard, RaiseQueryForm } from "../people/_components/hr-file";
 import { AssignPanel } from "./_components/assign-panel";
 
@@ -90,7 +91,15 @@ function summaryLine(summary: MyTeamSummary, say: Say): string {
   return parts.length > 0 ? parts.join(" · ") : "Nothing needs you right now";
 }
 
-async function ReporteesTable({ board, documents }: { board: TeamBoard; documents: boolean }) {
+async function ReporteesTable({
+  board,
+  documents,
+  equipment,
+}: {
+  board: TeamBoard;
+  documents: boolean;
+  equipment: boolean;
+}) {
   const say = await pageSay();
   const columns: Column<TeamRow>[] = [
     {
@@ -175,6 +184,15 @@ async function ReporteesTable({ board, documents }: { board: TeamBoard; document
                 className={SMALL_BUTTON}
               >
                 Documents
+              </Link>
+            ) : null}
+            {equipment ? (
+              <Link
+                href={`/app/team?holds=${r.member.id}`}
+                aria-label={`Equipment of ${name}`}
+                className={SMALL_BUTTON}
+              >
+                Equipment
               </Link>
             ) : null}
           </span>
@@ -333,9 +351,13 @@ async function TeamPage({
   const assignId = first(query.assign);
   // Slice 2.1: their papers of the types line managers may open, whatever other role the viewer has.
   const parts = canSeeArea(ctx.access, "people") ? await getStaffParts(ctx.organisationId) : null;
-  const documentsOn = parts?.documents === true;
+  const documentsOn = parts?.documents ?? false;
   const docsId = first(query.docs);
   const docsOf = documentsOn ? board.rows.find((r) => r.member.id === docsId) : undefined;
+  // Slice 2.4: what they hold, to give and take back.
+  const equipmentOn = parts?.equipment ?? false;
+  const holdsId = first(query.holds);
+  const holdsOf = equipmentOn ? board.rows.find((r) => r.member.id === holdsId) : undefined;
   const assigning =
     tab === "people" && assignId && UUID.test(assignId)
       ? board.rows.find((r) => r.member.id === assignId)
@@ -422,7 +444,17 @@ async function TeamPage({
               />
             </Suspense>
           ) : null}
-          <ReporteesTable board={board} documents={documentsOn} />
+          {holdsOf ? (
+            <Suspense fallback={null}>
+              <EquipmentSection
+                ctx={ctx}
+                workerId={holdsOf.member.id}
+                name={`${holdsOf.member.firstName} ${holdsOf.member.lastName}`}
+                of={`${holdsOf.member.firstName} ${holdsOf.member.lastName}`}
+              />
+            </Suspense>
+          ) : null}
+          <ReporteesTable board={board} documents={documentsOn} equipment={equipmentOn} />
           <p className="m-0 text-[13px] text-fg-muted">
             Today comes from clock-ins; hours this week from timesheet days, Monday to today.
             {board.summary.timesheetDaysOpen > 0 ? (

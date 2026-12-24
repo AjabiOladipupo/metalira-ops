@@ -172,6 +172,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "The wording of the letters and policies you send staff, with blanks the app fills in for each person.",
   },
   {
+    href: "/app/settings/equipment-kinds",
+    title: "Equipment kinds",
+    body: "What you hand out: laptops, keys, radios, uniforms and your own.",
+  },
+  {
     href: "/app/settings/id-cards",
     title: "ID cards",
     body: "A digital ID card for each person, with a code anyone can scan to check it.",

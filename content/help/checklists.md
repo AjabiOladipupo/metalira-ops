@@ -27,7 +27,9 @@ If somebody leaves or changes role, their tasks go to HR, and the task says whos
 
 ## Tasks the app ticks itself
 
-Contract signed, a document on file, bank details approved, pay rate set, first clock-in, final pay released and others are ticked from the record. Nobody can tick them by hand, and the tick goes away if the record changes. If one doesn't apply, say so and why.
+Contract signed, a document on file, bank details approved, pay rate set, first clock-in, equipment returned, final pay released and others are ticked from the record. Nobody can tick them by hand, and the tick goes away if the record changes. If one doesn't apply, say so and why.
+
+**Equipment returned** is done while nothing is with them. Somebody who never had anything has nothing to return.
 
 If its part of the app is off when the list starts, somebody ticks it by hand instead.
 

@@ -465,6 +465,16 @@ export const MY_LETTERS_NAV_ITEM: NavItem = {
   empty: "No letters yet.",
 };
 
+/** Slice 2.4: what the company gave one, while it has Equipment on. */
+export const MY_EQUIPMENT_NAV_ITEM: NavItem = {
+  label: "My equipment",
+  href: "/app/my-equipment",
+  icon: "people",
+  roles: MANAGERS,
+  description: "What your company gave you, and saying you received it.",
+  empty: "Nothing is with you.",
+};
+
 /** Slice 2.3: what a linked login has to do as a new starter, while the company has Checklists on. */
 export const MY_CHECKLIST_NAV_ITEM: NavItem = {
   label: "My to-do list",
@@ -487,6 +497,7 @@ export function myNavItems(
   attendance: MyNavAttendance = { clock: true, hours: true },
   documents = false,
   letters = false,
+  equipment = false,
   checklist = false,
 ): NavItem[] {
   return [
@@ -496,6 +507,7 @@ export function myNavItems(
     MY_PAY_NAV_ITEM,
     ...(documents ? [MY_DOCUMENTS_NAV_ITEM] : []),
     ...(letters ? [MY_LETTERS_NAV_ITEM] : []),
+    ...(equipment ? [MY_EQUIPMENT_NAV_ITEM] : []),
     ...(checklist ? [MY_CHECKLIST_NAV_ITEM] : []),
   ].filter((item) => item.module === undefined || modules[item.module]);
 }
@@ -512,13 +524,14 @@ export function withMyTime(
   attendance?: MyNavAttendance,
   documents = false,
   letters = false,
+  equipment = false,
   checklist = false,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
   const mine: NavGroup = {
     label: "Me",
-    items: myNavItems(modules, attendance, documents, letters, checklist),
+    items: myNavItems(modules, attendance, documents, letters, equipment, checklist),
   };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
@@ -953,6 +966,14 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "letters",
   },
+  // Slice 2.4: what a company hands out. Off until the company turns Equipment on.
+  {
+    href: "/app/settings/equipment-kinds",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    module: "people",
+    areas: ["people"],
+    part: "equipment",
+  },
   // Slice 2.3: the joiner and leaver lists a company keeps.
   {
     href: "/app/settings/checklists",
@@ -1175,6 +1196,27 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "letters",
   },
+  // Slice 2.4: the equipment register. Finance reads it; a line manager has their own team's.
+  {
+    href: "/app/people/equipment",
+    roles: MANAGERS,
+    areas: ["people"],
+    part: "equipment",
+  },
+  {
+    href: "/app/people/equipment/new",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+    part: "equipment",
+  },
+  {
+    href: "/app/people/equipment/import",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+    part: "equipment",
+  },
+  // After the named pages, which win the tie.
+  { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
   // Slice 2.3: what is left to do for people joining and leaving. A manager without the whole company sees
   // their team's lists, or the tasks given to them.
   {
@@ -1243,6 +1285,7 @@ export const EXTRA_PAGES: readonly {
   // Slice 2.1: a linked login's own papers, as the worker app has them.
   { href: "/app/my-documents", roles: MANAGERS, areas: [], part: "documents" },
   { href: "/app/my-letters", roles: MANAGERS, areas: [], part: "letters" },
+  { href: "/app/my-equipment", roles: MANAGERS, areas: [], part: "equipment" },
   { href: "/app/my-checklist", roles: MANAGERS, areas: [], part: "checklists" },
   // Slice 8.1: My tasks, a manager's own project tasks (any manager role: a line manager on a
   // project gets tasks too). Projects area: a role that hides Projects has no project tasks.

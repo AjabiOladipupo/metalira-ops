@@ -621,21 +621,13 @@ $patch$;
 -- 4. What the record says, and who sees and does what
 -- ---------------------------------------------------------------------------------------------
 
--- 2.4 answers this: nothing out with them. Null while the app can't tell.
-create function private.checklist_equipment_back(p_organisation_id uuid, p_worker_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$ select null::boolean $$;
-
--- Whether each task the app checks is done, from the record now. Null: the part that knows is off. For the
+-- Whether each task the app checks is done, from the record now. Null: the part that knows is off. `never`:
+-- there is nothing to do, because they never had anything of the company's (equipment). For the
 -- lists or the people named; the callers decide who may know the answer.
 create function private.checklist_facts(
   p_organisation_id uuid, p_checklist_ids uuid[], p_worker_ids uuid[], p_open boolean, p_before date
 )
-returns table (task_id uuid, done boolean)
+returns table (task_id uuid, done boolean, never boolean)
 language plpgsql
 stable
 security definer
@@ -650,11 +642,25 @@ declare
   v_documents boolean := not private.section_off(p_organisation_id, 'documents');
   v_letters boolean := not private.section_off(p_organisation_id, 'letters');
   v_equipment boolean := not private.section_off(p_organisation_id, 'equipment');
+  v_leavers uuid[] := '{}';
+  v_holding uuid[] := '{}';
 begin
   -- Without fresh statistics Postgres takes a company of 1,500 for one of 5 and compares every task with
   -- every other. Joined by hash it doesn't matter what it guesses.
   if p_worker_ids is null and coalesce(cardinality(p_checklist_ids), 1000) > 100 then
     perform set_config('enable_nestloop', 'off', true);
+  end if;
+  if v_equipment then
+    v_leavers := array(
+      select distinct l.worker_id from public.worker_checklists l
+      join public.worker_checklist_tasks k on k.organisation_id = l.organisation_id and k.checklist_id = l.id and k.check_kind = 'equipment'
+      where l.organisation_id = p_organisation_id
+        and (p_checklist_ids is null or l.id = any (p_checklist_ids)) and (p_worker_ids is null or l.worker_id = any (p_worker_ids))
+        and (not p_open or l.status = 'open') and (p_before is null or l.counts_from + k.offset_days < p_before));
+    if cardinality(v_leavers) > 0 then
+      -- The register's own answer to who holds what: a thing marked lost or written off is with nobody.
+      v_holding := array(select distinct e.worker_id from private.equipment_now(p_organisation_id, v_leavers) e where e.state = 'with_person');
+    end if;
   end if;
   return query
   select k.id, case k.check_kind
@@ -679,7 +685,7 @@ begin
     when 'first_clock_in' then exists (
       select 1 from public.punches x
       where x.worker_id = l.worker_id and x.kind = 'in' and (l.facts_from is null or x.recorded_at >= l.facts_from))
-    when 'equipment' then case when v_equipment then private.checklist_equipment_back(p_organisation_id, l.worker_id) end
+    when 'equipment' then case when v_equipment then not l.worker_id = any (v_holding) end
     -- A released run paid them for the last day, and no final-pay run for them is still open.
     when 'final_pay' then exists (
       select 1 from public.payslips x join public.payroll_runs r on r.id = x.run_id
@@ -690,7 +696,12 @@ begin
         select 1 from public.payroll_run_workers x join public.payroll_runs r on r.id = x.run_id
         where x.organisation_id = p_organisation_id and x.worker_id = l.worker_id and r.off_cycle_reason = 'final_pay'
           and r.status in ('draft', 'review', 'approved') and r.discarded_at is null and r.period_end >= l.counts_from)
-    end
+    end,
+    coalesce(k.check_kind = 'equipment' and v_equipment and not l.worker_id = any (v_holding) and not exists (
+      select 1 from public.equipment_movements x
+      where x.organisation_id = p_organisation_id and x.worker_id = l.worker_id and x.kind = 'given'
+        -- One undone was never theirs.
+        and not exists (select 1 from public.equipment_movements u where u.corrects_id = x.id)), false)
   from public.worker_checklists l
   join public.worker_checklist_tasks k on k.organisation_id = l.organisation_id and k.checklist_id = l.id and k.check_kind is not null
   join public.workers w on w.organisation_id = l.organisation_id and w.id = l.worker_id
@@ -704,7 +715,7 @@ $$;
 
 -- Every task this manager may see, where it stands, and whose it is now. For p_user_id, not the session, so
 -- the morning email asks the same question as the screens.
---   state      done, open, skipped; off (its part is switched off, so nobody can tell); past (a closed list
+--   state      done, open, skipped; none (nothing to return: they never had anything); off (its part is switched off, so nobody can tell); past (a closed list
 --              whose person has since come back or left: the record is about something else now)
 --   who        person, manager, line_manager, hr, owner, or nobody
 --   was_name   whose it was, when they can't do it any more
@@ -804,6 +815,7 @@ begin
         when e.kind = 'skipped' then 'skipped'
         when s.check_kind is null then case when e.kind = 'ticked' then 'done' else 'open' end
         when s.list_status <> 'open' and (s.kind = 'joiner') <> (s.worker_status = 'active') then 'past'
+        when f.never then 'none'
         else case f.done when true then 'done' when false then 'open' else 'off' end end as st
     from seen s
     left join facts f on f.task_id = s.id
@@ -2214,7 +2226,7 @@ declare
   -- By name: other parts of the app have checklists of their own (first steps, project tasks).
   v_all constant text[] := array[
     'archive_checklist_template', 'checklist_check_title', 'checklist_checks', 'checklist_counts',
-    'checklist_counts_for', 'checklist_equipment_back', 'checklist_facts', 'checklist_history', 'checklist_knows',
+    'checklist_counts_for', 'checklist_facts', 'checklist_history', 'checklist_knows',
     'checklist_not_own', 'checklist_settings', 'checklist_task', 'checklist_task_fits', 'checklist_template_for',
     'checklist_templates_audit', 'checklist_templates_guard', 'checklist_text_ok', 'checklist_view',
     'checklists_adrift', 'checklists_caller', 'checklists_companies', 'checklists_daily', 'checklists_left',

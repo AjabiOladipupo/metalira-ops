@@ -19,6 +19,7 @@ import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-numbe
 import type { RunAdjustment } from "@/lib/payroll/run";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import { idParts, readAllById, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { calculateRun } from "./run";
@@ -374,17 +375,22 @@ export async function loadStandingNoticeItemWorkerIds(
   const out = new Set<string>();
   const ids = [...startDates.keys()].slice(0, 500);
   if (ids.length === 0) return out;
-  const { data, error } = await supabase
-    .from("payroll_final_pay_items")
-    .select(
-      "worker_id, payroll_runs!payroll_final_pay_items_run_fkey ( status, kind, discarded_at, period_end )",
-    )
-    .eq("organisation_id", organisationId)
-    .eq("item_type", "notice_in_lieu")
-    .in("worker_id", ids)
-    .limit(2000);
-  if (error) return out;
-  for (const i of data ?? []) {
+  const found = await Promise.all(
+    idParts(ids).map((some) =>
+      readAllById(() =>
+        supabase
+          .from("payroll_final_pay_items")
+          .select(
+            "id, worker_id, payroll_runs!payroll_final_pay_items_run_fkey ( status, kind, discarded_at, period_end )",
+          )
+          .eq("organisation_id", organisationId)
+          .eq("item_type", "notice_in_lieu")
+          .in("worker_id", some),
+      ),
+    ),
+  );
+  if (found.some((f) => f.error)) return out;
+  for (const i of found.flatMap((f) => f.data)) {
     const r = i.payroll_runs;
     const run = r
       ? { status: r.status, kind: r.kind, discardedAt: r.discarded_at, periodEnd: r.period_end }
@@ -406,25 +412,32 @@ export async function staleExemptItems(
   runId: string,
   prefill: Map<string, FinalPayPrefill>,
 ): Promise<Set<string>> {
-  const { data: mine, error } = await supabase
-    .from("payroll_final_pay_items")
-    .select("id, worker_id, amount_kobo::text, exempt_kobo::text, exempt_cap_kobo")
-    .eq("organisation_id", organisationId)
-    .eq("run_id", runId)
-    .not("exempt_cap_kobo", "is", null);
+  const { data: mine, error } = await readAllById(() =>
+    supabase
+      .from("payroll_final_pay_items")
+      .select("id, worker_id, amount_kobo::text, exempt_kobo::text, exempt_cap_kobo")
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId)
+      .not("exempt_cap_kobo", "is", null),
+  );
   if (error) throw new Error(`Could not read the final-pay items (${error.code})`);
   const stale = new Set<string>();
-  if (!mine || mine.length === 0) return stale;
+  if (mine.length === 0) return stale;
   const workers = [...new Set(mine.map((i) => i.worker_id))];
-  const { data: all, error: allError } = await supabase
-    .from("payroll_final_pay_items")
-    .select(
-      "id, worker_id, exempt_kobo::text, payroll_runs!payroll_final_pay_items_run_fkey ( status, kind, discarded_at )",
-    )
-    .eq("organisation_id", organisationId)
-    .in("worker_id", workers);
-  if (allError) throw new Error(`Could not read the final-pay items (${allError.code})`);
-  const live = (all ?? []).filter(
+  const all = await readParts(idParts(workers), async (some) => {
+    const { data, error: allError } = await readAllById(() =>
+      supabase
+        .from("payroll_final_pay_items")
+        .select(
+          "id, worker_id, exempt_kobo::text, payroll_runs!payroll_final_pay_items_run_fkey ( status, kind, discarded_at )",
+        )
+        .eq("organisation_id", organisationId)
+        .in("worker_id", some),
+    );
+    if (allError) throw new Error(`Could not read the final-pay items (${allError.code})`);
+    return data;
+  });
+  const live = all.filter(
     (i) =>
       i.payroll_runs !== null &&
       i.payroll_runs.status !== "reversed" &&

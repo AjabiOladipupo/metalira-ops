@@ -44,7 +44,7 @@ export function TaskButtons({
 }: {
   taskId: string;
   title: string;
-  state: "open" | "done" | "skipped" | "off" | "past";
+  state: "open" | "done" | "skipped" | "none" | "off" | "past";
   /** The app ticks it. */
   checked: boolean;
   canTick: boolean;

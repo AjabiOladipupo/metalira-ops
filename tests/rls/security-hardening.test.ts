@@ -611,6 +611,8 @@ const NO_TRUNCATE = [
   "contract_changes",
   "contract_documents",
   "document_types",
+  "equipment_items",
+  "equipment_kinds",
   "inbox_items",
   "incident_kinds",
   "id_card_events",

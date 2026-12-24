@@ -103,12 +103,12 @@ export async function loadRunComparison(
       (x) => x.workerId,
     );
     const people = new Map<string, { name: string; startDate: string; endDate: string | null }>();
-    for (let i = 0; i < ids.length; i += 200) {
+    for (let i = 0; i < ids.length; i += 100) {
       const { data, error } = await supabase
         .from("workers")
         .select("id, first_name, last_name, start_date, end_date")
         .eq("organisation_id", organisationId)
-        .in("id", ids.slice(i, i + 200));
+        .in("id", ids.slice(i, i + 100));
       if (error) throw new Error(`Could not read workers (${error.code})`);
       for (const w of data ?? []) {
         people.set(w.id, {

@@ -987,7 +987,6 @@ import {
 import { setAppModeSpec } from "@/server/identity/app-mode";
 import { CHECKLIST_READERS } from "@/lib/checklists";
 import { LETTER_MANAGERS } from "@/lib/letters";
-import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { checklistsLeftInput, loadChecklistsLeftForLira } from "@/server/lira/reads/checklists";
 import { loadUnansweredForLira, unansweredInput } from "@/server/lira/reads/letters";
 import {
@@ -1010,6 +1009,22 @@ import {
 
 import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
+import { EQUIPMENT_READERS } from "@/lib/equipment";
+import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
+import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
+import {
+  answerSchema,
+  archiveEquipmentKindSpec,
+  equipmentFileSpec,
+  equipmentOnPaperSpec,
+  findEquipmentPersonSpec,
+  findEquipmentSpec,
+  recordEquipmentSpec,
+  saveEquipmentItemSpec,
+  saveEquipmentKindSpec,
+  stopEquipmentItemSpec,
+  undoEquipmentSpec,
+} from "@/server/people/equipment";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
 import {
   addDocumentSchema,
@@ -1198,6 +1213,8 @@ const LETTERS_NOTE =
 const ownLetterInput = z.object({ letterId: z.uuid() });
 const STAFF_DOCUMENTS =
   "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
+const EQUIPMENT =
+  "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -6363,6 +6380,144 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-letter-actions", "declineOwnLetterAction"),
     agent: false,
     agentNote: LETTERS_NOTE,
+  },
+  // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
+  {
+    name: "equipment.who_has",
+    description:
+      "Lists who has which company laptop, radio or key, or what people who left haven't returned.",
+    kind: "read",
+    audience: "manager",
+    roles: EQUIPMENT_READERS,
+    input: equipmentInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadEquipmentForLira(supabase, organisationId, equipmentInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "equipment.record",
+    description:
+      "Record that equipment was given, taken back, moved, lost, found, damaged or written off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(recordEquipmentSpec),
+    changes: "many",
+    action: at("people/equipment-actions", "recordEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.undo",
+    description: "Undo the last line of the equipment register about an item.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(undoEquipmentSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "undoEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.signed_on_paper",
+    description: "Record that a person signed for equipment on paper.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(equipmentOnPaperSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "equipmentOnPaperAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.save_item",
+    description: "Add an item to the equipment register or correct its details.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveEquipmentItemSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "saveEquipmentItemAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.stop_item",
+    description: "Stop handing out something given in numbers, or start again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopEquipmentItemSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "stopEquipmentItemAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.save_kind",
+    description: "Add or rename a kind of equipment.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveEquipmentKindSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "saveEquipmentKindAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.archive_kind",
+    description: "Archive a kind of equipment or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveEquipmentKindSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "archiveEquipmentKindAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.find_person",
+    description: "Find a person to give equipment to.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(findEquipmentPersonSpec),
+    changes: "none",
+    action: at("people/equipment-actions", "findEquipmentPersonAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.find_item",
+    description: "Find equipment nobody has now.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(findEquipmentSpec),
+    changes: "none",
+    action: at("people/equipment-actions", "findEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.import",
+    description: "Check or save a file of equipment for the first load.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(equipmentFileSpec),
+    changes: "many",
+    action: at("people/equipment-actions", "equipmentFileAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "me.answer_equipment",
+    description: "Say one received something the company gave, or that something is wrong.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: answerSchema,
+    changes: "one",
+    action: at("people/own-equipment-actions", "answerEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
   },
   {
     name: "credentials.remind",

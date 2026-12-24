@@ -379,6 +379,10 @@ export function digestFacts(
     late === null || declined === null || paused === null || answered === null
       ? undefined
       : { late, declined, paused, answered };
+  // Slice 2.4: with people who left, and what somebody says is wrong.
+  const left = has("equipment") ? num(counts, "equipment_leavers") : null;
+  const wrong = has("equipment") ? num(counts, "equipment_wrong") : null;
+  const equipment = left === null || wrong === null ? undefined : { leavers: left, wrong };
   // Slice 2.3: their own late tasks.
   const listTasks = has("checklists") ? num(counts, "checklist_tasks") : null;
   const listPeople = has("checklists") ? num(counts, "checklist_people") : null;
@@ -396,6 +400,7 @@ export function digestFacts(
       certificates: single("certificates"),
       staffDocuments,
       letters,
+      equipment,
       checklists,
       handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),

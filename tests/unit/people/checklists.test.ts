@@ -71,6 +71,11 @@ describe("where a task stands", () => {
       "Doesn't apply, said by Ada Obi, 2026-12-24",
     ],
     [{ state: "off", check_kind: "contract" }, "partial", "Can't be checked while Letters is off"],
+    [
+      { state: "none", check_kind: "equipment" },
+      "partial",
+      "Nothing to return: they never had anything",
+    ],
     [{ state: "past", check_kind: "equipment" }, "partial", "Not followed any more"],
   ] as [Partial<ChecklistTask>, string, string][])("%o", (over, tone, text) => {
     expect(taskStatus(task(over), day)).toEqual({ tone, text });

@@ -24,6 +24,9 @@ type Role = Database["public"]["Enums"]["membership_role"];
 const RESERVED = [
   // Slice 2.1.
   ["worker_document.opened", "worker_documents"],
+  // Slice 2.4.
+  ["equipment.given", "equipment_movements"],
+  ["equipment.received", "equipment_confirmations"],
   ["worker_document.withdrawn", "workers"],
   ["worker_document_request.asked", "worker_document_requests"],
   ["document_type.created", "document_types"],

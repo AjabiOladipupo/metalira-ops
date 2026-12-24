@@ -449,9 +449,10 @@ Built 24 Dec 2026 on `slice/w2-3-checklists`, migration `20270112170000_checklis
 (`checklists_enabled`: Settings > App and features > Personal files). Turning it on the first time adds two lists to edit.
 
 **A tick the app makes is worked out, never stored.** `private.checklist_view` reads the record each time: a signed contract (Letters), a paper of one
-type on file and in date (Documents), approved bank details, a pay rate in force, the worker app joined, the first clock-in, final pay released. Nobody
+type on file and in date (Documents), approved bank details, a pay rate in force, the worker app joined, the first clock-in, equipment returned, final pay released. Nobody
 can type one, the secret key and the database owner included, and it goes back by itself. The final-pay tick needs a released run that covers the last
-day, not reversed, and no final-pay run for them still open. A tick by hand is a line in `worker_checklist_events`: who, when and an optional note.
+day, not reversed, and no final-pay run for them still open. "Equipment returned" asks the register (2.4): done while nothing is
+with them, open again when something is, and "Nothing to return" for somebody who never had anything. A thing marked lost or written off is with nobody there, so here too. A tick by hand is a line in `worker_checklist_events`: who, when and an optional note.
 Taking it back is another line.
 
 **Who sees what** (this differs from "Access" above, which said pay and bank tasks show done or not done to others). A task whose answer a reader
@@ -499,9 +500,10 @@ A linked manager has the same under Me while there is something to do.
 
 | The page | Home | Lira | A line manager's page | The morning job, nothing to do |
 |---|---|---|---|---|
-| 659 and 358 | 313 and 208 | 420 and 383 | 97 and 72 | 41 and 31 |
+| Joining: 285 and 215 | 174 and 166 | 260 and 233 | 91 and 53 | 23 and 14 |
+| Leaving, half with equipment out: 150 and 151 | 18 and 18 | 126 and 113 | 72 and 39 | 19 and 16 |
 
-Adding the 1,500 took 7.8 seconds, about 3 of them for the first lists; without lists it took 1.1 when the machine was quiet. Ending 200 at once took 1.4 seconds.
+Adding the 1,500 took 4.7 seconds, the first 200 lists included. Ending 200 at once took 0.8.
 
 **Defaults I chose** (Claude, under the owner's delegation):
 1. A check whose part of the app is off when a list starts becomes an ordinary task, ticked by hand. It keeps what it was about for good: in a company without Letters, "Contract signed" still shows to the owner, super admins and HR only. If the part goes off later, the task says it can't be checked and isn't counted.
@@ -567,6 +569,89 @@ over is done with the thing in your hand.
 with items out; own record; a site that closes; counts; import; the materials store's stock and value unchanged to the kobo. **Reviews:**
 security; a short money check that nothing reaches pay or costs. **Risks:** companies may expect "lost" to deduct; the screen says plainly
 that it doesn't. **Needs:** nothing. Adds the "returned" tick to 2.3.
+
+### What 2.4 built
+
+Migration `20270112150000_equipment.sql`. Everything below is off until a company turns Equipment on, in Settings > App and features > Personal
+files.
+
+**One holder at a time, for any writer.** A trigger decides, not the function that calls it. It locks the item, reads its last line, refuses a step
+that doesn't follow, numbers the new line and writes where the item is after it. Item and number together are unique as well. A screen sends the last line it
+saw, so an old page is refused. Each press has a number, so pressing twice records once.
+
+**Every line is about one person or one place.** Giving a radio straight from Musa to Chidi writes two lines in one step: back from Musa, given to
+Chidi. So nobody's page or data copy shows somebody else's record.
+
+**A mistake is undone by a new line** with a reason. It puts back what was true before, and a hand-over between two people goes back as a whole. No limit
+stops it, and the right hand-over can then be recorded with its real date. Both lines stay with the wrong person too. Managers read the reason; the person sees
+only that it was undone, because the reason may name somebody else. That holds for a manager on their own record too, on every screen; a direct read of the
+table by a role that reads the register keeps the reason.
+
+**Confirming**
+
+| Case | What counts |
+|---|---|
+| Nobody has answered | "Not confirmed", on every list |
+| "I received this" | Confirmed, while the item keeps the name and tag they confirmed. A new name, tag or kind asks them again |
+| "This is wrong" | Open until they say they received it, or it is undone or taken back. A reason from a list, and a note without phone or ID numbers |
+| "Signed on paper" | Recorded by a manager who didn't give it. It never closes a "wrong", and the person can still say "wrong" after it |
+
+Whoever recorded a hand-over never confirms it, also when they are linked to that record later.
+
+**Who**
+
+| | |
+|---|---|
+| Owner, super admin, HR, admin, ops manager | Everything, except about their own record |
+| Line manager | Their own team: give, take back, lost, damaged. Undoes only what they recorded themselves |
+| Finance | Reads all of it, with what an item cost |
+| The person | Their own, in the app, while they work here |
+| Lira | One read, `equipment.who_has`: names, tags and dates |
+
+Nobody gives to themselves, takes back their own, finds or writes off what they lost, or renames what they hold. An owner included, and also after a clock-in
+link has ended.
+
+**Pay is never touched.** No function or view outside this slice reads the tables, but for two counts in the morning email. A test searches the
+database for it. "Lost" says "This takes nothing from their pay." where it is pressed. Owners and HR are pointed to Set-off agreements (LW.1).
+
+**When somebody leaves**, what they hold stays with them in the register until a manager records it as returned, lost or written off. A note shows where
+their employment is ended (one person, several people, probation) and beside the final-pay form. It stops nothing. Home and the morning email count what is still
+with people who left, and what somebody says is wrong.
+
+**The materials store is untouched.** The register has no stock and no link to it.
+
+**Screens.** People > Equipment, an item's page, Add, Import, Settings > Equipment kinds, Equipment on a person's Overview and on My team, Me > My
+equipment in the worker app, and My equipment for a linked manager.
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. Things in numbers (uniforms, ID lanyards) count what each person holds, never how many the company has. They go to people, not to sites.
+2. The signed form is a paper from the person's Documents (2.1), not a second file store. With Documents off it is recorded without a file.
+3. Seven kinds to start with: laptop, phone, radio, key, vehicle, uniform, ID lanyard. Sizes are a field of your own (2.5).
+4. A tag may be a long number, because a phone's serial has 15 digits. So a bank account number typed as a tag isn't refused.
+5. An import sends each person one notice in the app and no email. It confirms for nobody, and says before saving how many people will be asked.
+6. A person holds up to 50 things. The screen says so from 45, and before it is refused.
+7. What an item cost is set by an owner, a super admin or an ops manager. HR doesn't see it, as the plan says; costs in a file HR imports are left out, and the
+   check says how many.
+8. "Not returned" lists everyone whose employment is ended in the app, also when the last day is still ahead.
+
+**Refusals:** MLEQ0 to MLEQ9.
+
+**Speed**, 1,500 people and 5,000 items, in milliseconds: the slowest of three runs on a private copy of the
+database.
+
+| | Old statistics | Fresh statistics |
+|---|---|---|
+| The lists | 161 | 154 |
+| Counts on the page, and for Home | 132 | 107 |
+| One person's page | 34 | 37 |
+| One item, a shirt that 1,450 people hold | 55 | 40 |
+| What 200 leavers hold | 54 | 52 |
+
+**Known limits:** a manager with a second, separate worker login that was never linked can't be told apart from another person, as elsewhere in the app.
+Finance has no menu entry for the page. The checklists' "equipment returned" tick comes with 2.3.
+
+**How to check it:** turn Equipment on, add a radio, and give it to someone from their page. Confirm it from their phone. Give it to somebody else from the
+item's page, then More > "That was a mistake". End someone's employment while they hold something.
 
 ---
 

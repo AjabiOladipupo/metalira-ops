@@ -98,6 +98,7 @@ import { usualDaysCanFix } from "@/lib/payroll/office-pay";
 import { loadRotaPayExceptions } from "@/server/payroll/rota-pay-exception";
 import { loadRotaEditors, loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
+import { StillHeld } from "../../people/_components/still-held";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
 import { isRotationAdjustmentLabel } from "@/lib/payroll/earnings";
@@ -303,7 +304,10 @@ async function EarningsStep({
   finalPayWorkers,
   staleItems,
   setOff,
+  stillHeld,
 }: StepProps & {
+  /** Slice 2.4: what the leavers still hold. A note only: it holds nothing back and takes nothing. */
+  stillHeld: React.ReactNode;
   finalPayWorkers: FinalPayWorker[] | null;
   staleItems: Set<string>;
   setOff: { agreements: SetOffAgreementItem[]; series: SetOffSeriesItem[] } | null;
@@ -408,6 +412,7 @@ async function EarningsStep({
               "Pay in lieu of untaken leave or notice is pre-filled from the annual entitlement for the months worked this leave year, less leave taken, and the basic pay on the last day; change it with a reason. None of these items counts toward pension. Redundancy pay is exempt from PAYE up to ₦50,000,000 {a worker}; only the excess is taxed.",
             )}
           </p>
+          {stillHeld}
           <AddFinalPayItemForm runId={d.run.id} workers={finalPayWorkers} />
         </div>
       ) : null}
@@ -1793,6 +1798,17 @@ async function RunPage({
           finalPayWorkers={finalPayWorkers}
           staleItems={staleItems}
           setOff={setOff}
+          stillHeld={
+            finalPayWorkers ? (
+              <Suspense fallback={null}>
+                <StillHeld
+                  supabase={ctx.supabase}
+                  organisationId={ctx.organisationId}
+                  people={finalPayWorkers.map((w) => ({ id: w.id, name: w.name }))}
+                />
+              </Suspense>
+            ) : null
+          }
         />
       ) : null}
       {step === "anomalies" ? (

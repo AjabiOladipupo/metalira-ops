@@ -37,6 +37,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "documents.missing_or_expiring": { href: "/app/people/documents", label: "Documents" },
   "checklists.left": { href: "/app/people/checklists", label: "Joining and leaving" },
   "letters.unanswered": { href: "/app/people/letters", label: "Letters" },
+  // Slice 2.4: who holds what, and what leavers haven't returned.
+  "equipment.who_has": { href: "/app/people/equipment", label: "Equipment" },
   // L2.18: probations due for a decision.
   "probation.due": { href: "/app/people/probation", label: "Probation" },
   // L2.17: the incident log.

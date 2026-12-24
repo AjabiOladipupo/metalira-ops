@@ -82,7 +82,7 @@ export const CHECKS: Record<
   },
   equipment: {
     label: "Equipment returned",
-    hint: "Done when nothing in Equipment is with them any more.",
+    hint: "Done while nothing in Equipment is with them. Somebody who never had anything has nothing to return.",
     kinds: ["leaver"],
   },
   final_pay: {
@@ -179,7 +179,7 @@ export const endedWords: Record<"time" | "left" | "stayed" | "hand", string> = {
   hand: "Stopped",
 };
 
-export const TASK_STATES = ["open", "done", "skipped", "off", "past"] as const;
+export const TASK_STATES = ["open", "done", "skipped", "none", "off", "past"] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
 /** Never "all done" for somebody who may not see all of it. */
@@ -375,6 +375,8 @@ export function taskStatus(
         tone: "partial",
         text: `Can't be checked while ${PART_OF[t.check_kind ?? "contract"] ?? "its part"} is off`,
       };
+    case "none":
+      return { tone: "partial", text: "Nothing to return: they never had anything" };
     case "past":
       return { tone: "partial", text: "Not followed any more" };
     case "open":

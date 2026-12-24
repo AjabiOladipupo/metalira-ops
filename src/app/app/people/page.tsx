@@ -299,6 +299,7 @@ async function PeopleList({
         canIdCards={cardsOn}
         canDocuments={parts.documents && canAccessHref(ctx.access, "/app/people/documents")}
         canLetters={parts.letters && canAccessHref(ctx.access, "/app/people/letters")}
+        canEquipment={parts.equipment && canAccessHref(ctx.access, "/app/people/equipment")}
         canChecklists={parts.checklists && canAccessHref(ctx.access, "/app/people/checklists")}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />

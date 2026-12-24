@@ -530,6 +530,7 @@ describe("todayPlan", () => {
         "chat_reports",
         "checklists",
         "company_bank",
+        "equipment",
         "leave",
         "letters",
         "manager_invites",

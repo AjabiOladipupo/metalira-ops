@@ -26,6 +26,7 @@ import { remittanceTitle, type RemittanceKind } from "@/lib/payroll/statutory";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { byCreatedAt, idParts, readAllById, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { REMITTANCE_RECORDERS, fromRemittanceDbError, type StartedReceipt } from "./remittances";
@@ -173,13 +174,18 @@ async function standingPayments(
 ): Promise<Map<string, { id: string; paidOn: string; paidKobo: Kobo }>> {
   const out = new Map<string, { id: string; paidOn: string; paidKobo: Kobo }>();
   if (remittanceIds.length === 0) return out;
-  const { data, error } = await supabase
-    .from("statutory_payments")
-    .select("id, remittance_id, entry, paid_on, paid_amount_kobo::text, voids_payment_id")
-    .eq("organisation_id", organisationId)
-    .in("remittance_id", [...remittanceIds]);
-  if (error) throw new Error(`Could not read remittance payments (${error.code})`);
-  const rows = (data ?? []) as unknown as {
+  const data = await readParts(idParts(remittanceIds), async (some) => {
+    const read = await readAllById(() =>
+      supabase
+        .from("statutory_payments")
+        .select("id, remittance_id, entry, paid_on, paid_amount_kobo::text, voids_payment_id")
+        .eq("organisation_id", organisationId)
+        .in("remittance_id", some),
+    );
+    if (read.error) throw new Error(`Could not read remittance payments (${read.error.code})`);
+    return read.data;
+  });
+  const rows = data as unknown as {
     id: string;
     remittance_id: string;
     entry: string;
@@ -208,11 +214,12 @@ export async function loadVoidedPayments(
   supabase: Client,
   organisationId: string,
 ): Promise<VoidedPayment[]> {
-  const { data: voids, error } = await supabase
-    .from("statutory_remittance_voids")
-    .select("remittance_id, reason")
-    .eq("organisation_id", organisationId)
-    .limit(1000);
+  const { data: voids, error } = await readAllById(() =>
+    supabase
+      .from("statutory_remittance_voids")
+      .select("id, remittance_id, reason")
+      .eq("organisation_id", organisationId),
+  );
   if (error) throw new Error(`Could not read voided remittances (${error.code})`);
   const voidReason = new Map((voids ?? []).map((v) => [v.remittance_id, v.reason] as const));
   if (voidReason.size === 0) return [];
@@ -220,32 +227,36 @@ export async function loadVoidedPayments(
   const paid = await standingPayments(supabase, organisationId, voidedIds);
   if (paid.size === 0) return [];
 
-  const { data: rems, error: remError } = await supabase
-    .from("statutory_remittances")
-    .select("id, run_id, kind, authority_key, authority_name, amount_kobo::text")
-    .eq("organisation_id", organisationId)
-    .limit(5000);
+  const { data: rems, error: remError } = await readAllById(() =>
+    supabase
+      .from("statutory_remittances")
+      .select("id, run_id, kind, authority_key, authority_name, amount_kobo::text")
+      .eq("organisation_id", organisationId),
+  );
   if (remError) throw new Error(`Could not read remittances (${remError.code})`);
   const all = (rems ?? []) as unknown as RemRecord[];
-  const { data: runs, error: runError } = await supabase
-    .from("payroll_runs")
-    .select("id, period_end, pay_date, status")
-    .eq("organisation_id", organisationId)
-    .in("id", [...new Set(all.map((r) => r.run_id))]);
-  if (runError) throw new Error(`Could not read payroll runs (${runError.code})`);
-  const runOf = new Map((runs ?? []).map((r) => [r.id, r] as const));
+  const runs = await readParts(idParts([...new Set(all.map((r) => r.run_id))]), async (some) => {
+    const { data: found, error: runError } = await supabase
+      .from("payroll_runs")
+      .select("id, period_end, pay_date, status")
+      .eq("organisation_id", organisationId)
+      .in("id", some);
+    if (runError) throw new Error(`Could not read payroll runs (${runError.code})`);
+    return found ?? [];
+  });
+  const runOf = new Map(runs.map((r) => [r.id, r] as const));
 
-  const { data: res, error: resError } = await supabase
-    .from("statutory_payment_resolutions")
-    .select(
-      "id, payment_id, kind, amount_kobo::text, received_on, reference, target_remittance_id, note, recorded_by, created_at",
-    )
-    .eq("organisation_id", organisationId)
-    .order("created_at")
-    .limit(5000);
+  const { data: res, error: resError } = await readAllById(() =>
+    supabase
+      .from("statutory_payment_resolutions")
+      .select(
+        "id, payment_id, kind, amount_kobo::text, received_on, reference, target_remittance_id, note, recorded_by, created_at",
+      )
+      .eq("organisation_id", organisationId),
+  );
   if (resError) throw new Error(`Could not read refunds and offsets (${resError.code})`);
   const resolutions = (
-    (res ?? []) as unknown as {
+    byCreatedAt(res) as unknown as {
       id: string;
       payment_id: string;
       kind: string;

@@ -7,6 +7,8 @@
  * - An admin sees no contract and no final pay; their fixed sentence is the same whatever is on the list.
  * - An ending starts the leaver list, and the final-pay run only notes it.
  */
+import { randomUUID } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { lagosToday } from "@/lib/dates";
@@ -78,7 +80,7 @@ test("checklists: joining, ticks, one's own list, leaving", async ({
   await expect(page).toHaveURL(/\/app/, NAV);
   await page.goto("/app/people/checklists");
   await expect(page.getByText("This part is switched off")).toBeVisible(NAV);
-  for (const part of ["letters", "documents", "checklists"]) {
+  for (const part of ["letters", "documents", "equipment", "checklists"]) {
     await expect(async () => {
       await page.goto("/app/settings/app#personal-files");
       const box = page.getByTestId(`staff-part-${part}`);
@@ -207,6 +209,28 @@ test("checklists: joining, ticks, one's own list, leaving", async ({
     await theirs.close();
   }
 
+  // He has a key.
+  const kind = await client.rpc("save_equipment_kind", {
+    p_organisation_id: owner.orgId,
+    p_name: "Till key",
+  });
+  expect(kind.error).toBeNull();
+  const item = await client.rpc("save_equipment_item", {
+    p_organisation_id: owner.orgId,
+    p_kind_id: kind.data!,
+    p_tag: "K-014",
+  });
+  expect(item.error).toBeNull();
+  const move = (action: string, seen: number) =>
+    client.rpc("record_equipment", {
+      p_organisation_id: owner.orgId,
+      p_action: action,
+      p_items: [{ item_id: item.data!, seen }],
+      p_request_id: randomUUID(),
+      p_worker_id: action === "give" ? musa : undefined,
+    });
+  expect((await move("give", 0)).error).toBeNull();
+
   // He leaves: the joiner list closes, the leaver list starts.
   const ended = await client.rpc("end_employment", {
     p_organisation_id: owner.orgId,
@@ -217,6 +241,11 @@ test("checklists: joining, ticks, one's own list, leaving", async ({
   await page.reload();
   await expect(page.getByTestId("checklist-leaver")).toContainText("Final pay released", NAV);
   await expect(page.getByText("Closed lists · 1")).toBeVisible();
+  const back = task(page, "Equipment returned");
+  await expect(back).toHaveAttribute("data-state", "open");
+  expect((await move("take_back", 1)).error).toBeNull();
+  await page.reload();
+  await expect(back).toHaveAttribute("data-state", "done", NAV);
   await check(page, "9-leaver");
   await page.goto("/app/people/checklists?kind=leaver");
   await expect(page.getByTestId("checklists")).toContainText("Leaving", NAV);

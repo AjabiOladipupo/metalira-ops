@@ -24,6 +24,7 @@ export type TodayKey =
   | "certificates"
   | "staff_documents"
   | "letters"
+  | "equipment"
   | "checklists"
   | "payroll_due"
   | "payments_to_match"
@@ -66,6 +67,8 @@ export interface TodayFacts {
     /** Signed or read since yesterday: news for the morning email only. */
     answered?: number;
   } | null;
+  /** Slice 2.4: things with people who left, and ones somebody says are wrong. */
+  equipment?: { leavers: number; wrong: number } | null;
   /** Slice 2.3: this person's own joiner and leaver tasks past their date, and for how many people. */
   checklists?: { tasks: number; people: number } | null;
   payrollDue?: PayrollDueFact | null;
@@ -265,6 +268,7 @@ const TITLES: Record<TodayKey, string> = {
   certificates: "Certificates",
   staff_documents: "Documents",
   letters: "Letters",
+  equipment: "Equipment",
   checklists: "Joining and leaving",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
@@ -387,6 +391,24 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
             : l.paused > 0
               ? { label: "Send it again", href: "/app/people/letters#groups" }
               : { label: "See whose", href: "/app/people/letters?list=answered" },
+    }),
+  );
+  add(
+    "equipment",
+    facts.equipment,
+    (e) => e.leavers + e.wrong > 0,
+    (e) => ({
+      figure: n(e.leavers + e.wrong),
+      sentence: [
+        e.wrong > 0 ? `${plural(e.wrong, "thing")} somebody says is wrong.` : null,
+        e.leavers > 0 ? `${plural(e.leavers, "thing")} still with people who left.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      action:
+        e.wrong > 0
+          ? { label: "See what", href: "/app/people/equipment?list=wrong" }
+          : { label: "See whose", href: "/app/people/equipment?list=leavers" },
     }),
   );
   add(

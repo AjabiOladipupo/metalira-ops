@@ -79,6 +79,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     attendance,
     mine?.documents,
     mine?.letters,
+    mine?.equipment,
     // Slice 2.3: only while there is something to do.
     mine?.checklists === true && (await hasOwnChecklist(session.active.organisationId)),
   );

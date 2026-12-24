@@ -804,6 +804,119 @@ describe("a tick the app makes is always true", () => {
       expect((await find("hr", w, "Final pay released"))?.due_on).toBe(today);
     }));
 
+  it("equipment returned: from the register, both ways, and 'nothing to return' for whoever never had anything (2.4)", () =>
+    tx(async () => {
+      await db.query("update public.organisations set equipment_enabled = true where id = $1", [
+        org,
+      ]);
+      await twoLists([{ title: "x" }], [{ check: "equipment", who: "line_manager" }]);
+      const w = await person({
+        start_date: "2024-01-08",
+        line_manager_membership_id: await lead(),
+      });
+      const never = await person({
+        start_date: "2024-01-08",
+        line_manager_membership_id: await lead(),
+      });
+      const mistaken = await person({ start_date: "2024-01-08" });
+      await be("hr");
+      const kind = await one<string>("select public.save_equipment_kind($1, 'Radio') as x", [org]);
+      const caps = await one<string>("select public.save_equipment_kind($1, 'Cap', true) as x", [
+        org,
+      ]);
+      const radio = await one<string>(
+        "select public.save_equipment_item($1, $2, 'Radio', 'R-014') as x",
+        [org, kind],
+      );
+      const cap = await one<string>("select public.save_equipment_item($1, $2, 'Blue cap') as x", [
+        org,
+        caps,
+      ]);
+      let seen_ = 0;
+      const press = async (
+        action: string,
+        item: string,
+        who: string,
+        quantity: number | null = null,
+      ) => {
+        await be("hr");
+        seen_ = await one<number>(
+          "select coalesce(max(seq), 0)::int as x from public.equipment_movements where item_id = $1",
+          [item],
+        );
+        await db.query(
+          "select public.record_equipment($1, $2, $3::jsonb, gen_random_uuid(), p_worker_id => $4, p_reason => $5)",
+          [
+            org,
+            action,
+            JSON.stringify([{ item_id: item, seen: seen_, ...(quantity ? { quantity } : {}) }]),
+            action === "give" || quantity ? who : null,
+            action === "lost" ? "Not found" : null,
+          ],
+        );
+        await be(null);
+      };
+      const undo = async (item: string, who: string | null, why = "A mistake") => {
+        await be("hr");
+        await db.query(
+          "select public.undo_equipment($1, $2, (select max(seq)::int from public.equipment_movements where item_id = $2), $3, $4)",
+          [org, item, why, who],
+        );
+        await be(null);
+      };
+      const state = async (who = "hr", of = w) =>
+        (await find(who, of, "Equipment returned"))?.state;
+      await press("give", radio, mistaken);
+      await undo(radio, null);
+      await press("give", radio, w);
+      await press("give", cap, w, 2);
+      for (const p of [w, never, mistaken]) await end(p);
+      for (const who of ["owner", "hr", "admin", "ops", "lead"])
+        expect([await state(who), await state(who, never)], who).toEqual(["open", "none"]);
+      expect(await state("hr", mistaken)).toBe("none");
+      expect(await tasks("lead2", w)).toEqual([]);
+
+      await press("take_back", radio, w);
+      expect(await state(), "a cap is still out").toBe("open");
+      await press("take_back", cap, w, 2);
+      expect(await state()).toBe("done");
+      await undo(cap, w);
+      expect(await state(), "the return was a mistake").toBe("open");
+      await press("take_back", cap, w, 2);
+      await undo(radio, null);
+      expect(await state()).toBe("open");
+      // Lost is with nobody, as the register has it; nothing to do with pay.
+      await press("lost", radio, w);
+      expect(await state()).toBe("done");
+
+      // Nothing to return is nothing left, and nothing to tick.
+      await be("lead");
+      const left = await one<{ rows: { person: string }[] }>(
+        "select public.checklists_left($1) as x",
+        [org],
+      );
+      expect(left.rows).toEqual([]);
+      await be(null);
+      expect(await mark("hr", await taskId(never, "Equipment returned"), "done")).toBe("MLJL7");
+
+      // Off at the start: an ordinary task, for the same people. Off later: nobody can tell.
+      await db.query("update public.organisations set equipment_enabled = false where id = $1", [
+        org,
+      ]);
+      expect(await state()).toBe("off");
+      const after = await person({
+        start_date: "2024-01-08",
+        line_manager_membership_id: await lead(),
+      });
+      await end(after);
+      expect(await find("lead", after, "Equipment returned")).toMatchObject({
+        state: "open",
+        check_kind: null,
+        can_tick: true,
+      });
+      expect(await mark("lead", await taskId(after, "Equipment returned"), "done")).toBe("none");
+    }));
+
   it("nobody types one: not by the function, not by the secret key, not by the database owner", () =>
     tx(async () => {
       await twoLists();
@@ -2052,9 +2165,13 @@ describe("1,500 people", () => {
     "stays quick with and without fresh statistics",
     () =>
       tx(async () => {
+        await db.query("update public.organisations set equipment_enabled = true where id = $1", [
+          org,
+        ]);
         await twoLists(EVERYTHING, [
           { title: "Collect the keys" },
           { title: "Close the email account" },
+          { check: "equipment" },
           { check: "final_pay" },
         ]);
         const m = await lead();
@@ -2092,7 +2209,7 @@ describe("1,500 people", () => {
         expect(await started()).toBe(1500);
         const round = async (tag: string) => {
           await be("hr");
-          await time(`page ${tag}`, "select public.checklists_page($1, 'late')", [org]);
+          await time(`page ${tag}`, "select public.checklists_page($1, 'open')", [org]);
           await time(`home ${tag}`, "select public.checklist_counts($1)", [org]);
           await time(`Lira ${tag}`, "select public.checklists_left($1)", [org]);
           await be("lead");
@@ -2110,11 +2227,42 @@ describe("1,500 people", () => {
         ])
           await db.query(`analyze public.${t}`);
         await round("after");
+        // Half of them have something of the company's.
+        await db.query(
+          `with k as (insert into public.equipment_kinds (organisation_id, name, created_by) values ($1, 'Radio', $2) returning id),
+           w as (select id, row_number() over (order by id) as n from public.workers where organisation_id = $1 and staff_id like 'P-%'),
+           i as (insert into public.equipment_items (organisation_id, kind_id, counted, name, tag, created_by)
+             select $1, k.id, false, 'Radio', 'R-' || g, $2 from k, generate_series(1, 1500) g returning id, tag)
+           insert into public.equipment_movements (organisation_id, item_id, kind, worker_id, recorded_by, request_id)
+           select $1, i.id, 'given', w.id, $2, gen_random_uuid() from i join w on i.tag = 'R-' || w.n where w.n <= 750`,
+          [org, U.hr],
+        );
         await time(
           "end 200",
           "update public.workers set status = 'ended', end_date = $2 where organisation_id = $1 and staff_id ~ '^P-[0-9]{1,2}$|^P-1[0-9][0-9]$'",
           [org, today],
         );
+        // Everybody else leaves too.
+        await db.query(
+          "update public.workers set status = 'ended', end_date = $2 where organisation_id = $1 and status = 'active'",
+          [org, today],
+        );
+        await be("server");
+        for (let i = 0; i < 30; i += 1)
+          if (
+            !(await one<{ more: boolean }>("select public.checklists_daily($1) as x", [org])).more
+          )
+            break;
+        await round("all leavers, before");
+        for (const t of [
+          "equipment_items",
+          "equipment_movements",
+          "workers",
+          "worker_checklists",
+          "worker_checklist_tasks",
+        ])
+          await db.query(`analyze public.${t}`);
+        await round("all leavers, after");
         console.info("checklists with 1,500 people (ms):", JSON.stringify(times));
         for (const [name, ms] of Object.entries(times))
           expect(ms, name).toBeLessThan(/add/.test(name) ? 60_000 : 10_000);

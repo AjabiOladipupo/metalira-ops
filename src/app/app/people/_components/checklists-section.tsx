@@ -163,7 +163,7 @@ function Task({ task }: { task: ChecklistTask }) {
           </span>
         ) : null}
       </div>
-      {buttons && task.state !== "past" ? (
+      {buttons && task.state !== "past" && task.state !== "none" ? (
         <TaskButtons
           taskId={task.task_id}
           title={task.title}
