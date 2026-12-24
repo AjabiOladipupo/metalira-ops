@@ -147,6 +147,7 @@ const spaced = (value: string) => value.replaceAll("_", " ");
 
 /** Codes that don't read as words once their underscores are gone. */
 const CHOICES: Readonly<Record<string, string>> = {
+  pay: "everyone who sees pay",
   hr: "HR",
   ops_manager: "operations manager",
   super_admin: "super admin",

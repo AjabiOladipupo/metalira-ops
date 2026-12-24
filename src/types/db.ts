@@ -8376,7 +8376,7 @@ isOneToOne: false
                            },
 "my_two_step":
 { Args: Record<PropertyKey, never>; Returns: {
-              "due_at": string,"is_on": boolean,"locked_until": string,"metalira_admin": boolean,"overdue": boolean,"passed": boolean,"required": boolean,"reset_due_at": string,"sees_pay": boolean
+              "due_at": string,"email_confirmed": boolean,"is_on": boolean,"locked_until": string,"metalira_admin": boolean,"overdue": boolean,"passed": boolean,"required": boolean,"reset_due_at": string,"sees_pay": boolean
             }[]
                            },
 "my_worker_incidents":
@@ -8715,6 +8715,9 @@ isOneToOne: false
                            },
 "platform_admin_chat_groups_health":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"platform_admin_clear_devices":
+{ Args: { "p_reason": string,"p_user_id": string }; Returns: number
                            },
 "platform_admin_company_flags":
 { Args: { "p_ids": (string)[] }; Returns: {
@@ -9558,7 +9561,7 @@ isOneToOne: false
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_part": string }; Returns: Json
                            },
 "set_two_step_rule":
-{ Args: { "p_organisation_id": string,"p_who": string }; Returns: undefined
+{ Args: { "p_organisation_id": string,"p_who": string }; Returns: boolean
                            },
 "set_work_week":
 { Args: { "p_days": (number)[],"p_organisation_id": string }; Returns: (number)[]
@@ -9786,10 +9789,24 @@ isOneToOne: false
 "two_step_code_wrong":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"two_step_confirm_email":
+{ Args: { "p_code": string }; Returns: boolean
+                           },
+"two_step_device_notices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "event_id": string,"kind": string,"user_id": string
+            }[]
+                           },
+"two_step_email_code_issue":
+{ Args: { "p_code_hash": string,"p_user_id": string }; Returns: string
+                           },
 "two_step_lock_notices":
 { Args: Record<PropertyKey, never>; Returns: {
               "lock_id": string,"locked_until": string,"user_id": string
             }[]
+                           },
+"two_step_owner_emails":
+{ Args: { "p_organisation_id": string }; Returns: string[]
                            },
 "two_step_people":
 { Args: { "p_user_id": string }; Returns: {

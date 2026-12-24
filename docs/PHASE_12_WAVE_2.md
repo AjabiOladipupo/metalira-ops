@@ -533,6 +533,80 @@ five password steps; a revoked session; the 14-day date; reset; lock; the admin 
 mistake locks everyone out. So it ships with nobody required, the owner's own login is tried first, and a tested migration that takes the
 check out is kept ready. **Needs:** nothing. **Merge alone, on a quiet day.**
 
+### What 2.6a built
+
+Built 24 Dec 2026 on `slice/w2-6a-two-step`, migration `20270112160000_two_step_sign_in.sql`. Not merged until the owner has tried it.
+
+**For a manager.** Settings > Your account > Two-step sign-in. We email them an 8-digit code first (it shows the address is theirs), then they add Metalira
+Ops to a code app on their phone (Google Authenticator, Microsoft Authenticator, Apple Passwords and 2FAS are free) and type its 6 digits. On the
+phone itself a link opens the code app. Their other sign-ins end. From then on every new sign-in, by password, Google or emailed link, goes to
+`/two-step` for a code. Up to 3 phone apps, so a spare. Off needs a code.
+
+**For an owner.** Settings > Team shows who has it on, who must (nobody; everyone who sees pay and bank details; every manager) and **Lost their
+phone**. People asked to set it up see a banner with their date for 14 days; after it, `/two-step` is a set-up page and nothing else opens.
+
+**Nobody is required on release, and nothing changes for a login that hasn't switched it on.** Being on is a row the person makes
+(`private.two_step_logins`), not the mere presence of a phone app: live has one login with a phone app, a Metalira admin's.
+
+**The check.**
+
+| Function | What it says |
+|---|---|
+| `private.session_signed_in()` | What `session_trusted()` said before: a live session (9.0), no banned company (AP.3), Google's rules (GS.1), a trusted password or an emailed link. Copied from the definition in force |
+| `private.two_step_passed()` | This session owes no code. PIN logins never do. With it on: only a session that passed a code. Past the date and not on: nobody, whatever phone app they bring |
+| `private.session_trusted()` | Both. Every access rule still reads this one |
+| `private.fresh_password_sign_in()` | "Typed the password in the last 5 minutes" now needs the code too, so all five steps do |
+
+The one deliberate difference for an existing session: an emailed link followed by a code still counts as an emailed link (it is how a password is
+reset with two-step on).
+
+**The five steps that ask for the password again** (the sole owner's bank change and verification, linking one's own record, closing or reopening the
+company, turning Google back on) go through one helper, `signInAgain`. With two-step on, the password and the code are checked on a client apart
+from the browser's; the browser moves to the new sign-in only when both are right, so a wrong code never signs anybody out. Without it: the
+code that was there before.
+
+**When someone is stuck.** A spare; an owner (a super admin for anyone but an owner); else Metalira support: the person confirms by email, 3 days pass, a
+second link stops it. The SQL route and the way to take the whole check out, and put it back, are in docs/OPERATIONS.md "Two-step sign-in".
+
+**Holes closed on the way**
+
+1. Anyone could make a company, invite a victim and "reset" their two-step. Somebody who manages another company too is reset only by support.
+2. A company's owner could remove a Metalira admin's phone app. Refused.
+3. Supabase's own API could remove the last phone app, or add one, with a session that typed its code hours ago. A trigger on
+   `auth.mfa_factors` refuses the last one while two-step is on (the secret key too); any other change is in the history, emailed to the person,
+   and closes the solo paths for 14 days. If that record fails, Supabase's step still goes through.
+4. The admin portal removed a manager's phone apps when it invited or removed them. It keeps them while two-step is on.
+5. Somebody with only the password could switch it on with their own phone and lock the owner out for good. The email code stops that, and a code can't
+   stop support's reset while two-step is younger than 14 days.
+
+**Limits:** 5 wrong codes in 15 minutes lock the code step for 15 minutes, each try counted before the code is looked at; 5 email codes an hour, 5 tries each;
+3 resets a person a day. **Emails:** the code before switching on; on, off, phone app added or removed, reset, locked, support's two links, the rule
+asking fewer people. None carries a phone code or a link that skips the step. **Lira:** nothing (MLTW0).
+
+**Claude defaults under the owner's delegation (24 Dec 2026):**
+
+1. The 14 days run from the rule, from joining, or from beginning to see pay (a new role, or HR or Finance added to a custom role), whichever is
+   latest. Widening a rule starts them only for people it newly asks.
+2. The email code before switching on, and the owners emailed when somebody past their date sets it up.
+3. Asking fewer people needs a code typed now, and every owner is emailed.
+4. When every owner who could reset someone is stuck too (no sign-in that passed a code used in 14 days), support may, with the same 3 days.
+5. Adding or removing a phone app closes the solo bank paths for 14 days, a first spare included. The page says so.
+6. A code step that is locked ends that try only; sign-ins already open go on.
+
+**Try-out on a preview.** Previews use the live database, which doesn't have the migration. When `VERCEL_ENV` is exactly `preview` and the database says
+`my_two_step` doesn't exist, the pages ask for the code using Supabase's sign-in service alone, and say it is a try-out. Any other error opens
+nothing, and in production a missing function means sign-in as before. **Dead code after the merge: remove everything that names `tryout` or
+`TRY-OUT ONLY` in the first slice after 2.6a** (`src/lib/auth/two-step.ts`, `src/server/identity/two-step.ts`, `two-step-actions.ts`, `session.ts`, the two pages, and
+their tests).
+
+**Speed.** SPEEDTABLE
+
+**Accepted:** codes tried straight against Supabase are held by its own limits; a code works more than once inside its window; a password thief can keep the
+code step locked, and the email says to change the password (docs/OPERATIONS.md).
+
+**How to check it.** As a manager, turn it on, sign out and in. As an owner with it on, choose "Every manager" on Settings > Team and see the banner as
+somebody else. The owner's try-out on the preview has its own steps.
+
 ## 2.6b Change history
 
 **What you get:** Settings > Change history: who changed what, when, and why, in plain words. Example: "Amina changed Musa's department from

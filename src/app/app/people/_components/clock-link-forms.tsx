@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { CodeAgainField } from "@/app/_two-step/code-again-field";
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
@@ -221,7 +222,12 @@ export function SoleOwnerLinkForm({
         error={errors?.password}
         className="max-w-sm"
       />
-      <FormAlert message={state && !state.ok && !errors?.password ? state.formError : undefined} />
+      <CodeAgainField error={errors?.code} className="max-w-sm" />
+      <FormAlert
+        message={
+          state && !state.ok && !errors?.password && !errors?.code ? state.formError : undefined
+        }
+      />
       <div className="max-w-sm">
         <SubmitButton pendingLabel="Linking…">
           {say("Link my own {employee|adj} record")}

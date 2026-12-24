@@ -8,7 +8,6 @@ import type { z } from "zod";
 import { isOwner } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDate } from "@/lib/dates";
-import { createServerSupabase } from "@/lib/supabase/server";
 import { REAUTH_WINDOW_MINUTES, soloReauthAllowed } from "@/server/billing/solo-bank-change";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, runMutation, type MutationSpec } from "@/server/identity/mutate";
@@ -17,6 +16,7 @@ import { getSession } from "@/server/identity/session";
 
 import { closeCompanySpec, emailClosureNotice, reopenCompanySpec } from "./closure";
 import { passwordMissingForSession } from "@/server/identity/google";
+import { signInAgain } from "@/server/identity/two-step";
 
 /**
  * Close and reopen the company's account (slice 9.2), on Settings > Data and export. Owners only,
@@ -28,7 +28,6 @@ import { passwordMissingForSession } from "@/server/identity/google";
  */
 
 const FAILED = "That wasn't saved. Try again in a minute.";
-const WRONG_PASSWORD = "That password isn't right.";
 const OWNERS_ONLY = "Only an owner can close or reopen the company's account.";
 
 function refusal(error: unknown, values?: Record<string, string>): CompanyFormState {
@@ -97,29 +96,23 @@ async function withFreshPassword<S extends z.ZodType, R>(
     };
   }
   try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: session.user.email,
-      password,
-    });
-    if (error || data.user?.id !== session.user.id) {
-      if (data.user && data.user.id !== session.user.id) {
-        await supabase.auth.signOut({ scope: "local" });
-      }
+    // Slice 2.6a: and the two-step code, for an owner who has it on.
+    const again = await signInAgain(session.user, password, formData.get("code"));
+    if (!again.ok) {
       return {
         ok: false,
         state: {
           ok: false,
           status: 400,
-          formError: WRONG_PASSWORD,
-          fieldErrors: { password: WRONG_PASSWORD },
+          formError: again.message,
+          fieldErrors: { [again.field]: again.message },
           values: input,
         },
       };
     }
     const result = await runMutation(
       {
-        supabase,
+        supabase: again.supabase,
         userId: session.user.id,
         organisationId: session.active.organisationId,
         role: session.active.role,

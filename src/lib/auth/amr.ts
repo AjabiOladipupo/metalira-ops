@@ -16,15 +16,17 @@ export const EMAIL_LINK_METHODS = [
  * one of EMAIL_LINK_METHODS. Anything else (a password sign-in, an unknown method, a missing or
  * unreadable claim) is false, so callers fail closed (slice 1.13): only an email-link session may
  * choose the password that then counts. private.session_trusted applies the same list.
+ *
+ * Slice 2.6a: a two-step code typed after the link (`totp`) stays an email-link session; a code alone isn't.
  */
 export function signedInWithEmailLink(amr: unknown): boolean {
   if (!Array.isArray(amr) || amr.length === 0) return false;
   const methods = amr.map((entry) =>
     typeof entry === "object" && entry !== null ? (entry as { method?: unknown }).method : null,
   );
-  return methods.every(
-    (m) => typeof m === "string" && (EMAIL_LINK_METHODS as readonly string[]).includes(m),
-  );
+  const link = (m: unknown) =>
+    typeof m === "string" && (EMAIL_LINK_METHODS as readonly string[]).includes(m);
+  return methods.some(link) && methods.every((m) => link(m) || m === "totp");
 }
 
 /**

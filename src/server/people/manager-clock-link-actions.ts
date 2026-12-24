@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 
 import { isOwner } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import { createServerSupabase } from "@/lib/supabase/server";
 import { REAUTH_WINDOW_MINUTES, soloReauthAllowed } from "@/server/billing/solo-bank-change";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate, runMutation } from "@/server/identity/mutate";
@@ -24,6 +23,7 @@ import {
   unlinkManagerClockLinkSpec,
 } from "./manager-clock-links";
 import { passwordMissingForSession } from "@/server/identity/google";
+import { signInAgain } from "@/server/identity/two-step";
 
 /**
  * Server Actions for manager clock-in links (slice MC.1): start, cancel and unlink on the
@@ -151,7 +151,6 @@ export async function declineManagerClockLinkAction(
 }
 
 const SOLE_OWNER_ONLY = "Only the company's owner can link their own record this way.";
-const WRONG_PASSWORD = "That password isn't right.";
 
 /**
  * Slice MC.3 (owner, 5 Dec 2026): the company's only owner links their own login to their own
@@ -166,7 +165,7 @@ export async function linkOwnRecordSoleOwnerAction(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
-  const { password = "", ...fields } = formFields(formData);
+  const { password = "", code, ...fields } = formFields(formData);
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active || !isOwner(session.active.access)) {
@@ -195,25 +194,19 @@ export async function linkOwnRecordSoleOwnerAction(
   }
   let linked;
   try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: session.user.email,
-      password,
-    });
-    if (error || data.user?.id !== session.user.id) {
-      if (data.user && data.user.id !== session.user.id) {
-        await supabase.auth.signOut({ scope: "local" });
-      }
+    // Slice 2.6a: and the two-step code, for an owner who has it on.
+    const again = await signInAgain(session.user, password, code);
+    if (!again.ok) {
       return {
         ok: false,
         status: 400,
-        formError: WRONG_PASSWORD,
-        fieldErrors: { password: WRONG_PASSWORD },
+        formError: again.message,
+        fieldErrors: { [again.field]: again.message },
       };
     }
     linked = await runMutation(
       {
-        supabase,
+        supabase: again.supabase,
         userId: session.user.id,
         organisationId: session.active.organisationId,
         role: session.active.role,

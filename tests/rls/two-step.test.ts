@@ -21,6 +21,7 @@ import {
 } from "./helpers/supabase";
 import {
   addDevice,
+  confirmEmail,
   claimsOf,
   makeLogin,
   member,
@@ -412,6 +413,7 @@ describe("switching it on and off", () => {
       // The device alone asks nothing of the manager app.
       const aal1 = await signIn(login);
       expect(await orgsSeen(aal1)).toBeGreaterThan(0);
+      await confirmEmail(client);
       expect((await client.rpc("two_step_turn_on")).data).toBe(true);
       // The portal still finds its admin before the code, and opens only after it.
       const portal = await signIn(login);
@@ -473,6 +475,182 @@ describe("switching it on and off", () => {
         sql,
       ).rejects.toMatchObject({ code: "MLTW0" });
     }
+  });
+});
+
+describe("phone apps changed straight through Supabase (review M1)", () => {
+  /** A session whose code was typed hours ago, as a stolen browser's would be. */
+  async function oldSession(client: Client): Promise<void> {
+    const { session_id } = await claimsOf(client);
+    await db.query(
+      `update auth.mfa_amr_claims set created_at = now() - interval '3 hours', updated_at = now() - interval '3 hours'
+       where session_id = $1 and authentication_method = 'totp'`,
+      [session_id],
+    );
+    await client.auth.refreshSession();
+  }
+  const events = async (id: string) =>
+    (
+      await db.query<{ kind: string }>(
+        "select kind from private.two_step_device_events where user_id = $1 order by created_at",
+        [id],
+      )
+    ).rows.map((r) => r.kind);
+  const solo = async (id: string) =>
+    (await db.query<{ v: boolean }>("select private.solo_recent_recovery($1) as v", [id])).rows[0]!
+      .v;
+
+  it("the last one can't go while it is on, for the person or the secret key; Supabase says no and changes nothing", async () => {
+    const login = await member(co.orgId, await makeLogin("direct-last"), "admin");
+    const client = await signIn(login);
+    const phone = await turnOn(client);
+    await oldSession(client);
+    const mine = await client.auth.mfa.unenroll({ factorId: phone.id });
+    expect(mine.error?.status).toBe(500);
+    const keyed = await adminClient().auth.admin.mfa.deleteFactor({
+      id: phone.id,
+      userId: login.id,
+    });
+    expect(keyed.error).not.toBeNull();
+    const left = await adminClient().auth.admin.mfa.listFactors({ userId: login.id });
+    expect(left.data!.factors.map((f) => [f.id, f.status])).toEqual([[phone.id, "verified"]]);
+    expect(await orgsSeen(await signIn(login))).toBe(0);
+    expect(await events(login.id)).toEqual([]);
+    // An unfinished one comes and goes as it likes.
+    const half = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "Half" });
+    expect((await client.auth.mfa.unenroll({ factorId: half.data!.id })).error).toBeNull();
+    // Deleting the whole login goes through.
+    const gone = await makeLogin("direct-delete");
+    await turnOn(await signIn(gone));
+    expect((await adminClient().auth.admin.deleteUser(gone.id)).error).toBeNull();
+  });
+
+  it("two removed together leave one", async () => {
+    const login = await makeLogin("direct-race");
+    const client = await signIn(login);
+    const a = await turnOn(client);
+    const b = await addDevice(client, "Spare");
+    const admin = adminClient();
+    const gone = await Promise.all(
+      [a, b].map((d) => admin.auth.admin.mfa.deleteFactor({ id: d.id, userId: login.id })),
+    );
+    expect(gone.filter((g) => g.error)).toHaveLength(1);
+    expect(
+      (await admin.auth.admin.mfa.listFactors({ userId: login.id })).data!.factors,
+    ).toHaveLength(1);
+  });
+
+  it("one added or removed is in the history, told once, and closes the solo paths for 14 days", async () => {
+    const login = await member(co.orgId, await makeLogin("direct-spare"), "finance");
+    // A password of long ago: only the phone apps decide the solo paths here.
+    await db.query(
+      `update auth.users set email_confirmed_at = now() - interval '40 days', raw_app_meta_data = raw_app_meta_data
+         || jsonb_build_object('password_set_at', to_char(now() - interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       where id = $1`,
+      [login.id],
+    );
+    await db.query("delete from private.password_changes where user_id = $1", [login.id]);
+    const client = await signIn(login);
+    const first = await turnOn(client);
+    expect(await events(login.id)).toEqual([]);
+    expect(await solo(login.id)).toBe(false);
+    await oldSession(client);
+    await addDevice(client, "Spare");
+    expect(await events(login.id)).toEqual(["added"]);
+    expect(await solo(login.id)).toBe(true);
+    await client.auth.mfa.unenroll({ factorId: first.id });
+    expect(await events(login.id)).toEqual(["added", "removed"]);
+    const { rows } = await db.query<{ action: string }>(
+      "select action from public.audit_log where after ->> 'user_id' = $1 and action like 'two_step.device%' order by at",
+      [login.id],
+    );
+    expect(rows.map((r) => r.action)).toEqual(["two_step.device_added", "two_step.device_removed"]);
+    const admin = adminClient();
+    const told = (await admin.rpc("two_step_device_notices")).data!.filter(
+      (n) => n.user_id === login.id,
+    );
+    expect(told.map((t) => t.kind).sort()).toEqual(["added", "removed"]);
+    expect(
+      (await admin.rpc("two_step_device_notices")).data!.filter((n) => n.user_id === login.id),
+    ).toEqual([]);
+  });
+
+  it("a record that fails never stops Supabase, so never a sign-in", async () => {
+    const login = await member(co.orgId, await makeLogin("direct-broken"), "admin");
+    const client = await signIn(login);
+    const phone = await turnOn(client);
+    await db.query(
+      "alter table private.two_step_device_events add constraint broken_on_purpose check (false) not valid",
+    );
+    try {
+      await addDevice(client, "Spare");
+      const next = await signIn(login);
+      await typeCode(next, phone);
+      expect(await orgsSeen(next)).toBeGreaterThan(0);
+    } finally {
+      await db.query(
+        "alter table private.two_step_device_events drop constraint broken_on_purpose",
+      );
+    }
+  });
+});
+
+describe("the admin portal's clean start (review M2)", () => {
+  it("keeps the phone apps of a login with two-step on, and records and signs out when it takes others", async () => {
+    const admin = adminClient();
+    const login = await member(co.orgId, await makeLogin("portal-clear"), "admin");
+    const client = await signIn(login);
+    await turnOn(client);
+    const args = { p_user_id: login.id, p_reason: "invited to the admin portal" };
+    expect((await admin.rpc("platform_admin_clear_devices", args)).data).toBeNull();
+    expect(await orgsSeen(client)).toBeGreaterThan(0);
+    expect(await orgsSeen(await signIn(login))).toBe(0);
+
+    const plain = await member(co.orgId, await makeLogin("portal-plain"), "admin");
+    const c = await signIn(plain);
+    await addDevice(c, "Metalira admin portal");
+    expect(
+      (await admin.rpc("platform_admin_clear_devices", { ...args, p_user_id: plain.id })).data,
+    ).toBe(1);
+    expect(await orgsSeen(c)).toBe(0);
+    const { rows } = await db.query(
+      "select 1 from public.audit_log where after ->> 'user_id' = $1 and action = 'metalira_support.phone_app_removed'",
+      [plain.id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(code(await c.rpc("platform_admin_clear_devices", args))).toBe("42501");
+  });
+});
+
+describe("the code to the person's own email (review M3)", () => {
+  it("is for the session that typed it, 5 tries a code and 5 codes an hour", async () => {
+    const login = await member(co.orgId, await makeLogin("email-code"), "hr");
+    const thief = await signIn(login);
+    const person = await signIn(login);
+    await confirmEmail(person);
+    await addDevice(thief);
+    // The person confirmed; whoever else is signed in with the password didn't.
+    expect(code(await thief.rpc("two_step_turn_on"))).toBe("MLTWF");
+    const admin = adminClient();
+    const issue = (n: string) =>
+      admin.rpc("two_step_email_code_issue", { p_user_id: login.id, p_code_hash: bytea(n) });
+    expect((await issue("11111111")).data).toBe(login.email);
+    for (let i = 0; i < 5; i += 1) {
+      expect((await thief.rpc("two_step_confirm_email", { p_code: "22222222" })).data).toBe(false);
+    }
+    expect((await thief.rpc("two_step_confirm_email", { p_code: "11111111" })).data).toBe(false);
+    expect((await issue("33333333")).data).toBe(login.email);
+    expect((await issue("44444444")).data).toBe(login.email);
+    expect((await issue("55555555")).data).toBe(login.email);
+    expect((await issue("66666666")).data).toBeNull();
+    expect(
+      code(
+        await person.rpc("two_step_email_code_issue", {
+          p_user_id: login.id,
+          p_code_hash: bytea("1"),
+        }),
+      ),
+    ).toBe("42501");
   });
 });
 
@@ -557,10 +735,27 @@ describe("an owner requires it", () => {
     expect(rows).toEqual([{ who: "pay" }]);
     // Required: it can't be turned off, not even by the owner who asked for it.
     expect(code(await bossClient.rpc("two_step_turn_off"))).toBe("MLTW4");
+    // Asking less of people needs a code typed now, not one from this morning.
+    const old = {
+      ...(await claimsOf(bossClient)),
+      amr: [...PASSWORD(), { method: "totp", timestamp: now() - 400 }],
+    };
+    await expect(
+      withClaims(db, old, () =>
+        db.query("select private.set_two_step_rule($1, 'nobody')", [orgId]),
+      ),
+    ).rejects.toMatchObject({ code: "MLTW2" });
+    expect((await bossClient.rpc("set_two_step_rule", { ...mine, p_who: "everyone" })).data).toBe(
+      false,
+    );
+    expect((await bossClient.rpc("set_two_step_rule", mine)).data).toBe(true);
+    expect((await bossClient.rpc("set_two_step_rule", { ...mine, p_who: "nobody" })).data).toBe(
+      true,
+    );
     expect(
-      (await bossClient.rpc("set_two_step_rule", { ...mine, p_who: "nobody" })).error,
-    ).toBeNull();
-    await typeCode(bossClient, phone).catch(() => undefined);
+      (await adminClient().rpc("two_step_owner_emails", { p_organisation_id: orgId! })).data,
+    ).toEqual([boss.email]);
+    await typeCode(bossClient, phone);
     expect((await bossClient.rpc("two_step_turn_off")).data).toBe(true);
     await expect(db.query("update public.two_step_rules set who = 'pay'")).rejects.toMatchObject({
       code: "MLTWE",
@@ -631,6 +826,23 @@ describe("an owner requires it", () => {
     };
     expect(await check(hr, widened)).toMatchObject({ ok: false, days: -1 });
     expect(await check(ops, widened)).toMatchObject({ ok: true, days: 13 });
+    // Began to see pay yesterday, under a rule of long ago: 14 days from then, and only from then.
+    const promoted = async () => {
+      await both(100, 200)();
+      await db.query("update public.memberships set role = 'hr' where user_id = $1", [ops.id]);
+      await db.query(
+        `update private.two_step_pay_since p set since = p.since - interval '1 day'
+         from public.memberships m where m.id = p.membership_id and m.user_id = $1`,
+        [ops.id],
+      );
+    };
+    expect(await check(ops, promoted)).toMatchObject({ ok: true, days: 13 });
+    // Already asked as a manager: a new role gives no more time.
+    const askedBefore = async () => {
+      await both(100, 200, "everyone")();
+      await db.query("update public.memberships set role = 'hr' where user_id = $1", [ops.id]);
+    };
+    expect(await check(ops, askedBefore)).toMatchObject({ ok: false, overdue: true });
     // Taken back: nobody is asked.
     const back = async () => {
       await both(15, 100)();
@@ -648,11 +860,58 @@ describe("an owner requires it", () => {
         is_on: false,
         overdue: true,
       });
-      await turnOn(client);
+      // A phone of whoever has the password isn't enough: the code from the person's own email is.
+      await addDevice(client);
+      expect(await orgsSeen(client)).toBe(0);
+      expect(code(await client.rpc("two_step_turn_on"))).toBe("MLTWF");
+      expect((await client.rpc("two_step_confirm_email", { p_code: "12345678" })).data).toBe(false);
+      await confirmEmail(client);
+      expect((await client.rpc("two_step_turn_on")).data).toBe(true);
       expect(await orgsSeen(client)).toBeGreaterThan(0);
     } finally {
       await rule("nobody", 0);
     }
+  });
+});
+
+describe("a custom role that begins to show pay (review M4)", () => {
+  it("gives its holders 14 days from then", async () => {
+    const owner = await createTenantUser("two-step-role", "Role Co");
+    const ops = await makeLogin("role-ops");
+    const role = {
+      p_organisation_id: owner.orgId,
+      p_name: "Site lead",
+      p_packs: ["ops_manager"],
+      p_areas: ["people", "roster"],
+    };
+    const made = await owner.client.rpc("create_custom_role", role as never);
+    expect(made.error).toBeNull();
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.custom_roles where organisation_id = $1",
+      [owner.orgId],
+    );
+    await db.query(
+      `insert into public.memberships (organisation_id, user_id, role, custom_role_id, created_at)
+       values ($1, $2, 'custom', $3, now() - interval '200 days')`,
+      [owner.orgId, ops.id, rows[0]!.id],
+    );
+    await rule("pay", 100, owner.orgId);
+    const due = async () =>
+      (
+        await db.query<{ d: number | null }>(
+          "select round(extract(epoch from private.two_step_due_at($1) - now()) / 86400)::int as d",
+          [ops.id],
+        )
+      ).rows[0]!.d;
+    expect(await due()).toBeNull();
+    const edited = await owner.client.rpc("update_custom_role", {
+      ...role,
+      p_custom_role_id: rows[0]!.id,
+      p_packs: ["ops_manager", "hr"],
+      p_areas: ["people", "roster", "payroll"],
+    } as never);
+    expect(edited.error).toBeNull();
+    expect(await due()).toBe(14);
   });
 });
 
@@ -736,6 +995,10 @@ describe("a lost phone", () => {
     expect(
       (await hr.client.rpc("two_step_team", { p_organisation_id: org.orgId })).data ?? [],
     ).toEqual([]);
+    const kept = await db.query("select reason from private.two_step_resets where user_id = $1", [
+      hr.id,
+    ]);
+    expect(kept.rows).toEqual([{ reason: null }, { reason: null }, { reason: null }]);
     const { rows } = await db.query<{ n: string }>(
       "select count(*) as n from public.audit_log where organisation_id = $1 and action = 'two_step.reset' and reason = 'Lost her phone'",
       [org.orgId],
@@ -917,6 +1180,20 @@ describe("a lost phone", () => {
       const client = await signIn(s.login);
       await typeCode(client, s.phone);
       await client.rpc("two_step_code_right");
+      // Younger than 14 days: the phone may be a thief's, so its code stops nothing (review M3).
+      expect(
+        (
+          await admin.rpc("two_step_support_reset_lookup", {
+            p_reset_id: again.id,
+            p_hash: bytea(again.cancel),
+          })
+        ).data,
+      ).toHaveLength(1);
+      await db.query(
+        "update private.two_step_logins set turned_on_at = now() - interval '15 days' where user_id = $1",
+        [s.login.id],
+      );
+      await client.rpc("two_step_code_right");
       expect(
         (
           await admin.rpc("two_step_support_reset_lookup", {
@@ -926,6 +1203,38 @@ describe("a lost phone", () => {
         ).data,
       ).toEqual([]);
       expect(await orgsSeen(client)).toBeGreaterThan(0);
+    });
+
+    it("has no reason left once two-step was turned off, on again or cleared (review L1)", async () => {
+      const s = await soleOwner("sole-stale");
+      const r = await confirmed(s.orgId, s.login.id);
+      await typeCode(s.client, s.phone);
+      expect((await s.client.rpc("two_step_turn_off")).data).toBe(true);
+      await turnOn(s.client);
+      const { rows } = await db.query(
+        "select cancelled_how from private.two_step_support_resets where id = $1",
+        [r.id],
+      );
+      expect(rows).toEqual([{ cancelled_how: "changed" }]);
+      const next = await confirmed(s.orgId, s.login.id);
+      await db.query("select private.two_step_clear_login($1)", [s.login.email]);
+      const after = await db.query(
+        "select cancelled_how from private.two_step_support_resets where id = $1",
+        [next.id],
+      );
+      expect(after.rows).toEqual([{ cancelled_how: "reset" }]);
+    });
+
+    it("helps when everybody who could is stuck as well (review L2)", async () => {
+      const s = await soleOwner("sole-both");
+      const other = await member(s.orgId, await makeLogin("sole-both-2"), "owner");
+      const otherClient = await signIn(other);
+      await turnOn(otherClient);
+      // The other owner's sign-in from today can still help.
+      expect(code(await start(s.orgId, s.login.id))).toBe("MLTWD");
+      await db.query("delete from auth.sessions where user_id = $1", [other.id]);
+      await signIn(other); // the password alone helps nobody
+      expect((await start(s.orgId, s.login.id)).error).toBeNull();
     });
 
     it("isn't for someone the company can help, and nobody but the server uses the links", async () => {
@@ -982,6 +1291,7 @@ describe("what a session may still call before the code", () => {
       "two_step_apply_my_reset()",
       "two_step_code_right()",
       "two_step_code_wrong()",
+      "two_step_confirm_email(text)",
       "two_step_team(uuid)",
       "two_step_try_code()",
       "two_step_turn_off()",

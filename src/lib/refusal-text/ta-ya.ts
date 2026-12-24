@@ -235,6 +235,16 @@ export const TA_YA: RefusalEntries = {
     "",
     "Make a new choice instead.",
   ],
+  MLTWF: [
+    "Your email address isn't confirmed for this yet.",
+    "",
+    "Type the 8-digit code we email you first.",
+  ],
+  MLTWG: [
+    "Two-step sign-in is on, so its last phone app stays.",
+    "",
+    "Add another phone app first, or turn two-step sign-in off.",
+  ],
   MLWD0: [
     "Details are asked for and applied on screen, not through Lira.",
     "",

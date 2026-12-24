@@ -154,6 +154,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   required_of: ["Who must have it", "choice"],
   withdrawn_kind: ["What was wrong", "choice"],
   visibility: ["Who sees it", "seen_by"],
+  who: ["Who must use it", "choice"],
   archived: ["Archived", "yes"],
   filter: ["Filters the People list", "yes"],
   choices: ["Choices", "number"],
@@ -1288,6 +1289,14 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "two_step.on": did("turned on their two-step sign-in"),
   "two_step.off": did("turned off their two-step sign-in"),
   "two_step.reset": did("reset a manager's two-step sign-in", "user_id"),
+  "two_step.device_added": did("added a phone app to a manager's two-step sign-in", "user_id"),
+  "two_step.device_removed": did(
+    "removed a phone app from a manager's two-step sign-in",
+    "user_id",
+  ),
+  "metalira_support.phone_app_removed": did(
+    "removed the phone app a manager had for Metalira's own portal",
+  ),
   "two_step.locked": did("locked a manager's code step after 5 wrong codes", "user_id"),
   "identity.password_sign_in_locked": did(
     "locked a manager's sign-in after wrong passwords",

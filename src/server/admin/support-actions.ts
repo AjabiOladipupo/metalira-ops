@@ -8,6 +8,7 @@ import { companyActionMessage } from "@/lib/admin/refusals";
 import { supportInviteMessage } from "@/lib/admin/support";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { emailLinkAllowed } from "@/server/identity/email-link-limit";
+import { sendResetConfirm } from "@/server/identity/two-step-reset";
 import { formFields } from "@/server/identity/schemas";
 
 import type { AdminActionState } from "./actions";
@@ -230,4 +231,32 @@ export async function signOutEverywhereAction(
       email ? " The person is emailed about it." : ""
     }`,
   };
+}
+
+/**
+ * Slice 2.6a (decision 8): a manager who can't type a code and whom nobody in the company can help. This
+ * only emails them a link: they confirm it, and it takes effect 3 days later.
+ */
+export async function startTwoStepResetAction(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  await requireAdmin("support");
+  const parsed = supportLoginSchema.safeParse(formFields(formData));
+  if (!parsed.success) return firstIssue(parsed.error);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("platform_admin_support_two_step_start", {
+    p_organisation_id: parsed.data.organisationId,
+    p_user_id: parsed.data.userId,
+    p_reason: parsed.data.reason,
+  });
+  if (error) return { ok: false, message: companyActionMessage(error) };
+  const { reset_id: resetId } = z.object({ reset_id: z.uuid() }).parse(data);
+  return (await sendResetConfirm(resetId, parsed.data.userId))
+    ? {
+        ok: true,
+        message:
+          "We emailed the person a link. If they confirm it within 24 hours, two-step sign-in comes off 3 days later.",
+      }
+    : { ok: false, message: "The email didn't go, so nothing will change. Try again later." };
 }

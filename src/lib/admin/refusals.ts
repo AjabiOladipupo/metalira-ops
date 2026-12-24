@@ -28,6 +28,7 @@ const PASS_THROUGH = new Set(["MLSUA", "MLSU4", "MLMO3", "MLSU9", "MLSY4", "MLSW
 /** A company action's refusal: the portal's line, or the database's own sentence for a few codes. */
 export function companyActionMessage(error: { code?: string; message?: string } | null): string {
   if (error?.code && PASS_THROUGH.has(error.code) && error.message) return error.message;
+  if (error?.code?.startsWith("MLTW")) return refusalText(error.code) ?? ADMIN_SOMETHING_WRONG;
   return adminRefusalMessage(error?.code);
 }
 

@@ -6,6 +6,7 @@ import { useActionState, useRef, useState, useTransition } from "react";
 import { BankAccountFields, type BankLookupState } from "@/components/bank-account-fields";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { CodeAgainField } from "@/app/_two-step/code-again-field";
 import { Button } from "@/components/ui/button";
 import { NEAR_REASON_MIN } from "@/lib/bank-name-match";
 import {
@@ -340,6 +341,7 @@ export function CompanyBankSoloConfirm({
         error={errors?.password}
         className="max-w-sm"
       />
+      <CodeAgainField error={errors?.code} className="max-w-sm" />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <div className="max-w-sm">
         <SubmitButton pendingLabel="Confirming…">Confirm on my own</SubmitButton>

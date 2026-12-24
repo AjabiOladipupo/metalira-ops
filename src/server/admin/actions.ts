@@ -298,13 +298,19 @@ export async function verifyTotpAction(_prev: FormState, formData: FormData): Pr
   const supabase = await createServerSupabase();
   if (await codeLocked(supabase)) return { ok: false, formError: LOCKED };
   const factors = await supabase.auth.mfa.listFactors();
-  const factor = (factors.data?.totp ?? []).find((f) => f.status === "verified");
-  if (!factor) redirect(ADMIN_PATHS.enroll);
-  const { error } = await supabase.auth.mfa.challengeAndVerify({
-    factorId: factor.id,
-    code: parsed.data.code,
-  });
-  if (error) return wrongCode(supabase);
+  // Slice 2.6a: a spare phone app added in the manager app answers here too. One typed code, one count.
+  const devices = (factors.data?.totp ?? []).filter((f) => f.status === "verified");
+  if (devices.length === 0) redirect(ADMIN_PATHS.enroll);
+  let right = false;
+  for (const device of devices) {
+    const { error } = await supabase.auth.mfa.challengeAndVerify({
+      factorId: device.id,
+      code: parsed.data.code,
+    });
+    right = !error;
+    if (right) break;
+  }
+  if (!right) return wrongCode(supabase);
   await supabase.rpc("platform_admin_mfa_passed");
   return afterCode();
 }

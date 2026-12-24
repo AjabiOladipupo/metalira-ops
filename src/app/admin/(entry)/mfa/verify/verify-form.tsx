@@ -32,7 +32,8 @@ export function VerifyCodeForm() {
       </form>
       <p className="m-0 text-xs text-fg-muted">
         Lost your authenticator app? Ask a Metalira owner admin. They remove you and add you again,
-        and you set up a new code.
+        and you set up a new code. If you also use this phone app to sign in to Metalira Ops as a
+        manager, it stays on that login: have it reset there too, before you are added again.
       </p>
     </div>
   );

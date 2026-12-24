@@ -26,6 +26,7 @@ import {
   saveMyPhotoAction,
 } from "@/server/people/profile-photo-actions";
 import { getPageSession } from "@/server/identity/session";
+import { getTwoStep, listDevices } from "@/server/identity/two-step";
 
 import { RouteGate } from "../../_shell/slots";
 import {
@@ -35,6 +36,7 @@ import {
   SetPasswordButton,
   UnlinkGoogleButton,
 } from "./account-forms";
+import { TwoStepSection } from "./two-step";
 
 export const metadata: Metadata = { title: "Your account" };
 
@@ -94,9 +96,11 @@ async function Account({
   const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
-  const [dailyEmail, brief] = await Promise.all([
+  const [dailyEmail, brief, twoStep, devices] = await Promise.all([
     loadDailyEmail(supabase, session.active.organisationId),
     managerPageBrief(),
+    getTwoStep(),
+    listDevices(supabase),
   ]);
   // The morning email is one a company: the section names the company it is about, and a link
   // from another company's email says to switch first (the switch is the company menu's).
@@ -152,6 +156,10 @@ async function Account({
         />
       </section>
       <MyPhoneAlerts />
+      {/* Off: this database doesn't have two-step sign-in, or it was taken out. */}
+      {twoStep.mode === "off" ? null : (
+        <TwoStepSection state={twoStep} devices={devices} email={email} />
+      )}
       <h2 className="m-0 type-h2">Ways you sign in</h2>
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
         Signed in as {email}. Steps that move money or close the company ask for your password

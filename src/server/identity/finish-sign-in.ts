@@ -12,6 +12,7 @@ import { finishGoogleSignIn } from "./google";
 import { notifyGoogleLinked } from "./google-notices";
 import { loginBlocked } from "./login-blocked";
 import { ensureOrganisationForNewUser } from "./sign-up";
+import { twoStepAfterSignIn, twoStepHref } from "./two-step";
 import { sendOwnerWelcome } from "./welcome";
 
 type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
@@ -81,6 +82,12 @@ async function finishSession(
   if (await loginBlocked(supabase)) {
     await supabase.auth.signOut({ scope: "local" });
     return NextResponse.redirect(new URL(`${SIGN_IN_PATH}?error=${ACCOUNT_CLOSED_ERROR}`, url));
+  }
+
+  // Slice 2.6a: the two-step code first, when this login owes one; the code page then does the rest. A Google
+  // session that doesn't count owes nothing here and is refused below, as before.
+  if ((await twoStepAfterSignIn(supabase)) !== "none") {
+    return NextResponse.redirect(new URL(twoStepHref(options.next), url));
   }
 
   // Slice GS.1: a Google session lands by googleLanding (verified own address, the invite's

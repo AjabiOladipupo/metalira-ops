@@ -1,5 +1,5 @@
 /** Slice 2.6a: two-step sign-in in tests, with real codes against the local Supabase Auth. */
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -20,8 +20,13 @@ export const TAKE_OUT = readFileSync(
   path.join(process.cwd(), "supabase", "take-out", "two-step-sign-in.sql"),
   "utf8",
 );
+/** The file that puts it back. */
+export const PUT_BACK = readFileSync(
+  path.join(process.cwd(), "supabase", "take-out", "two-step-sign-in-back.sql"),
+  "utf8",
+);
 /** Without its own begin and commit, to run inside a test's transaction. */
-export const TAKE_OUT_BODY = TAKE_OUT.replace(/^begin;$/m, "").replace(/^commit;$/m, "");
+export const inside = (file: string) => file.replace(/^begin;$/m, "").replace(/^commit;$/m, "");
 
 /** private.session_trusted() as it was before 2.6a, under another name, to compare answers. */
 export function oldCheckAs(name: string): string {
@@ -93,8 +98,22 @@ export async function typeCode(client: Client, device: Device, code?: string): P
   if (error) throw new Error(`Code refused: ${error.code}`);
 }
 
+/** The code sent to the person's own email, typed in this session, as the page asks for it. */
+export async function confirmEmail(client: Client): Promise<void> {
+  const { data } = await client.auth.getUser();
+  const code = String(10_000_000 + Math.floor(Math.random() * 89_999_999));
+  // 5 an hour is the limit; tests that need more start the hour again.
+  await adminClient().rpc("two_step_email_code_issue", {
+    p_user_id: data.user!.id,
+    p_code_hash: `\\x${createHash("sha256").update(code).digest("hex")}`,
+  });
+  const typed = await client.rpc("two_step_confirm_email", { p_code: code });
+  if (typed.data !== true) throw new Error(`Email not confirmed: ${typed.error?.code ?? "wrong"}`);
+}
+
 /** Two-step on, all the way. */
 export async function turnOn(client: Client): Promise<Device> {
+  await confirmEmail(client);
   const device = await addDevice(client);
   const { error } = await client.rpc("two_step_turn_on");
   if (error) throw new Error(`Could not turn it on: ${error.code} ${error.message}`);

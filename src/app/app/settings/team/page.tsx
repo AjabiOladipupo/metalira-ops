@@ -40,6 +40,8 @@ import {
 import { CreateCustomRoleForm, CustomRoleRowView } from "./custom-role-forms";
 import { ConfirmPayrollForm, InviteForm, InviteRow, MemberRow, type Option } from "./team-forms";
 
+import { TwoStepTeam } from "./two-step-section";
+
 export const metadata: Metadata = { title: "Team" };
 
 const HREF = "/app/settings/team";
@@ -150,6 +152,12 @@ async function TeamSettings() {
           })}
         </ul>
       </section>
+
+      <TwoStepTeam
+        organisationId={organisationId}
+        isOwner={isOwner}
+        names={new Map(team.members.map((m) => [m.userId, m.fullName?.trim() || m.email]))}
+      />
 
       {managesRoles ? (
         <section aria-labelledby="team-roles" className="flex flex-col gap-3">

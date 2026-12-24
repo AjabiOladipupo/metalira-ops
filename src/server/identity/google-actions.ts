@@ -19,6 +19,7 @@ import { endOtherSessions, sendSetPasswordLink } from "./invite-password";
 import { companyNameSchema, fullNameSchema } from "./names";
 import { formFields, newPasswordSchema } from "./schemas";
 import { createOwnerCompany, type CreatedOrganisation } from "./sign-up";
+import { signInAgain, twoStepHref } from "./two-step";
 import { sendOwnerWelcome } from "./welcome";
 
 /**
@@ -189,6 +190,8 @@ export async function changePasswordAction(
         formError: "For your safety, sign out and sign in again, then change your password.",
       };
     }
+    // Slice 2.6a: Supabase wants the phone app's code first, from a login that has one.
+    if (error.code === "insufficient_aal") redirect(twoStepHref(ACCOUNT_PATH));
     // A wrong current password and anything else read the same.
     return { formError: "That didn't work. Check your current password and try again." };
   }
@@ -224,15 +227,14 @@ export async function reenableGoogleAction(
       formError: `Too many tries. Wait ${REAUTH_WINDOW_MINUTES} minutes, then enter your password again.`,
     };
   }
-  const supabase = await createServerSupabase();
-  const signIn = await supabase.auth.signInWithPassword({ email: user.email, password });
-  if (signIn.error || signIn.data.user?.id !== user.id) {
-    if (signIn.data.user && signIn.data.user.id !== user.id) {
-      await supabase.auth.signOut({ scope: "local" });
-    }
-    return { formError: "That password isn't right." };
-  }
-  const { error } = await supabase.rpc("reenable_google_sign_in");
+  // Slice 2.6a: and the two-step code, for a login that has it on.
+  const again = await signInAgain(
+    { id: user.id, email: user.email },
+    password,
+    formData.get("code"),
+  );
+  if (!again.ok) return { formError: again.message };
+  const { error } = await again.supabase.rpc("reenable_google_sign_in");
   if (error) {
     console.error("identity.google_reenable_failed:", error.code ?? "unknown");
     return { formError: FAILED };

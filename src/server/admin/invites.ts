@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { ADMIN_ROLE_LABELS, isAdminRole, type AdminRole } from "@/lib/admin/roles";
 import { formatDateTime } from "@/lib/dates";
@@ -8,6 +8,7 @@ import { errorSummary } from "@/lib/observability/scrub";
 import { emailAppUrl } from "@/server/email/config";
 import { sendAdminInviteEmail } from "@/server/email/admin-invite";
 import { maskEmail } from "@/server/email/send";
+import { notifyTwoStep } from "@/server/identity/two-step-notices";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { ADMIN_PATHS } from "./paths";
@@ -69,29 +70,22 @@ export async function issueAdminInvite(inviteId: string): Promise<boolean> {
 }
 
 /**
- * Review L3: removes every MFA factor of a login (secret key) and logs it in the platform log.
- * Used when an admin is removed and when a login that isn't an admin now is invited, so a lost
- * authenticator never blocks a re-add and an old one never opens the portal again. Best effort:
- * returns false (logged) on any error.
+ * Review L3: a clean start for a login that is invited to, or removed from, the portal: its phone apps go, so a
+ * lost one never blocks a re-add and an old one never opens the portal again.
+ *
+ * Slice 2.6a (review M2): not the phone apps of somebody who also uses them to sign in as a manager. The
+ * database keeps those (null), since a company's own resets have their own rules; the person then opens the
+ * portal with the same phone app. When any go it also ends their sessions, writes the platform log and
+ * their companies' history, and the person is emailed. Best effort: false (logged) on any error.
  */
 export async function resetAdminFactors(userId: string, reason: string): Promise<boolean> {
   try {
-    const admin = createAdminSupabase();
-    const listed = await admin.auth.admin.mfa.listFactors({ userId });
-    if (listed.error) throw new Error(listed.error.code ?? "list");
-    const factors = listed.data?.factors ?? [];
-    for (const f of factors) {
-      const gone = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId });
-      if (gone.error) throw new Error(gone.error.code ?? "delete");
-    }
-    if (factors.length > 0) {
-      const logged = await admin.rpc("platform_admin_log_factor_reset", {
-        p_user: userId,
-        p_reason: reason,
-        p_factors: factors.length,
-      });
-      if (logged.error) throw new Error(logged.error.code);
-    }
+    const { data, error } = await createAdminSupabase().rpc("platform_admin_clear_devices", {
+      p_user_id: userId,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.code);
+    if (data) await notifyTwoStep("portal_removed", userId, randomUUID());
     return true;
   } catch (error) {
     console.error("admin.factor_reset_failed:", errorSummary(error));

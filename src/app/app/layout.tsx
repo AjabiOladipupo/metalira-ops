@@ -18,6 +18,7 @@ import {
   RoleNav,
   SectionTabsSlot,
   TopBarFiltersSlot,
+  TwoStepDueSlot,
   UserMenuSlot,
 } from "./_shell/slots";
 
@@ -56,6 +57,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           {/* Bottom padding leaves room to scroll the last of a page clear of the Lira button. */}
           <main className="fx-enter mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-4 pt-7 pb-28 lg:px-8">
             <CompanyWatchSlot />
+            <TwoStepDueSlot />
             <AnnouncementsSlot />
             <SectionTabsSlot />
             {children}

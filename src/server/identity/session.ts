@@ -23,6 +23,7 @@ import {
   type Membership,
 } from "./active-org";
 import { claimsUser } from "./claims";
+import { redirectIfCodeOwed } from "./two-step";
 
 export interface SessionUser {
   id: string;
@@ -232,6 +233,11 @@ export async function requireAppAccess(
   href: string,
 ): Promise<Session & { active: ManagerMembership }> {
   const session = await getPageSession();
+  // Slice 2.6a: a session that owes a two-step code reads nothing, so it looks like someone with no company:
+  // ask for the code instead. (TRY-OUT ONLY, the second half: a preview without 2.6a's database part.)
+  if (session && (!session.active || process.env.VERCEL_ENV === "preview")) {
+    await redirectIfCodeOwed(href);
+  }
   const access = appAccess(
     session !== null,
     session?.active ?? null,

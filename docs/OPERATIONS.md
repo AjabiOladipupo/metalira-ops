@@ -537,6 +537,55 @@ stronger than a small Supabase server's.
 
 Signals go only to people whose app is open, so the caps above last longer the fewer that is.
 
+## Two-step sign-in (slice 2.6a)
+
+After the password, Google or an emailed link, a manager who switched it on types a 6-digit code from an app on their phone. The check is in
+`private.session_trusted()`, which every access rule reads, so a mistake there could stop everybody. Three ways out, smallest first.
+
+**1. One person can't get in, and nobody can help them.** First the ordinary ways: their spare; an owner on Settings > Team; Metalira support's
+reset in the admin portal (the only owner, or somebody who manages two companies; 3 days). When none works, in the live project's SQL editor:
+
+```sql
+select private.two_step_clear_login('their@address');
+```
+
+It takes two-step sign-in off that login, signs it out everywhere, removes its phone apps (not a Metalira admin's) and writes the reset down. They
+then sign in with their password. No API role can call it. Before you run it, check that it is really them: call a number you already
+have, and ask an owner of the company if there is one. It is also the way out when **somebody else switched it on**: a password alone can't do
+that (the email code stops it), but someone who also reads their email could. Then:
+
+1. run the line above;
+2. in Authentication > Users, send them a password reset, so the known password stops working;
+3. have them turn it on again themselves, with their own phone.
+
+**2. The only owner of the pilot company, who is also a Metalira admin.** Support is refused for a Metalira admin's login (MLPX6), and an owner is
+refused their own (MLTW8). The same phone app opens both doors, so losing it closes both.
+
+- *Before it happens:* add a spare phone app in Settings > Your account the day two-step is turned on. It answers in the admin portal too.
+- *If it happens:* run `private.two_step_clear_login` with the owner's address. Sign in to the manager app with the password. The admin portal
+  still asks for the lost phone app's code: a second owner admin removes them (Admins), then adds them again; removing them takes the old phone
+  app off. With no second admin, in the SQL editor:
+
+```sql
+-- The phone apps of that one login, once two_step_clear_login has run.
+delete from auth.mfa_factors where user_id = (select id from auth.users where lower(email) = 'their@address');
+```
+
+  The portal then asks them to set up a new one at the next sign-in.
+
+**3. Nobody can get in: take the check out.** Paste all of `supabase/take-out/two-step-sign-in.sql` into the SQL editor and run it. `session_trusted()`
+is again word for word what it was before 2.6a, so a revoked session, a banned company and the Google rules still hold, and the app stops
+asking for codes at once, somebody half way through the code page included. Nothing is deleted. The admin portal keeps its own code.
+If the file stops with "The check did not come out", nothing was changed.
+
+**Putting it back.** Fix what was wrong with a new migration first. Then paste all of `supabase/take-out/two-step-sign-in-back.sql`. People who have it on are
+asked for a code at their next page. In companies that require it, everybody gets a fresh 14 days: without that, whoever's 14 days ran out while
+the check was out would be stopped that minute. Run it at a quiet time and tell the owners a day before. `tests/rls/two-step-take-out.test.ts` runs both files.
+
+**Accepted risks.** Codes tried straight against Supabase, past our pages, are held only by Supabase's own limits until the Team plan's hook is on
+(as AP.1). A code works more than once inside its 30 seconds or so: that is Supabase's window. Somebody who knows a password can keep
+the code step locked by typing 5 wrong codes every 15 minutes; the email tells the person to change their password.
+
 ## Follow-up: row-level security on older private tables
 
 Found 23 Dec 2026 (docs/ROLES.md "Roles that hide Leave" put Phase 14's four right). These tables in the `private` schema hold a company's

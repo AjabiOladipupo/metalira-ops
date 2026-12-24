@@ -1067,3 +1067,15 @@ Slice 11.15 of Phase 11 (`docs/PHASE_11.md` "What 11.15 built"; migration `20261
 - Screens: "First days" on `/admin` and on `/admin/customers/<id>`.
 - **Working rule (owner's plan R20):** change the portal's and the app's menus rarely, and announce any menu change a week before, in Announcements (AP.4).
 
+## What 2.6a changed here (two-step sign-in for managers)
+
+- A login has one set of phone apps, used at both doors. The code page takes any finished one, a spare added in the manager app included.
+- `platform_admin_me()` reads the sign-in alone (`private.session_signed_in()`), so an admin who also has two-step on as a manager still reaches the
+  portal's code page. `platform_admin_role()` still needs a password and a code on every request.
+- Inviting or removing an admin used to remove every phone app of the login. It no longer does when the login has two-step sign-in on as a manager
+  (`private.platform_admin_clear_devices` answers null): the portal never goes round a company's own reset. When it removes any, it signs the login out, writes
+  the platform log and the companies' change history, and the person is emailed.
+- An admin who lost their phone and also has manager two-step on: remove them here, have it reset in their company (Settings > Team, or
+  support's reset), then add them again.
+- Turning two-step sign-in off in the manager app never removes an admin's phone app.
+- The support desk has "Lost phone: reset two-step sign-in" (decision 8).
