@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { offerReportEmail } from "@/server/people/offer-report";
+
 import { OfferPage } from "./offer-page";
 
 // The link is in the path: out of Referer headers and search engines. next.config.ts sends both as headers too.
@@ -19,7 +21,7 @@ export default function LetterLinkPage({ params }: PageProps<"/letter/[token]">)
   return (
     <Suspense fallback={<p className="m-0 text-sm text-fg-muted">Opening…</p>}>
       {params.then(({ token }) => (
-        <OfferPage token={token} />
+        <OfferPage token={token} reportEmail={offerReportEmail()} />
       ))}
     </Suspense>
   );
