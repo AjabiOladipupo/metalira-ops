@@ -1707,6 +1707,20 @@ describe("switched off, Lira, copies and deletion", () => {
       await db.query<{ id: string }>("select id from public.letters where replaces = $1", [first])
     ).rows[0]!.id;
     await signIt(second);
+    // "The PIN was typed again" holds a letter's id and no company's; another company's stays.
+    const checks = async () =>
+      (
+        await db.query<{ id: string }>(
+          "select distinct letter_id as id from private.letter_checks where letter_id = any ($1)",
+          [[first, second, elsewhere]],
+        )
+      ).rows.map((r) => r.id);
+    const elsewhere = randomUUID();
+    await db.query(
+      "insert into private.letter_checks (letter_id, user_id, session_id, checked_with) values ($1, $2, $3, 'pin')",
+      [elsewhere, owner.id, randomUUID()],
+    );
+    expect((await checks()).sort()).toEqual([first, second, elsewhere].sort());
     await db.query(
       `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
        values ($1, $2, current_date - 400, current_date - 35)`,
@@ -1717,6 +1731,7 @@ describe("switched off, Lira, copies and deletion", () => {
       p_confirm: org.orgId,
     });
     expect(deleted.error).toBeNull();
+    expect(await checks()).toEqual([elsewhere]);
     for (const table of [
       "letters",
       "letter_contents",
@@ -2100,6 +2115,29 @@ describe("the review's findings (24 Dec 2026)", () => {
       p_letter_id: wrong,
     });
     expect(one.data).toMatchObject({ taken_back_by: "Mgr hr", body: null });
+    // Wave 2 sign-off: of the one about somebody else, neither its name nor the reason, anywhere they can read.
+    for (const l of [rows.find((x) => x.id === wrong), one.data])
+      expect(l).toMatchObject({
+        name: "A letter sent to you by mistake",
+        status: "withdrawn",
+        reason: null,
+        due_on: null,
+      });
+    expect(rows.find((x) => x.id === kept)).toMatchObject({
+      name: expect.not.stringContaining("by mistake"),
+      reason: "Taken back",
+    });
+    const own = await logins.chidi.client.from("letters").select("id").in("id", [kept, wrong]);
+    expect(own.data).toEqual([{ id: kept }]);
+    const { rows: item } = await db.query<{ words: string; name: string }>(
+      `select i.title || ' ' || i.body as words, l.name from public.inbox_items i
+       join public.letters l on l.inbox_item_id = i.id where l.id = $1`,
+      [wrong],
+    );
+    expect(item[0]!.words).not.toContain(item[0]!.name);
+    expect((await staff.hr.client.from("letters").select("reason").eq("id", wrong)).data).toEqual([
+      { reason: "Taken back" },
+    ]);
   });
 
   it("L10: each opening by a manager is logged and counted with the other files, 60 an hour", async () => {

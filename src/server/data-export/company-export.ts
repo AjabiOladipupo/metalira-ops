@@ -105,13 +105,17 @@ export function offPartNames(off: OffTables): string[] {
  * README: the tables of those parts read empty under row-level security, and their files are not
  * listed. One line per hidden part. A part the company or Metalira support switched off isn't one of
  * them: an export carries it (slice 12.0, `loadOffTables`).
+ *
+ * Payroll is in two parts: pay rates, and letters that state pay, are read under People too, so a role
+ * that shows People has them in the export (wave 2 sign-off).
  */
 export function hiddenAreaLines(access: Access, areas: readonly AppArea[]): string[] {
   return areas
     .filter((area) => !roleShowsArea(access, area))
-    .map(
-      (area) =>
-        `${AREA_LABELS[area]}: your role doesn't show it, so its records and files aren't in this export.`,
+    .map((area) =>
+      area === "payroll" && roleShowsArea(access, "people")
+        ? `${AREA_LABELS.payroll}: your role doesn't show it, so payslips, pay runs, tax reliefs, deduction agreements and Payroll's other records and files aren't in this export. Pay rates, and letters that state pay, are in it: your role reads those under ${AREA_LABELS.people}.`
+        : `${AREA_LABELS[area]}: your role doesn't show it, so its records and files aren't in this export.`,
     );
 }
 

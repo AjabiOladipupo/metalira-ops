@@ -16,6 +16,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { accessFromRole, APP_AREAS, type AppArea } from "@/lib/access";
 import { addMonthsIso, formatBytes, RETENTION_MONTHS } from "@/lib/data-export";
 import { encryptPiiForDb } from "@/server/crypto/pii";
 import { companyDeletionEnabled, runCompanyClosureJob } from "@/server/data-export/closure";
@@ -23,6 +24,7 @@ import {
   beginRefusal,
   companyExportFileName,
   ExportLimitError,
+  hiddenAreaLines,
   writeCompanyExport,
 } from "@/server/data-export/company-export";
 import { crc32Update } from "@/server/data-export/crc32";
@@ -374,6 +376,35 @@ describe("README", () => {
   });
 });
 
+describe("what a role that hides a part leaves out", () => {
+  const without = (...hidden: AppArea[]) =>
+    hiddenAreaLines(
+      {
+        ...accessFromRole("hr"),
+        areas: new Set(APP_AREAS.filter((a) => !hidden.includes(a))),
+      },
+      APP_AREAS,
+    );
+
+  it("says pay rates and letters are in, and payslips and pay runs aren't, when only Payroll is hidden", () => {
+    const [line, ...more] = without("payroll");
+    expect(more).toEqual([]);
+    expect(line).toContain(
+      "payslips, pay runs, tax reliefs, deduction agreements and Payroll's other records and files aren't in this export",
+    );
+    expect(line).toContain("Pay rates, and letters that state pay, are in it");
+  });
+
+  it("says all of a part is left out otherwise, Payroll too when People is hidden", () => {
+    expect(without("leave")).toEqual([
+      "Leave: your role doesn't show it, so its records and files aren't in this export.",
+    ]);
+    const both = without("payroll", "people");
+    expect(both).toHaveLength(2);
+    for (const l of both) expect(l).toContain("its records and files aren't in this export");
+  });
+});
+
 describe("export links", () => {
   beforeEach(() => {
     vi.stubEnv("PII_ENCRYPTION_KEY", Buffer.alloc(32, 9).toString("base64"));
@@ -666,9 +697,33 @@ describe("the worker export, end to end", () => {
         key_columns: ["id"],
         worker_columns: ["worker_id"],
       },
+      {
+        table_name: "worker_documents",
+        area: "people",
+        columns: [
+          { name: "id", type: "uuid" },
+          { name: "organisation_id", type: "uuid" },
+          { name: "worker_id", type: "uuid" },
+          { name: "document_type_id", type: "uuid" },
+          { name: "status", type: "text" },
+        ],
+        key_columns: ["id"],
+        worker_columns: ["worker_id"],
+      },
     ];
     const fake = fakeSupabase({
       tables: {
+        document_types: [
+          { id: "t1", organisation_id: ORG, name: "Guarantor form" },
+          { id: "t2", organisation_id: "another", name: "Not theirs" },
+        ],
+        worker_documents: ["t1", "t2"].map((document_type_id, i) => ({
+          id: `d${i}`,
+          organisation_id: ORG,
+          worker_id: WORKER,
+          document_type_id,
+          status: "active",
+        })),
         workers: [
           { id: WORKER, organisation_id: ORG, nin_enc: ninEnc },
           { id: "other", organisation_id: ORG, nin_enc: null, line_manager_worker_id: WORKER },
@@ -730,8 +785,15 @@ describe("the worker export, end to end", () => {
       "data/incidents-reporter-worker-id.csv",
       "data/person_field_values.csv",
       "data/punch-locations.csv",
+      "data/worker_documents.csv",
       "data/workers.csv",
     ]);
+    // Wave 2 sign-off: a document's type by its name, never another company's.
+    const documents = back.get("data/worker_documents.csv")!.toString("utf8");
+    expect(documents).toContain("id,organisation_id,worker_id,document_type,status\r\n");
+    expect(documents).toContain("Guarantor form,active\r\n");
+    expect(documents).toContain("t2,active\r\n");
+    expect(documents).not.toContain("Not theirs");
     const workersCsv = back.get("data/workers.csv")!.toString("utf8");
     expect(workersCsv).toContain("id,organisation_id,nin\r\n");
     expect(workersCsv).toContain("12345678901");

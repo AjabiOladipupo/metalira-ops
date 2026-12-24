@@ -1,6 +1,6 @@
 # Phase 12 wave 2: the staff file
 
-**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) was to wait until the owner had tried it; on 24 Dec 2026 the owner said "Yes, release two-step sign-in without my try-out". Building starts once wave 1 is finished.** The outline is in
+**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) was to wait until the owner had tried it; on 24 Dec 2026 the owner said "Yes, release two-step sign-in without my try-out". All six slices are merged, and the wave was signed off on 24 Dec 2026 ("Sign-off" below).** The outline is in
 [docs/PHASE_12.md](PHASE_12.md) "Wave 2". This page replaces it where the two differ.
 
 **The idea:** everything a company keeps about a person in one place: their papers, their signed contract, what still has to be done when
@@ -842,7 +842,7 @@ check out is kept ready. **Needs:** nothing. **Merge alone, on a quiet day.**
 ### What 2.6a built
 
 Built 24 Dec 2026 on `slice/w2-6a-two-step`, migration `20270112210000_two_step_sign_in.sql`. The owner waived the
-try-out (24 Dec 2026: "Yes, release two-step sign-in without my try-out"); it merges alone once CI is green.
+try-out (24 Dec 2026: "Yes, release two-step sign-in without my try-out"); merged 24 Dec 2026 (PR #329).
 
 **For a manager.** Settings > Your account > Two-step sign-in. We email them an 8-digit code first (it shows the address is theirs), then they add Metalira
 Ops to a code app on their phone (Google Authenticator, Microsoft Authenticator, Apple Passwords and 2FAS are free) and type its 6 digits. On the
@@ -1042,6 +1042,18 @@ Download the list, then filter by "Files opened and downloaded".
 **Not done:** search by what a value was, and a Lira read. HR doesn't get the page (as the plan says).
 
 ---
+
+## Sign-off
+
+Signed off 24 Dec 2026: the whole-wave review found no High or Medium, and four Lows, fixed on `slice/w2-signoff-lows` (migration
+`20270112220000_wave_2_signoff_lows.sql`):
+- A person's copy of their data gives a document's type by name, not its id.
+- When a role hides Payroll but shows People, an export says that payslips and pay runs are left out, and that pay rates and letters that state pay are in.
+- A letter taken back because it was about somebody else shows whoever got it only that one was sent by mistake and taken back, when and by whom: not its
+  name, date to answer by or the reason, in the app or in the row behind it. Its notice and emails never named it.
+- "The PIN was typed again" (`private.letter_checks`) goes with a closed company.
+
+**Follow-up:** logins of workers who belonged only to a deleted company stay in `auth.users` and `profiles`.
 
 ## Build order
 
