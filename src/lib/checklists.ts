@@ -143,8 +143,8 @@ export const HR_FOLLOWS =
   "HR follows contracts and final pay apart, so lists never show them to you, done or not.";
 
 /** Whether this reader never sees some checks, by role alone. */
-export function hrFollowsNote(packs: readonly string[]): boolean {
-  return !packs.some((p) => p === "owner" || p === "hr");
+export function hrFollowsNote(packs: Iterable<string>): boolean {
+  return ![...packs].some((p) => p === "owner" || p === "hr");
 }
 
 export const endedWords: Record<"time" | "left" | "stayed" | "hand", string> = {

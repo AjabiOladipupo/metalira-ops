@@ -6649,14 +6649,14 @@ isOneToOne: false
                   ]
                 },"worker_checklist_tasks": {
                   Row: {
-                    "check_kind": string | null,"checklist_id": string,"document_type_id": string | null,"id": string,"manager_user_id": string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"worker_id": string
+                    "check_kind": string | null,"checklist_id": string,"document_type_id": string | null,"id": string,"manager_user_id": string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check": string | null,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "check_kind"?: string | null,"checklist_id": string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"worker_id": string
+                    "check_kind"?: string | null,"checklist_id": string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check"?: string | null,"worker_id": string
                   }
                   Update: {
-                    "check_kind"?: string | null,"checklist_id"?: string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days"?: number,"organisation_id"?: string,"position"?: number,"responsible"?: string,"title"?: string,"worker_id"?: string
+                    "check_kind"?: string | null,"checklist_id"?: string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days"?: number,"organisation_id"?: string,"position"?: number,"responsible"?: string,"title"?: string,"was_check"?: string | null,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -7848,8 +7848,11 @@ isOneToOne: false
 "checklist_task":
 { Args: { "p_organisation_id": string,"p_task_id": string }; Returns: Json
                            },
+"checklists_companies":
+{ Args: { "p_after"?: string,"p_limit"?: number }; Returns: string[]
+                           },
 "checklists_daily":
-{ Args: Record<PropertyKey, never>; Returns: Json
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "checklists_left":
 { Args: { "p_kind"?: string,"p_late"?: boolean,"p_limit"?: number,"p_name"?: string,"p_organisation_id": string }; Returns: Json

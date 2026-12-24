@@ -633,7 +633,7 @@ describe("a list starts by itself, once, and holds nothing up", () => {
       );
       expect(await lists(joined)).toEqual([]);
       await be("server");
-      expect(await one("select public.checklists_daily() as x")).toMatchObject({
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
         repaired: 0,
         failed: 2,
       });
@@ -647,11 +647,11 @@ describe("a list starts by itself, once, and holds nothing up", () => {
       await db.query("update private.checklist_faults set tried_at = now() - interval '1 day'");
       await db.query("drop trigger broken on public.worker_checklists");
       await be("server");
-      expect(await one("select public.checklists_daily() as x")).toMatchObject({
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
         repaired: 2,
         failed: 0,
       });
-      expect(await one("select public.checklists_daily() as x")).toMatchObject({
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
         repaired: 0,
         failed: 0,
       });
@@ -684,7 +684,7 @@ describe("a list starts by itself, once, and holds nothing up", () => {
       await be(null);
       // A date somebody chose isn't moved by the job.
       await be("server");
-      await db.query("select public.checklists_daily()");
+      await db.query("select public.checklists_daily($1)", [org]);
       await be(null);
       expect(await lists(w)).toEqual([["joiner", "open", null, today]]);
       await be("admin");
@@ -854,6 +854,77 @@ describe("a tick the app makes is always true", () => {
       const none = (await tasks("hr", await person())).map((x) => x.title);
       expect(none).not.toContain("First clock-in");
       expect(none).not.toContain("Pay rate set");
+    }));
+
+  it("an ordinary task that was a check is still about what it was about, for good (review M1)", () =>
+    tx(async () => {
+      await twoLists([
+        { check: "contract", who: "person" },
+        { check: "document", document_type_id: types.hrOnly },
+        { check: "document", document_type_id: types.restricted, who: "person" },
+        { check: "document", document_type_id: types.team },
+        { title: "Order a uniform" },
+      ]);
+      await db.query(
+        "update public.organisations set letters_enabled = false, documents_enabled = false where id = $1",
+        [org],
+      );
+      const w = await person({ line_manager_membership_id: await lead() });
+      await login("musa", w);
+      expect(
+        await mark(
+          "hr",
+          await taskId(w, "Medical note on file"),
+          "skip",
+          "Fit for work, see her note",
+        ),
+      ).toBe("none");
+      expect(await mark("hr", await taskId(w, "Contract signed"), "done", "Copy in the safe")).toBe(
+        "none",
+      );
+      for (const on of [false, true]) {
+        await db.query(
+          "update public.organisations set letters_enabled = $2, documents_enabled = $2 where id = $1",
+          [org, on],
+        );
+        const titles = async (who: string) => (await tasks(who, w)).map((t) => t.title);
+        expect(await titles("lead"), String(on)).toEqual([
+          "Handover form on file",
+          "Order a uniform",
+        ]);
+        expect(await titles("admin")).not.toContain("Contract signed");
+        // An admin knows a restricted paper is on file (2.1), never what HR wrote about it.
+        expect(await find("admin", w, "Medical note on file")).toMatchObject({
+          state: "skipped",
+          note: null,
+        });
+        expect(await find("hr", w, "Medical note on file")).toMatchObject({
+          note: "Fit for work, see her note",
+        });
+        for (const who of ["lead", "admin", "ops"])
+          expect(await mark(who, await taskId(w, "Contract signed"), "not_done"), who).toBe(
+            "MLJL2",
+          );
+      }
+      await be("admin");
+      const log = JSON.stringify(
+        (
+          await db.query(
+            "select after, reason from public.audit_log where entity = 'worker_checklist_events'",
+          )
+        ).rows,
+      );
+      expect(log).not.toMatch(/Fit for work|Contract signed|safe/);
+      expect(log).toContain("Reason kept with the list.");
+      await be("musa");
+      const mine = await one<{ title: string }[]>("select public.my_checklist($1) as x", [org]);
+      expect(mine.map((t) => t.title).sort()).toEqual(["Contract signed", "ID copy on file"]);
+      await be(null);
+      await db.query("update public.document_types set hr_only = true where id = $1", [
+        types.restricted,
+      ]);
+      await be("musa");
+      expect((await one<unknown[]>("select public.my_checklist($1) as x", [org])).length).toBe(1);
     }));
 
   it("a tick by hand says who, can be taken back, and leaves its trace", () =>
@@ -1107,6 +1178,243 @@ describe("who sees which task", () => {
       await link("hr", w);
       expect(await rows("hr")).toBe(0);
     }));
+});
+
+describe("the review's lows", () => {
+  it("L2: final pay isn't in the tables, or in a copy, for a role that hides Payroll", () =>
+    tx(async () => {
+      await twoLists();
+      const w = await person({ start_date: "2024-01-08" });
+      await end(w);
+      const t = await taskId(w, "Final pay released");
+      expect(await mark("hr", t, "skip", "Paid by hand")).toBe("none");
+      const TABLES = ["worker_checklist_tasks", "worker_checklist_events"];
+      const direct = async (who: string) => {
+        await be(who);
+        const out: string[] = [];
+        for (const table of TABLES)
+          out.push(JSON.stringify((await db.query(`select * from public.${table}`)).rows));
+        await be(null);
+        return out.join();
+      };
+      expect(await direct("hr")).toMatch(/Final pay[^]*Paid by hand/);
+      expect(await direct("hr no payroll")).not.toMatch(/Final pay|Paid by hand/);
+      expect(await direct("hr no payroll")).toContain("Collect the keys");
+      const copy = async (who: string) => {
+        await be(who);
+        const id = await one<string>(
+          "select public.begin_data_export($1::uuid, 'worker', $2::uuid) as x",
+          [org, w],
+        );
+        const rows = await db.query(
+          "select * from public.data_export_worker_audit($1::uuid, null, null, 1000)",
+          [id],
+        );
+        const out = [JSON.stringify(rows.rows)];
+        await be(null);
+        await db.query(
+          "update public.organisations set checklists_enabled = false, staff_parts_used = array['checklists'] where id = $1",
+          [org],
+        );
+        await be(who);
+        for (const table of TABLES)
+          out.push(
+            JSON.stringify(
+              (
+                await db.query(
+                  "select x from public.data_export_rows($1::uuid, 'worker', $2::text, 'worker_id', null, 0, 1000) x",
+                  [id, table],
+                )
+              ).rows,
+            ),
+          );
+        await be(null);
+        await db.query("update public.organisations set checklists_enabled = true where id = $1", [
+          org,
+        ]);
+        return out.join();
+      };
+      expect(await copy("hr")).toMatch(/Final pay[^]*Paid by hand/);
+      const theirs = await copy("hr no payroll");
+      expect(theirs).toContain("Collect the keys");
+      expect(theirs).not.toMatch(/Final pay|Paid by hand/);
+    }));
+
+  it("L3: a list HR follows alone still shows its heading to those who see every list", () =>
+    tx(async () => {
+      await twoLists([{ check: "contract" }], [{ check: "final_pay" }]);
+      const w = await person();
+      for (const who of ["admin", "ops"]) {
+        const [l] = await seen(who, w);
+        expect(l, who).toMatchObject({ kind: "joiner", status: "open", tasks: [] });
+      }
+      expect(await seen("lead", w)).toEqual([]);
+      const view = async () => {
+        await be("admin");
+        const r = await one<{
+          counts: Record<string, number>;
+          rows: { left: number; tasks: number }[];
+        }>("select public.checklists_page($1, 'done') as x", [org]);
+        await be(null);
+        return r;
+      };
+      const before = await view();
+      expect(before.rows).toMatchObject([{ left: 0, tasks: 0 }]);
+      await contract(w);
+      expect(await view()).toEqual(before);
+      // Never the heading of one's own.
+      await link("admin", w);
+      expect(await seen("admin", w)).toEqual([]);
+      expect((await view()).rows).toEqual([]);
+    }));
+
+  it("L5: a bad name, id or day is refused in words", () =>
+    tx(async () => {
+      await twoLists();
+      await be("hr");
+      for (const [tasks, f] of [
+        [[{ title: "x" }], { name: "" }],
+        [[{ title: "x" }], { name: "Joining" }],
+        [[{ title: "x" }], { name: "Call 08031234567" }],
+        [[{ check: "document", document_type_id: "nope" }], {}],
+        [[{ title: "x", who: "manager", manager_user_id: "nope" }], {}],
+        [[{ title: "x", days: "soon" as never }], {}],
+        [[{ title: "x", days: 99999999999 }], {}],
+      ] as [TaskIn[], Record<string, unknown>][])
+        expect(await refusal(SAVE, saveArgs("joiner", tasks, f)), JSON.stringify([tasks, f])).toBe(
+          "MLJL3",
+        );
+    }));
+
+  it("L1: one person's trouble is a fault of theirs, and stops nobody else's list", () =>
+    tx(async () => {
+      await twoLists([{ title: "Order a uniform" }]);
+      const old = await person({ start_date: day(-20) });
+      const bad = await person({ start_date: day(-20) });
+      const drift = await person();
+      await raw(["worker_checklists", "workers"], async () => {
+        await db.query(
+          "update public.worker_checklists set counts_from = $2, started_at = now() - interval '61 days' where worker_id = any ($1)",
+          [[old, bad], day(-61)],
+        );
+        await db.query("update public.workers set start_date = $2 where id = any ($1)", [
+          [old, bad],
+          day(-61),
+        ]);
+        await db.query("update public.workers set start_date = $2 where id = $1", [drift, day(9)]);
+      });
+      await db.query(
+        `create function pg_temp.broken() returns trigger language plpgsql as $$ begin
+           if new.worker_id = '${bad}' then raise exception 'broken'; end if; return new; end $$`,
+      );
+      await db.query(
+        "create trigger broken before insert on public.worker_checklist_events for each row execute function pg_temp.broken()",
+      );
+      await be("server");
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
+        closed: 1,
+        caught_up: 1,
+        failed: 1,
+        more: false,
+      });
+      // Not again and again the same morning.
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
+        failed: 0,
+      });
+      await be(null);
+      expect(
+        await one(
+          "select array_agg(worker_id)::text[] as x from private.checklist_faults where organisation_id = $1",
+          [org],
+        ),
+      ).toEqual([bad]);
+      expect(await lists(old)).toMatchObject([["joiner", "closed", "time", day(-61)]]);
+      expect(await lists(drift)).toMatchObject([["joiner", "open", null, day(9)]]);
+    }));
+});
+
+describe("M2: an ending waits for nobody's checklist", () => {
+  it.each([
+    [
+      "the person's list",
+      "select 1 from public.worker_checklists where organisation_id = $1 for update",
+    ],
+    [
+      "the leaver list being saved",
+      "select 1 from public.checklist_templates where organisation_id = $1 for update",
+    ],
+    ["the morning job", "select public.checklists_daily($1)"],
+  ])("while somebody holds %s", async (_name, hold) => {
+    const co = randomUUID();
+    const worker = randomUUID();
+    const template = randomUUID();
+    await db.query(
+      `insert into public.organisations (id, name, company_code, checklists_enabled) values ($1, 'Lock Co', (
+         select string_agg(substr('23456789ABCDEFGHJKMNPQRSTUVWXYZ', 1 + floor(random() * 31)::int, 1), '') from generate_series(1, 6)), true)`,
+      [co],
+    );
+    for (const [id, kind] of [
+      [template, "leaver"],
+      [randomUUID(), "joiner"],
+    ])
+      await db.query(
+        `with t as (insert into public.checklist_templates (id, organisation_id, kind, name, created_by) values ($1, $2, $3, $3, $4) returning id)
+         insert into public.checklist_template_tasks (organisation_id, template_id, version, position, title, responsible, offset_days)
+         select $2, t.id, 1, 1, 'Collect the keys', 'hr', 0 from t`,
+        [id, co, kind, U.owner],
+      );
+    await db.query(
+      `insert into public.workers (id, organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+       values ($1, $2, 'L-1', 'Musa', 'Bello', 'casual', $3)`,
+      [worker, co, today],
+    );
+    const holder = await pgClient();
+    try {
+      await holder.query("begin");
+      await holder.query(
+        "select set_config('request.jwt.claims', '{\"role\": \"service_role\"}', true)",
+      );
+      await holder.query(hold, [co]);
+      const from = Date.now();
+      await db.query("set statement_timeout = '8s'");
+      await db.query("update public.workers set status = 'ended', end_date = $2 where id = $1", [
+        worker,
+        today,
+      ]);
+      expect(Date.now() - from).toBeLessThan(5_000);
+      expect(await one("select current_setting('lock_timeout') as x")).toBe("0");
+      await holder.query("rollback");
+      const waiting = () =>
+        one<number>(
+          "select count(*)::int as x from private.checklist_faults where organisation_id = $1 and repaired_at is null",
+          [co],
+        );
+      const open = () =>
+        one<string[]>(
+          "select array_agg(kind) as x from public.worker_checklists where organisation_id = $1 and status = 'open'",
+          [co],
+        );
+      // Either it went through beside the holder, or it is a fault the morning puts right.
+      if ((await waiting()) > 0) {
+        expect(await open()).toEqual(["joiner"]);
+        await tx(async () => {
+          await be("server");
+          expect(await one("select public.checklists_daily($1) as x", [co])).toMatchObject({
+            repaired: 1,
+          });
+          await be(null);
+          expect(await open()).toEqual(["leaver"]);
+        });
+      } else expect(await open()).toEqual(["leaver"]);
+    } finally {
+      await db.query("reset statement_timeout");
+      await holder.query("rollback").catch(() => undefined);
+      await holder.end();
+      await db.query("update public.organisations set checklists_enabled = false where id = $1", [
+        co,
+      ]);
+    }
+  });
 });
 
 describe("whose task it is, and who may tick", () => {
@@ -1435,14 +1743,16 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
       await db.query("update public.workers set start_date = $2 where id = $1", [w, day(-61)]);
       await db.query("set local session_replication_role = origin");
       await be("server");
-      expect(await one("select public.checklists_daily() as x")).toMatchObject({ closed: 1 });
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
+        closed: 1,
+      });
       await be(null);
       const [l] = await seen("hr", w);
       expect(l).toMatchObject({ status: "closed", ended_why: "time" });
       expect(l!.tasks[0]).toMatchObject({ state: "open", late: false, can_tick: false });
       expect(await mark("hr", l!.tasks[0]!.task_id, "done")).toBe("MLJL2");
       await be("hr");
-      expect(await refusal("select public.checklists_daily()")).toBe("42501");
+      expect(await refusal("select public.checklists_daily($1)", [org])).toBe("42501");
     }));
 
   it("tells each named manager once, of tasks they can open", () =>
@@ -1459,11 +1769,14 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
       await db.query("delete from public.memberships where user_id = $1", [U.finance]);
       await be("server");
       const r = await one<{ notices: { user_id: string; tasks: number; people: number }[] }>(
-        "select public.checklists_daily() as x",
+        "select public.checklists_daily($1) as x",
+        [org],
       );
       expect(r.notices.map((x) => [x.user_id, x.tasks, x.people])).toEqual([[U.ops, 4, 2]]);
       expect(
-        await one("select jsonb_array_length(public.checklists_daily() -> 'notices') as x"),
+        await one("select jsonb_array_length(public.checklists_daily($1) -> 'notices') as x", [
+          org,
+        ]),
       ).toBe(0);
     }));
 
@@ -1520,7 +1833,7 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
         org,
       ]);
       await be("server");
-      expect(await one("select public.checklists_daily() as x")).toMatchObject({
+      expect(await one("select public.checklists_daily($1) as x", [org])).toMatchObject({
         caught_up: 1,
         repaired: 0,
       });
@@ -1668,6 +1981,8 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
         "audit_part",
         "daily_digest_facts",
         "data_export_rows",
+        "data_export_worker_audit",
+        "hidden_final_pay_task_ids",
         "leaver_tasks_open",
         "log_audit",
         "platform_admin_system_health",
@@ -1708,14 +2023,15 @@ describe("1,500 people", () => {
         expect(atOnce).toBeGreaterThan(0);
         expect(atOnce).toBeLessThanOrEqual(200);
         await be("server");
-        await time("200 of the rest", "select public.checklists_daily()");
+        await time("100 of the rest", "select public.checklists_daily($1)", [org]);
         await be(null);
-        expect(await started()).toBe(atOnce + 200);
+        expect(await started()).toBe(atOnce + 100);
         await be("server");
         let calls = 1;
         let more = true;
-        while (more && (calls += 1) < 20)
-          more = (await one<{ more: boolean }>("select public.checklists_daily() as x")).more;
+        while (more && (calls += 1) < 30)
+          more = (await one<{ more: boolean }>("select public.checklists_daily($1) as x", [org]))
+            .more;
         await be(null);
         expect(await started()).toBe(1500);
         const round = async (tag: string) => {
@@ -1726,7 +2042,7 @@ describe("1,500 people", () => {
           await be("lead");
           await time(`line manager ${tag}`, "select public.checklists_page($1, 'open')", [org]);
           await be("server");
-          await time(`daily ${tag}`, "select public.checklists_daily()");
+          await time(`daily ${tag}`, "select public.checklists_daily($1)", [org]);
           await be(null);
         };
         await round("before");

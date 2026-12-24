@@ -249,10 +249,14 @@ create table public.worker_checklist_tasks (
   position integer not null,
   title text not null,
   check_kind text,
+  -- What it is about, when its part of the app was off and somebody ticks it by hand instead. Who may see it,
+  -- its note and its lines in the log follow this for good: "Contract signed" is still a contract.
+  was_check text,
   document_type_id uuid,
   responsible text not null,
   manager_user_id uuid,
   offset_days integer not null,
+  constraint worker_checklist_tasks_one_check check (check_kind is null or was_check is null),
   constraint worker_checklist_tasks_organisation_id_id_key unique (organisation_id, id),
   constraint worker_checklist_tasks_place unique (checklist_id, position),
   constraint worker_checklist_tasks_list_fkey foreign key (organisation_id, checklist_id)
@@ -414,14 +418,16 @@ set search_path = ''
 as $$
 declare
   v_task public.worker_checklist_tasks;
+  v_restricted boolean;
 begin
   select t.* into v_task from public.worker_checklist_tasks t where t.id = new.task_id;
+  select d.restricted into v_restricted from public.document_types d where d.id = v_task.document_type_id;
   insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after, reason)
   select new.organisation_id, new.by_user_id, 'checklist.' || new.kind, 'worker_checklist_events', new.id,
     jsonb_strip_nulls(jsonb_build_object('worker_id', new.worker_id, 'checklist_id', l.id, 'kind', l.kind, 'task', v_task.title,
       'counts_from', new.counts_from,
-      'about', case v_task.check_kind when 'contract' then 'contract' when 'final_pay' then 'pay' end)),
-    new.note
+      'about', case coalesce(v_task.check_kind, v_task.was_check) when 'contract' then 'contract' when 'final_pay' then 'pay' end)),
+    case when v_restricted and new.note is not null then 'Reason kept with the list.' else new.note end
   from public.worker_checklists l where l.id = new.checklist_id;
   return null;
 end;
@@ -527,6 +533,24 @@ create policy checklist_templates_select on public.checklist_templates for selec
   organisation_id in (select private.role_org_ids(array['owner', 'hr', 'admin', 'ops_manager'])));
 create policy checklist_template_tasks_select on public.checklist_template_tasks for select to authenticated using (
   organisation_id in (select private.role_org_ids(array['owner', 'hr', 'admin', 'ops_manager'])));
+-- Final pay's tasks, for a role that hides Payroll: it reads the tables for the copies, and what the screens
+-- leave out isn't there either.
+create function private.hidden_final_pay_task_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select k.id from public.worker_checklist_tasks k
+  where k.check_kind = 'final_pay' and k.organisation_id in (select private.hidden_area_org_ids(array['payroll']))
+$$;
+revoke all on function private.hidden_final_pay_task_ids() from public, anon, authenticated, service_role;
+grant execute on function private.hidden_final_pay_task_ids() to authenticated;
+create policy worker_checklist_tasks_final_pay on public.worker_checklist_tasks as restrictive for select to authenticated using (
+  check_kind is distinct from 'final_pay' or organisation_id not in (select private.hidden_area_org_ids(array['payroll'])));
+create policy worker_checklist_events_final_pay on public.worker_checklist_events as restrictive for select to authenticated using (
+  task_id is null or task_id not in (select private.hidden_final_pay_task_ids()));
 do $policies$
 declare
   t text;
@@ -739,6 +763,7 @@ begin
     select l.id as list_id, l.kind, l.status as list_status, l.counts_from, l.facts_from, k.*,
       l.counts_from + k.offset_days as due, w.status as worker_status,
       w.line_manager_membership_id as lm_member, w.line_manager_worker_id as lm_worker,
+      coalesce(k.check_kind, k.was_check) as about,
       d.restricted, d.manager_reads, l.worker_id = any (v_own) as is_own,
       coalesce(w.line_manager_membership_id = v_member.id, false)
         or coalesce(w.line_manager_worker_id = v_key, false) as team
@@ -757,7 +782,7 @@ begin
     -- One's own list only to an owner; for a manager who sees neither all nor the team, the tasks given them.
     where (not t.is_own or 'owner' = any (v_packs))
       and (v_every or t.team or (t.responsible = 'manager' and t.manager_user_id = p_user_id))
-      and private.checklist_knows(v_packs, v_payroll_hidden, v_attendance_hidden, t.team, t.check_kind, t.restricted, t.manager_reads)
+      and private.checklist_knows(v_packs, v_payroll_hidden, v_attendance_hidden, t.team, t.about, t.restricted, t.manager_reads)
   ),
   facts as materialized (
     select * from private.checklist_facts(p_organisation_id, p_checklist_ids, p_worker_ids, p_open,
@@ -782,7 +807,7 @@ begin
       case when s.responsible = 'person' then 'person'
         when a.user_id is not null then s.responsible
         when exists (select 1 from m where m.is_hr and not s.worker_id = any (m.own)
-            and private.checklist_knows(m.packs, m.payroll_hidden, m.attendance_hidden, false, s.check_kind, s.restricted, s.manager_reads)) then 'hr'
+            and private.checklist_knows(m.packs, m.payroll_hidden, m.attendance_hidden, false, s.about, s.restricted, s.manager_reads)) then 'hr'
         when exists (select 1 from m where m.is_top and not s.worker_id = any (m.own)) then 'owner'
         else 'nobody' end as falls_to
     from stand s
@@ -793,7 +818,7 @@ begin
           when 'line_manager' then m.id = s.lm_member or m.key_worker = s.lm_worker else false end
         and private.checklist_knows(m.packs, m.payroll_hidden, m.attendance_hidden,
           coalesce(m.id = s.lm_member, false) or coalesce(m.key_worker = s.lm_worker, false),
-          s.check_kind, s.restricted, s.manager_reads)
+          s.about, s.restricted, s.manager_reads)
       order by m.id limit 1
     ) a on s.responsible in ('manager', 'line_manager')
   )
@@ -802,7 +827,8 @@ begin
     case when g.mark in ('ticked', 'skipped') then (select p.full_name from public.profiles p where p.user_id = g.by_user_id) end,
     g.mark = 'ticked' and g.by_person,
     case when g.mark in ('ticked', 'skipped') then g.at end,
-    case when g.mark in ('ticked', 'skipped') then g.note end,
+    -- What HR wrote about a restricted paper stays with those who may open it, as 2.1's reasons do.
+    case when g.mark in ('ticked', 'skipped') and (v_packs && array['owner', 'hr'] or not coalesce(g.restricted, false)) then g.note end,
     g.falls_to,
     case when g.to_user is not null then (select p.full_name from public.profiles p where p.user_id = g.to_user) end,
     case when g.responsible = 'manager' and g.to_user is null then
@@ -901,10 +927,10 @@ begin
   values (v_list, v_org.id, v_worker.id, p_kind, v_template.id, v_template.version, v_template.name,
     p_counts_from, p_chosen, p_facts_from, p_by);
   insert into public.worker_checklist_tasks (organisation_id, checklist_id, worker_id, position, title, check_kind,
-    document_type_id, responsible, manager_user_id, offset_days)
+    was_check, document_type_id, responsible, manager_user_id, offset_days)
   select v_org.id, v_list, v_worker.id, k.position,
     coalesce(k.title, private.checklist_check_title(k.check_kind, d.name)),
-    case when x.off then null else k.check_kind end, case when x.off then null else k.document_type_id end,
+    case when not x.off then k.check_kind end, case when x.off then k.check_kind end, k.document_type_id,
     k.responsible, k.manager_user_id, k.offset_days
   from public.checklist_template_tasks k
   left join public.document_types d on d.id = k.document_type_id
@@ -1061,6 +1087,7 @@ set search_path = ''
 as $$
 declare
   v_started integer;
+  v_wait text;
 begin
   if private.section_off(new.organisation_id, 'checklists') then
     return null;
@@ -1078,10 +1105,15 @@ begin
       return null;
     end if;
   end if;
+  -- And it waits for nobody: a list, or its template, that somebody else holds is a fault for the morning.
+  v_wait := current_setting('lock_timeout');
   begin
+    perform set_config('lock_timeout', '1s', true);
     perform private.follow_checklists(new.id, tg_op = 'INSERT' or old.status is distinct from new.status,
       case when tg_op = 'UPDATE' then old.end_date end);
+    perform set_config('lock_timeout', v_wait, true);
   exception when others then
+    -- Undone with the rest of the block: lock_timeout is what it was.
     begin
       insert into private.checklist_faults (organisation_id, worker_id, code) values (new.organisation_id, new.id, sqlstate);
     exception when others then
@@ -1139,12 +1171,16 @@ declare
   v_row public.checklist_templates;
   v_task record;
   v_type public.document_types;
-  v_packs text[];
   v_manager public.memberships;
   v_at text;
+  v_name text := btrim(coalesce(p_name, ''));
+  c_uuid constant text := '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$';
 begin
   perform private.checklists_not_lira();
   v_uid := private.checklists_caller(p_organisation_id, array['owner', 'hr', 'admin']);
+  if not private.checklist_text_ok(v_name, 80) then
+    raise exception 'Give the list a plain name of up to 80 characters, with no web address or personal number.' using errcode = 'MLJL3';
+  end if;
   if p_kind is null or p_kind not in ('joiner', 'leaver') or p_applies_to is null
     or p_applies_to not in ('everyone', 'departments', 'categories')
     or p_applies_to = 'departments' and coalesce(cardinality(p_department_ids), 0) not between 1 and 100
@@ -1161,8 +1197,9 @@ begin
 
   for v_task in
     select x.n::integer as n, nullif(x.t ->> 'title', '') as title, nullif(x.t ->> 'check', '') as check_kind,
-      (nullif(x.t ->> 'document_type_id', ''))::uuid as type_id, x.t ->> 'who' as who,
-      (nullif(x.t ->> 'manager_user_id', ''))::uuid as manager, (x.t ->> 'days')::integer as days
+      case when x.t ->> 'document_type_id' ~* c_uuid then (x.t ->> 'document_type_id')::uuid end as type_id, x.t ->> 'who' as who,
+      case when x.t ->> 'manager_user_id' ~* c_uuid then (x.t ->> 'manager_user_id')::uuid end as manager,
+      case when x.t ->> 'days' ~ '^-?[0-9]{1,3}$' then (x.t ->> 'days')::integer end as days
     from jsonb_array_elements(p_tasks) with ordinality x(t, n) order by x.n
   loop
     v_at := 'Task ' || v_task.n || ': ';
@@ -1218,12 +1255,16 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('checklist_templates:' || p_organisation_id::text, 0));
+  if exists (select 1 from public.checklist_templates t where t.organisation_id = p_organisation_id and t.kind = p_kind
+    and t.status = 'active' and lower(t.name) = lower(v_name) and t.id is distinct from p_template_id) then
+    raise exception 'You already have a list with this name.' using errcode = 'MLJL3';
+  end if;
   if p_template_id is null then
     if (select count(*) from public.checklist_templates t where t.organisation_id = p_organisation_id and t.status = 'active') >= 10 then
       raise exception 'You have 10 lists. Archive one first.' using errcode = 'MLJL5';
     end if;
     insert into public.checklist_templates (organisation_id, kind, name, applies_to, department_ids, categories, created_by)
-    values (p_organisation_id, p_kind, btrim(coalesce(p_name, '')), p_applies_to,
+    values (p_organisation_id, p_kind, v_name, p_applies_to,
       case when p_applies_to = 'departments' then p_department_ids else '{}' end,
       case when p_applies_to = 'categories' then p_categories else '{}' end, v_uid)
     returning * into v_row;
@@ -1237,7 +1278,7 @@ begin
       raise exception 'Somebody changed this list since you opened it. Open it again.' using errcode = 'MLJL4';
     end if;
     update public.checklist_templates t
-    set name = btrim(coalesce(p_name, '')), applies_to = p_applies_to, version = t.version + 1,
+    set name = v_name, applies_to = p_applies_to, version = t.version + 1,
         department_ids = case when p_applies_to = 'departments' then p_department_ids else '{}' end,
         categories = case when p_applies_to = 'categories' then p_categories else '{}' end
     where t.id = v_row.id returning * into v_row;
@@ -1267,6 +1308,12 @@ begin
   if not coalesce(p_archive, true) and (select count(*) from public.checklist_templates t
     where t.organisation_id = p_organisation_id and t.status = 'active') >= 10 then
     raise exception 'You have 10 lists. Archive one first.' using errcode = 'MLJL5';
+  end if;
+  if not coalesce(p_archive, true) and exists (
+    select 1 from public.checklist_templates t join public.checklist_templates o
+      on o.organisation_id = t.organisation_id and o.kind = t.kind and o.status = 'active' and lower(o.name) = lower(t.name)
+    where t.organisation_id = p_organisation_id and t.id = p_template_id and t.status = 'archived') then
+    raise exception 'You already have a list with this name. Change that one''s name first.' using errcode = 'MLJL3';
   end if;
   update public.checklist_templates t set status = case when coalesce(p_archive, true) then 'archived' else 'active' end
   where t.organisation_id = p_organisation_id and t.id = p_template_id
@@ -1462,6 +1509,20 @@ $$;
 -- 8. The manager's reads
 -- ---------------------------------------------------------------------------------------------
 
+-- Whether this login sees every list, so its heading too when every task on it is HR's to follow. Otherwise the
+-- missing list would itself say that one is hidden there.
+create function private.sees_every_checklist(p_organisation_id uuid, p_worker_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.has_role(p_organisation_id, array['owner'])
+    or (private.has_role(p_organisation_id, array['hr', 'admin', 'ops_manager'])
+      and p_worker_id not in (select private.my_identity_worker_ids()))
+$$;
+
 -- These people's lists with the tasks the caller may see. Closed ones stay readable, newest first.
 create function private.person_checklists(p_organisation_id uuid, p_worker_id uuid)
 returns jsonb
@@ -1500,10 +1561,11 @@ begin
           'closes_on', greatest(l.counts_from, private.local_day(l.organisation_id, l.started_at)) + 60,
           'ended_by', (select p.full_name from public.profiles p where p.user_id = l.ended_by),
           'can_stop', v_acts and not v_own and l.status = 'open',
-          'tasks', (select jsonb_agg(to_jsonb(v) - array['checklist_id', 'worker_id', 'place'] order by v.due_on, v.place)
+          'tasks', (select coalesce(jsonb_agg(to_jsonb(v) - array['checklist_id', 'worker_id', 'place'] order by v.due_on, v.place), '[]'::jsonb)
             from v where v.checklist_id = l.id)) order by (l.status = 'open') desc, l.started_at desc, l.id)
         from public.worker_checklists l
-        where l.organisation_id = p_organisation_id and l.id in (select v.checklist_id from v)), '[]'::jsonb))
+        where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id
+          and (l.id in (select v.checklist_id from v) or private.sees_every_checklist(p_organisation_id, p_worker_id))), '[]'::jsonb))
   );
 end;
 $$;
@@ -1527,11 +1589,15 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+-- Without fresh statistics every pair would be compared.
+set enable_nestloop = off
 set jit = off
 as $$
 declare
   v_uid uuid := private.checklists_caller(p_organisation_id, private.manager_packs()::text[]);
   v_q text := lower(nullif(btrim(coalesce(p_q, '')), ''));
+  v_owner boolean := private.has_role(p_organisation_id, array['owner']);
+  v_every boolean := private.has_role(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
 begin
   if p_list is null or p_list not in ('late', 'mine', 'open', 'done', 'ended')
     or p_kind is not null and p_kind not in ('joiner', 'leaver') then
@@ -1554,10 +1620,18 @@ begin
         count(*) filter (where v.mine and v.state = 'open') as mine,
         min(v.due_on) filter (where v.state = 'open') as next_due
       from v group by v.checklist_id, v.worker_id
+      union all
+      -- A list whose every task HR follows apart: its heading, with nothing left that the caller can see.
+      select l.id, l.worker_id, 0, 0, 0, 0, null from public.worker_checklists l
+      where v_every and l.organisation_id = p_organisation_id and (l.status = 'open') = (p_list <> 'ended')
+        and (l.status = 'open' or l.ended_at > now() - interval '2 years')
+        and (v_owner or l.worker_id not in (select private.my_identity_worker_ids()))
+        and l.id not in (select v.checklist_id from v)
     ), r as materialized (
       select g.*, l.kind, l.name as list_name, l.status, l.ended_why, l.ended_at, l.counts_from,
         btrim(w.first_name || ' ' || w.last_name) as person, w.staff_id, w.last_name, w.first_name
-      from g join public.worker_checklists l on l.id = g.checklist_id join public.workers w on w.id = g.worker_id
+      from g join public.worker_checklists l on l.organisation_id = p_organisation_id and l.id = g.checklist_id
+      join public.workers w on w.organisation_id = p_organisation_id and w.id = g.worker_id
       where (p_kind is null or l.kind = p_kind)
         and (v_q is null or position(v_q in lower(w.first_name || ' ' || w.last_name)) > 0 or position(v_q in lower(w.staff_id)) > 0)
     ), picked as (
@@ -1645,6 +1719,8 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+-- Without fresh statistics every pair would be compared.
+set enable_nestloop = off
 as $$
 declare
   v_uid uuid := private.checklists_caller(p_organisation_id, private.manager_packs()::text[]);
@@ -1655,7 +1731,7 @@ begin
       select v.*, l.kind, l.counts_from, btrim(w.first_name || ' ' || w.last_name) as person, w.staff_id
       from private.checklist_view(p_organisation_id, v_uid, null, null, true, false) v
       join public.worker_checklists l on l.id = v.checklist_id
-      join public.workers w on w.id = v.worker_id
+      join public.workers w on w.organisation_id = p_organisation_id and w.id = v.worker_id
       where v.state = 'open' and (p_kind is null or l.kind = p_kind) and (not coalesce(p_late, false) or v.late)
         and v.worker_id not in (select private.my_identity_worker_ids())
         and (v_name is null or position(v_name in lower(w.first_name || ' ' || w.last_name)) > 0 or lower(w.staff_id) = v_name)
@@ -1834,11 +1910,84 @@ $$;
 -- 10. The daily job (the secret key only)
 -- ---------------------------------------------------------------------------------------------
 
--- Tries again what the trigger couldn't do, puts right lists that moved on while Checklists was off, closes
--- lists 60 days after their date, and says which named managers have new tasks: one email a manager a day.
--- At most 200 people's lists a call, so none runs out of time; `more` says to call again, and the notices
--- come with the last call.
-create function private.checklists_daily()
+create function private.checklists_server_only()
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server runs the daily checklists.' using errcode = '42501';
+  end if;
+end;
+$$;
+
+-- Open lists that no longer agree with their person's record: what happened while Checklists was off.
+create function private.checklists_adrift(p_organisation_id uuid, p_limit integer)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+-- Without fresh statistics every pair would be compared.
+set enable_nestloop = off
+as $$
+  select distinct x.worker_id from public.worker_checklists x
+  join public.workers w on w.organisation_id = x.organisation_id and w.id = x.worker_id
+  where x.organisation_id = p_organisation_id and x.status = 'open' and (
+    (x.kind = 'joiner') <> (w.status = 'active')
+    or not x.chosen_date and x.counts_from is distinct from case x.kind when 'joiner' then w.start_date else coalesce(w.end_date, x.counts_from) end)
+    and not exists (select 1 from private.checklist_faults f
+      where f.organisation_id = p_organisation_id and f.worker_id = x.worker_id and f.repaired_at is null)
+  limit p_limit
+$$;
+
+-- Lists past their 60 days.
+create function private.checklists_over(p_organisation_id uuid, p_limit integer)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+-- Without fresh statistics every pair would be compared.
+set enable_nestloop = off
+as $$
+  select x.id from public.worker_checklists x
+  where x.organisation_id = p_organisation_id and x.status = 'open'
+    and x.counts_from + 60 < private.org_today(p_organisation_id)
+    and private.local_day(p_organisation_id, x.started_at) + 60 < private.org_today(p_organisation_id)
+    and not exists (select 1 from private.checklist_faults f
+      where f.organisation_id = p_organisation_id and f.worker_id = x.worker_id and f.repaired_at is null)
+  order by x.id limit p_limit
+$$;
+
+-- The companies the morning job has something to do for, after p_after.
+create function private.checklists_companies(p_after uuid, p_limit integer)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.checklists_server_only();
+  return query
+  select o.id from public.organisations o
+  where o.checklists_enabled and o.people_enabled and private.company_hold(o.id) is null and (p_after is null or o.id > p_after)
+    and (exists (select 1 from private.checklist_faults f where f.organisation_id = o.id and f.repaired_at is null)
+      or exists (select 1 from public.worker_checklists x where x.organisation_id = o.id and x.status = 'open' and x.notified_at is null)
+      or exists (select 1 from private.checklists_adrift(o.id, 1)) or exists (select 1 from private.checklists_over(o.id, 1)))
+  order by o.id limit least(greatest(coalesce(p_limit, 500), 1), 1000);
+end;
+$$;
+
+-- One company's morning: tries again what the trigger couldn't do, puts right lists that moved on while
+-- Checklists was off, closes lists 60 days after their date, and says which named managers have new tasks.
+-- Each call does at most 100 people's lists, so it holds what it touched for a second or two, and passes over
+-- anybody somebody else is changing just now. `more`: call again. Each call may bring notices, once each:
+-- whoever calls collects them all.
+create function private.checklists_daily(p_organisation_id uuid)
 returns jsonb
 language plpgsql
 volatile
@@ -1846,96 +1995,104 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_org uuid;
+  c_most constant integer := 100;
   v_fault record;
-  v_worker uuid;
+  v_id uuid;
   l public.worker_checklists;
-  v_today date;
-  v_new jsonb;
+  v_new uuid[] := '{}';
   v_notices jsonb := '[]'::jsonb;
   v_repaired integer := 0;
   v_started integer := 0;
-  c_most constant integer := 200;
-  v_more boolean := false;
   v_caught_up integer := 0;
   v_closed integer := 0;
   v_failed integer := 0;
 begin
-  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
-    raise exception 'Only the server runs the daily checklists.' using errcode = '42501';
+  perform private.checklists_server_only();
+  if private.section_off(p_organisation_id, 'checklists') or private.company_hold(p_organisation_id) is not null then
+    return jsonb_build_object('notices', v_notices, 'repaired', 0, 'started', 0, 'caught_up', 0, 'closed', 0, 'failed', 0, 'more', false);
   end if;
-  for v_org in
-    select o.id from public.organisations o
-    where o.checklists_enabled and o.people_enabled and private.company_hold(o.id) is null order by o.id
+  perform set_config('lock_timeout', '2s', true);
+
+  for v_fault in
+    select f.id, f.worker_id, f.code from private.checklist_faults f
+    where f.organisation_id = p_organisation_id and f.repaired_at is null
+      and (f.tried_at is null or f.tried_at < now() - interval '6 hours')
+    order by f.id limit c_most for update skip locked
   loop
-    for v_fault in
-      select f.id, f.worker_id, f.code from private.checklist_faults f
-      where f.organisation_id = v_org and f.repaired_at is null and (f.tried_at is null or f.tried_at < now() - interval '6 hours')
-      order by f.id limit greatest(c_most - v_repaired - v_started - v_failed, 0)
-    loop
-      begin
+    begin
+      perform 1 from public.workers w where w.id = v_fault.worker_id for no key update skip locked;
+      if found then
         perform private.follow_checklists(v_fault.worker_id, true, null);
         update private.checklist_faults f set repaired_at = now(), tried_at = now(), tries = f.tries + 1 where f.id = v_fault.id;
         if v_fault.code = 'later' then v_started := v_started + 1; else v_repaired := v_repaired + 1; end if;
-      exception when others then
-        update private.checklist_faults f set tries = f.tries + 1, tried_at = now(), code = sqlstate where f.id = v_fault.id;
-        v_failed := v_failed + 1;
-      end;
-    end loop;
-    if exists (select 1 from private.checklist_faults f where f.organisation_id = v_org and f.repaired_at is null
-      and (f.tried_at is null or f.tried_at < now() - interval '6 hours')) then
-      v_more := true;
-      continue;
-    end if;
-    begin
-      v_today := private.org_today(v_org);
-      for v_worker in
-        select distinct x.worker_id from public.worker_checklists x join public.workers w on w.id = x.worker_id
-        where x.organisation_id = v_org and x.status = 'open' and (
-          (x.kind = 'joiner') <> (w.status = 'active')
-          or not x.chosen_date and x.counts_from is distinct from case x.kind when 'joiner' then w.start_date else coalesce(w.end_date, x.counts_from) end)
-      loop
-        perform private.follow_checklists(v_worker, false, null);
-        v_caught_up := v_caught_up + 1;
-      end loop;
-      for l in
-        select x.* from public.worker_checklists x
-        where x.organisation_id = v_org and x.status = 'open'
-          and greatest(x.counts_from, private.local_day(v_org, x.started_at)) + 60 < v_today
-        order by x.id for update
-      loop
-        perform private.move_checklist(l, 'closed', 'time', null, null, null);
-        v_closed := v_closed + 1;
-      end loop;
-      with fresh as materialized (
-        select x.id from public.worker_checklists x
-        where x.organisation_id = v_org and x.status = 'open' and x.notified_at is null for update
-      ), marked as (
-        update public.worker_checklists x set notified_at = now() from fresh f where x.id = f.id
-      )
-      select coalesce(jsonb_agg(f.id), '[]'::jsonb) into v_new from fresh f;
-      -- Each named manager's own view, so nobody is told of a task they couldn't open.
-      select v_notices || coalesce(jsonb_agg(jsonb_build_object('organisation_id', v_org, 'user_id', n.user_id,
-        'ref_id', gen_random_uuid(), 'tasks', n.tasks, 'people', n.people)), '[]'::jsonb) into v_notices
-      from (
-        select u.user_id, count(*) as tasks, count(distinct v.worker_id) as people
-        from (
-          select distinct k.manager_user_id as user_id from public.worker_checklist_tasks k
-          where k.manager_user_id is not null and k.checklist_id in (select e.x::uuid from jsonb_array_elements_text(v_new) e(x))
-        ) u
-        cross join lateral private.checklist_view(v_org, u.user_id,
-          array(select e.x::uuid from jsonb_array_elements_text(v_new) e(x)), null, true, false) v
-        where v.mine and v.who = 'manager' and v.state = 'open'
-        group by u.user_id
-      ) n;
+      else
+        update private.checklist_faults f set tried_at = now() where f.id = v_fault.id;
+      end if;
     exception when others then
-      -- One company's trouble never stops the next one's.
-      raise warning 'checklists_daily: % %', v_org, sqlstate;
+      update private.checklist_faults f set tries = f.tries + 1, tried_at = now(), code = sqlstate where f.id = v_fault.id;
       v_failed := v_failed + 1;
     end;
   end loop;
-  return jsonb_build_object('notices', v_notices, 'repaired', v_repaired, 'started', v_started, 'caught_up', v_caught_up, 'closed', v_closed,
-    'failed', v_failed, 'more', v_more);
+
+  -- One person's trouble never stops the next one's: it becomes a fault, and is tried again tomorrow.
+  for v_id in select a from private.checklists_adrift(p_organisation_id, c_most - v_repaired - v_started - v_failed) a loop
+    begin
+      perform 1 from public.workers w where w.id = v_id for no key update skip locked;
+      continue when not found;
+      perform private.follow_checklists(v_id, false, null);
+      v_caught_up := v_caught_up + 1;
+    exception when others then
+      insert into private.checklist_faults (organisation_id, worker_id, code, tried_at) values (p_organisation_id, v_id, sqlstate, now());
+      v_failed := v_failed + 1;
+    end;
+  end loop;
+
+  for l in
+    select x.* from public.worker_checklists x
+    where x.id in (select o from private.checklists_over(p_organisation_id, c_most - v_repaired - v_started - v_failed - v_caught_up) o)
+    order by x.id for update skip locked
+  loop
+    begin
+      perform private.move_checklist(l, 'closed', 'time', null, null, null);
+      v_closed := v_closed + 1;
+    exception when others then
+      insert into private.checklist_faults (organisation_id, worker_id, code, tried_at) values (p_organisation_id, l.worker_id, sqlstate, now());
+      v_failed := v_failed + 1;
+    end;
+  end loop;
+
+  -- Marked and answered together: when the notices fail, the lists are still to be told of.
+  begin
+    with fresh as materialized (
+      select x.id from public.worker_checklists x
+      where x.organisation_id = p_organisation_id and x.status = 'open' and x.notified_at is null
+      order by x.id limit 500 for update skip locked
+    ), marked as (
+      update public.worker_checklists x set notified_at = now() from fresh f where x.id = f.id
+    )
+    select coalesce(array_agg(f.id), '{}') into v_new from fresh f;
+    -- Each named manager's own view, so nobody is told of a task they couldn't open.
+    select coalesce(jsonb_agg(jsonb_build_object('user_id', n.user_id, 'tasks', n.tasks, 'people', n.people)), '[]'::jsonb)
+    into v_notices
+    from (
+      select u.user_id, count(*) as tasks, count(distinct v.worker_id) as people
+      from (
+        select distinct k.manager_user_id as user_id from public.worker_checklist_tasks k
+        where k.organisation_id = p_organisation_id and k.manager_user_id is not null and k.checklist_id = any (v_new)
+      ) u
+      cross join lateral private.checklist_view(p_organisation_id, u.user_id, v_new, null, true, false) v
+      where v.mine and v.who = 'manager' and v.state = 'open'
+      group by u.user_id
+    ) n;
+  exception when others then
+    raise warning 'checklists_daily notices: % %', p_organisation_id, sqlstate;
+    v_failed := v_failed + 1;
+    v_new := '{}';
+    v_notices := '[]'::jsonb;
+  end;
+  return jsonb_build_object('notices', v_notices, 'repaired', v_repaired, 'started', v_started, 'caught_up', v_caught_up,
+    'closed', v_closed, 'failed', v_failed,
+    'more', v_repaired + v_started + v_caught_up + v_closed + v_failed >= c_most or cardinality(v_new) >= 500);
 end;
 $$;
 
@@ -1992,8 +2149,10 @@ as $$ select private.my_checklist(p_organisation_id) $$;
 create function public.mark_my_checklist_task(p_organisation_id uuid, p_task_id uuid, p_done boolean)
 returns void language sql set search_path = ''
 as $$ select private.mark_my_checklist_task(p_organisation_id, p_task_id, p_done) $$;
-create function public.checklists_daily()
-returns jsonb language sql set search_path = '' as $$ select private.checklists_daily() $$;
+create function public.checklists_companies(p_after uuid default null, p_limit integer default 500)
+returns setof uuid language sql stable set search_path = '' as $$ select private.checklists_companies(p_after, p_limit) $$;
+create function public.checklists_daily(p_organisation_id uuid)
+returns jsonb language sql set search_path = '' as $$ select private.checklists_daily(p_organisation_id) $$;
 
 do $grants$
 declare
@@ -2004,7 +2163,7 @@ declare
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('private', 'public') and (p.proname ~ 'checklist' or p.proname in ('leaver_tasks_open', 'local_day'))
+    where n.nspname in ('private', 'public') and (p.proname ~ 'checklist' or p.proname in ('leaver_tasks_open', 'local_day', 'hidden_final_pay_task_ids'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', v_fn);
   end loop;
@@ -2014,7 +2173,10 @@ begin
   loop
     execute format('grant execute on function %s to authenticated', v_fn);
   end loop;
-  grant execute on function private.checklists_daily(), public.checklists_daily() to service_role;
+  grant execute on function private.checklists_daily(uuid), public.checklists_daily(uuid),
+    private.checklists_companies(uuid, integer), public.checklists_companies(uuid, integer) to service_role;
+  -- The policies' own.
+  grant execute on function private.hidden_final_pay_task_ids() to authenticated;
 end;
 $grants$;
 
@@ -2051,14 +2213,25 @@ begin
     $l$      when p_table in ('worker_checklists', 'worker_checklist_tasks', 'worker_checklist_events') -- 2.3
         and not private.has_role(v_export.organisation_id, array['owner'])
         then 'and t.worker_id not in (select private.my_identity_worker_ids())'
+          || case p_table when 'worker_checklists' then ''
+            else format(' and (t.%1$I is null or t.%1$I not in (select private.hidden_final_pay_task_ids()))',
+              case p_table when 'worker_checklist_tasks' then 'id' else 'task_id' end) end
       when p_table in ('worker_documents', 'worker_document_files')
         and not private.has_role$l$);
+
+  perform private.patch_once(
+    'private.data_export_worker_audit(uuid, timestamptz, uuid, integer)'::regprocedure,
+    $l$    -- 2.1: what happened to a paper that was never theirs.$l$,
+    $l$    -- 2.3: nor a line about final pay, in a copy made by a role that hides Payroll.
+    and not (a.entity = 'worker_checklist_events' and a.after ->> 'about' = 'pay'
+      and private.member_area_hidden(v_export.organisation_id, private.session_uid(), 'payroll'))
+    -- 2.1: what happened to a paper that was never theirs.$l$);
 
   perform private.patch_once('private.platform_admin_system_health()'::regprocedure,
     $l$    'maintenance', (select$l$,
     $l$    'checklists', jsonb_build_object( -- 2.3
       'repaired_7', (select count(*) from private.checklist_faults f where f.code <> 'later' and f.repaired_at > now() - interval '7 days'),
-      'waiting', (select count(*) from private.checklist_faults f where f.code <> 'later' and f.repaired_at is null)),
+      'waiting', (select count(distinct f.worker_id) from private.checklist_faults f where f.code <> 'later' and f.repaired_at is null)),
     'maintenance', (select$l$);
 end;
 $patch$;

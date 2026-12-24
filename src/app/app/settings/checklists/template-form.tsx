@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField } from "@/components/form";
 import { Status } from "@/components/status";
@@ -125,7 +125,6 @@ function TemplateForm({
   onDone: () => void;
 }) {
   const router = useRouter();
-  const uid = useId();
   const [appliesTo, setAppliesTo] = useState(template?.applies_to ?? "everyone");
   const [tasks, setTasks] = useState<TaskDraft[]>(() =>
     template ? draftsOf(template) : [blank()],
@@ -225,7 +224,6 @@ function TemplateForm({
         {tasks.map((t, i) => (
           <TaskRow
             key={t.key}
-            id={`${uid}-${t.key}`}
             task={t}
             n={i + 1}
             kind={kind}
@@ -264,7 +262,6 @@ function TemplateForm({
 }
 
 function TaskRow({
-  id,
   task,
   n,
   kind,
@@ -275,7 +272,6 @@ function TaskRow({
   onDown,
   onRemove,
 }: {
-  id: string;
   task: TaskDraft;
   n: number;
   kind: ChecklistKind;
@@ -385,7 +381,6 @@ function TaskRow({
         ) : null}
         {task.check === "final_pay" ? null : (
           <Field
-            id={`${id}-days`}
             label="Days from it"
             type="number"
             inputMode="numeric"
@@ -404,7 +399,9 @@ function TaskRow({
       {task.check ? (
         <p className="m-0 text-sm text-fg-muted">
           {CHECKS[task.check].hint}
-          {off ? ` ${off} is off now, so on a new list somebody ticks this by hand instead.` : ""}
+          {off
+            ? ` ${off} is off now, so on a new list somebody ticks this by hand instead. The same people see it.`
+            : ""}
         </p>
       ) : null}
     </li>

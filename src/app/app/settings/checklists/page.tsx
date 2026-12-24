@@ -38,7 +38,7 @@ async function Checklists() {
       name: t.name,
       restricted: t.access === "restricted" || t.access === "hr_only",
       hrOnly: t.access === "hr_only",
-      managerReads: t.access === "line_manager",
+      managerReads: t.access === "team",
     })),
     documents: parts.documents,
     letters: parts.letters,
