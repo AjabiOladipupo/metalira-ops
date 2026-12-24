@@ -389,6 +389,50 @@ joins their Documents when they become an employee.
 - An offer that is never accepted belongs to nobody on the staff list. It is kept as every other staff document is, readable by the owner,
   super admin and HR.
 
+#### What 2.2b built
+
+Built 24 Dec 2026 on `slice/w2-2b-offers`, migration `20270112200000_job_offers.sql`. Part of Letters, so off until a company turns Letters on.
+
+**Two differences from the plan above.** Offers have tables of their own (`job_offers`, `job_offer_contents`, `letter_links`, `job_offer_answers`): every rule of 2.2a reads the
+letter's employee, and an offer has none. And **nobody in the company ever sees the link**. HR knows the address, so with the link they could accept as the person. The server makes the link, only the
+secret key records its fingerprint, and it leaves by email alone. If email is down or the day's emails about offers are used up, the offer's page says so and HR sends a new link later.
+
+**Who:** owner, super admin and HR. Admins, operations managers, Finance and line managers aren't told that there are offers, on any screen, in Change history, in exports or in emails. HR's or a
+super admin's own offer, once they work here, is for an owner. Lira does nothing with offers (MLJF0).
+
+**The public page** (`/letter/<link id>.<secret>`)
+- Opening it looks nothing up, so it is the same for every address, real or not. A link preview or a mail scanner learns nothing and changes nothing.
+- The person types the address it was sent to. Capitals and spaces don't matter; an address with a look-alike letter in it can't be typed as an offer's.
+- Every reason it doesn't open gives one sentence, after the same time: no such link, an old or replaced one, a wrong address, too many tries, Letters off, a company that is suspended, read-only, closed or paused by support.
+- Five wrong addresses end that link, and HR can send a new one, five an offer. 20 tries an hour a link and 30 a network address, right ones too.
+- They accept with their full name and a tick, or say why not. Two presses are one answer. The same link gives them their copy until its 14 days end.
+- No session; hidden from search engines; the link stays out of referrers, caches and error reports; the PDF comes by a form, never by an address.
+
+**What was accepted is fixed** as in 2.2a: text, wording version, time, who sent it, the address, the link's time, and the PDF's fingerprint. **It is never called signed.** The page, the PDF and the history say "accepted from a link sent to this address", and
+that it is weaker than signing in.
+
+**Joining.** "Invite them to fill in their details" opens the existing invite with the address and job title filled in. Then HR chooses "This is them", which is offered only for a working record whose address is
+shown to be theirs: they joined through an invite sent to it, set their PIN from an invite emailed to it and the address hasn't changed since, or sign in with it. The very same text goes to them as a letter to sign in the app
+(the database refuses a different one). Only once they sign it does the accepted offer go on their file. If they don't agree, nothing is filed and HR may choose again.
+
+**Withdrawn while they read it:** accepting is refused, and says it was taken back, because they have passed the check. "It went to the wrong address" ends every link at once and says nothing new to whoever has one.
+
+**The same person twice:** one waiting offer an address. An address of somebody who works or signs in here is refused, with "send them a letter to sign". A leaver's is allowed, and said. The same name is said and stops nothing.
+
+**Somebody who never joined** is kept with no end date, as every staff document is. Their offer's page has "If they ask what you hold about them": after HR ticks that they checked who is asking, a ZIP of every offer to that address, the answers, the links
+and the PDFs. It is logged. There is no delete button: who may delete, and when, is a question for the lawyer ([docs/RULES_NIGERIA.md](RULES_NIGERIA.md) "Job offers to people who never join"). A closed company's offers go with everything else.
+
+**Emails** have a daily count of their own: 40 a company and 40 overall (`OFFER_EMAIL_PLATFORM_CAP`, server only, raises the second on a paid email plan). To the person: the company, who sent it and what the page asks; never the job, the pay or their name. To the sender: that somebody
+answered. The person gets no reminder. HR's morning email says once that an offer had no answer in 14 days.
+
+**Defaults I chose** (Claude, under the owner's delegation): 20 offers a day a company, as planned; the pay is typed for the letter only and sets nobody's pay; a wording with a staff ID can't be an offer; an accepted offer is closed as "not joining" with a note, never withdrawn.
+
+**Refusals:** MLJF0 to MLJF7, MLJF9.
+
+**How to check it:** turn Letters on and write a letter from the outline "Job offer". In People > Letters > Job offers send it to an address you can read. Open the link, type the address, accept, and compare the offer's page with the last page of the PDF.
+
+**Not covered:** other languages; attachments; an offer to somebody with no email address.
+
 **Tests:** the PDF signed equals the PDF shown, by fingerprint; every edit after sending refused; an admin finds no salary in the letter,
 list, change log, export or Lira; decline; a leaver; a session signed out half way; two presses make one signature; a policy to a department
 with sub-departments; a link used twice, late or by another address; no pay rate changes in any case.

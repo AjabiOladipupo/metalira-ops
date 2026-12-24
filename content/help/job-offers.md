@@ -1,6 +1,6 @@
 ---
-title: Job offers to people who don't work here yet
-summary: Email an offer. The person reads it and accepts or declines from a link, with no sign-in.
+title: Job offers
+summary: Offer a job by email. The person accepts or declines from a link, before they work here.
 audience: manager
 group: People and leave
 order: 8
@@ -11,7 +11,7 @@ updated: 2026-12-24
 ---
 Offers are part of Letters, which an owner or an admin turns on in [Settings > App and features](/app/settings/app). Only the owner, super admins and HR know of them.
 
-## Send one
+## Offer somebody a job
 
 1. Write the wording once in [Settings > Letter templates](/app/settings/letter-templates): **Sign it**, **Private**, and no staff ID. The app gives a layout, not legal wording: check with your lawyer.
 2. Open [People > Letters > Job offers](/app/people/letters/offers) and select **Send an offer**.

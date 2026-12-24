@@ -167,7 +167,7 @@ async function OfferDetail({
         <Section
           id="next"
           title="Next"
-          description="An offer adds nobody to your staff and sets nobody's pay."
+          description="An offer adds nobody to your People list and sets nobody's pay."
         >
           {o.people.length > 0 ? (
             <JoinOfferButtons offerId={o.id} people={o.people} />

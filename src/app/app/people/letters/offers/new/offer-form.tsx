@@ -206,8 +206,8 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
           ) : null}
           {p.same_name && p.address !== "here" ? (
             <p className="m-0 rounded-xl border border-line px-4 py-3 text-sm">
-              Somebody else on your staff, or with an offer, has the same name. Check it is the
-              right person.
+              Somebody else in People, or with an offer, has the same name. Check it is the right
+              person.
             </p>
           ) : null}
           <article className="max-w-2xl rounded-xl border border-line p-4">

@@ -225,7 +225,7 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
   {
     "screen": "/app/people/letters/offers",
     "slug": "job-offers",
-    "title": "Job offers to people who don't work here yet"
+    "title": "Job offers"
   },
   {
     "screen": "/app/leave",
