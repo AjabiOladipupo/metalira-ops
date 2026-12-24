@@ -540,7 +540,7 @@ Signals go only to people whose app is open, so the caps above last longer the f
 ## Two-step sign-in (slice 2.6a)
 
 After the password, Google or an emailed link, a manager who switched it on types a 6-digit code from an app on their phone. The check is in
-`private.session_trusted()`, which every access rule reads, so a mistake there could stop everybody. Three ways out, smallest first.
+`private.session_trusted()`, which every access rule reads, so a mistake there could stop everybody. The ways out, smallest first.
 
 **1. One person can't get in, and nobody can help them.** First the ordinary ways: their spare; an owner on Settings > Team; Metalira support's
 reset in the admin portal (the only owner, or somebody who manages two companies; 3 days). When none works, in the live project's SQL editor:

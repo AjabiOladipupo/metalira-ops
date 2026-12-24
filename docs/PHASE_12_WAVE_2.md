@@ -673,6 +673,9 @@ second link stops it. The SQL route and the way to take the whole check out, and
 4. The admin portal removed a manager's phone apps when it invited or removed them. It keeps them while two-step is on.
 5. Somebody with only the password could switch it on with their own phone and lock the owner out for good. The email code stops that, and a code can't
    stop support's reset while two-step is younger than 14 days.
+6. Somebody with only the password could add a phone app without switching two-step on, and Supabase then refused the person their own phone and a new
+   password. Once the person types the emailed code, that phone app goes ("This isn't my phone"); an owner's reset, support and the SQL line accept it too.
+   This is possible in live today, before 2.6a: docs/OPERATIONS.md has the SQL.
 
 **Limits:** 5 wrong codes in 15 minutes lock the code step for 15 minutes, each try counted before the code is looked at; 5 email codes an hour, 5 tries each;
 3 resets a person a day. **Emails:** the code before switching on; on, off, phone app added or removed, reset, locked, support's two links, the rule
@@ -684,7 +687,7 @@ asking fewer people. None carries a phone code or a link that skips the step. **
    latest. Widening a rule starts them only for people it newly asks.
 2. The email code before switching on, and the owners emailed when somebody past their date sets it up.
 3. Asking fewer people needs a code typed now, and every owner is emailed.
-4. When every owner who could reset someone is stuck too (no sign-in that passed a code used in 14 days), support may, with the same 3 days.
+4. When every owner who could reset someone is stuck too (no code passed in 14 days), support may, with the same 3 days.
 5. Adding or removing a phone app closes the solo bank paths for 14 days. Not the first spare, when it is added within the hour by the session that
    switched two-step on.
 6. A code step that is locked ends that try only; sign-ins already open go on.
