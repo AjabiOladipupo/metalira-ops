@@ -118,11 +118,13 @@ $$;
 revoke all on function private.two_step_history_guard() from public, anon, authenticated;
 
 create trigger two_step_resets_guard before update or delete on private.two_step_resets
-  for each row execute function private.two_step_history_guard();
+  for each row when (not private.deleting_company())
+  execute function private.two_step_history_guard();
 create trigger two_step_resets_no_truncate before truncate on private.two_step_resets
   for each statement execute function private.append_only_no_truncate();
 create trigger two_step_support_resets_guard before update or delete on private.two_step_support_resets
-  for each row execute function private.two_step_history_guard();
+  for each row when (not private.deleting_company())
+  execute function private.two_step_history_guard();
 create trigger two_step_support_resets_no_truncate before truncate on private.two_step_support_resets
   for each statement execute function private.append_only_no_truncate();
 
@@ -200,7 +202,8 @@ alter table public.two_step_rules enable always trigger two_step_rules_no_trunca
 alter table public.two_step_rules enable row level security;
 revoke all on table public.two_step_rules from public, anon, authenticated, service_role;
 grant select on table public.two_step_rules to authenticated, service_role;
-insert into private.area_tables (table_name, read_areas, write_areas) values ('two_step_rules', '{settings}', '{settings}');
+-- No write areas: nobody writes it but set_two_step_rule, for an owner, and owners see every part.
+insert into private.area_tables (table_name, read_areas, write_areas) values ('two_step_rules', '{settings}', null);
 create policy two_step_rules_select on public.two_step_rules for select to authenticated
   using (organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'admin'])));
 create policy two_step_rules_area on public.two_step_rules as restrictive for select to authenticated

@@ -600,7 +600,18 @@ nothing, and in production a missing function means sign-in as before. **Dead co
 `TRY-OUT ONLY` in the first slice after 2.6a** (`src/lib/auth/two-step.ts`, `src/server/identity/two-step.ts`, `two-step-actions.ts`, `session.ts`, the two pages, and
 their tests).
 
-**Speed.** SPEEDTABLE
+**Speed**, from `tests/rls/two-step-speed.test.ts` on a busy build machine, the middle of 3 to 5 runs. "Without" is the same transaction after the take-out file:
+
+| | Without | With |
+|---|---|---|
+| 1,000 times the check, a login with nothing on | 459 ms | 364 ms |
+| 1,000 times the check, a company's rule asks the login | 469 ms | 1,065 ms |
+| A list of 500 workers | 4 ms | 3 ms |
+| 500 shifts saved | 1,643 ms | 1,327 ms |
+| 500 timesheet days approved | 2,105 ms | 1,794 ms |
+
+It is quicker than before for nearly everybody because the check is now plpgsql, which keeps its plans. In a company with a rule each check costs
+about 0.6 ms more; a page asks a handful of times. The rota and approval rows are for a login with nothing on. With a rule, 500 rows asked about one by one would add about 0.3 seconds.
 
 **Accepted:** codes tried straight against Supabase are held by its own limits; a code works more than once inside its window; a password thief can keep the
 code step locked, and the email says to change the password (docs/OPERATIONS.md).
