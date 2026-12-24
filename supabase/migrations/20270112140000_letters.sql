@@ -89,15 +89,20 @@ as $$
     || case when p_kobo % 100 = 0 then '' else '.' || lpad((p_kobo % 100)::text, 2, '0') end
 $$;
 
--- An amount of money typed into a text: "₦150,000", "NGN 5000", "5,000 naira", "150,000".
+-- An amount of money typed into a text: "₦150,000", "N150000", "NGN: 5000", "150k", "150 000", "five thousand
+-- naira". It would rather take a long number for an amount than miss one.
 create function private.letter_has_figure(p_text text)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select coalesce(p_text ~* '(₦|\mngn|\mnaira)\s*[0-9]' or p_text ~* '[0-9]\s*(naira|ngn|kobo)\M'
-    or p_text ~ '[0-9]{1,3}(,[0-9]{3})+', false)
+  select coalesce(
+    t.x ~* '(₦|\mngn|\mnaira|\mn)\s*[:=]?\s*[0-9]' or t.x ~ '#[0-9]'
+    or t.x ~* '[0-9]\s*(naira|ngn|kobo|k|thousand|million|m)\M'
+    or t.x ~ '[0-9]{1,3}([, ][0-9]{3})+' or t.x ~ '[0-9]{5,}'
+    or t.x ~* '\m(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million)\M[a-z ,-]{0,80}\mnaira\M', false)
+  from (select normalize(p_text, NFKC) as x) t
 $$;
 
 -- The blanks a letter can have, and those nobody can be missing: a policy uses only these, so it always
@@ -186,8 +191,12 @@ create table public.letter_template_versions (
   blanks text[] not null,
   -- A pay blank, or in a letter to sign an amount typed in.
   contains_pay boolean not null,
+  -- As the letter was when this text was written. Opening a letter to more people writes a new version, so
+  -- its old texts stay closed.
+  private boolean not null default true,
   created_at timestamptz not null default now(),
   created_by uuid not null,
+  constraint letter_template_versions_pay_private check (private or not contains_pay),
   constraint letter_template_versions_organisation_id_id_key unique (organisation_id, id),
   constraint letter_template_versions_template_version_key unique (template_id, version),
   constraint letter_template_versions_template_fkey foreign key (organisation_id, template_id)
@@ -253,6 +262,8 @@ create table public.letters (
   sent_by uuid not null,
   signer_name text not null,
   signer_role text not null,
+  -- The login the name belongs to: a name can be edited.
+  signer_email text not null,
   sent_at timestamptz not null default now(),
   due_on date,
   inbox_item_id uuid not null references public.inbox_items (id),
@@ -269,6 +280,9 @@ create table public.letters (
       reason = btrim(reason) and char_length(reason) between 1 and 300
       and reason !~ '[\x01-\x1f\x7f-\x9f<>]' and not private.has_personal_number(reason)
     ),
+  -- wrong_person: it was about somebody else, so its text is left out of a copy of this person's data.
+  withdrawn_kind text
+    constraint letters_withdrawn_kind_value check (withdrawn_kind in ('mistake', 'wrong_person')),
   -- The signed one this takes the place of once it is signed too, and the other way round.
   replaces uuid,
   replaced_by uuid,
@@ -296,6 +310,7 @@ create table public.letters (
   constraint letters_state check (
     (status = 'sent') = (answered_at is null)
     and (status = 'withdrawn') = (reason is not null)
+    and (status = 'withdrawn') = (withdrawn_kind is not null)
     and (status = 'replaced') = (replaced_by is not null)
     and (replaced_by is null) = (replaced_at is null)
     and (status <> 'paper' or document_id is not null)
@@ -335,9 +350,12 @@ create table public.letter_contents (
   sent_pdf_sha256 text constraint letter_contents_sent_sha check (sent_pdf_sha256 ~ '^[0-9a-f]{64}$'),
   sent_pdf_bytes integer,
   sent_pdf_at timestamptz,
+  -- Which stored object that is: its id, version and ETag. Signing compares them with what is stored then.
+  sent_pdf_object text,
   signed_pdf_sha256 text constraint letter_contents_signed_sha check (signed_pdf_sha256 ~ '^[0-9a-f]{64}$'),
   signed_pdf_bytes integer,
   signed_pdf_at timestamptz,
+  signed_pdf_object text,
   constraint letter_contents_letter_fkey foreign key (organisation_id, letter_id)
     references public.letters (organisation_id, id),
   constraint letter_contents_worker_fkey foreign key (organisation_id, worker_id)
@@ -345,8 +363,8 @@ create table public.letter_contents (
   constraint letter_contents_body_sha check (
     body_sha256 = encode(extensions.digest(convert_to(body, 'UTF8'), 'sha256'), 'hex')),
   constraint letter_contents_pdfs check (
-    num_nulls(sent_pdf_sha256, sent_pdf_bytes, sent_pdf_at) in (0, 3)
-    and num_nulls(signed_pdf_sha256, signed_pdf_bytes, signed_pdf_at) in (0, 3)
+    num_nulls(sent_pdf_sha256, sent_pdf_bytes, sent_pdf_at, sent_pdf_object) in (0, 4)
+    and num_nulls(signed_pdf_sha256, signed_pdf_bytes, signed_pdf_at, signed_pdf_object) in (0, 4)
     and (signed_pdf_sha256 is null or sent_pdf_sha256 is not null)
   )
 );
@@ -377,6 +395,10 @@ create table public.letter_signatures (
   checked_with text constraint letter_signatures_checked_value check (checked_with in ('pin', 'password')),
   body_sha256 text not null,
   pdf_sha256 text,
+  -- For a PIN: when it was last set, and who last sent the person a sign-in invite, when.
+  pin_set_at timestamptz,
+  invite_sent_at timestamptz,
+  invite_sent_by text,
   at timestamptz not null default now(),
   constraint letter_signatures_organisation_id_id_key unique (organisation_id, id),
   constraint letter_signatures_letter_fkey foreign key (organisation_id, letter_id)
@@ -459,7 +481,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_moves constant text[] := array['status', 'answered_at', 'ended_by', 'reason', 'replaced_by', 'replaced_at',
+  v_moves constant text[] := array['status', 'answered_at', 'ended_by', 'reason', 'withdrawn_kind', 'replaced_by', 'replaced_at',
     'document_id', 'reminded_at', 'due_reminded_at'];
   v_paper_gone boolean;
 begin
@@ -484,7 +506,12 @@ begin
       select 1 from public.letter_signatures s where s.letter_id = new.id and s.answer = new.status)
     or old.status in ('signed', 'paper') and new.status = 'replaced' and new.answered_at = old.answered_at and exists (
       select 1 from public.letters n where n.id = new.replaced_by and n.replaces = new.id and n.status in ('signed', 'paper'))
-    or v_paper_gone and new.status in ('sent', 'cancelled') then
+    or v_paper_gone and new.status in ('sent', 'cancelled')
+    -- The one that took its place isn't signed any more.
+    or old.status = 'replaced' and new.status in ('signed', 'paper') and new.replaced_by is null
+      and new.answered_at = old.answered_at and exists (
+        select 1 from public.letters n where n.id = old.replaced_by and n.status in ('sent', 'cancelled', 'withdrawn'))
+      and (new.status = 'signed') = exists (select 1 from public.letter_signatures s where s.letter_id = new.id) then
     return new;
   end if;
   raise exception 'That letter was answered or closed already.' using errcode = 'MLLT2';
@@ -497,14 +524,14 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  v_sent constant text[] := array['sent_pdf_sha256', 'sent_pdf_bytes', 'sent_pdf_at'];
-  v_signed constant text[] := array['signed_pdf_sha256', 'signed_pdf_bytes', 'signed_pdf_at'];
+  v_sent constant text[] := array['sent_pdf_sha256', 'sent_pdf_bytes', 'sent_pdf_at', 'sent_pdf_object'];
+  v_signed constant text[] := array['signed_pdf_sha256', 'signed_pdf_bytes', 'signed_pdf_at', 'signed_pdf_object'];
 begin
   if tg_op = 'DELETE' or (to_jsonb(new) - v_sent - v_signed) is distinct from (to_jsonb(old) - v_sent - v_signed)
-    or (old.sent_pdf_sha256 is not null and (new.sent_pdf_sha256, new.sent_pdf_bytes, new.sent_pdf_at)
-      is distinct from (old.sent_pdf_sha256, old.sent_pdf_bytes, old.sent_pdf_at))
-    or (old.signed_pdf_sha256 is not null and (new.signed_pdf_sha256, new.signed_pdf_bytes, new.signed_pdf_at)
-      is distinct from (old.signed_pdf_sha256, old.signed_pdf_bytes, old.signed_pdf_at)) then
+    or (old.sent_pdf_sha256 is not null and (new.sent_pdf_sha256, new.sent_pdf_bytes, new.sent_pdf_at, new.sent_pdf_object)
+      is distinct from (old.sent_pdf_sha256, old.sent_pdf_bytes, old.sent_pdf_at, old.sent_pdf_object))
+    or (old.signed_pdf_sha256 is not null and (new.signed_pdf_sha256, new.signed_pdf_bytes, new.signed_pdf_at, new.signed_pdf_object)
+      is distinct from (old.signed_pdf_sha256, old.signed_pdf_bytes, old.signed_pdf_at, old.signed_pdf_object)) then
     raise exception 'Letters are kept as they were: nothing here is edited or deleted.' using errcode = 'MLLT1';
   end if;
   return new;
@@ -684,6 +711,12 @@ begin
 end;
 $guards$;
 alter table public.letter_signatures enable always trigger letter_signatures_check;
+-- Sending stops while the company is read-only or suspended, as its other writes do (9.4, AP.3). Reading and
+-- signing what was sent stay open.
+create trigger letters_subscription before insert on public.letters
+  for each row execute function private.subscription_write_guard();
+create trigger policy_sends_subscription before insert on public.policy_sends
+  for each row execute function private.subscription_write_guard();
 
 -- Who reads the log's rows. A private letter's: owners, super admins, and an admin who holds HR as well.
 insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind, staff_part)
@@ -760,10 +793,32 @@ grant execute on function private.my_identity_worker_keys() to authenticated;
 grant execute on function private.my_open_letter_ids() to authenticated;
 grant execute on function private.open_letter_template_ids() to authenticated;
 
+-- Nor what a letter's notice in the app says of a private one, but to those who may know of it.
 create policy audit_log_letters on public.audit_log as restrictive for select to authenticated using (
-  entity <> 'letters'
-  or organisation_id in (select private.role_org_ids(array['owner']))
-  or coalesce(after ->> 'worker_id', '') not in (select private.my_identity_worker_keys())
+  (
+    entity <> 'letters'
+    or organisation_id in (select private.role_org_ids(array['owner']))
+    or coalesce(after ->> 'worker_id', '') not in (select private.my_identity_worker_keys())
+  )
+  and (
+    entity <> 'inbox_items'
+    or coalesce(after ->> 'kind', before ->> 'kind', '') <> all (array['letter', 'letter_reminder'])
+    or organisation_id in (select private.role_org_ids(array['owner', 'hr']))
+  )
+);
+
+-- The notices themselves: the person's, and an owner's, a super admin's and HR's to see. An admin who sent
+-- a policy follows it in People > Letters.
+create policy inbox_items_letters on public.inbox_items as restrictive for select to authenticated using (
+  kind <> all (array['letter', 'letter_reminder'])
+  or worker_id in (select private.my_worker_ids())
+  or organisation_id in (select private.role_org_ids(array['owner', 'hr']))
+);
+
+-- That a company keeps signed letters, and for whom, is likewise for those who may open them.
+create policy document_types_letters on public.document_types as restrictive for select to authenticated using (
+  not for_letters
+  or organisation_id in (select private.role_org_ids(array['owner', 'hr', 'worker']))
 );
 
 create policy letter_templates_select on public.letter_templates for select to authenticated using (
@@ -773,7 +828,7 @@ create policy letter_templates_select on public.letter_templates for select to a
 create policy letter_template_versions_select on public.letter_template_versions for select to authenticated using (
   organisation_id in (select private.role_org_ids(array['owner', 'hr']))
   or (
-    not contains_pay
+    not private
     and organisation_id in (select private.role_org_ids(array['admin', 'ops_manager']))
     and template_id in (select private.open_letter_template_ids())
   )
@@ -793,13 +848,10 @@ create policy letters_select on public.letters for select to authenticated using
   )
   or worker_id in (select private.my_working_ids())
 );
+-- The text: the person's own only. A manager opens the PDF (open_letter_file), which is counted and logged,
+-- and the exports have their own read.
 create policy letter_contents_select on public.letter_contents for select to authenticated using (
-  organisation_id in (select private.role_org_ids(array['owner']))
-  or (
-    organisation_id in (select private.role_org_ids(array['hr']))
-    and worker_id not in (select private.my_identity_worker_ids())
-  )
-  or letter_id in (select private.my_open_letter_ids())
+  letter_id in (select private.my_open_letter_ids())
 );
 create policy letter_signatures_select on public.letter_signatures for select to authenticated using (
   organisation_id in (select private.role_org_ids(array['owner']))
@@ -899,7 +951,9 @@ end;
 $$;
 
 -- Who signs, or sends, for the company: the caller, by the name on their login.
-create function private.letter_signer(p_organisation_id uuid, p_user_id uuid, out signer_name text, out signer_role text)
+create function private.letter_signer(
+  p_organisation_id uuid, p_user_id uuid, out signer_name text, out signer_role text, out signer_email text
+)
 language plpgsql
 stable
 security definer
@@ -907,7 +961,8 @@ set search_path = ''
 as $$
 begin
   select private.letter_clean(p.full_name) into signer_name from public.profiles p where p.user_id = p_user_id;
-  if signer_name is null then
+  select u.email into signer_email from auth.users u where u.id = p_user_id;
+  if signer_name is null or signer_email is null then
     raise exception 'Add your name in Settings, Your account first. The letter names you.' using errcode = 'MLLT3';
   end if;
   select case when m.packs::text[] && array['owner'] then 'Owner' when m.packs::text[] && array['super_admin'] then 'Super admin'
@@ -1090,6 +1145,41 @@ as $$
   where w.organisation_id = p_version.organisation_id and w.id = any (p_worker_ids)
 $$;
 
+-- The stored object at a place: its id, version, ETag and size. Null when there is none.
+create function private.letter_object(p_bucket text, p_name text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select concat_ws('|', o.id::text, coalesce(o.version, '-'), coalesce(o.metadata ->> 'eTag', '-'), o.metadata ->> 'size')
+  from storage.objects o where o.bucket_id = p_bucket and o.name = p_name
+$$;
+
+create function private.letter_pdf_path(p_organisation_id uuid, p_letter_id uuid, p_which text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select p_organisation_id::text || '/' || p_letter_id::text || '-' || p_which || '.pdf' $$;
+
+-- Whether whoever sent a policy may still send it: people who join don't get letters in the name of
+-- somebody who has left or lost the role.
+create function private.policy_sender_ok(p_send public.policy_sends)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_send.organisation_id and m.user_id = p_send.sent_by
+      and m.packs::text[] && case when p_send.private then array['owner', 'hr'] else array['owner', 'hr', 'admin', 'ops_manager'] end
+      and not private.member_area_hidden(p_send.organisation_id, p_send.sent_by, 'people'))
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 6. Templates: owner, super admin and HR
 -- ---------------------------------------------------------------------------------------------
@@ -1111,6 +1201,7 @@ declare
   v_blanks text[];
   v_unknown text;
   v_pay boolean;
+  v_opened boolean := false;
 begin
   perform private.letters_not_lira();
   v_uid := private.letters_caller(p_organisation_id, array['owner', 'hr']);
@@ -1160,17 +1251,20 @@ begin
     select v.* into v_last from public.letter_template_versions v where v.template_id = v_row.id order by v.version desc limit 1;
     if (v_row.name, v_row.private, v_row.is_contract) is distinct from (btrim(p_name), p_private or p_is_contract, p_is_contract)
       or v_last.body is distinct from v_body then
+      v_opened := v_row.private and not (p_private or p_is_contract);
       update public.letter_templates t
       set name = btrim(p_name), private = p_private or p_is_contract, is_contract = p_is_contract
       where t.id = v_row.id;
     end if;
   end if;
-  if v_last.body is distinct from v_body then
-    insert into public.letter_template_versions (organisation_id, template_id, version, body, blanks, contains_pay, created_by)
-    values (p_organisation_id, v_row.id, coalesce(v_last.version, 0) + 1, v_body, v_blanks, v_pay, v_uid)
+  if v_last.body is distinct from v_body or v_opened then
+    insert into public.letter_template_versions (organisation_id, template_id, version, body, blanks, contains_pay, private, created_by)
+    values (p_organisation_id, v_row.id, coalesce(v_last.version, 0) + 1, v_body, v_blanks, v_pay, p_private or p_is_contract, v_uid)
     returning * into v_last;
   end if;
-  return jsonb_build_object('id', v_row.id, 'version_id', v_last.id, 'version', v_last.version);
+  return jsonb_build_object('id', v_row.id, 'version_id', v_last.id, 'version', v_last.version,
+    -- A warning, not a refusal: a number in an open letter to sign may be pay written some other way.
+    'number_in_open_letter', p_kind = 'sign' and not (p_private or p_is_contract) and v_body ~ '[0-9]');
 end;
 $$;
 
@@ -1296,7 +1390,7 @@ $$;
 -- needs. The caller has checked who sends and holds the company's sending lock.
 create function private.send_letters_now(
   p_version public.letter_template_versions, p_worker_ids uuid[], p_sender uuid, p_signer_name text,
-  p_signer_role text, p_due_on date, p_policy_send_id uuid, p_replaces uuid, p_on date
+  p_signer_role text, p_signer_email text, p_due_on date, p_policy_send_id uuid, p_replaces uuid, p_on date
 )
 returns integer
 language plpgsql
@@ -1322,10 +1416,10 @@ begin
     from d
   ), letter as (
     insert into public.letters (id, organisation_id, worker_id, template_id, template_version_id, policy_send_id, name,
-      kind, private, contains_pay, is_contract, sent_by, signer_name, signer_role, due_on, inbox_item_id, replaces)
+      kind, private, contains_pay, is_contract, sent_by, signer_name, signer_role, signer_email, due_on, inbox_item_id, replaces)
     select d.letter_id, p_version.organisation_id, d.worker_id, v_template.id, p_version.id, p_policy_send_id, v_template.name,
-      v_template.kind, v_template.private or p_version.contains_pay, p_version.contains_pay, v_template.is_contract,
-      p_sender, p_signer_name, p_signer_role, p_due_on, d.item_id, p_replaces
+      v_template.kind, v_template.private or p_version.private, p_version.contains_pay, v_template.is_contract,
+      p_sender, p_signer_name, p_signer_role, p_signer_email, p_due_on, d.item_id, p_replaces
     from d
   ), filled as (
     select d.*, private.letter_fill(p_version.body, d.details) as body from d
@@ -1477,7 +1571,7 @@ begin
       p_due_days, coalesce(p_new_joiners, false), v_uid, v_signer.signer_name, v_signer.signer_role, cardinality(v_send))
     returning id into v_policy;
   end if;
-  perform private.send_letters_now(v_version, v_send, v_uid, v_signer.signer_name, v_signer.signer_role, v_due, v_policy, p_replaces, v_today);
+  perform private.send_letters_now(v_version, v_send, v_uid, v_signer.signer_name, v_signer.signer_role, v_signer.signer_email, v_due, v_policy, p_replaces, v_today);
   return v_counts || jsonb_build_object('sent', cardinality(v_send), 'policy_send_id', v_policy);
 end;
 $$;
@@ -1510,7 +1604,7 @@ begin
     if char_length(btrim(coalesce(p_reason, ''))) not between 1 and 300 or private.has_personal_number(p_reason) then
       raise exception 'Say why, in up to 300 characters and with no personal numbers. They read this.' using errcode = '22023';
     end if;
-    update public.letters l set status = 'withdrawn', answered_at = now(), ended_by = v_uid, reason = btrim(p_reason)
+    update public.letters l set status = 'withdrawn', withdrawn_kind = 'mistake', answered_at = now(), ended_by = v_uid, reason = btrim(p_reason)
     where l.organisation_id = p_organisation_id and l.policy_send_id = v_row.id and l.status = 'sent'
       and l.worker_id not in (select private.my_identity_worker_ids());
     get diagnostics v_count = row_count;
@@ -1523,7 +1617,8 @@ $$;
 -- 8. After sending: withdraw, on paper, remind
 -- ---------------------------------------------------------------------------------------------
 
-create function private.withdraw_letter(p_organisation_id uuid, p_letter_id uuid, p_reason text)
+-- p_wrong_person: it was about somebody else, so a copy of this person's data leaves it out (as 2.1 does).
+create function private.withdraw_letter(p_organisation_id uuid, p_letter_id uuid, p_reason text, p_wrong_person boolean)
 returns void
 language plpgsql
 volatile
@@ -1550,7 +1645,7 @@ begin
   if v_row.status <> 'sent' then
     raise exception 'That letter was answered or closed already.' using errcode = 'MLLT2';
   end if;
-  update public.letters l set status = 'withdrawn', answered_at = now(), ended_by = v_uid, reason = btrim(p_reason)
+  update public.letters l set status = 'withdrawn', withdrawn_kind = case when coalesce(p_wrong_person, false) then 'wrong_person' else 'mistake' end, answered_at = now(), ended_by = v_uid, reason = btrim(p_reason)
   where l.id = v_row.id;
 end;
 $$;
@@ -1642,6 +1737,11 @@ begin
           then null else now() end,
         ended_by = null, document_id = null
       where l.id = r.id;
+      -- What it had taken the place of is in force again.
+      update public.letters o
+      set status = case when exists (select 1 from public.letter_signatures s where s.letter_id = o.id) then 'signed' else 'paper' end,
+        replaced_by = null, replaced_at = null
+      where o.replaced_by = r.id and o.status = 'replaced';
     end if;
   end loop;
 end;
@@ -1757,6 +1857,24 @@ begin
 end;
 $$;
 
+-- Whoever sent it doesn't answer it too: not by the login that sent it, nor through a record that login
+-- speaks for, now or once.
+create function private.letter_not_senders_own(p_letter public.letters)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_letter.sent_by = private.session_uid()
+    or p_letter.worker_id in (select private.identity_worker_ids_for(p_letter.sent_by)) then
+    raise exception 'You sent this letter, so you can''t answer it yourself. Ask another owner or HR to send it to you again.'
+      using errcode = 'MLLTA';
+  end if;
+end;
+$$;
+
 create function private.my_letters(p_organisation_id uuid)
 returns jsonb
 language plpgsql
@@ -1868,16 +1986,26 @@ set search_path = ''
 as $$
 declare
   v_content public.letter_contents;
+  v_pin timestamptz;
+  v_invited timestamptz;
+  v_invited_by text;
 begin
   select c.* into v_content from public.letter_contents c where c.letter_id = p_letter.id;
+  if p_checked_with = 'pin' then
+    select k.pin_set_at into v_pin from public.worker_credentials k where k.worker_id = p_letter.worker_id;
+    select i.created_at, coalesce(private.letter_clean(p.full_name), 'Metalira support') into v_invited, v_invited_by
+    from public.worker_invites i left join public.profiles p on p.user_id = i.created_by
+    where i.worker_id = p_letter.worker_id order by i.created_at desc, i.id limit 1;
+  end if;
   insert into public.letter_signatures (organisation_id, letter_id, worker_id, answer, statement, typed_name, reason,
-    user_id, session_id, signed_in_with, checked_with, body_sha256, pdf_sha256)
+    user_id, session_id, signed_in_with, checked_with, body_sha256, pdf_sha256, pin_set_at, invite_sent_at, invite_sent_by)
   values (p_letter.organisation_id, p_letter.id, p_letter.worker_id, p_answer, p_statement, p_typed_name, p_reason,
     private.session_uid(), (auth.jwt() ->> 'session_id')::uuid,
     (select string_agg(distinct e ->> 'method', ', ') from jsonb_array_elements(
       case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) e
       where jsonb_typeof(e) = 'object'),
-    p_checked_with, v_content.body_sha256, v_content.sent_pdf_sha256);
+    p_checked_with, v_content.body_sha256, v_content.sent_pdf_sha256, v_pin,
+    v_invited, v_invited_by);
   update public.letters l set status = p_answer, answered_at = now(), ended_by = private.session_uid() where l.id = p_letter.id;
 end;
 $$;
@@ -1909,7 +2037,11 @@ begin
     raise exception 'Tick "I agree to this letter" first.' using errcode = 'MLLT7';
   end if;
   select c.* into v_content from public.letter_contents c where c.letter_id = v_row.id;
-  if v_content.sent_pdf_sha256 is null or v_content.sent_pdf_sha256 is distinct from p_pdf_sha256 then
+  perform private.letter_not_senders_own(v_row);
+  if v_content.sent_pdf_sha256 is null or v_content.sent_pdf_sha256 is distinct from p_pdf_sha256
+    -- And still the stored file the fingerprint is of.
+    or v_content.sent_pdf_object is distinct from private.letter_object(
+      'staff-letters', private.letter_pdf_path(p_organisation_id, v_row.id, 'sent')) then
     raise exception 'Open the letter again before you sign.' using errcode = 'MLLT6';
   end if;
   if not (private.letter_name_words(v_content.person_name) <@ private.letter_name_words(v_name)) then
@@ -1921,6 +2053,16 @@ begin
   order by k.id desc limit 1 for update;
   if v_check.id is null then
     raise exception 'Type your PIN or password again to sign.' using errcode = 'MLLT7';
+  end if;
+  -- Whoever sent the letter could have given the person a new PIN and signed as them.
+  if v_check.checked_with = 'pin' and exists (
+    select 1 from public.worker_credentials k
+    join public.worker_invites i on i.worker_id = k.worker_id and i.used_at = k.pin_set_at
+    where k.worker_id = v_row.worker_id and k.pin_set_at > now() - interval '24 hours'
+      and k.created_at < k.pin_set_at and i.created_by = v_row.sent_by
+  ) then
+    raise exception 'Your new PIN came from the person who sent this letter. Sign it 24 hours after you set the PIN, or ask somebody else to send the letter.'
+      using errcode = 'MLLT7';
   end if;
   update private.letter_checks k set used_at = now() where k.id = v_check.id;
   perform private.answer_letter(v_row, 'signed', 'I agree to this letter', v_name, null, v_check.checked_with);
@@ -1946,6 +2088,7 @@ begin
   if v_row.kind <> 'confirm' or v_row.status <> 'sent' then
     raise exception 'That letter was answered or closed already.' using errcode = 'MLLT2';
   end if;
+  perform private.letter_not_senders_own(v_row);
   if not exists (select 1 from public.letter_contents c where c.letter_id = v_row.id and c.body_sha256 = p_body_sha256) then
     raise exception 'Open the letter again first.' using errcode = 'MLLT6';
   end if;
@@ -2083,6 +2226,31 @@ begin
 end;
 $$;
 
+-- What was sent to a group, newest first. paused: people who join get no more of it, because whoever sent it
+-- has left or lost the role; HR sends it again, or stops it.
+create function private.letter_sends(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_hr boolean := private.has_role(p_organisation_id, array['owner', 'hr']);
+begin
+  perform private.letters_not_lira();
+  perform private.letters_caller(p_organisation_id, array['owner', 'hr', 'admin', 'ops_manager']);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', x.id, 'template_id', x.template_id, 'name', t.name, 'people', x.people,
+      'sent_at', x.sent_at, 'new_joiners', x.new_joiners, 'stopped', x.stopped_at is not null, 'signer_name', x.signer_name,
+      'paused', x.new_joiners and x.stopped_at is null and not private.policy_sender_ok(x)) order by x.sent_at desc, x.id)
+    from (select s.* from public.policy_sends s where s.organisation_id = p_organisation_id and (v_hr or not s.private)
+      order by (s.new_joiners and s.stopped_at is null) desc, s.sent_at desc, s.id limit 50) x
+    join public.letter_templates t on t.id = x.template_id
+  ), '[]'::jsonb);
+end;
+$$;
+
 -- One letter's page: the facts, never the text.
 create function private.letter_facts(p_organisation_id uuid, p_letter_id uuid)
 returns jsonb
@@ -2110,16 +2278,17 @@ begin
       'contains_pay', v_row.contains_pay,
       'version', (select v.version from public.letter_template_versions v where v.id = v_row.template_version_id),
       'template_id', v_row.template_id, 'status', v_row.status, 'sent_at', v_row.sent_at, 'due_on', v_row.due_on,
-      'signer_name', v_row.signer_name, 'signer_role', v_row.signer_role, 'answered_at', v_row.answered_at,
+      'signer_name', v_row.signer_name, 'signer_role', v_row.signer_role, 'signer_email', v_row.signer_email, 'answered_at', v_row.answered_at,
       'ended_by', case when v_row.status in ('withdrawn', 'paper') then (select p.full_name from public.profiles p where p.user_id = v_row.ended_by) end,
-      'reason', v_row.reason, 'reminded_at', v_row.reminded_at, 'document_id', v_row.document_id,
+      'reason', v_row.reason, 'withdrawn_kind', v_row.withdrawn_kind, 'reminded_at', v_row.reminded_at, 'document_id', v_row.document_id,
       'replaces', v_row.replaces, 'replaced_by', v_row.replaced_by,
       'opens', v_hr and v_row.worker_id not in (select private.my_identity_worker_ids()) or private.has_role(p_organisation_id, array['owner']),
       'handles', private.handles_letter(p_organisation_id, v_row.kind, v_row.private)
         and v_row.worker_id not in (select private.my_identity_worker_ids()),
       'signature', case when v_hr then (select jsonb_build_object('answer', s.answer, 'typed_name', s.typed_name, 'reason', s.reason,
           'at', s.at, 'checked_with', s.checked_with, 'signed_in_with', s.signed_in_with, 'pdf_sha256', s.pdf_sha256,
-          'body_sha256', s.body_sha256) from public.letter_signatures s where s.letter_id = v_row.id) end,
+          'body_sha256', s.body_sha256, 'pin_set_at', s.pin_set_at, 'invite_sent_at', s.invite_sent_at,
+          'invite_sent_by', s.invite_sent_by) from public.letter_signatures s where s.letter_id = v_row.id) end,
       'signed_copy', case when v_hr then (select c.signed_pdf_sha256 from public.letter_contents c where c.letter_id = v_row.id) end,
       -- Scans that could be the paper they signed.
       'scans', case when v_hr and v_row.status = 'sent' then coalesce((
@@ -2200,15 +2369,9 @@ begin
 end;
 $$;
 
-create function private.letter_pdf_path(p_organisation_id uuid, p_letter_id uuid, p_which text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$ select p_organisation_id::text || '/' || p_letter_id::text || '-' || p_which || '.pdf' $$;
-
 -- Records a PDF the server made and stored, once. The first one recorded stands: the answer is its
--- fingerprint, whoever asks. The stored object must be there, of that size.
+-- fingerprint, whoever asks. The server stores without overwriting and works the fingerprint out from what
+-- is stored; which object that was is kept with it.
 create function private.record_letter_pdf(
   p_organisation_id uuid, p_letter_id uuid, p_which text, p_sha256 text, p_size_bytes integer
 )
@@ -2246,10 +2409,12 @@ begin
     raise exception 'The PDF isn''t stored.' using errcode = 'MLLT6';
   end if;
   if p_which = 'sent' then
-    update public.letter_contents c set sent_pdf_sha256 = p_sha256, sent_pdf_bytes = p_size_bytes, sent_pdf_at = now()
+    update public.letter_contents c set sent_pdf_sha256 = p_sha256, sent_pdf_bytes = p_size_bytes, sent_pdf_at = now(),
+      sent_pdf_object = private.letter_object('staff-letters', private.letter_pdf_path(p_organisation_id, p_letter_id, 'sent'))
     where c.letter_id = v_row.id;
   else
-    update public.letter_contents c set signed_pdf_sha256 = p_sha256, signed_pdf_bytes = p_size_bytes, signed_pdf_at = now()
+    update public.letter_contents c set signed_pdf_sha256 = p_sha256, signed_pdf_bytes = p_size_bytes, signed_pdf_at = now(),
+      signed_pdf_object = private.letter_object('staff-letters', private.letter_pdf_path(p_organisation_id, p_letter_id, 'signed'))
     where c.letter_id = v_row.id;
   end if;
   return p_sha256;
@@ -2316,7 +2481,11 @@ begin
     select 1 from storage.objects o
     where o.bucket_id = 'staff-documents' and o.name = p_organisation_id::text || '/' || p_letter_id::text || '.pdf'
       and (o.metadata ->> 'size')::bigint = v_content.signed_pdf_bytes and o.created_at > now() - interval '90 minutes'
-  ) then
+      -- The same bytes as the signed copy's: the store's own checksum of both.
+      and split_part(v_content.signed_pdf_object, '|', 3) not in ('', '-')
+      and o.metadata ->> 'eTag' = split_part(v_content.signed_pdf_object, '|', 3)
+  ) or v_content.signed_pdf_object is distinct from private.letter_object(
+      'staff-letters', private.letter_pdf_path(p_organisation_id, p_letter_id, 'signed')) then
     raise exception 'The PDF isn''t stored.' using errcode = 'MLLT6';
   end if;
   v_type := private.letters_document_type(p_organisation_id, v_row.sent_by);
@@ -2329,8 +2498,11 @@ begin
     'letter', 'active', v_row.sent_by);
   update public.letters l set document_id = v_id where l.id = v_row.id;
   -- The one it took the place of, and the one that took its place, whichever was filed first.
-  select o.document_id into v_before from public.letters o where o.id = v_row.replaces and o.replaced_by = v_row.id;
-  select n.document_id into v_by from public.letters n where n.id = v_row.replaced_by;
+  select o.document_id into v_before from public.letters o
+  where o.id = v_row.replaces and o.replaced_by = v_row.id
+    and exists (select 1 from public.worker_documents d where d.id = o.document_id and d.source = 'letter');
+  select n.document_id into v_by from public.letters n
+  where n.id = v_row.replaced_by and exists (select 1 from public.worker_documents d where d.id = n.document_id and d.source = 'letter');
   update public.worker_documents d
   set status = 'replaced', replaced_from = 'active', replaced_by = case when d.id = v_before then v_id else v_by end,
     ended_at = now(), ended_by = v_row.sent_by
@@ -2368,7 +2540,7 @@ $$;
 
 -- Late now; answered or declined in the last day; and declined in the last 14 days with nothing sent since.
 create function private.letter_counts_for(p_organisation_id uuid, p_user_id uuid, p_hr boolean)
-returns table (late integer, answered integer, declined integer, declined_open integer)
+returns table (late integer, answered integer, declined integer, declined_open integer, paused integer)
 language sql
 stable
 security definer
@@ -2379,7 +2551,11 @@ as $$
     (count(*) filter (where l.status in ('signed', 'confirmed') and l.answered_at > now() - interval '24 hours'))::integer,
     (count(*) filter (where l.status = 'declined' and l.answered_at > now() - interval '24 hours'))::integer,
     (count(*) filter (where l.status = 'declined' and l.answered_at > now() - interval '14 days' and not exists (
-      select 1 from public.letters n where n.worker_id = l.worker_id and n.template_id = l.template_id and n.sent_at > l.answered_at)))::integer
+      select 1 from public.letters n where n.worker_id = l.worker_id and n.template_id = l.template_id and n.sent_at > l.answered_at)))::integer,
+    -- For HR and owners: policies that stopped going to people who join, because their sender can't send now.
+    case when p_hr then (select count(*)::integer from public.policy_sends s
+      where s.organisation_id = p_organisation_id and s.new_joiners and s.stopped_at is null
+        and not private.policy_sender_ok(s)) else 0 end
   from public.letters l
   where l.organisation_id = p_organisation_id and (p_hr or not l.private)
     and (l.status = 'sent' or l.answered_at > now() - interval '14 days')
@@ -2473,9 +2649,12 @@ begin
     begin
       v_today := private.org_today(v_org);
       perform pg_advisory_xact_lock(hashtextextended('letters_send:' || v_org::text, 0));
+      -- A read-only company (9.4) sends nothing new; what was sent is still reminded of.
       for s in
         select p.* from public.policy_sends p join public.letter_templates t on t.id = p.template_id and t.status = 'active'
-        where p.organisation_id = v_org and p.new_joiners and p.stopped_at is null order by p.sent_at, p.id
+        where p.organisation_id = v_org and p.new_joiners and p.stopped_at is null and private.policy_sender_ok(p)
+          and not exists (select 1 from public.company_subscriptions c where c.organisation_id = v_org and c.status = 'read_only')
+        order by p.sent_at, p.id
       loop
         select v.* into v_version from public.letter_template_versions v where v.id = s.template_version_id;
         v_people := array(
@@ -2489,7 +2668,7 @@ begin
         end if;
         if cardinality(v_people) > 0 then
           v_joined := v_joined + private.send_letters_now(v_version, v_people, s.sent_by, s.signer_name, s.signer_role,
-            case when s.due_days is not null then v_today + s.due_days end, s.id, null, v_today);
+            (select u.email from auth.users u where u.id = s.sent_by), case when s.due_days is not null then v_today + s.due_days end, s.id, null, v_today);
           select coalesce(jsonb_agg(jsonb_build_object('organisation_id', v_org, 'worker_id', l.worker_id, 'item_id', l.inbox_item_id,
             'reminder', false)), '[]'::jsonb) into v_items
           from public.letters l where l.policy_send_id = s.id and l.worker_id = any (v_people) and l.sent_at = now();
@@ -2556,9 +2735,11 @@ create function public.stop_policy_send(
 returns integer language sql set search_path = '' as $$
   select private.stop_policy_send(p_organisation_id, p_policy_send_id, p_withdraw, p_reason)
 $$;
-create function public.withdraw_letter(p_organisation_id uuid, p_letter_id uuid, p_reason text)
+create function public.withdraw_letter(
+  p_organisation_id uuid, p_letter_id uuid, p_reason text, p_wrong_person boolean default false
+)
 returns void language sql set search_path = '' as $$
-  select private.withdraw_letter(p_organisation_id, p_letter_id, p_reason)
+  select private.withdraw_letter(p_organisation_id, p_letter_id, p_reason, p_wrong_person)
 $$;
 create function public.letter_signed_on_paper(p_organisation_id uuid, p_letter_id uuid, p_document_id uuid)
 returns void language sql set search_path = '' as $$
@@ -2595,6 +2776,8 @@ returns jsonb language sql stable set search_path = '' as $$
 $$;
 create function public.letters_by_template(p_organisation_id uuid)
 returns jsonb language sql stable set search_path = '' as $$ select private.letters_by_template(p_organisation_id) $$;
+create function public.letter_sends(p_organisation_id uuid)
+returns jsonb language sql stable set search_path = '' as $$ select private.letter_sends(p_organisation_id) $$;
 create function public.letter_facts(p_organisation_id uuid, p_letter_id uuid)
 returns jsonb language sql stable set search_path = '' as $$ select private.letter_facts(p_organisation_id, p_letter_id) $$;
 create function public.open_letter_file(p_organisation_id uuid, p_letter_id uuid, p_which text, p_own boolean default false)
@@ -2635,7 +2818,7 @@ declare
   v_fn regprocedure;
   v_open constant text[] := array['save_letter_template', 'archive_letter_template', 'letter_preview', 'send_letter',
     'stop_policy_send', 'withdraw_letter', 'letter_signed_on_paper', 'remind_letters', 'my_letters', 'my_letter', 'sign_letter',
-    'confirm_letter', 'decline_letter', 'letters_list', 'letters_by_template', 'letter_facts', 'open_letter_file',
+    'confirm_letter', 'decline_letter', 'letters_list', 'letters_by_template', 'letter_sends', 'letter_facts', 'open_letter_file',
     'letter_counts', 'unanswered_letters'];
   v_server constant text[] := array['record_letter_check', 'record_letter_pdf', 'file_signed_letter', 'letters_to_finish', 'letters_daily'];
   v_inner constant text[] := array['letters_not_lira', 'letters_history', 'letter_templates_guard', 'policy_sends_guard',
@@ -2645,7 +2828,7 @@ declare
     'letter_sorting', 'send_letters_now', 'letter_missing_stop', 'letter_takes_place', 'letter_papers_follow',
     'remind_of_letters', 'workers_cancel_letters', 'my_letter_row', 'answer_letter', 'letters_known', 'letters_server_only',
     'letters_document_type', 'letter_counts_for', 'letter_clean', 'letter_naira', 'letter_blanks', 'letter_blanks_in',
-    'letter_blank_name', 'letter_pdf_path', 'letter_name_words', 'letter_has_figure'];
+    'letter_blank_name', 'letter_pdf_path', 'letter_name_words', 'letter_has_figure', 'letter_object', 'policy_sender_ok', 'letter_not_senders_own'];
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -2702,6 +2885,13 @@ begin
     $l$      where t.organisation_id = p_organisation_id and t.status = 'active' and (v_hr or not t.restricted)$l$,
     $l$      where t.organisation_id = p_organisation_id and t.status = 'active' and (v_hr or not t.restricted)
         and not t.for_letters -- 2.2a$l$);
+  -- An admin isn't told that somebody has signed letters: unlike a restricted paper, not even that one is on file.
+  perform private.patch_once('private.person_documents(uuid, uuid)'::regprocedure,
+    $l$        select d.*, t.name as type_name, t.restricted, t.warn_days,$l$,
+    $l$        select d.*, t.name as type_name, t.restricted, t.warn_days, t.for_letters, -- 2.2a$l$);
+  perform private.patch_once('private.person_documents(uuid, uuid)'::regprocedure,
+    $l$else v_admin and x.status = 'active' end$l$,
+    $l$else v_admin and x.status = 'active' and not x.for_letters end$l$);
   -- A signed letter's copy stays with the person who signed it, until another signed letter takes its place.
   perform private.patch_once('private.worker_documents_guard()'::regprocedure,
     $l$  if old.status in ('waiting', 'active') and new.status in ('replaced', 'withdrawn')$l$,
@@ -2743,7 +2933,7 @@ begin
   if 'letters' = any (v_keys) and not private.section_off(p_organisation_id, 'letters')
     and v_m.packs::text[] && array['owner', 'hr', 'admin', 'ops_manager']
     and not private.member_area_hidden(p_organisation_id, p_user_id, 'people') then
-    select v_out || jsonb_build_object('letters_late', c.late, 'letters_answered', c.answered, 'letters_declined', c.declined)
+    select v_out || jsonb_build_object('letters_late', c.late, 'letters_answered', c.answered, 'letters_declined', c.declined, 'letters_paused', c.paused)
     into v_out
     from private.letter_counts_for(p_organisation_id, p_user_id, v_m.packs::text[] && array['owner', 'hr']) c;
   end if;
@@ -2794,6 +2984,7 @@ begin
     select 'staff-letters', private.letter_pdf_path(v_org, c.letter_id, x.which), x.size_bytes, 'letter', null -- 2.2a
     from public.letter_contents c
     cross join lateral (values ('sent', c.sent_pdf_bytes::bigint), ('signed', c.signed_pdf_bytes::bigint)) x(which, size_bytes)
+    join public.letters l on l.id = c.letter_id and l.withdrawn_kind is distinct from 'wrong_person'
     where c.organisation_id = v_org and c.worker_id = v_worker and x.size_bytes is not null
     union all
     select 'set-off-agreements',$l$);
@@ -2801,11 +2992,35 @@ begin
     'private.data_export_rows(uuid, text, text, text, uuid, integer, integer)'::regprocedure,
     $l$      when p_table in ('worker_documents', 'worker_document_files')
         and not private.has_role$l$,
-    $l$      when p_table in ('letters', 'letter_contents', 'letter_signatures') -- 2.2a
-        and not private.has_role(v_export.organisation_id, array['owner'])
-        then 'and t.worker_id not in (select private.my_identity_worker_ids())'
+    $l$      -- 2.2a: in a person's copy, never a letter that was about somebody else; in a super admin's company
+      -- copy, never their own.
+      when p_table in ('letters', 'letter_contents', 'letter_signatures') then
+        case when p_kind = 'worker' then format('and t.%I not in (select l.id from public.letters l
+            where l.organisation_id = $1 and l.withdrawn_kind = ''wrong_person'')',
+            case p_table when 'letters' then 'id' else 'letter_id' end) else '' end
+        || case when private.has_role(v_export.organisation_id, array['owner']) then ''
+          else ' and t.worker_id not in (select private.my_identity_worker_ids())' end
       when p_table in ('worker_documents', 'worker_document_files')
         and not private.has_role$l$);
+  -- The letters come through the export's own read whether Letters is on or off: a manager's session doesn't
+  -- read their text (section 4), and a person's copy leaves some out.
+  perform private.patch_once('private.data_export_off_tables(uuid, text)'::regprocedure,
+    $l$        when t.sections && private.staff_parts() then -- 2.1$l$,
+    $l$        when t.table_name in ('letters', 'letter_contents', 'letter_signatures') then -- 2.2a
+          case when 'letters' = any (v_sections) then 'letters'
+            when exists (select 1 from public.organisations o where o.id = v_org and 'letters' = any (o.staff_parts_used)) then 'own_read' end
+        when t.sections && private.staff_parts() then -- 2.1$l$);
+  perform private.patch_once('private.data_export_off_tables(uuid, text)'::regprocedure,
+    $l$x.part = any (private.staff_parts())))) -- 2.1$l$,
+    $l$x.part = any (private.staff_parts() || array['own_read'])))) -- 2.1$l$);
+  perform private.patch_once(
+    'private.data_export_worker_audit(uuid, timestamptz, uuid, integer)'::regprocedure,
+    $l$    -- 2.1: what happened to a paper that was never theirs.$l$,
+    $l$    -- 2.2a: nor to a letter that was about somebody else.
+    and not (a.entity in ('letters', 'inbox_items') and exists (
+      select 1 from public.letters l where l.organisation_id = v_export.organisation_id
+        and l.worker_id = v_export.worker_id and l.withdrawn_kind = 'wrong_person' and a.entity_id in (l.id, l.inbox_item_id)))
+    -- 2.1: what happened to a paper that was never theirs.$l$);
 end;
 $patch$;
 

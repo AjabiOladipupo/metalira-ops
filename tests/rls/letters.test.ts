@@ -51,6 +51,7 @@ const templates = {} as Record<"contract" | "warning" | "policy" | "secretPolicy
 let department: string;
 let subDepartment: string;
 let counter = 0;
+let letters = 0;
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
@@ -110,7 +111,13 @@ const save = (client: Client, f: Partial<TemplateFields>, org = owner.orgId) =>
   client.rpc("save_letter_template", {
     p_organisation_id: org,
     p_template_id: f.id,
-    p_name: f.name ?? `Letter ${randomUUID().slice(0, 8)}`,
+    p_name:
+      f.name ??
+      `Letter ${randomUUID().replace(/[^a-f]/g, "")} ${(letters += 1)
+        .toString()
+        .split("")
+        .map((d) => "abcdefghij"[Number(d)])
+        .join("")}`,
     p_kind: f.kind ?? "sign",
     p_private: f.isPrivate ?? true,
     p_is_contract: f.contract ?? false,
@@ -252,6 +259,15 @@ const list = async (client: Client, extra: Record<string, unknown> = {}) => {
   };
 };
 
+const asManager = (client: Client, fn: string, args: Record<string, unknown>) =>
+  client.rpc(
+    fn as never,
+    { p_organisation_id: owner.orgId, ...args } as never,
+  ) as unknown as PromiseLike<{
+    data: unknown;
+    error: { code: string; message: string } | null;
+  }>;
+
 const setPart = (client: Client, org: string, part: string, on: boolean) =>
   client.rpc("set_staff_part", { p_organisation_id: org, p_part: part, p_enabled: on });
 
@@ -387,7 +403,8 @@ describe("who sees what", () => {
     ids.policy = await sent(templates.policy, people.musa);
     ids.secretPolicy = await sent(templates.secretPolicy, people.musa);
     await sign(logins.musa, ids.contract, people.musa);
-    await makePdf(ids.contract, "signed");
+    // On file in Documents too, where an admin mustn't meet it either.
+    await fileCopy(ids.contract);
   });
 
   it.each([
@@ -418,7 +435,8 @@ describe("who sees what", () => {
         .from("letter_contents")
         .select("letter_id")
         .eq("letter_id", ids[key]);
-      expect(text.data!.length === 1, `${key} text`).toBe(may[key] === "text");
+      // By their own session only the person reads the text; a manager's opening goes through the file.
+      expect(text.data!.length === 1, `${key} text`).toBe(own && may[key] === "text");
       const file = await client.rpc("open_letter_file", {
         p_organisation_id: owner.orgId,
         p_letter_id: ids[key],
@@ -451,6 +469,18 @@ describe("who sees what", () => {
         await c.from("audit_log").select("*").like("action", "letter%"),
         await c.rpc("letters_list", { p_organisation_id: owner.orgId, p_list: "all" }),
         await c.rpc("letters_by_template", { p_organisation_id: owner.orgId }),
+        await c.rpc("letter_sends", { p_organisation_id: owner.orgId }),
+        await c.from("inbox_items").select("*").in("kind", ["letter", "letter_reminder"]),
+        await c
+          .from("audit_log")
+          .select("*")
+          .eq("entity", "inbox_items")
+          .or("after->>kind.eq.letter,after->>kind.eq.letter_reminder"),
+        await c.from("document_types").select("*").eq("for_letters", true),
+        await c.rpc("person_documents", {
+          p_organisation_id: owner.orgId,
+          p_worker_id: people.musa,
+        }),
         await c.rpc("unanswered_letters", { p_organisation_id: owner.orgId }),
         await c.rpc("change_history", { p_organisation_id: owner.orgId } as never),
       ].map((r) => JSON.stringify(r.data));
@@ -960,7 +990,8 @@ describe("signing", () => {
       "delete from public.letters where id = $1",
       "update public.letter_contents set body = 'x' where letter_id = $1",
       "update public.letter_contents set sent_pdf_sha256 = repeat('a', 64) where letter_id = $1",
-      "update public.letter_contents set signed_pdf_sha256 = null, signed_pdf_bytes = null, signed_pdf_at = null where letter_id = $1",
+      "update public.letter_contents set sent_pdf_object = 'x' where letter_id = $1",
+      "update public.letter_contents set signed_pdf_sha256 = null, signed_pdf_bytes = null, signed_pdf_at = null, signed_pdf_object = null where letter_id = $1",
       "delete from public.letter_contents where letter_id = $1",
       "update public.letter_signatures set typed_name = 'x y' where letter_id = $1",
       "delete from public.letter_signatures where letter_id = $1",
@@ -1618,6 +1649,7 @@ describe("switched off, Lira, copies and deletion", () => {
         "paper",
         hr.rpc("letter_signed_on_paper", { ...org, p_letter_id: id, p_document_id: randomUUID() }),
       ],
+      ["sends", hr.rpc("letter_sends", org)],
       ["list", hr.rpc("letters_list", { ...org, p_list: "all" })],
       ["facts", hr.rpc("letter_facts", { ...org, p_letter_id: id })],
       ["open", hr.rpc("open_letter_file", { ...org, p_letter_id: id, p_which: "sent" })],
@@ -1700,6 +1732,403 @@ describe("switched off, Lira, copies and deletion", () => {
       ).toBe(0);
     }
     expect(JSON.stringify((await admin.rpc("company_storage_to_clear")).data)).toContain(org.orgId);
+  });
+});
+
+describe("the review's findings (24 Dec 2026)", () => {
+  it("L1: a stored PDF changed after its fingerprint was taken can't be signed or filed", async () => {
+    const id = await sent((await template({})).id, people.musa);
+    const pdf = await makePdf(id);
+    await checked(logins.musa, id);
+    const name = `${owner.orgId}/${id}-sent.pdf`;
+    const was = await db.query<{ version: string | null }>(
+      "select version from storage.objects where bucket_id = 'staff-letters' and name = $1",
+      [name],
+    );
+    const setVersion = (v: string | null) =>
+      db.query(
+        "update storage.objects set version = $2 where bucket_id = 'staff-letters' and name = $1",
+        [name, v],
+      );
+    await setVersion("another");
+    expect((await signCall(logins.musa.client, id, pdf, "Musa Ibrahim")).error?.code).toBe("MLLT6");
+    await setVersion(was.rows[0]!.version);
+    expect((await signCall(logins.musa.client, id, pdf, "Musa Ibrahim")).data).toBe("signed");
+    // Other bytes of the same size in Documents aren't the signed copy.
+    await makePdf(id, "signed");
+    const other = Buffer.from(`%PDF-1.4\nSIGNED ${id}\n%%EOF\n`);
+    expect(
+      (
+        await admin.storage
+          .from("staff-documents")
+          .upload(`${owner.orgId}/${id}.pdf`, other, { contentType: "application/pdf" })
+      ).error,
+    ).toBeNull();
+    const file = await admin.rpc("file_signed_letter", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: id,
+    });
+    expect(file.error?.code).toBe("MLLT6");
+  });
+
+  it("L2: whoever sent a letter never answers it, also when linked to the record later", async () => {
+    const boss = await createTestUser("lt-boss", "Second Owner");
+    await db.query(
+      `insert into public.profiles (user_id, full_name) values ($1, 'Second Owner')
+       on conflict (user_id) do update set full_name = excluded.full_name`,
+      [boss.id],
+    );
+    await insertMembership(admin, { organisation_id: owner.orgId, user_id: boss.id, role: "hr" });
+    const w = await addWorker(owner.orgId, { first_name: "Second", last_name: "Owner" });
+    const policy = await template({ kind: "confirm", body: "Rules" });
+    expect((await send(boss.client, templates.warning, { to: [w] })).error).toBeNull();
+    expect((await send(boss.client, policy.id, { to: [w] })).error).toBeNull();
+    await linkManager(boss, w);
+    const letter = (await letterOf(templates.warning, w))!.id;
+    const read = (await letterOf(policy.id, w))!.id;
+    const pdf = await makePdf(letter);
+    await checked({ client: boss.client, userId: boss.id, email: boss.email }, letter, "password");
+    const signed = await signCall(boss.client, letter, pdf, "Second Owner");
+    expect(signed.error?.code).toBe("MLLTA");
+    const { rows } = await db.query<{ s: string }>(
+      "select body_sha256 as s from public.letter_contents where letter_id = $1",
+      [read],
+    );
+    const confirmed = await boss.client.rpc("confirm_letter", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: read,
+      p_body_sha256: rows[0]!.s,
+    });
+    expect(confirmed.error?.code).toBe("MLLTA");
+  });
+
+  it.each([
+    "N150000",
+    "#150000",
+    "150k",
+    "150 000",
+    "NGN: 150000",
+    "12345",
+    "₦5",
+    "2.5 million",
+    "one hundred and fifty thousand naira",
+    "ten naira",
+  ])("L3: takes %s for an amount", async (text) => {
+    const r = await save(staff.hr.client, { isPrivate: false, body: `You get ${text} from now.` });
+    expect(r.error?.code).toBe("MLLT3");
+  });
+
+  it("L3: a date or a short number isn't an amount; an open letter to sign with one is saved with a warning", async () => {
+    const r = await save(staff.hr.client, {
+      isPrivate: false,
+      body: "# 1. Hours\nYou start on 6 January 2027 at 8.",
+    });
+    expect(r.error).toBeNull();
+    expect(r.data).toMatchObject({ number_in_open_letter: true });
+    const closed = await save(staff.hr.client, { body: "You start on 6 January 2027." });
+    expect(closed.data).toMatchObject({ number_in_open_letter: false });
+  });
+
+  it("L4: opening a letter to more people never opens its old wording", async () => {
+    const t = await template({
+      name: "Warning A",
+      kind: "confirm",
+      body: "You took diesel at Apapa",
+    });
+    await template({
+      id: t.id,
+      name: "Notice A",
+      kind: "confirm",
+      isPrivate: false,
+      body: "Close the gate",
+    });
+    const seen = async () =>
+      (
+        (
+          await staff.ops.client
+            .from("letter_template_versions")
+            .select("body")
+            .eq("template_id", t.id)
+        ).data ?? []
+      ).map((v) => v.body);
+    expect(await seen()).toEqual(["Close the gate"]);
+    // Opened with the words unchanged: what was written while it was private stays closed too.
+    const same = await template({ kind: "confirm", body: "The same words" });
+    const again = await template({
+      id: same.id,
+      kind: "confirm",
+      isPrivate: false,
+      body: "The same words",
+    });
+    expect(again.version).toBe(2);
+    const versions = await staff.ops.client
+      .from("letter_template_versions")
+      .select("version")
+      .eq("template_id", same.id);
+    expect(versions.data).toEqual([{ version: 2 }]);
+  });
+
+  it("L5: a signed letter is in force again when what replaced it falls away", async () => {
+    const w = await addWorker(owner.orgId, { first_name: "Dele", last_name: "Ojo" });
+    const login = await workerLogin(owner.orgId, w);
+    const first = await sent(templates.warning, w);
+    await sign(login, first, w);
+    const second = await sent(templates.warning, w, { replaces: first });
+    const file = randomUUID();
+    const scan = await db.query<{ id: string }>(
+      `with t as (select id from public.document_types where organisation_id = $1 and restricted and not for_letters order by name limit 1),
+         f as (insert into public.worker_document_files (id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by)
+           values ($2::uuid, $1, 'pdf', 'application/pdf', $1::text || '/' || $2::text || '.pdf', 10, repeat('a', 64), $4) returning id)
+       insert into public.worker_documents (organisation_id, worker_id, document_type_id, file_id, source, status, created_by)
+       select $1, $3, t.id, f.id, 'manager', 'active', $4 from t, f returning id`,
+      [owner.orgId, file, w, staff.hr.id],
+    );
+    const paper = await staff.hr.client.rpc("letter_signed_on_paper", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: second,
+      p_document_id: scan.rows[0]!.id,
+    });
+    expect(paper.error).toBeNull();
+    expect(await statusOf(first)).toBe("replaced");
+    const wrong = await staff.hr.client.rpc("correct_worker_document", {
+      p_organisation_id: owner.orgId,
+      p_document_id: scan.rows[0]!.id,
+      p_kind: "wrong_file",
+      p_reason: "Not this one",
+    });
+    expect(wrong.error).toBeNull();
+    expect(await statusOf(second)).toBe("sent");
+    expect(await statusOf(first)).toBe("signed");
+    // And another can take its place.
+    await staff.hr.client.rpc("withdraw_letter", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: second,
+      p_reason: "Again",
+    });
+    const third = await sent(templates.warning, w, { replaces: first });
+    await sign(login, third, w);
+    expect(await statusOf(first)).toBe("replaced");
+  });
+
+  it("L6: a policy whose sender lost the role stops going to people who join, and HR is told", async () => {
+    const gone = await createTestUser("lt-gone", "Gone Manager");
+    await db.query(
+      `insert into public.profiles (user_id, full_name) values ($1, 'Gone Manager')
+       on conflict (user_id) do update set full_name = excluded.full_name`,
+      [gone.id],
+    );
+    await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: gone.id,
+      role: "ops_manager",
+    });
+    const t = await template({
+      name: "Gate rules",
+      kind: "confirm",
+      isPrivate: false,
+      body: "Shut it",
+    });
+    expect(
+      (
+        await send(gone.client, t.id, {
+          audience: "departments",
+          departments: [department],
+          joiners: true,
+        })
+      ).error,
+    ).toBeNull();
+    const paused = async () =>
+      (
+        (await asManager(staff.hr.client, "letter_sends", {})).data as {
+          name: string;
+          paused: boolean;
+        }[]
+      ).find((s) => s.name === "Gate rules")!.paused;
+    const count = async () =>
+      ((await asManager(staff.hr.client, "letter_counts", {})).data as { paused: number }).paused;
+    expect(await paused()).toBe(false);
+    const before = await count();
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      owner.orgId,
+      gone.id,
+    ]);
+    const joiner = await addWorker(owner.orgId, { department_id: department, start_date: today });
+    expect((await admin.rpc("letters_daily")).error).toBeNull();
+    expect(await letterOf(t.id, joiner)).toBeUndefined();
+    expect(await paused()).toBe(true);
+    expect(await count()).toBe(before + 1);
+  });
+
+  it("L7: a read-only company sends nothing; what was sent is still read and signed", async () => {
+    const id = await sent((await template({})).id, people.musa);
+    const old = await db.query<{ s: string }>(
+      "select status::text as s from public.company_subscriptions where organisation_id = $1",
+      [owner.orgId],
+    );
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "update public.company_subscriptions set status = 'read_only' where organisation_id = $1",
+        [owner.orgId],
+      );
+      await db.query("set local session_replication_role = origin");
+      const claims = JSON.stringify({
+        sub: staff.hr.id,
+        role: "authenticated",
+        session_id: await sessionOf(staff.hr.client),
+      });
+      await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      await db.query("savepoint s");
+      await expect(
+        db.query("select public.send_letter($1, $2, $3, 'people', array[$4::uuid])", [
+          owner.orgId,
+          templates.policy,
+          await versionOf(templates.policy),
+          await addWorker(owner.orgId),
+        ]),
+      ).rejects.toMatchObject({ code: "MLSU1" });
+      await db.query("rollback to savepoint s");
+      const me = JSON.stringify({
+        sub: logins.musa.userId,
+        role: "authenticated",
+        session_id: await sessionOf(logins.musa.client),
+      });
+      await db.query("select set_config('request.jwt.claims', $1, true)", [me]);
+      const said = await db.query<{ r: string }>(
+        "select public.decline_letter($1, $2, 'No') as r",
+        [owner.orgId, id],
+      );
+      expect(said.rows[0]!.r).toBe("declined");
+    } finally {
+      await db.query("rollback");
+    }
+    expect(old.rows).toHaveLength(1);
+  });
+
+  it("L8: the letter keeps the login behind the sender's name", async () => {
+    const id = await sent((await template({})).id, people.chidi);
+    const { rows } = await db.query<{ e: string }>(
+      "select signer_email as e from public.letters where id = $1",
+      [id],
+    );
+    expect(rows[0]!.e).toBe(staff.hr.email);
+  });
+
+  it("L9: one sent to the wrong person is left out of that person's copy: text, PDF, record and log", async () => {
+    const kept = await sent((await template({ body: "KEPT WORDS" })).id, people.chidi);
+    const wrong = await sent((await template({ body: "ABOUT SOMEBODY ELSE" })).id, people.chidi);
+    await makePdf(wrong);
+    await makePdf(kept);
+    for (const [id, other] of [
+      [kept, false],
+      [wrong, true],
+    ] as const) {
+      const r = await staff.hr.client.rpc("withdraw_letter", {
+        p_organisation_id: owner.orgId,
+        p_letter_id: id,
+        p_reason: "Taken back",
+        p_wrong_person: other,
+      });
+      expect(r.error).toBeNull();
+    }
+    const maker = await createTestUser("lt-copy9");
+    await insertMembership(admin, { organisation_id: owner.orgId, user_id: maker.id, role: "hr" });
+    const begun = await maker.client.rpc("begin_data_export", {
+      p_organisation_id: owner.orgId,
+      p_kind: "worker",
+      p_worker_id: people.chidi,
+    });
+    const off = await maker.client.rpc("data_export_off_tables", {
+      p_export_id: begun.data!,
+      p_kind: "worker",
+    });
+    expect(off.data!.map((t) => t.table_name)).toEqual(
+      expect.arrayContaining(["letters", "letter_contents", "letter_signatures"]),
+    );
+    let all = "";
+    for (const table of ["letters", "letter_contents", "letter_signatures"]) {
+      const rows = await maker.client.rpc("data_export_rows", {
+        p_export_id: begun.data!,
+        p_kind: "worker",
+        p_table: table,
+        p_worker_column: "worker_id",
+      });
+      expect(rows.error).toBeNull();
+      all += JSON.stringify(rows.data);
+    }
+    all += JSON.stringify(
+      (await maker.client.rpc("data_export_worker_files", { p_export_id: begun.data! })).data,
+    );
+    all += JSON.stringify(
+      (await maker.client.rpc("data_export_worker_audit", { p_export_id: begun.data! })).data,
+    );
+    expect(all).toContain("KEPT WORDS");
+    expect(all).toContain(`${kept}-sent.pdf`);
+    expect(all).not.toContain("ABOUT SOMEBODY ELSE");
+    expect(all).not.toContain(wrong);
+  });
+
+  it("L10: each opening by a manager is logged and counted with the other files, 60 an hour", async () => {
+    const id = await sent((await template({})).id, people.chidi);
+    const reader = await createTestUser("lt-reader");
+    await insertMembership(admin, { organisation_id: owner.orgId, user_id: reader.id, role: "hr" });
+    expect((await reader.client.from("letter_contents").select("body")).data).toEqual([]);
+    const open = () =>
+      reader.client.rpc("open_letter_file", {
+        p_organisation_id: owner.orgId,
+        p_letter_id: id,
+        p_which: "sent",
+      });
+    expect((await open()).error).toBeNull();
+    const log = await db.query(
+      "select 1 from public.audit_log where action = 'letter.opened' and entity_id = $1 and actor_id = $2",
+      [id, reader.id],
+    );
+    expect(log.rowCount).toBe(1);
+    await db.query(
+      "insert into private.staff_document_opens (user_id, document_id, own) select $1, gen_random_uuid(), false from generate_series(1, 59)",
+      [reader.id],
+    );
+    expect((await open()).error?.code).toBe("MLLT9");
+  });
+
+  it("a new PIN from the letter's sender can't sign it for 24 hours; the signature says when and by whom", async () => {
+    const w = await addWorker(owner.orgId, { first_name: "Efe", last_name: "Osa" });
+    const login = await workerLogin(owner.orgId, w);
+    await db.query(
+      `insert into public.worker_credentials (organisation_id, worker_id, auth_user_id, pin_set_at, privacy_notice_accepted_at, created_at)
+       values ($1, $2, $3, now(), now(), now() - interval '30 days')`,
+      [owner.orgId, w, login.userId],
+    );
+    await db.query(
+      `insert into public.worker_invites (organisation_id, worker_id, token_hash, sent_via, created_by, used_at)
+       select $1, $2, encode(extensions.digest(c.worker_id::text, 'sha256'), 'hex'), 'email', $3, c.pin_set_at
+       from public.worker_credentials c where c.worker_id = $2`,
+      [owner.orgId, w, staff.hr.id],
+    );
+    const id = await sent(templates.warning, w);
+    const pdf = await makePdf(id);
+    await checked(login, id);
+    const soon = await signCall(login.client, id, pdf, "Efe Osa");
+    expect(soon.error?.code).toBe("MLLT7");
+    expect(soon.error?.message).toContain("24 hours");
+    // Sent by somebody else, it can be signed at once.
+    await staff.hr.client.rpc("withdraw_letter", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: id,
+      p_reason: "Again",
+    });
+    expect((await send(owner.client, templates.warning, { to: [w] })).error).toBeNull();
+    const second = (await letterOf(templates.warning, w))!.id;
+    await sign(login, second, w);
+    const { rows } = await db.query(
+      "select pin_set_at, invite_sent_at, invite_sent_by from public.letter_signatures where letter_id = $1",
+      [second],
+    );
+    expect(rows[0]!.pin_set_at).toBeInstanceOf(Date);
+    expect(rows[0]!.invite_sent_at).toBeInstanceOf(Date);
+    expect(rows[0]!.invite_sent_by).toBe("Mgr hr");
   });
 });
 
