@@ -125,6 +125,11 @@ function Inputs({
           </p>
         </div>
       ) : null}
+      {field?.visibility === "open" && visibility === "hr" ? (
+        <p role="status" className="m-0 text-sm font-medium">
+          Admins can still see this name in older history. For something private, add a new field.
+        </p>
+      ) : null}
       {visibility === "hr" ? (
         <p className="m-0 text-sm text-fg-muted">
           The People list can&apos;t be filtered by an HR-only field: the answer would be in the

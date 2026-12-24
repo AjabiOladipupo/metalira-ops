@@ -329,6 +329,10 @@ describe("README", () => {
     expect(text).toContain("NOT COMPLETE");
     expect(text).toContain("Money is in kobo");
     expect(text).toContain("\r\n");
+    // Slice 2.6b: what the log in a person's copy leaves out.
+    expect(text.replace(/\s+/g, " ")).toContain(
+      "Lines the app doesn't know, and lines about a document taken off their record as a mistake, are left out.",
+    );
   });
 
   it("says personal numbers stay encrypted in the company export", () => {
