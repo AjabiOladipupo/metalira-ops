@@ -81,7 +81,7 @@ export const CHECKLIST_CARDS: Readonly<Record<string, CardConfig>> = {
     spec: markChecklistTaskSpec,
     title: "Tick a task",
     toolInput: MARK_INPUT,
-    fields: { person: "For", task: "Task said", what: "What happened" },
+    fields: { person: "For", task: "Task said", what: "What happened", reason: "Why" },
     refuse: { taskId: "Name the person and the task; Lira finds it." },
     prepare: prepareMark,
     pin: markChecklistTaskPin,

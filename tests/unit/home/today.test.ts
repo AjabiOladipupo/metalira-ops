@@ -528,6 +528,7 @@ describe("todayPlan", () => {
         "bank_changes",
         "certificates",
         "chat_reports",
+        "checklists",
         "company_bank",
         "leave",
         "letters",
@@ -548,13 +549,14 @@ describe("todayPlan", () => {
   });
 
   it("gives a line manager their team's decisions and own tasks, never approvals or money", () => {
-    expect(plan("line_manager")).toEqual(["leave", "tasks", "timesheets"]);
+    expect(plan("line_manager")).toEqual(["checklists", "leave", "tasks", "timesheets"]);
   });
 
-  it("gives Finance the money rows and approvals, and no people rows", () => {
+  it("gives Finance the money rows and approvals, and of people only tasks given to them", () => {
     expect(plan("finance")).toEqual(
       [
         "bank_changes",
+        "checklists",
         "company_bank",
         "no_rates",
         "overdue",

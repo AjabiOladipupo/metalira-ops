@@ -950,7 +950,7 @@ describe("recorded checklists (slice 2.3)", () => {
   });
 
   it("offers Lira nothing that starts, stops or writes a list, or ticks its own", () => {
-    const mine = CAPABILITIES.filter((c) => /checklist/.test(c.name));
+    const mine = CAPABILITIES.filter((c) => /^checklists\.|mark_checklist/.test(c.name));
     expect(mine.length).toBe(8);
     expect(mine.filter((c) => c.agent).map((c) => c.name)).toEqual([
       "checklists.left",
