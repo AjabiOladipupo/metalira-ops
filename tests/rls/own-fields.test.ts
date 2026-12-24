@@ -232,6 +232,7 @@ describe("information only", () => {
        order by 1`,
     );
     expect(rows.map((r) => r.name)).toEqual([
+      "private.audit_part", // which rule a line of the change log falls under (2.6b)
       "private.my_person_fields",
       "private.open_person_field_ids",
       "private.person_field_choices_ok",
@@ -586,11 +587,11 @@ describe("who reads what", () => {
     });
   });
 
-  it("tells an admin that an HR-only answer was written, and never about whom", async () => {
+  it("tells an owner that an HR-only answer was written, and never about whom; an admin nothing", async () => {
     const id = await addWorker("Private");
-    const log = async () =>
+    const log = async (client: Client = owner.client) =>
       (
-        await staff.admin.client
+        await client
           .from("audit_log")
           .select("action, entity, entity_id, before, after, reason")
           .eq("organisation_id", owner.orgId)
@@ -642,6 +643,12 @@ describe("who reads what", () => {
       visibility: "hr",
       archived: true,
     });
+    // Slice 2.6b: an admin reads the open answers' rows alone, not even that an HR-only one exists.
+    const admins = await log(staff.admin.client);
+    expect(admins.map((r) => r.action)).not.toContain("person_fields.hr_only_filled_in");
+    expect(admins.some((r) => r.entity_id === secret)).toBe(false);
+    expect(JSON.stringify(admins)).not.toContain('"hr"');
+    expect(admins.filter((r) => r.entity_id === id)).toHaveLength(2);
     // The history itself still says who and when, to those who may read the answer.
     const kept = await staff.hr.client
       .from("person_field_values")

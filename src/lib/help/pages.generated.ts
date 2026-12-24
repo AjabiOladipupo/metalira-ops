@@ -168,6 +168,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Only an owner cancels the plan. Open [Settings > Your Metalira plan](/app/settings/subscription) and find **Cancel my plan**.\n\n## What cancelling does\n\n- **You keep everything until the end of the period you have paid for.** The page shows the last day. On a trial that is the trial's last day. On annual billing it is the end of the year.\n- **After that your account is read-only** until you choose a plan again. **Nothing is deleted.** Workers keep clocking in, you can approve timesheets and leave, release payroll that was already approved, and download every export.\n- **No new plan invoice is made** for the next period. On monthly billing you get one last invoice for the workers who were active in your final month, due at once: workers are billed after the month, so that month would otherwise never be charged. On annual billing you get a last invoice, or one for each month not yet invoiced, for workers above your committed number. Paying those invoices doesn't lift read-only: that happens when you choose a plan and its period starts.\n- **No refund for part of a period.** You have the plan to the end of what you paid for.\n\n## Cancel it\n\n1. Choose **Cancel my plan**.\n2. Read the date and choose **Yes, cancel my plan**. Choose **Keep my plan** to go back.\n\nEvery owner is emailed.\n\n## Change your mind\n\nUntil the last day, choose **Undo cancel**. The plan carries on and renews as before. While a cancel is waiting you can't choose another plan: undo it first.\n\n## Start again later\n\nWhen the account is read-only, choose a plan on the same page and pay its first invoice (and your last invoice, if it is still open). Everything opens again once the new period starts.\n\n## Cancelling is not closing\n\nCancelling deletes nothing. To close the account, which starts the deletion of your company's data, see [Download your data or close the account](/app/help/data-export-and-closing)."
   },
   {
+    "slug": "change-history",
+    "title": "See who changed what",
+    "summary": "Find who changed a record, when and why, and download the list.",
+    "audience": "manager",
+    "group": "Lira and your account",
+    "order": 4,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/history"
+    ],
+    "updated": "2026-12-23",
+    "body": "Open [Settings > Change history](/app/settings/history). It lists what was changed, newest first, with who did it, when, and the reason if they gave one. Nobody can edit or remove a line.\n\n## Find a change\n\n1. Type a person's name or staff ID to see only what changed about them. You can also open their page and choose **History** under **More**.\n2. Choose who made the change. People who have left keep their name in the list.\n3. Choose a kind of change, such as Leave or Clients and contracts.\n4. Set the dates. The page starts with the last 90 days and shows up to 12 months at a time.\n\n## What you see\n\n- Owners see everything. Super admins see everything except reports about themselves. Admins don't see pay, the Metalira plan or why someone left.\n- If your role hides a part of the app, its changes are left out.\n- Phone numbers, emails, addresses and other private details read \"changed\", without what they were. BVN, NIN and bank account numbers are never kept in the history.\n- A change made through Lira says \"with Lira\", with the name of the person who confirmed it. \"Metalira support\" is our team, and \"The app\" is a job that ran by itself.\n- Tick **Also show the app's own records** to add each clock-in, counter and copy, and the lists the app added when the company was made.\n\n## Download it\n\n**Download CSV** gives you the list as filtered, up to 5,000 lines, 5 times an hour. The download is itself added to the history."
+  },
+  {
     "slug": "clients-and-contracts",
     "title": "Clients and contracts",
     "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you put on the rota.",

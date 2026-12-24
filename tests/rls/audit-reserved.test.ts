@@ -71,6 +71,8 @@ const RESERVED = [
   ["contract.pay_way_changed", "contracts"],
   ["billing.days_written_off", "billing_write_offs"],
   ["billing.days_write_off_undone", "billing_write_offs"],
+  // Slice 2.6b.
+  ["change_history.downloaded", "audit_log"],
 ] as const;
 
 let admin: Client;

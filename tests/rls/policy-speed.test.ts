@@ -33,6 +33,8 @@ const IMMUTABLE_HELPERS = new Set([
   "org_asset_org_id",
   "import_file_org_id",
   "contract_doc_org_id",
+  // Slice 2.6b: which part of the change log a row belongs to, from the row alone.
+  "audit_part",
 ]);
 
 /** Constant arguments only: nothing, or one array of text literals. */

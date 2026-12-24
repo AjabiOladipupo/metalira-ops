@@ -125,6 +125,11 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
         title: "Data and export",
         body: "Download all the company's data, answer people's data requests, or close the account.",
       },
+      {
+        href: "/app/settings/history",
+        title: "Change history",
+        body: "Who changed what, when and why.",
+      },
     ],
   },
 ];

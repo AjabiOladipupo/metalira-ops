@@ -47,6 +47,7 @@ export const PERSON_SECTIONS = {
   "hr-file": "more",
   "sign-in": "more",
   "data-request": "more",
+  history: "more",
   end: "more",
 } as const satisfies Record<string, PersonTab>;
 export type PersonSection = keyof typeof PERSON_SECTIONS;

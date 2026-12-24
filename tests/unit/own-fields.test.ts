@@ -350,6 +350,7 @@ describe("information only", () => {
       "src/app/app/settings/own-fields/own-field-forms.tsx",
       "src/app/app/settings/own-fields/page.tsx",
       "src/app/m/(app)/me/page.tsx",
+      "src/lib/change-history/words.ts", // the log's words for them, never an answer (2.6b)
       "src/server/capabilities/registry.ts",
       "src/server/data-export/readme.ts",
       "src/server/data-export/worker-export.ts", // the fields' names in a person's copy

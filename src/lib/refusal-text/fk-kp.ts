@@ -200,6 +200,17 @@ export const FK_KP: RefusalEntries = {
     "An owner, a super admin or HR.",
     "Open People, then ID cards.",
   ],
+  MLHI0: [
+    "Lira doesn't read or download the change history.",
+    "",
+    "Open Settings > Change history.",
+  ],
+  MLHI1: [
+    "You can download the change history 5 times an hour.",
+    "",
+    "Try again in an hour, or read it on the page.",
+  ],
+  MLHI2: ["The change history shows up to 12 months at a time.", "", "Choose fewer days."],
   MLID1: ["ID card records can't be changed or removed.", "", "Make a new card instead."],
   MLID2: [
     "ID cards are off for this company.",
