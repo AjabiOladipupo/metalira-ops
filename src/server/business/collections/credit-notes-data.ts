@@ -11,7 +11,7 @@ import {
 } from "@/lib/billing/credit-notes";
 import { evidenceFigures } from "@/lib/billing/withholding-evidence";
 import { toKobo, type Kobo } from "@/lib/money";
-import { compareKeys, readAllPages } from "@/server/supabase/read-all";
+import { compareKeys, readAllPages, readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { parseDepositFacts } from "@/server/business/invoicing/invoice-drafts";
@@ -131,13 +131,14 @@ export async function loadCreditableInvoice(
       .select("vat_kobo::text, expected_wht_kobo::text, wht_kept_kobo::text, vat_kept_kobo::text")
       .eq("organisation_id", organisationId)
       .eq("invoice_id", invoiceId),
-    supabase
-      .from("invoice_line_sources")
-      .select("line_id")
-      .eq("organisation_id", organisationId)
-      .eq("invoice_id", invoiceId)
-      .eq("stands", true)
-      .limit(20000),
+    readAllById(() =>
+      supabase
+        .from("invoice_line_sources")
+        .select("id, line_id")
+        .eq("organisation_id", organisationId)
+        .eq("invoice_id", invoiceId)
+        .eq("stands", true),
+    ),
   ]);
   if (head.error) throw new CreditReadError("the invoice", head.error.code);
   if (lines.error) throw new CreditReadError("the invoice lines", lines.error.code);

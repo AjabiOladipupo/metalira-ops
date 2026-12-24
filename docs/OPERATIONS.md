@@ -560,37 +560,45 @@ It only reads. **Claude never runs it on the live database without the owner's o
 
 ```sql
 with slips as (
-  select o.name as company, w.staff_id, r.period_start, r.pay_date, s.net_kobo, s.carried_forward_kobo as carried_on,
+  select o.name as company, w.staff_id, r.period_start, r.pay_date, s.carried_forward_kobo as carried_on,
     lag(s.carried_forward_kobo, 1, 0::bigint) over (
       partition by s.organisation_id, s.worker_id order by r.period_start, r.created_at
     ) as owed,
+    -- What the run started from: the balance it brought in, and any part it wrote off first.
+    coalesce((
+      select sum((t -> 'inputs' ->> 'wanted_kobo')::bigint) from jsonb_array_elements(x.steps) t
+      where t ->> 'step' = 'carried_deduction' and t -> 'inputs' ->> 'wanted_kobo' ~ '^[0-9]{1,16}$'
+    ), 0) + coalesce((
+      select sum((t ->> 'value_kobo')::bigint) from jsonb_array_elements(x.steps) t
+      where t ->> 'step' = 'carry_window_passed' and t ->> 'value_kobo' ~ '^[0-9]{1,16}$'
+    ), 0) as brought,
     coalesce((
       select sum(l.amount_kobo) from public.payslip_lines l where l.payslip_id = s.id and l.code = 'carried_deduction'
-    ), 0) as taken,
-    coalesce((
-      select sum((t ->> 'value_kobo')::bigint)
-      from jsonb_array_elements(case when jsonb_typeof(s.trace -> 'steps') = 'array' then s.trace -> 'steps' else '[]' end) t
-      where t ->> 'step' = 'carry_window_passed' and t ->> 'value_kobo' ~ '^[0-9]{1,16}$'
-    ), 0) as written_off
+    ), 0) as taken
   from public.payslips s
+  cross join lateral (
+    select case when jsonb_typeof(s.trace -> 'steps') = 'array' then s.trace -> 'steps' else '[]' end as steps
+  ) x
   join public.payroll_runs r on r.id = s.run_id
   join public.workers w on w.id = s.worker_id
   join public.organisations o on o.id = s.organisation_id
   where r.status in ('approved', 'released')
     and (r.kind = 'regular' or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
 )
-select company, staff_id, period_start, pay_date, owed, taken, written_off, carried_on,
-  case when taken + written_off > owed then 'took more than was owed' else 'part of what was owed is missing' end as finding
+select company, staff_id, period_start, pay_date, owed, brought, taken, carried_on,
+  case when brought > owed then 'brought in more than was owed' else 'part of what was owed is missing' end as finding
 from slips
-where taken + written_off > owed or taken + written_off + carried_on < owed
+where brought <> owed
 order by company, staff_id, period_start;
 ```
 
-No rows means nothing to look at. Amounts are in kobo. `owed` is what the person's payslip before carried forward.
+No rows means nothing to look at. Amounts are in kobo. `owed` is what the person's payslip before carried forward, `brought` what this one started from (each payslip's
+explanation keeps it), `taken` what came off this pay, `carried_on` what was left for the next.
 
-- **Took more than was owed:** pay it back on the next run as an earning. Ask the accountant how to treat the repayment for tax.
+- **Brought in more than was owed:** a settled balance came back. `taken` came off this payslip, and `carried_on` comes off later ones, which look right on their own: add
+  up what was taken from here on. Pay it back on the next run as an earning. Ask the accountant how to treat the repayment for tax.
 - **Part of what was owed is missing:** it is still owed, and may be deducted only within the rules in docs/RULES_NIGERIA.md (Labour Act, and 3 months for an overpayment).
-- Something to look at isn't proof: a run approved out of order can show here too. A new deduction carried on in the same month can also hide a missing balance.
+- Something to look at isn't proof: a run approved out of order can show here too.
 - Posted payslips are never edited.
 
 ## Type checking and memory

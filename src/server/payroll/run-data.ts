@@ -4,12 +4,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { toKobo, type Kobo } from "@/lib/money";
 import type { BroughtBackPerson, LeftOutPerson } from "@/lib/payroll/left-out";
+import type { NothingDuePerson } from "@/lib/payroll/nothing-due";
 import type { StoredTrace } from "@/lib/payroll/trace";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isOffCycleReason, type OffCycleReason } from "@/lib/payroll/run-format";
 import { byCreatedAt, idParts, readAllById, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
+import { loadNothingDue } from "./nothing-due";
 import { loadBroughtBack, loadLeftOut, loadPaidOutside } from "./pay-exclusions";
 
 /**
@@ -52,11 +54,13 @@ export interface PayrollRunRow {
   discardedAt: string | null;
   discardedBy: string | null;
   discardReason: string | null;
+  /** Slice PS.2: ids of people who left before the cycle and are owed nothing. */
+  nothingDue: string[];
   totals: RunTotals;
 }
 
 const RUN_COLUMNS =
-  "id, kind, reverses_run_id, status, period_start, period_end, pay_date, rule_set_id, itf_applies, inputs_sha256, needs_recalculation, calculated_at, calculated_by, prepared_by, submitted_at, submitted_by, approved_at, approved_by, released_at, released_by, created_at, off_cycle_reason, off_cycle_note, discarded_at, discarded_by, discard_reason, worker_count, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, other_deductions_kobo::text, net_kobo::text, nsitf_kobo::text, itf_kobo::text, employer_cost_kobo::text, carried_forward_kobo::text" as const;
+  "id, kind, reverses_run_id, status, period_start, period_end, pay_date, rule_set_id, itf_applies, inputs_sha256, needs_recalculation, calculated_at, calculated_by, prepared_by, submitted_at, submitted_by, approved_at, approved_by, released_at, released_by, created_at, off_cycle_reason, off_cycle_note, discarded_at, discarded_by, discard_reason, nothing_due, worker_count, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, other_deductions_kobo::text, net_kobo::text, nsitf_kobo::text, itf_kobo::text, employer_cost_kobo::text, carried_forward_kobo::text" as const;
 
 type RunRecord = {
   id: string;
@@ -85,6 +89,7 @@ type RunRecord = {
   discarded_at: string | null;
   discarded_by: string | null;
   discard_reason: string | null;
+  nothing_due: string[];
   worker_count: number;
   gross_kobo: string;
   paye_kobo: string;
@@ -127,6 +132,7 @@ function toRun(r: RunRecord): PayrollRunRow {
     discardedAt: r.discarded_at,
     discardedBy: r.discarded_by,
     discardReason: r.discard_reason,
+    nothingDue: r.nothing_due ?? [],
     totals: {
       grossKobo: toKobo(r.gross_kobo),
       payeKobo: toKobo(r.paye_kobo),
@@ -315,6 +321,8 @@ export interface RunDetail {
   names: Map<string, string>;
   /** Slice 12.4: people this regular run leaves out (paid outside Metalira), by name. */
   leftOut: LeftOutPerson[];
+  /** Slice PS.2: people who left before the cycle and are owed nothing, by name. */
+  nothingDue: NothingDuePerson[];
   /** Slice 12.4: people paid outside Metalira before, whom this run pays. */
   broughtBack: BroughtBackPerson[];
   /** Reversal runs that name this run (slice 5.7a), newest first. */
@@ -400,6 +408,7 @@ export async function loadRunDetail(
     chosen,
     leftOut,
     broughtBack,
+    nothingDue,
   ] = await Promise.all([
     supabase
       .from("tax_rule_sets")
@@ -474,6 +483,7 @@ export async function loadRunDetail(
       : run.kind === "off_cycle"
         ? loadPaidOutside(supabase, organisationId, run.periodStart, run.id)
         : Promise.resolve([]),
+    loadNothingDue(supabase, organisationId, run.nothingDue),
   ]);
   for (const r of [slips, anomalies, adjustments, decisions, itemRows, chosen]) {
     if (r.error) throw new Error(`Could not read the payroll run (${r.error.code})`);
@@ -580,6 +590,7 @@ export async function loadRunDetail(
     run,
     leftOut,
     broughtBack,
+    nothingDue,
     ruleSet: ruleSet.data
       ? {
           name: ruleSet.data.name,

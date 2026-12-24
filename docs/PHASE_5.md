@@ -931,8 +931,39 @@ statistics, before the last changes (sources and lines cleared at once, the last
 - **Payslip PDFs cut off after a release: nothing is lost, no change made.** They are made after the release answers, 8 at a time. If that is cut off, the run says "Your turn: make 40 payslip
   PDFs" to the owner and Finance, and "Finish publishing" makes only the missing ones. Workers see the payslip itself in the app either way. One gap: if the PDFs are all made but some
   "your payslip is ready" notices aren't, only an owner opening Payslips sees it (Finance reads no inboxes).
-- **Not changed, for a later slice:** somebody who left keeps getting a payslip of ₦0 on every later run, with 2 or 3 warnings, and counts as an active worker on the subscription.
-  Other screens still ask for more than 1,000 rows at once and get 1,000: clients on Lira's cards, credit notes, contract documents, headcount, projects and tasks, patrols, rotations, incidents, people at each site, and the holiday and working-week cards.
+- **Lists still cut at 1,000 rows elsewhere** (none decides pay, a bank file or a tax return; the others were fixed in PS.2): clients on Lira's invoice cards, workers on Lira's app
+  invite card, statement credits waiting for a decision, contract documents, headcount, projects and tasks, patrols, rotation badges and lists, crew punches of the last day, incidents, query counts,
+  people at each site, the morning email's managers, and Metalira's own subscription job past 1,000 companies.
+
+### Leavers with nothing due (PS.2)
+Migration `20270112190000_leavers_nothing_due.sql`; branch `slice/pay-run-leavers`. For about a year after a monthly-paid person left, every run made them a payslip of ₦0 with 2 or 3
+warnings: their rostered days are never recorded as paid, because the salary covers them, so the run kept finding them.
+
+- **Off the run.** The run works everybody out as before, and only then leaves off somebody who left before the cycle began and for whom nothing at all came out (`src/lib/payroll/nothing-due.ts`):
+  no line, item, balance brought in or carried on, late leave, or anything else to look at. Their last cycle always stays, and anybody with anything due stays. Only the monthly
+  run does this: any other run's people were chosen.
+- **Said by name.** "Left, nothing due: 3 people", with names and last days, on the run page (closed until opened) and in the previews before preparing, recalculating, submitting and approving. Kept on
+  the run (`payroll_runs.nothing_due`). The database checks the list again when the run is saved: nobody employed in the cycle, with a payslip or an item on the run, or whose last payslip carried a
+  balance on (MLPR6).
+- **Warnings that no longer keep somebody on:** pension, bank and opening balance details, a change in net pay, unverified rent, no known roster, and "More PAYE withheld than due". The
+  last grows only because months pass after they left. Payroll never refunds it, on a payslip of ₦0 or otherwise.
+  Tax still to take from somebody ("PAYE not withheld") does keep them on. **Ask the tax adviser** whether to tell the person or the tax office about it (docs/RULES_NIGERIA.md).
+- **Metalira's subscription.** A payslip of ₦0 of somebody not employed in the month no longer counts them as active in it. Clocking in, a timesheet day, a payslip that pays something, or being
+  employed with a payslip count as before. No live company has such a payslip, so no past month needs correcting.
+- **Paid past their last day.** When somebody's standing salary runs past their last day (the ending was recorded after the cycle was paid), the monthly run warns "Paid to 19 Nov 2026, last day
+  30 Oct 2026" until a person marks it. Every leaver of the company is looked at: somebody the run would leave off stays on it with a payslip of ₦0, and somebody it doesn't read at all gets the warning
+  alone. Nothing is taken by itself: an overpayment comes off wages only through Correct a released payslip, within 3 months. Only the mark, on a posted run, ends the warning. A correction of those payslips
+  doesn't, since it may be for something else or for part of it; the warning says how much was already corrected. It comes back if the last day or the paid period changes (`private.paid_after_leaving`, used
+  by the run and checked again by the save).
+- **What "nothing due" doesn't cover** is said on the page: loans, days waiting for approval and final pay such as untaken leave. Anybody with a recurring item still running (less what a final pay set off) or a day waiting is marked there.
+- **Who may approve.** Whoever recorded the opening balance, relief or rent of somebody left off still counts as having changed the run, since that can be what took them off. A day, leave or tax record
+  of theirs that changes while the run is being approved refuses the approval, as for anybody on it.
+- **Everybody left before the cycle:** the draft can't be submitted, and says "Nobody is due anything. Discard this draft."
+- **PAYE.** Without the later payslips of ₦0, a leaver's last item is taxed the same to the kobo whether it is paid before or after the next monthly run (test).
+- **Log entries** now share out a long list in what was there before too, so a draft with more than about 54 items can be discarded (`private.audit_parts`).
+- **Lists past 1,000 people.** Read whole now, not cut at 1,000: the names Lira's timesheet cards and query drafts look through (a second person of the same name could go unseen), the counts on the
+  holiday and working-week cards, the final-pay card's leavers, rates and items, usual-days exceptions on a run, and the days behind a credit note's lines.
+- Tests: `tests/rls/leavers-nothing-due.test.ts`, `tests/unit/payroll/nothing-due.test.ts`.
 
 ### Check on the live site
 On ops.metaliratech.com: HR, Finance and the owner on a laptop as three different people, a worker on a phone at `/m`. Set up the six workers of the golden fixture (pay rates, Lagos tax state, PFAs, rents) with a full 20 Sep–19 Oct of approved days, and leave one of them without bank details.

@@ -375,7 +375,9 @@ export type AnomalyCode =
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
    */
-  | "overpayment_window_passed";
+  | "overpayment_window_passed"
+  /** Slice PS.2: salary was paid past the last day of somebody who left. */
+  | "paid_after_leaving";
 
 /** Blocking anomalies are fixed, never acknowledged (MUST 4: no_rostered_days blocks). */
 export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
@@ -428,6 +430,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   no_opening_balance: "warning",
   leaver_carry_unrecoverable: "warning",
   overpayment_window_passed: "warning",
+  paid_after_leaving: "warning",
 };
 
 export type AnomalyDetail = Record<string, string | number | boolean | string[]>;
@@ -941,6 +944,11 @@ export function refundUncollectedKobo(
   return rest < carried ? rest : carried;
 }
 
+/** An amount as a warning's detail holds it. */
+export function koboDetail(k: bigint): { naira: string; kobo: number } {
+  return { naira: groupedNaira(k / 100n), kobo: Number(k % 100n) };
+}
+
 /** Whole naira in thousands groups ("1,000,000,000"), so a stored detail never holds 10 digits. */
 function groupedNaira(naira: bigint): string {
   return naira.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -1112,6 +1120,8 @@ const koboText = (k: Kobo) => k.toString();
 
 export interface ResultsPayload {
   itf_applies: boolean;
+  /** Slice PS.2: worked out and left off, because they left and nothing is due. */
+  nothing_due: string[];
   totals: Record<string, string | number>;
   payslips: {
     worker_id: string;
@@ -1152,10 +1162,13 @@ export function resultsPayload(
   workers: readonly WorkerResult[],
   anomalies: readonly RunAnomaly[],
   itfApplies: boolean,
+  /** Slice PS.2: people who left before the cycle with nothing due, by id. */
+  nothingDue: readonly string[] = [],
 ): ResultsPayload {
   const totals = runTotals(workers.map((w) => w.payslip));
   return {
     itf_applies: itfApplies,
+    nothing_due: [...nothingDue],
     totals: {
       gross_kobo: koboText(totals.grossKobo),
       paye_kobo: koboText(totals.payeKobo),

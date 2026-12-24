@@ -31,12 +31,18 @@ import {
 } from "@/lib/payroll/discard";
 import { subscriptionReadOnly } from "@/server/billing/subscription-status";
 import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
+import {
+  nothingDueRows,
+  nothingDueSentence,
+  type NothingDuePerson,
+} from "@/lib/payroll/nothing-due";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { byCreatedAt, idParts, readAllById, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
+import { loadNothingDue } from "./nothing-due";
 import {
   loadBroughtBack,
   loadExcludedWorkerIds,
@@ -632,13 +638,19 @@ async function reversedRunAdjustments(
 }
 
 interface RunPeople {
+  /** Slice PS.2: left before the cycle with nothing due, so not on the run. */
+  nothingDue: readonly NothingDuePerson[];
   leftOut: readonly LeftOutPerson[];
   broughtBack: readonly BroughtBackPerson[];
 }
 
 /** Slice 12.4: who a run leaves out and who is back on it, in a preview's sentence. */
 function peopleSentence(p: RunPeople): string {
-  return leftOutSentence(p.leftOut) + broughtBackSentence(p.broughtBack);
+  return (
+    leftOutSentence(p.leftOut) +
+    nothingDueSentence(p.nothingDue) +
+    broughtBackSentence(p.broughtBack)
+  );
 }
 
 /** And in its rows: by name with the reasons on screen, one short row each on a Lira card. */
@@ -646,11 +658,17 @@ function withPeople(
   changes: CapabilityPreview["changes"],
   p: RunPeople,
 ): Pick<CapabilityPreview, "changes" | "cardChanges"> {
-  const short = runPeopleCardRows(p.leftOut, p.broughtBack);
+  const left = nothingDueRows(p.nothingDue);
+  const short = [...runPeopleCardRows(p.leftOut, p.broughtBack), ...left];
   return short.length === 0
     ? { changes }
     : {
-        changes: [...changes, ...leftOutRows(p.leftOut), ...broughtBackRows(p.broughtBack)],
+        changes: [
+          ...changes,
+          ...leftOutRows(p.leftOut),
+          ...left,
+          ...broughtBackRows(p.broughtBack),
+        ],
         cardChanges: [...changes, ...short],
       };
 }
@@ -821,7 +839,8 @@ export async function previewSubmit(
           loadBroughtBack(ctx.supabase, ctx.organisationId, run.periodStart, run.id),
         ])
       : [[], await loadPaidOutside(ctx.supabase, ctx.organisationId, run.periodStart, run.id)];
-  const who = { leftOut, broughtBack };
+  const nothingDue = await loadNothingDue(ctx.supabase, ctx.organisationId, run.nothingDue);
+  const who = { leftOut, broughtBack, nothingDue };
   const all = anomalies ?? [];
   const blocking = all.filter((a) => a.severity === "blocking").length;
   const acked = all.filter((a) => a.acknowledged_at !== null).length;
