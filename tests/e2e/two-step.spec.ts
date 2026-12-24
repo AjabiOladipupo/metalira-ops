@@ -171,9 +171,9 @@ test("an owner asks others: a banner, then the set-up before the app opens; and 
   await team.getByLabel("Who must use it").selectOption("pay");
   await team.getByRole("button", { name: "Save" }).click();
   await expect(team.getByText(/^Saved: everyone who sees pay/)).toBeVisible({ timeout: 15_000 });
-  await expect(team.getByRole("listitem", { name: "Amina Bello" })).toContainText(
-    "Off, needed from",
-  );
+  await expect(
+    team.getByTestId("two-step-person").filter({ hasText: "Amina Bello" }),
+  ).toContainText("Off, needed from");
   await picture(page, "team");
   await noSidewaysScroll(page);
 
@@ -214,7 +214,7 @@ test("an owner asks others: a banner, then the set-up before the app opens; and 
   await signInViaUi(page, other.email, other.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   await page.goto("/app/settings/team");
-  const amina = team.getByRole("listitem", { name: "Amina Bello" });
+  const amina = team.getByTestId("two-step-person").filter({ hasText: "Amina Bello" });
   await amina.getByText("Lost their phone").click();
   await amina.getByRole("textbox", { name: "Reason" }).fill("Left it in a taxi");
   await picture(page, "reset");
