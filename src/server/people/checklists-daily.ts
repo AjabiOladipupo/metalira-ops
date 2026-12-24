@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import { createElement } from "react";
 import { z } from "zod";
@@ -115,13 +115,30 @@ export async function runChecklistsDaily(deadline: number): Promise<ChecklistsDa
   return result;
 }
 
+/**
+ * The same news on the same day has the same reference, so two runs at once send one email. The day is in
+ * it because a reference is claimed once for good: an email that didn't go is tried again tomorrow.
+ */
+export function tellRef(
+  organisationId: string,
+  n: Pick<Tell, "user_id" | "lists">,
+  now = new Date(),
+) {
+  const h = createHash("sha256")
+    .update(
+      [organisationId, n.user_id, now.toISOString().slice(0, 10), ...[...n.lists].sort()].join("/"),
+    )
+    .digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 async function emailTasks(
   admin: ReturnType<typeof createAdminSupabase>,
   organisationId: string,
   n: Tell,
 ): Promise<"sent" | "nowhere" | "later"> {
   try {
-    const ref = randomUUID();
+    const ref = tellRef(organisationId, n);
     const { data: user, error: unread } = await admin.auth.admin.getUserById(n.user_id);
     if (unread && unread.status !== 404) throw new Error("user");
     const to = user.user?.email;

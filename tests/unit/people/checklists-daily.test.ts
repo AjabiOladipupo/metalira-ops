@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: string[] = [];
-const sent: { to: string; subject: string }[] = [];
+const sent: { to: string; subject: string; idempotencyKey: string }[] = [];
+const claimed = new Set<string>();
 let answers: Record<string, unknown[]> = {};
 let capped = false;
 let down = false;
@@ -12,7 +13,7 @@ const told: unknown[] = [];
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/email/config", () => ({ emailAppUrl: () => "https://app.example.test" }));
 vi.mock("@/server/email/send", () => ({
-  sendEmail: async (m: { to: string; subject: string }) => {
+  sendEmail: async (m: { to: string; subject: string; idempotencyKey: string }) => {
     if (down) return { status: "failed" };
     sent.push(m);
     return { status: "sent" };
@@ -20,9 +21,14 @@ vi.mock("@/server/email/send", () => ({
 }));
 vi.mock("@/server/supabase/admin", () => ({
   createAdminSupabase: () => ({
-    rpc: async (fn: string, args: { p_organisation_id?: string }) => {
+    rpc: async (fn: string, args: { p_organisation_id?: string; p_ref_id?: string }) => {
       if (fn === "checklists_companies") return { data: Object.keys(answers), error: null };
-      if (fn === "claim_manager_email") return { data: !capped, error: null };
+      if (fn === "claim_manager_email") {
+        // As the database: once for each reference.
+        if (capped || claimed.has(args.p_ref_id!)) return { data: false, error: null };
+        claimed.add(args.p_ref_id!);
+        return { data: true, error: null };
+      }
       if (fn === "checklists_to_tell")
         return { data: tell[args.p_organisation_id!] ?? [], error: null };
       if (fn === "checklists_told") {
@@ -52,7 +58,7 @@ vi.mock("@/server/supabase/admin", () => ({
   }),
 }));
 
-const { runChecklistsDaily } = await import("@/server/people/checklists-daily");
+const { runChecklistsDaily, tellRef } = await import("@/server/people/checklists-daily");
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -74,6 +80,7 @@ describe("runChecklistsDaily", () => {
     calls.length = 0;
     sent.length = 0;
     told.length = 0;
+    claimed.clear();
     tell = {};
     capped = false;
     down = false;
@@ -105,6 +112,28 @@ describe("runChecklistsDaily", () => {
     answers = { [A]: [day(false)] };
     expect(await runChecklistsDaily(later())).toMatchObject({ emailed: 0 });
     expect(told).toEqual([]);
+  });
+
+  it("sends one email when two runs overlap, and tries again the next day when it didn't go", async () => {
+    tell = { [A]: [news(1, 4)] };
+    answers = { [A]: [day(false), day(false)] };
+    const both = await Promise.all([runChecklistsDaily(later()), runChecklistsDaily(later())]);
+    expect(both.map((r) => r.emailed).sort()).toEqual([0, 1]);
+    expect(sent).toHaveLength(1);
+    expect(told).toHaveLength(1);
+
+    const n = { user_id: user(1), lists: [A, B] };
+    const today = new Date("2026-12-24T05:40:00Z");
+    const ref = tellRef(A, n, today);
+    expect(ref).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(tellRef(A, { ...n, lists: [B, A] }, new Date("2026-12-24T05:41:00Z"))).toBe(ref);
+    for (const other of [
+      tellRef(A, n, new Date("2026-12-25T05:40:00Z")),
+      tellRef(B, n, today),
+      tellRef(A, { ...n, user_id: user(2) }, today),
+      tellRef(A, { ...n, lists: [A] }, today),
+    ])
+      expect(other).not.toBe(ref);
   });
 
   it("goes on to the next company when one fails", async () => {

@@ -257,6 +257,8 @@ create table public.worker_checklist_tasks (
   -- Its date is never earlier than this: the day the list started, or the day the person's date was moved
   -- back, so nothing is late on the day it is first asked for.
   not_before date not null,
+  -- The date it first fell late on, when a move took that away. Then a later move never gives it a new day.
+  late_from date,
   constraint worker_checklist_tasks_one_check check (check_kind is null or was_check is null),
   constraint worker_checklist_tasks_organisation_id_id_key unique (organisation_id, id),
   constraint worker_checklist_tasks_place unique (checklist_id, position),
@@ -272,7 +274,7 @@ create index worker_checklist_tasks_worker_idx on public.worker_checklist_tasks 
 create index worker_checklist_tasks_type_idx on public.worker_checklist_tasks (organisation_id, document_type_id)
   where document_type_id is not null;
 comment on table public.worker_checklist_tasks is
-  'The tasks of a person''s list, as they were when it started (slice 2.3). Never changed, but for the day it can first be due. Whether one is done isn''t here: worker_checklist_events, or the record itself for a task the app checks.';
+  'The tasks of a person''s list, as they were when it started (slice 2.3). Never changed, but for the day it can first be due and the date it once fell late. Whether one is done isn''t here: worker_checklist_events, or the record itself for a task the app checks.';
 
 create table public.worker_checklist_events (
   id uuid primary key default gen_random_uuid(),
@@ -384,8 +386,8 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if tg_op = 'DELETE' or new.not_before < old.not_before
-    or (to_jsonb(new) - 'not_before') is distinct from (to_jsonb(old) - 'not_before') then
+  if tg_op = 'DELETE' or new.not_before < old.not_before or (old.late_from is not null and new.late_from is distinct from old.late_from)
+    or (to_jsonb(new) - array['not_before', 'late_from']) is distinct from (to_jsonb(old) - array['not_before', 'late_from']) then
     raise exception 'Checklists are kept as they were: nothing here is edited or deleted.' using errcode = 'MLJL1';
   end if;
   return new;
@@ -1017,8 +1019,12 @@ declare
   v_since date := case when p_event = 'reopened' then private.local_day(p_list.organisation_id, p_list.ended_at) else v_today end;
 begin
   if p_event in ('moved', 'reopened') then
+    update public.worker_checklist_tasks k set late_from = greatest(p_list.counts_from + k.offset_days, k.not_before)
+    where k.organisation_id = p_list.organisation_id and k.checklist_id = p_list.id and k.late_from is null
+      and greatest(p_list.counts_from + k.offset_days, k.not_before) < v_since;
+    -- One that was late once keeps its own days, so moving the date ahead and back clears nothing.
     update public.worker_checklist_tasks k set not_before = v_today
-    where k.organisation_id = p_list.organisation_id and k.checklist_id = p_list.id and k.not_before < v_today
+    where k.organisation_id = p_list.organisation_id and k.checklist_id = p_list.id and k.not_before < v_today and k.late_from is null
       and greatest(p_list.counts_from + k.offset_days, k.not_before) >= v_since
       and coalesce(p_counts_from, p_list.counts_from) + k.offset_days < v_today;
   end if;
@@ -1610,7 +1616,16 @@ begin
           'closes_on', greatest(l.counts_from, private.local_day(l.organisation_id, l.started_at)) + 60,
           'ended_by', (select p.full_name from public.profiles p where p.user_id = l.ended_by),
           'can_stop', v_acts and not v_own and l.status = 'open',
-          'tasks', (select coalesce(jsonb_agg(to_jsonb(v) - array['checklist_id', 'worker_id', 'place'] order by v.due_on, v.place), '[]'::jsonb)
+          'tasks', (select coalesce(jsonb_agg(to_jsonb(v) - array['checklist_id', 'worker_id', 'place']
+            -- Equipment is done with something of theirs still marked lost or written off: say so.
+            || jsonb_build_object('gone', v.check_kind = 'equipment' and v.state = 'done' and exists (
+              select 1 from public.equipment_movements x
+              where x.organisation_id = p_organisation_id and x.worker_id = p_worker_id and x.kind in ('lost', 'retired')
+                and not exists (select 1 from public.equipment_movements u where u.corrects_id = x.id)
+                and not exists (
+                  select 1 from public.equipment_movements y
+                  where y.item_id = x.item_id and y.seq > x.seq and y.kind = 'found'
+                    and not exists (select 1 from public.equipment_movements u where u.corrects_id = y.id)))) order by v.due_on, v.place), '[]'::jsonb)
             from v where v.checklist_id = l.id)) order by (l.status = 'open') desc, l.started_at desc, l.id)
         from public.worker_checklists l
         where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id

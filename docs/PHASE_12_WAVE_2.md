@@ -452,7 +452,7 @@ Built 24 Dec 2026 on `slice/w2-3-checklists`, migration `20270112170000_checklis
 type on file and in date (Documents), approved bank details, a pay rate in force, the worker app joined, the first clock-in, equipment returned, final pay released. Nobody
 can type one, the secret key and the database owner included, and it goes back by itself. The final-pay tick needs a released run that covers the last
 day, not reversed, and no final-pay run for them still open. "Equipment returned" asks the register (2.4): done while nothing is
-with them, open again when something is, and "Nothing to return" for somebody who never had anything. A thing marked lost or written off is with nobody there, so here too. A tick by hand is a line in `worker_checklist_events`: who, when and an optional note.
+with them, open again when something is, and "Nothing to return" for somebody who never had anything. A thing marked lost or written off is with nobody there, so here too, and the task says that is why. A tick by hand is a line in `worker_checklist_events`: who, when and an optional note.
 Taking it back is another line.
 
 **Who sees what** (this differs from "Access" above, which said pay and bank tasks show done or not done to others). A task whose answer a reader
@@ -478,7 +478,7 @@ tasks become HR's to chase once they are late.
 - An ending undone: the leaver list is cancelled and kept, and the joiner list goes on with its ticks.
 - Back later with a new start date: a new list. Contracts and clock-ins from before don't count.
 - A start date or last day moved: the dates move. No task is due before the day its list started, or before the day a date moved back made it due, so nothing is
-  late on the day it is first asked for. What was late already stays late. A department moved: only the line manager changes. A changed list touches new lists only.
+  late on the day it is first asked for. What was late already stays late, also when the date is moved ahead and back again. A department moved: only the line manager changes. A changed list touches new lists only.
 - The nearest department's list is used, then the staff category's, then everyone's.
 
 **It holds nothing up.** The trigger never raises and waits at most a second for a lock: an addition or an ending goes through whatever happens to the list. A fault is written down, the 05:40 job

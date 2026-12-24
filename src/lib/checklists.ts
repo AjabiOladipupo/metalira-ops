@@ -140,10 +140,16 @@ export const CHECKLIST_LIST_LABELS: Record<ChecklistListId, string> = {
   ended: "Closed",
 };
 
+/** A line manager reads their own team's, also when their role hides Attendance. */
+const OTHERS_CLOCK_INS = "first clock-ins outside your own team";
+
 /** What somebody with these packs never sees on a list, as private.checklist_knows leaves it out. */
 function hiddenChecks(access: Access): string[] {
   if (hasAnyPack(access, ["owner", "hr"])) {
-    return canSeeArea(access, "payroll") ? [] : ["final pay"];
+    return [
+      ...(canSeeArea(access, "payroll") ? [] : ["final pay"]),
+      ...(canSeeArea(access, "attendance") ? [] : [OTHERS_CLOCK_INS]),
+    ];
   }
   const office = hasAnyPack(access, ["admin", "ops_manager"]);
   const finance = hasAnyPack(access, ["finance"]);
@@ -152,9 +158,11 @@ function hiddenChecks(access: Access): string[] {
     ...(finance && canSeeArea(access, "payroll") ? [] : ["final pay"]),
     ...(office || finance ? [] : ["bank details", "pay rates"]),
     ...(office ? [] : ["papers you can't open"]),
-    ...((office && canSeeArea(access, "attendance")) || (!office && !finance)
-      ? []
-      : ["first clock-ins"]),
+    ...(finance && !office
+      ? ["first clock-ins"]
+      : office && !canSeeArea(access, "attendance")
+        ? [OTHERS_CLOCK_INS]
+        : []),
   ];
 }
 
@@ -167,8 +175,12 @@ export function neverShown(access: Access): string | null {
   if (hidden.length === 0) return null;
   const last = hidden.at(-1)!;
   const what = hidden.length === 1 ? last : `${hidden.slice(0, -1).join(", ")} and ${last}`;
+  const areas = [
+    ...(canSeeArea(access, "payroll") ? [] : ["Payroll"]),
+    ...(canSeeArea(access, "attendance") ? [] : ["Attendance"]),
+  ].join(" and ");
   return hasAnyPack(access, ["owner", "hr"])
-    ? `Your role hides Payroll, so lists never show you ${what}, done or not.`
+    ? `Your role hides ${areas}, so lists never show you ${what}, done or not.`
     : `HR follows ${what} apart, so lists never show them to you, done or not.`;
 }
 
@@ -196,6 +208,8 @@ export const checklistTaskSchema = z.object({
   due_on: z.string(),
   state: z.enum(TASK_STATES),
   late: z.boolean(),
+  /** Equipment: something of theirs is lost or written off, so not everything came back. */
+  gone: z.boolean(),
   marked_by: z.string().nullable(),
   marked_by_person: z.boolean().nullable(),
   marked_at: z.string().nullable(),
@@ -358,7 +372,14 @@ const PART_OF: Partial<Record<ChecklistCheck, string>> = {
 export function taskStatus(
   t: Pick<
     ChecklistTask,
-    "state" | "late" | "due_on" | "check_kind" | "marked_by" | "marked_at" | "marked_by_person"
+    | "state"
+    | "late"
+    | "due_on"
+    | "check_kind"
+    | "marked_by"
+    | "marked_at"
+    | "gone"
+    | "marked_by_person"
   >,
   day: (iso: string) => string,
 ): { tone: "done" | "pending" | "partial" | "action"; text: string } {
@@ -367,6 +388,11 @@ export function taskStatus(
     : "";
   switch (t.state) {
     case "done":
+      if (t.check_kind === "equipment")
+        return {
+          tone: "done",
+          text: `Nothing is with them now${t.gone ? ". Lost or written off: see Equipment" : ""}`,
+        };
       return { tone: "done", text: t.check_kind ? "Done, from the record" : `Done${by}` };
     case "skipped":
       return { tone: "partial", text: `Doesn't apply, said${by}` };
