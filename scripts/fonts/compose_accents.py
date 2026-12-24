@@ -42,11 +42,11 @@ def nfc(text):
     return unicodedata.normalize("NFC", text)
 
 
-def compose(source: Path, target: Path) -> None:
-    font = TTFont(source, recalcTimestamp=False)
+def compose(font: TTFont, letters: str = LETTERS, keep_marks: bool = False) -> tuple[int, int]:
+    """Adds the letters to an open font. Browsers place marks well, so the web fonts keep "mark" and "mkmk"."""
     cmap, glyf, hmtx = dict(font.getBestCmap()), font["glyf"], font["hmtx"]
     if any(n.startswith("ng.") for n in font.getGlyphOrder()):
-        raise SystemExit(f"{source} already has the letters")
+        raise SystemExit("This font already has the letters")
 
     def bounds(name):
         glyphs = font.getGlyphSet()
@@ -116,7 +116,7 @@ def compose(source: Path, target: Path) -> None:
 
     like = {}  # new glyph -> the letter it kerns as
     ligatures = {}
-    for letter, below, above in itertools.product(LETTERS, BELOW, ABOVE):
+    for letter, below, above in itertools.product(letters, BELOW, ABOVE):
         if ord(letter) not in cmap or not (below or above):
             continue
         whole = nfc(letter + below + above)
@@ -207,7 +207,7 @@ def compose(source: Path, target: Path) -> None:
                 for classes in (sub.ClassDef1.classDefs, sub.ClassDef2.classDefs):
                     classes.update({new: classes[old] for new, old in like.items() if old in classes})
     for record in gpos.FeatureList.FeatureRecord:
-        if record.FeatureTag in ("mark", "mkmk"):
+        if not keep_marks and record.FeatureTag in ("mark", "mkmk"):
             record.Feature.LookupListIndex, record.Feature.LookupCount = [], 0
 
     kinds = font["GDEF"].table.GlyphClassDef.classDefs
@@ -216,9 +216,12 @@ def compose(source: Path, target: Path) -> None:
         kinds["ng.linebelow"] = 3
     if "DSIG" in font:
         del font["DSIG"]
-    font.save(target)
-    print(f"{target.name}: {len(like)} letters added, {len(ligatures)} ways of typing them")
+    return len(like), len(ligatures)
 
 
-for f in FILES:
-    compose(Path(sys.argv[1]) / f"{f}.ttf", Path(sys.argv[2]) / f"{f}.ttf")
+if __name__ == "__main__":
+    for f in FILES:
+        upstream = TTFont(Path(sys.argv[1]) / f"{f}.ttf", recalcTimestamp=False)
+        added, ways = compose(upstream)
+        upstream.save(Path(sys.argv[2]) / f"{f}.ttf")
+        print(f"{f}: {added} letters added, {ways} ways of typing them")
