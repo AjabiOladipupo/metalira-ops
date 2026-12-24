@@ -13,7 +13,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { claimsUser } from "@/server/identity/claims";
 import { getTwoStep, listDevices, supabaseWantsCode } from "@/server/identity/two-step";
 
-import { SignInCodeForm, UseAnotherLogin } from "./code-form";
+import { NotMyPhone, SignInCodeForm, UseAnotherLogin } from "./code-form";
 
 export const metadata: Metadata = {
   title: "Two-step sign-in",
@@ -49,10 +49,12 @@ async function TwoStep({ next }: { next: string }) {
   const state = await getTwoStep();
   const step = twoStepNext(state);
   const devices = await listDevices(supabase);
-  // A finished phone app answers, switched on here or not (Supabase asks for it before a new password).
+  // Not on, though the login has a finished phone app: Supabase asks for its code before a new password.
+  // Past the date the set-up starts clean, since that phone app may be anybody's; but for a Metalira admin's.
   const code =
     step === "code" ||
-    (devices?.length && (step === "set_up" || (await supabaseWantsCode(supabase))));
+    (devices?.length &&
+      (step === "set_up" ? state.metaliraAdmin : await supabaseWantsCode(supabase)));
   if (!code && step === "none") redirect(next);
 
   if (!code) {
@@ -94,6 +96,9 @@ async function TwoStep({ next }: { next: string }) {
           Team. If you are the only owner, write to Metalira support from this email address: it
           takes 3 days.
         </p>
+        {state.mode === "live" && !state.on && !state.metaliraAdmin ? (
+          <NotMyPhone next={next} email={user.email} confirmed={state.emailConfirmed} />
+        ) : null}
         {state.resetDueAt ? (
           <p className="m-0" data-testid="two-step-reset-due">
             {`Your reset takes effect on ${formatDateTime(state.resetDueAt)}. Sign in again after that. Found your phone? Use the link in our email to stop it.`}

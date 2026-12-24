@@ -184,6 +184,13 @@ export async function startDeviceAction(): Promise<DeviceSetUp | { error: string
   const supabase = await createServerSupabase();
   const { data: user } = await supabase.auth.getUser();
   if (!user.user) return { error: TWO_STEP_TEXT.ended };
+  // Before it is on, a phone app already there may be anybody's who has the password: it goes, now that this
+  // session typed the emailed code (review N1). A Metalira admin's stays, and is used instead.
+  const state = await readTwoStep(supabase);
+  if (state.mode === "live" && !state.on && !state.metaliraAdmin) {
+    const { error } = await supabase.rpc("two_step_start_clean");
+    if (error) return { error: said(error) };
+  }
   const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
   if (listError) return { error: TWO_STEP_TEXT.failed };
   // One started earlier and never finished makes room.
@@ -214,6 +221,19 @@ export async function startDeviceAction(): Promise<DeviceSetUp | { error: string
     secret: data.totp.secret,
     link: data.totp.uri,
   };
+}
+
+/** "This isn't my phone", on the code page of a login that hasn't two-step on: the phone app goes. */
+export async function notMyPhoneAction(
+  _prev: TwoStepFormState,
+  formData: FormData,
+): Promise<TwoStepFormState> {
+  const supabase = await createServerSupabase();
+  const { data: removed, error } = await supabase.rpc("two_step_start_clean");
+  if (error) return { formError: said(error) };
+  if (!removed)
+    return { formError: "That phone app can't be removed here. Ask an owner of your company." };
+  return landAfterCode(supabase, safeNextPath(formFields(formData).next));
 }
 
 /** Switches it on for a session that just typed a right code. Null: done. */

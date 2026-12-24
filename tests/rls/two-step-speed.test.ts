@@ -95,7 +95,7 @@ beforeAll(async () => {
     await db.query(
       `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
        values ($1, $2, $3, null, $4, $5, ($5::date + time '07:00') at time zone 'Africa/Lagos',
-         ($5::date + time '19:00') at time zone 'Africa/Lagos', 500)`,
+         ($5::date + time '19:00') at time zone 'Africa/Lagos', 200)`,
       [shift, co.orgId, POST, SITE, day],
     );
   }
@@ -110,7 +110,7 @@ beforeAll(async () => {
     `insert into public.punches (organisation_id, worker_id, kind, recorded_by_user, client_event_id,
        shift_assignment_id, site_id, device_time, received_at, recorded_at, time_source, clock_drift_seconds,
        geofence_result, distance_m, flags, payload_hash)
-     select a.organisation_id, a.worker_id, k.kind::public.punch_kind, gen_random_uuid(), gen_random_uuid(), a.id, a.site_id,
+     select a.organisation_id, a.worker_id, k.kind, gen_random_uuid(), gen_random_uuid(), a.id, a.site_id,
        k.at, k.at, k.at, 'elapsed', 0, 'inside', 18, '{}', md5(gen_random_uuid()::text)
      from public.shift_assignments a
      cross join lateral (values ('in', a.starts_at), ('out', a.ends_at)) k (kind, at)

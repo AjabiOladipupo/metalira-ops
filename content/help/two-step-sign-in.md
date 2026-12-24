@@ -22,7 +22,7 @@ Your other phones and computers are signed out. Sign in there again, with a code
 
 ## Add a spare now
 
-Choose **Add a spare phone app** and set up a second phone, a tablet or another code app. If your phone is lost, the spare gets you in. For 14 days after a phone app is added or removed, you can't change the company's bank account on your own.
+Choose **Add a spare phone app** and set up a second phone, a tablet or another code app. If your phone is lost, the spare gets you in. Do it within the hour. A phone app added or removed later means that for 14 days you can't change the company's bank account on your own.
 
 ## When it asks
 

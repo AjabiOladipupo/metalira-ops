@@ -40,8 +40,7 @@ export async function sendResetConfirm(resetId: string, userId: string): Promise
     console.error("identity.two_step_reset_issue_failed:", errorSummary(error));
     return false;
   }
-  await notifyTwoStep("support_confirm", userId, resetId, { link: link(resetId, secret) });
-  return true;
+  return notifyTwoStep("support_confirm", userId, resetId, { link: link(resetId, secret) });
 }
 
 export type ResetLink =
@@ -107,13 +106,15 @@ export async function answerResetLink(
   const row = data?.[0];
   if (error || !row) return { ok: false, message: error?.code === "MLTWC" ? SPENT : LATER };
   const at = formatDateTime(row.due_at);
-  await notifyTwoStep("support_waiting", row.user_id, token.id, {
+  // The other owners hear now, not when it is over; without the link (review N2).
+  const told = await notifyTwoStep("support_waiting", row.user_id, token.id, {
+    owners: true,
     at,
     link: link(token.id, cancel),
   });
   return {
     ok: true,
-    message: `Confirmed. Sign in with your password on or after ${at}, then set up your new phone. We emailed you a link that stops it.`,
+    message: `Confirmed. Sign in with your password on or after ${at}, then set up your new phone. ${told ? "We emailed you a link that stops it." : "Our email with the link that stops it didn't go: if you need to stop it, write to Metalira support."}`,
   };
 }
 

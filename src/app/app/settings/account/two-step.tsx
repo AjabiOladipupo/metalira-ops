@@ -86,8 +86,9 @@ export function TwoStepSection({
             </p>
           ) : null}
           <p className="m-0 max-w-2xl text-sm text-fg-muted">
-            When a phone app is added or removed we email you, and for 14 days nobody can change the
-            company&apos;s bank account on this login alone.
+            We email you when a phone app is added or removed. For 14 days after, this login
+            can&apos;t change the company&apos;s bank account alone. A spare added within the hour
+            of turning this on doesn&apos;t count.
           </p>
           {devices.length < MAX_DEVICES ? (
             <SetUpDevicePanel start="Add a spare phone app" finish="Add this phone app" />
@@ -111,7 +112,8 @@ export function TwoStepSection({
             with a code.
           </p>
           <ConfirmEmailFirst needed={state.mode === "live" && !state.emailConfirmed} email={email}>
-            {devices.length > 0 ? (
+            {/* Somebody else's could be there: only a Metalira admin's is used as it is. */}
+            {devices.length > 0 && state.metaliraAdmin ? (
               <TurnOnForm />
             ) : (
               <SetUpDevicePanel start="Set up my phone" finish="Turn on" />

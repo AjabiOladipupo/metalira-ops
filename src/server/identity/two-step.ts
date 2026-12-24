@@ -9,9 +9,9 @@ import {
   cleanCode,
   functionMissing,
   TWO_STEP_OFF,
-  TWO_STEP_PATH,
   TWO_STEP_TEXT,
   tryOutMode,
+  twoStepHref,
   twoStepNext,
   type TwoStepNext,
   type TwoStepState,
@@ -110,10 +110,6 @@ export const getTwoStep = cache(async (): Promise<TwoStepState> =>
   readTwoStep(await createServerSupabase()),
 );
 
-export function twoStepHref(next: string): string {
-  return next === "/app" ? TWO_STEP_PATH : `${TWO_STEP_PATH}?next=${encodeURIComponent(next)}`;
-}
-
 /**
  * Right after a sign-in: what it still owes. A reset support started whose 3 days are over is applied
  * here, so nobody waits for the daily job.
@@ -128,9 +124,14 @@ export async function twoStepAfterSignIn(supabase: Client): Promise<TwoStepNext>
   return twoStepNext(state);
 }
 
+/** Whether this session owes a two-step code (or the set-up of it) before anything opens. */
+export async function codeOwed(): Promise<boolean> {
+  return twoStepNext(await getTwoStep()) !== "none";
+}
+
 /** Render only: to the code page when this session owes a code, back to `next` after it. */
 export async function redirectIfCodeOwed(next: string): Promise<void> {
-  if (twoStepNext(await getTwoStep()) !== "none") redirect(twoStepHref(next));
+  if (await codeOwed()) redirect(twoStepHref(next));
 }
 
 /**

@@ -590,7 +590,8 @@ asking fewer people. None carries a phone code or a link that skips the step. **
 2. The email code before switching on, and the owners emailed when somebody past their date sets it up.
 3. Asking fewer people needs a code typed now, and every owner is emailed.
 4. When every owner who could reset someone is stuck too (no sign-in that passed a code used in 14 days), support may, with the same 3 days.
-5. Adding or removing a phone app closes the solo bank paths for 14 days, a first spare included. The page says so.
+5. Adding or removing a phone app closes the solo bank paths for 14 days. Not the first spare, when it is added within the hour by the session that
+   switched two-step on.
 6. A code step that is locked ends that try only; sign-ins already open go on.
 
 **Try-out on a preview.** Previews use the live database, which doesn't have the migration. When `VERCEL_ENV` is exactly `preview` and the database says

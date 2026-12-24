@@ -56,7 +56,7 @@ export function twoStepSubject({
     case "support_confirm":
       return "Confirm: reset your two-step sign-in";
     case "support_waiting":
-      return "Your two-step sign-in will be reset in 3 days";
+      return `${who} two-step sign-in will be reset in 3 days`;
     case "email_code":
       return "Your code to turn on two-step sign-in";
     case "rule_relaxed":
@@ -126,6 +126,12 @@ function body({ kind, toPerson, personName, at }: TwoStepEmailProps): string[] {
         "If you didn't ask for this, don't press it. Nothing will change.",
       ];
     case "support_waiting":
+      if (!toPerson) {
+        return [
+          `${name} can't type a code, asked Metalira support for help, and confirmed it from their email. On ${at} their two-step sign-in comes off, and their password alone opens the app until they set it up again.`,
+          `If ${personName ?? "they"} didn't ask for this, somebody can read their email. Tell them now: the link in their own email stops it, and so does Metalira support.`,
+        ];
+      }
       return [
         `You confirmed it. On ${at} two-step sign-in comes off and you can sign in with your password.`,
         "Found your phone, or didn't ask for this? Press the button to stop it.",

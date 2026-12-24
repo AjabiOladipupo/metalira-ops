@@ -37,7 +37,11 @@
 -- Who switched it on. One row a login; no row, no change for them.
 create table private.two_step_logins (
   user_id uuid primary key references auth.users (id) on delete cascade,
-  turned_on_at timestamptz not null default clock_timestamp()
+  turned_on_at timestamptz not null default clock_timestamp(),
+  -- The session that did it, whose emailed code was right. Not a reference: sessions end.
+  turned_on_session uuid,
+  -- The last code they passed: whether this person could still help somebody else (two_step_can_help).
+  last_code_at timestamptz not null default clock_timestamp()
 );
 alter table private.two_step_logins enable row level security;
 revoke all on table private.two_step_logins from public, anon, authenticated, service_role;
@@ -128,6 +132,8 @@ create table private.two_step_device_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
   kind text not null check (kind in ('added', 'removed')),
+  -- The first spare, added in the sitting that switched it on: we ask for it, so it closes nothing.
+  same_sitting boolean not null default false,
   created_at timestamptz not null default clock_timestamp(),
   notified_at timestamptz
 );
@@ -229,6 +235,22 @@ immutable
 set search_path = ''
 as $$ select true $$;
 
+-- A finished phone app, switched on here or not. Anybody with the password can add one through Supabase, and
+-- Supabase then refuses the person a phone of their own and a new password; so every way of helping accepts
+-- this too (review N1).
+create function private.two_step_has_phone(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from auth.mfa_factors f
+    where f.user_id = p_user_id and f.status = 'verified' and f.factor_type = 'totp'
+  )
+$$;
+
 -- On: switched on, and a finished phone app to answer with.
 create function private.two_step_on(p_user_id uuid)
 returns boolean
@@ -238,17 +260,17 @@ security definer
 set search_path = ''
 as $$
   select exists (select 1 from private.two_step_logins l where l.user_id = p_user_id)
-    and exists (
-      select 1 from auth.mfa_factors f
-      where f.user_id = p_user_id and f.status = 'verified' and f.factor_type = 'totp'
-    )
+    and private.two_step_has_phone(p_user_id)
 $$;
 
 -- When a manager began to see pay, for those who did after joining (a new role, or HR or Finance added to
 -- their custom role). No row: since they joined. memberships.approver_since doesn't serve: HR isn't in it.
 create table private.two_step_pay_since (
   membership_id uuid primary key references public.memberships (id) on delete cascade,
-  since timestamptz not null default clock_timestamp()
+  since timestamptz not null default clock_timestamp(),
+  -- When they last stopped seeing pay. Taking HR away and giving it back under the same rule starts no new
+  -- 14 days: the date they had stays.
+  lost_at timestamptz
 );
 alter table private.two_step_pay_since enable row level security;
 revoke all on table private.two_step_pay_since from public, anon, authenticated, service_role;
@@ -269,7 +291,13 @@ as $$
 begin
   if private.two_step_sees_pay(new.packs) and not private.two_step_sees_pay(old.packs) then
     insert into private.two_step_pay_since as p (membership_id) values (new.id)
-    on conflict (membership_id) do update set since = excluded.since;
+    on conflict (membership_id) do update set since = case
+      when private.two_step_rule_since(new.organisation_id, array['pay', 'everyone']) < p.lost_at then p.since
+      else excluded.since end;
+  elsif private.two_step_sees_pay(old.packs) and not private.two_step_sees_pay(new.packs) then
+    insert into private.two_step_pay_since as p (membership_id, since, lost_at)
+    values (new.id, new.created_at, clock_timestamp())
+    on conflict (membership_id) do update set lost_at = excluded.lost_at;
   end if;
   return null;
 end;
@@ -363,7 +391,7 @@ begin
 end;
 $$;
 
-revoke all on function private.two_step_enforced(), private.two_step_on(uuid), private.two_step_due_at(uuid, uuid),
+revoke all on function private.two_step_enforced(), private.two_step_has_phone(uuid), private.two_step_on(uuid), private.two_step_due_at(uuid, uuid),
   private.two_step_sees_pay(public.membership_role[]), private.two_step_rule_since(uuid, text[]),
   private.two_step_passed() from public, anon, authenticated, service_role;
 
@@ -399,18 +427,19 @@ comment on function private.session_signed_in() is
 
 create or replace function private.session_trusted()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
+begin
   -- A live, not banned, trusted sign-in (9.0, AP.3, GS.1: every rule is in session_signed_in()), and the
-  -- code when the login owes one (slice 2.6a).
-  select case
-    when auth.uid() is null then true
-    when not private.session_signed_in() then false
-    else private.two_step_passed()
-  end
+  -- code when the login owes one (slice 2.6a). plpgsql keeps its plans: less than half the time a call.
+  if auth.uid() is null then
+    return true;
+  end if;
+  return private.session_signed_in() and private.two_step_passed();
+end;
 $$;
 
 -- "Typed the password in the last 5 minutes" needs the code too: the same session, before and after it.
@@ -474,7 +503,7 @@ begin
     || E'  if exists (\n    select 1 from private.two_step_resets r\n'
     || E'    where r.user_id = p_user_id and r.created_at > v_since\n  ) or exists (\n'
     || E'    select 1 from private.two_step_device_events e\n'
-    || E'    where e.user_id = p_user_id and e.created_at > v_since\n  ) then\n    return true;\n  end if;\n' || v_line);
+    || E'    where e.user_id = p_user_id and e.created_at > v_since and not e.same_sitting\n  ) then\n    return true;\n  end if;\n' || v_line);
 end;
 $$;
 
@@ -716,6 +745,7 @@ begin
     raise exception 'Type a code from your phone app first.' using errcode = 'MLTW2';
   end if;
   delete from private.mfa_verification_failures f where f.user_id = v_uid and f.source = 'app';
+  update private.two_step_logins l set last_code_at = clock_timestamp() where l.user_id = v_uid;
   if exists (
     select 1 from private.two_step_logins l
     where l.user_id = v_uid and l.turned_on_at < clock_timestamp() - interval '14 days'
@@ -751,7 +781,8 @@ begin
   if not private.two_step_email_confirmed() then
     raise exception 'Type the code we sent to your email address first.' using errcode = 'MLTWF';
   end if;
-  insert into private.two_step_logins (user_id) values (v_uid) on conflict (user_id) do nothing;
+  insert into private.two_step_logins (user_id, turned_on_session)
+  values (v_uid, (auth.jwt() ->> 'session_id')::uuid) on conflict (user_id) do nothing;
   if not found then
     return false;
   end if;
@@ -761,6 +792,37 @@ begin
   perform private.two_step_stop_support_reset(v_uid, 'changed');
   perform private.two_step_audit(v_uid, 'two_step.on', v_uid);
   return true;
+end;
+$$;
+
+-- Before it is on, whatever phone app the login has may be somebody else's: whoever has the password can add
+-- one. Once this session typed the code from the person's own email, they go, with the login's other
+-- sessions, and set-up starts clean. Never a Metalira admin's: the admin portal needs it.
+create function private.two_step_start_clean()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.two_step_caller();
+  v_count integer;
+begin
+  if not private.two_step_email_confirmed() then
+    raise exception 'Type the code we sent to your email address first.' using errcode = 'MLTWF';
+  end if;
+  if private.two_step_is_admin(v_uid)
+    or exists (select 1 from private.two_step_logins l where l.user_id = v_uid) then
+    return 0;
+  end if;
+  with gone as (delete from auth.mfa_factors f where f.user_id = v_uid returning f.status)
+  select count(*) into v_count from gone where status = 'verified';
+  if v_count > 0 then
+    delete from auth.sessions s
+    where s.user_id = v_uid and s.id <> (auth.jwt() ->> 'session_id')::uuid;
+    perform private.two_step_audit(v_uid, 'two_step.device_removed', v_uid);
+  end if;
+  return v_count;
 end;
 $$;
 
@@ -798,7 +860,8 @@ $$;
 -- typed a code hours ago may add or remove one. While two-step sign-in is on:
 -- - the last finished phone app can't go, for anybody, the secret key included. Our own ways off delete the
 --   switch first; deleting the whole login goes through.
--- - each one added or removed is recorded, told to the person, and closes the solo paths for 14 days.
+-- - each one added or removed is recorded, told to the person, and closes the solo paths for 14 days, but for
+--   a first spare added in the sitting that switched it on.
 create function private.two_step_keep_last_device()
 returns trigger
 language plpgsql
@@ -844,7 +907,21 @@ begin
     return null;
   end if;
   begin
-    insert into private.two_step_device_events (user_id, kind) values (v_user, v_kind);
+    insert into private.two_step_device_events (user_id, kind, same_sitting)
+    values (v_user, v_kind, v_is
+      and not exists (select 1 from private.two_step_device_events e where e.user_id = v_user
+        and e.created_at > (select l.turned_on_at from private.two_step_logins l where l.user_id = v_user))
+      -- Supabase doesn't tell us whose session this is. Within the hour, while the session that switched it on
+      -- is the only one that has passed a code, it can only be that one.
+      and exists (
+        select 1 from private.two_step_logins l
+        join auth.sessions s on s.id = l.turned_on_session and s.user_id = l.user_id
+        where l.user_id = v_user and l.turned_on_at > clock_timestamp() - interval '1 hour'
+      )
+      and not exists (
+        select 1 from auth.sessions s join private.two_step_logins l on l.user_id = s.user_id
+        where s.user_id = v_user and s.id <> l.turned_on_session and s.aal = 'aal2'
+      ));
     perform private.two_step_audit(v_user, 'two_step.device_' || v_kind, null);
   exception when others then
     -- The record is a help; Supabase's own step must never fail for it.
@@ -996,7 +1073,7 @@ begin
       using errcode = '22023';
   end if;
   perform private.two_step_reset_rate(p_user_id);
-  if not private.two_step_on(p_user_id) then
+  if not private.two_step_has_phone(p_user_id) then
     raise exception 'This person doesn''t have two-step sign-in on.' using errcode = 'MLTWA';
   end if;
   perform private.two_step_clear(p_user_id);
@@ -1015,7 +1092,7 @@ security definer
 set search_path = ''
 as $$
   select m.user_id, private.two_step_on(m.user_id), d.at,
-    private.two_step_on(m.user_id)
+    private.two_step_has_phone(m.user_id)
       and private.two_step_reset_refusal(p_organisation_id, (select private.session_uid()), m.user_id) is null
   from public.memberships m
   -- This company's own rule only: another company's is not this one's to know.
@@ -1041,8 +1118,9 @@ as $$
   ]
 $$;
 
--- Could this owner or super admin open the app today? Yes without two-step, or with a session that passed a
--- code and was used in the last 14 days. When every one of them is stuck too, support may help.
+-- Could this owner or super admin open the app today? Yes without two-step, or when they passed a code in the
+-- last 14 days. Not their sessions: whoever has their password can end those. When every one of them is stuck
+-- too, support may help.
 create function private.two_step_can_help(p_user_id uuid)
 returns boolean
 language sql
@@ -1051,10 +1129,8 @@ security definer
 set search_path = ''
 as $$
   select not private.two_step_on(p_user_id) or exists (
-    select 1 from auth.sessions s
-    where s.user_id = p_user_id and s.aal = 'aal2'
-      and (s.not_after is null or s.not_after > now())
-      and greatest(s.created_at, s.refreshed_at at time zone 'utc') > now() - interval '14 days'
+    select 1 from private.two_step_logins l
+    where l.user_id = p_user_id and l.last_code_at > now() - interval '14 days'
   )
 $$;
 
@@ -1074,7 +1150,7 @@ declare
 begin
   perform private.platform_support_fix_rate(v_me);
   perform private.platform_support_login_target(p_organisation_id, p_user_id, true);
-  if not private.two_step_on(p_user_id) then
+  if not private.two_step_has_phone(p_user_id) then
     raise exception 'This person doesn''t have two-step sign-in on.' using errcode = 'MLTWA';
   end if;
   if exists (
@@ -1440,8 +1516,8 @@ begin
   if v_user is null then
     return 'No login has that address.';
   end if;
-  if not private.two_step_on(v_user) then
-    return 'That login doesn''t have two-step sign-in on.';
+  if not private.two_step_has_phone(v_user) then
+    return 'That login has no phone app and no two-step sign-in.';
   end if;
   perform private.two_step_clear(v_user);
   insert into private.two_step_resets (user_id, kind, reason) values (v_user, 'database', 'Cleared in the SQL editor');
@@ -1484,6 +1560,8 @@ create function public.two_step_code_right() returns void
 language sql set search_path = '' as $$ select private.two_step_code_right() $$;
 create function public.two_step_turn_on() returns boolean
 language sql set search_path = '' as $$ select private.two_step_turn_on() $$;
+create function public.two_step_start_clean() returns integer
+language sql set search_path = '' as $$ select private.two_step_start_clean() $$;
 create function public.two_step_turn_off() returns boolean
 language sql set search_path = '' as $$ select private.two_step_turn_off() $$;
 create function public.two_step_apply_my_reset() returns boolean
@@ -1539,6 +1617,7 @@ declare
   v_person constant text[] := array[
     'my_two_step()', 'two_step_try_code()', 'two_step_code_wrong()', 'two_step_code_right()',
     'two_step_turn_on()', 'two_step_turn_off()', 'two_step_apply_my_reset()', 'two_step_confirm_email(text)',
+    'two_step_start_clean()',
     'set_two_step_rule(uuid, text)', 'reset_two_step(uuid, uuid, text)', 'two_step_team(uuid)',
     'platform_admin_support_two_step_start(uuid, uuid, text)'
   ];

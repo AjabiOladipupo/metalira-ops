@@ -16,6 +16,7 @@ import {
   isWorkerAppMetadata,
   safeNextPath,
 } from "@/lib/auth/routes";
+import { twoStepHref } from "@/lib/auth/two-step";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -41,7 +42,7 @@ import {
 import { loginBlocked } from "./login-blocked";
 import { getSession } from "./session";
 import { ensureOrganisationForNewUser } from "./sign-up";
-import { twoStepAfterSignIn, twoStepHref } from "./two-step";
+import { twoStepAfterSignIn } from "./two-step";
 import { sendOwnerWelcome } from "./welcome";
 import { errorSummary } from "@/lib/observability/scrub";
 

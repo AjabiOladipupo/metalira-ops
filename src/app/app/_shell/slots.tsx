@@ -40,7 +40,8 @@ import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/com
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { getStaffParts } from "@/server/identity/staff-parts";
-import { getTwoStep } from "@/server/identity/two-step";
+import { GoToCode } from "@/app/_two-step/go-to-code";
+import { codeOwed, getTwoStep } from "@/server/identity/two-step";
 import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
@@ -381,6 +382,12 @@ export function AnnouncementsSlot() {
 }
 
 async function AccessGateInner() {
+  // Slice 2.6a: a session that owes a two-step code goes to it and comes back to this very page. (TRY-OUT ONLY,
+  // the preview half: src/server/identity/session.ts.)
+  const session = await getPageSession();
+  if (session && (!session.active || process.env.VERCEL_ENV === "preview") && (await codeOwed())) {
+    return <GoToCode />;
+  }
   await requireAppAccess("/app");
   return null;
 }

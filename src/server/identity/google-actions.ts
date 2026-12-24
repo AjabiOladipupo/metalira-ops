@@ -6,6 +6,7 @@ import { after } from "next/server";
 
 import { ACCOUNT_PATH, canUnlinkGoogle } from "@/lib/auth/google";
 import { APP_HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { twoStepHref } from "@/lib/auth/two-step";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { errorSummary } from "@/lib/observability/scrub";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -19,7 +20,7 @@ import { endOtherSessions, sendSetPasswordLink } from "./invite-password";
 import { companyNameSchema, fullNameSchema } from "./names";
 import { formFields, newPasswordSchema } from "./schemas";
 import { createOwnerCompany, type CreatedOrganisation } from "./sign-up";
-import { signInAgain, twoStepHref } from "./two-step";
+import { signInAgain } from "./two-step";
 import { sendOwnerWelcome } from "./welcome";
 
 /**

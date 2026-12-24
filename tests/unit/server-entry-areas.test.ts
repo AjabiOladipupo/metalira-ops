@@ -50,6 +50,18 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/google-actions.ts sendPasswordSetupLinkAction": "auth",
   "src/server/identity/google-actions.ts changePasswordAction": "auth",
   "src/server/identity/google-actions.ts reenableGoogleAction": "auth",
+  "src/server/identity/two-step-actions.ts signInCodeAction": "auth",
+  "src/server/identity/two-step-actions.ts emailCodeAction": "auth",
+  "src/server/identity/two-step-actions.ts startDeviceAction": "auth",
+  "src/server/identity/two-step-actions.ts notMyPhoneAction": "auth",
+  "src/server/identity/two-step-actions.ts finishDeviceAction": "auth",
+  "src/server/identity/two-step-actions.ts turnOnTwoStepAction": "auth",
+  "src/server/identity/two-step-actions.ts turnOffTwoStepAction": "auth",
+  "src/server/identity/two-step-actions.ts removeDeviceAction": "auth",
+  "src/server/identity/two-step-actions.ts owesCodeAgainAction": "auth",
+  "src/server/identity/two-step-actions.ts setTwoStepRuleAction": "owners only",
+  "src/server/identity/two-step-actions.ts resetTwoStepAction": "owners and super admins only",
+  "src/server/identity/two-step-reset-actions.ts resetLinkAction": "signed out, an emailed link",
   "src/server/identity/team-actions.ts acceptTeamInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signUpForInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signOutForInviteAction": "joining a company",
@@ -177,6 +189,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/admin/support-actions.ts unlockSignInAction": "admin portal",
   "src/server/admin/support-actions.ts unlockPinAction": "admin portal",
   "src/server/admin/support-actions.ts signOutEverywhereAction": "admin portal",
+  "src/server/admin/support-actions.ts startTwoStepResetAction": "admin portal",
 };
 
 const CHECK =

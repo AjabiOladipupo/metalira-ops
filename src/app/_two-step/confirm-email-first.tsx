@@ -39,7 +39,7 @@ export function ConfirmEmailFirst({
           <SubmitButton pendingLabel="Checking…">Continue</SubmitButton>
         </form>
       ) : null}
-      <form action={action} className="flex flex-col gap-3">
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3">
         {state?.sent ? null : (
           <p className="m-0 text-sm">
             First we check it&apos;s you: we email a code to{" "}

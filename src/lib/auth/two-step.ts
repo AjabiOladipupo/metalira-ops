@@ -79,6 +79,11 @@ export function tryOutMode(
   return vercelEnv === "preview" && functionMissing(error);
 }
 
+/** The code page, coming back to `next` after it. */
+export function twoStepHref(next: string): string {
+  return next === "/app" ? TWO_STEP_PATH : `${TWO_STEP_PATH}?next=${encodeURIComponent(next)}`;
+}
+
 /** Six digits, however they were typed or pasted ("123 456"). */
 export function cleanCode(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 20) return null;

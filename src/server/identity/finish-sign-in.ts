@@ -6,13 +6,14 @@ import { ACCOUNT_CLOSED_ERROR } from "@/lib/auth/account-closed";
 import { signedInWithGoogle } from "@/lib/auth/amr";
 import { ACCOUNT_PATH } from "@/lib/auth/google";
 import { SIGN_IN_PATH, emailLinkNextPath } from "@/lib/auth/routes";
+import { twoStepHref } from "@/lib/auth/two-step";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 import { finishGoogleSignIn } from "./google";
 import { notifyGoogleLinked } from "./google-notices";
 import { loginBlocked } from "./login-blocked";
 import { ensureOrganisationForNewUser } from "./sign-up";
-import { twoStepAfterSignIn, twoStepHref } from "./two-step";
+import { twoStepAfterSignIn } from "./two-step";
 import { sendOwnerWelcome } from "./welcome";
 
 type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;

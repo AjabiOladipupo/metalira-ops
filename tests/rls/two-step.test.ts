@@ -554,6 +554,34 @@ describe("phone apps changed straight through Supabase (review M1)", () => {
     const first = await turnOn(client);
     expect(await events(login.id)).toEqual([]);
     expect(await solo(login.id)).toBe(false);
+    // The spare we ask for, in the same sitting: recorded, and nothing closes. The next one does close.
+    const spare = await addDevice(client, "Spare");
+    expect(await events(login.id)).toEqual(["added"]);
+    expect(await solo(login.id)).toBe(false);
+    await client.auth.mfa.unenroll({ factorId: spare.id });
+    expect(await solo(login.id)).toBe(true);
+    await db.query("truncate private.two_step_device_events");
+    // Another sign-in has passed the code by now, or an hour is over: a first spare closes them too.
+    for (const later of [
+      async () => typeCode(await signIn(login), first),
+      async () => {
+        await db.query("delete from auth.sessions where user_id = $1 and id <> $2", [
+          login.id,
+          (await claimsOf(client)).session_id,
+        ]);
+        await db.query(
+          "update private.two_step_logins set turned_on_at = now() - interval '2 hours' where user_id = $1",
+          [login.id],
+        );
+      },
+    ]) {
+      await later();
+      await typeCode(client, first); // removing a phone app lowers the session that last used it
+      const extra = await addDevice(client, `Late ${Math.random()}`);
+      expect(await solo(login.id)).toBe(true);
+      await client.auth.mfa.unenroll({ factorId: extra.id });
+      await db.query("truncate private.two_step_device_events");
+    }
     await oldSession(client);
     await addDevice(client, "Spare");
     expect(await events(login.id)).toEqual(["added"]);
@@ -619,6 +647,60 @@ describe("the admin portal's clean start (review M2)", () => {
     );
     expect(rows).toHaveLength(1);
     expect(code(await c.rpc("platform_admin_clear_devices", args))).toBe("42501");
+  });
+});
+
+describe("somebody else's phone app on the login (review N1)", () => {
+  /** With only the password: a finished phone app, never switched on. */
+  async function strangersPhone(label: string, role: string) {
+    const login = await member(co.orgId, await makeLogin(label), role);
+    const thief = await signIn(login);
+    await addDevice(thief);
+    return { login, thief };
+  }
+
+  it("goes once the person typed the emailed code, and they set up their own", async () => {
+    const { login, thief } = await strangersPhone("stray-self", "hr");
+    const person = await signIn(login);
+    expect((await person.auth.mfa.enroll({ factorType: "totp" })).error?.code).toBe(
+      "insufficient_aal",
+    );
+    expect(code(await person.rpc("two_step_start_clean"))).toBe("MLTWF");
+    expect(code(await thief.rpc("two_step_start_clean"))).toBe("MLTWF");
+    await confirmEmail(person);
+    expect((await person.rpc("two_step_start_clean")).data).toBe(1);
+    expect(await orgsSeen(thief)).toBe(0);
+    await addDevice(person, "Mine");
+    expect((await person.rpc("two_step_turn_on")).data).toBe(true);
+    // On: nothing of it goes this way any more.
+    await confirmEmail(person);
+    expect((await person.rpc("two_step_start_clean")).data).toBe(0);
+    expect(await orgsSeen(person)).toBeGreaterThan(0);
+  });
+
+  it("an owner's reset, support and the SQL line take it off as well", async () => {
+    const one = await strangersPhone("stray-owner", "hr");
+    const team = (await co.client.rpc("two_step_team", { p_organisation_id: co.orgId })).data!;
+    expect(team.find((t) => t.user_id === one.login.id)).toMatchObject({
+      is_on: false,
+      can_reset: true,
+    });
+    expect(
+      (
+        await co.client.rpc("reset_two_step", {
+          p_organisation_id: co.orgId,
+          p_user_id: one.login.id,
+          p_reason: "Not their phone",
+        })
+      ).error,
+    ).toBeNull();
+    const two = await strangersPhone("stray-sql", "hr");
+    await db.query("select private.two_step_clear_login($1)", [two.login.email]);
+    for (const { login } of [one, two]) {
+      expect(
+        (await (await signIn(login)).auth.mfa.enroll({ factorType: "totp" })).error,
+      ).toBeNull();
+    }
   });
 });
 
@@ -837,6 +919,15 @@ describe("an owner requires it", () => {
       );
     };
     expect(await check(ops, promoted)).toMatchObject({ ok: true, days: 13 });
+    // HR taken away and given back under the same rule: the date they had stays (review N5).
+    const backAgain = async () => {
+      await both(15, 100)();
+      await db.query("update public.memberships set role = 'ops_manager' where user_id = $1", [
+        hr.id,
+      ]);
+      await db.query("update public.memberships set role = 'hr' where user_id = $1", [hr.id]);
+    };
+    expect(await check(hr, backAgain)).toMatchObject({ ok: false, days: -1 });
     // Already asked as a manager: a new role gives no more time.
     const askedBefore = async () => {
       await both(100, 200, "everyone")();
@@ -1232,8 +1323,14 @@ describe("a lost phone", () => {
       await turnOn(otherClient);
       // The other owner's sign-in from today can still help.
       expect(code(await start(s.orgId, s.login.id))).toBe("MLTWD");
+      // Ending their sessions, which takes only their password, changes nothing.
       await db.query("delete from auth.sessions where user_id = $1", [other.id]);
-      await signIn(other); // the password alone helps nobody
+      await signIn(other);
+      expect(code(await start(s.orgId, s.login.id))).toBe("MLTWD");
+      await db.query(
+        "update private.two_step_logins set last_code_at = now() - interval '15 days' where user_id = $1",
+        [other.id],
+      );
       expect((await start(s.orgId, s.login.id)).error).toBeNull();
     });
 
@@ -1292,6 +1389,7 @@ describe("what a session may still call before the code", () => {
       "two_step_code_right()",
       "two_step_code_wrong()",
       "two_step_confirm_email(text)",
+      "two_step_start_clean()",
       "two_step_team(uuid)",
       "two_step_try_code()",
       "two_step_turn_off()",

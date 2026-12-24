@@ -9813,6 +9813,9 @@ isOneToOne: false
               "email": string,"is_person": boolean,"person_name": string
             }[]
                            },
+"two_step_start_clean":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "two_step_support_reset_cancel":
 { Args: { "p_cancel_hash": string,"p_reset_id": string }; Returns: string
                            },

@@ -85,6 +85,9 @@ export const config = {
     "/join/:path*",
     "/onboard/:path*",
     "/set-password",
+    // Slice 2.6a: the two-step code page keeps its session fresh while someone fetches their phone.
+    "/two-step",
+    "/two-step/:path*",
     // Slice GS.1: where a new owner who signed up with Google names their company.
     "/create-company",
     // Slice AP.1: the admin portal refreshes the session here too; its layout checks the rest.

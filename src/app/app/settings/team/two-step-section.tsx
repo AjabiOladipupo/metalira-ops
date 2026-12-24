@@ -54,7 +54,7 @@ export async function TwoStepTeam({
           Two-step sign-in
         </h2>
         <p className="m-0 max-w-2xl text-sm text-fg-muted">
-          {`${on} of ${rows.length} managers have it on. After their password they type a 6-digit code from an app on their phone, so a stolen password alone doesn't open the app. Workers on staff ID and PIN are never asked.`}
+          {`${on} of ${rows.length} managers have it on. After their password they type a 6-digit code from an app on their phone, so a stolen password alone doesn't open the app. People who sign in with a staff ID and PIN are never asked.`}
         </p>
       </div>
       {isOwner ? (

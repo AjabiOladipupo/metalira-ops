@@ -7,14 +7,16 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
  * Slice 2.6a: who hears about a change to somebody's two-step sign-in. The person always; the owners of
- * their companies when it was reset or locked. Sent after the change is saved; best effort, never throws.
+ * their companies when it was reset or locked, and when support's 3 days start. A link goes to the person only.
+ * Sent after the change is saved; best effort, never throws. True: the person's own email went (review N7).
  */
 export async function notifyTwoStep(
   kind: TwoStepEmailInput["kind"],
   userId: string,
   eventId: string,
   options: { owners?: boolean; at?: string; link?: string } = {},
-): Promise<void> {
+): Promise<boolean> {
+  let personTold = false;
   try {
     const { data, error } = await createAdminSupabase().rpc("two_step_people", {
       p_user_id: userId,
@@ -30,8 +32,9 @@ export async function notifyTwoStep(
           personName: person.person_name,
           eventId,
           at: options.at,
-          link: options.link,
+          link: person.is_person ? options.link : undefined,
         });
+        if (person.is_person) personTold = true;
       } catch (sendError) {
         console.error("identity.two_step_email_failed:", errorSummary(sendError));
       }
@@ -39,6 +42,7 @@ export async function notifyTwoStep(
   } catch (error) {
     console.error("identity.two_step_notice_failed:", errorSummary(error));
   }
+  return personTold;
 }
 
 /** Phone apps added or removed that nobody was told about, however it was done. */
