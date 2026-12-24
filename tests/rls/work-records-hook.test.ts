@@ -24,6 +24,10 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "the papers on a person's file (slice 2.1): ID copies, contracts, forms; nothing worked or paid",
   worker_document_requests:
     "a paper a person was asked to send (slice 2.1); nothing worked or paid",
+  equipment_movements:
+    "what the company gave a person and got back (slice 2.4); things, nothing worked or paid",
+  equipment_confirmations:
+    "a person's answer that they received something (slice 2.4); nothing worked or paid",
   certificate_reminders: "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",

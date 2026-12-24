@@ -1,6 +1,6 @@
 import type { RefusalEntries } from "./types";
 
-/** MLCC to MLEM: contacts, contracts, certificates, closure, costs, custom roles, credit notes, holidays, deposits, PDF styles, data export, the morning email. */
+/** MLCC to MLEQ: contacts, contracts, certificates, closure, costs, custom roles, credit notes, holidays, deposits, PDF styles, data export, the morning email, equipment. */
 export const CC_DX: RefusalEntries = {
   MLCC1: [
     "A contact can't move to another client.",
@@ -578,4 +578,39 @@ export const CC_DX: RefusalEntries = {
   ],
   MLEM2: ["The email setting is kept as it was set.", "", "Switch it again to change it."],
   MLEM3: ["Choose on or off.", "", "Pick one and try again."],
+  // Slice 2.4: the equipment register. The database's own sentence usually says more.
+  MLEQ0: ["Equipment is handed over on screen, not through Lira.", "", "Do it on screen."],
+  MLEQ1: [
+    "The equipment history is kept as it was written.",
+    "",
+    "Put a mistake right with Undo and a reason.",
+  ],
+  MLEQ2: [
+    "That item, person or place can't be used here.",
+    "",
+    "It may have just been moved or archived. Reload the page.",
+  ],
+  MLEQ3: [
+    "That doesn't fit where the item is now.",
+    "",
+    "Reload the page to see who has it.",
+  ],
+  MLEQ4: ["It changed since you opened this page.", "", "Reload the page and look again."],
+  MLEQ5: ["That date doesn't fit.", "", "Choose today, or the day of the item's last line or later."],
+  MLEQ6: [
+    "Somebody else records your own equipment.",
+    "Another manager who keeps the register.",
+    "Ask one of them.",
+  ],
+  MLEQ7: [
+    "You recorded this hand-over, so you can't confirm it yourself.",
+    "The person it was given to, or another manager with a signed form.",
+    "Ask another manager to record it.",
+  ],
+  MLEQ8: [
+    "That's more than the register takes.",
+    "",
+    "A person holds up to 50 things, a company 5,000 items and 40 kinds, and a file 500 rows.",
+  ],
+  MLEQ9: ["Something else has that tag or name.", "", "Use another, or find it in the list."],
 };

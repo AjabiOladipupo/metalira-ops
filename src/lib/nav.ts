@@ -455,6 +455,16 @@ export const MY_DOCUMENTS_NAV_ITEM: NavItem = {
   empty: "Nothing on file yet.",
 };
 
+/** Slice 2.4: what the company gave one, while it has Equipment on. */
+export const MY_EQUIPMENT_NAV_ITEM: NavItem = {
+  label: "My equipment",
+  href: "/app/my-equipment",
+  icon: "people",
+  roles: MANAGERS,
+  description: "What your company gave you, and saying you received it.",
+  empty: "Nothing is with you.",
+};
+
 /** Slice 12.9: what someone who doesn't clock in still sees of My time and My hours. */
 export interface MyNavAttendance {
   clock: boolean;
@@ -466,6 +476,7 @@ export function myNavItems(
   modules: Modules = ALL_MODULES_ON,
   attendance: MyNavAttendance = { clock: true, hours: true },
   documents = false,
+  equipment = false,
 ): NavItem[] {
   return [
     ...(attendance.clock ? [MY_TIME_NAV_ITEM] : []),
@@ -473,6 +484,7 @@ export function myNavItems(
     MY_LEAVE_NAV_ITEM,
     MY_PAY_NAV_ITEM,
     ...(documents ? [MY_DOCUMENTS_NAV_ITEM] : []),
+    ...(equipment ? [MY_EQUIPMENT_NAV_ITEM] : []),
   ].filter((item) => item.module === undefined || modules[item.module]);
 }
 
@@ -487,10 +499,14 @@ export function withMyTime(
   modules: Modules = ALL_MODULES_ON,
   attendance?: MyNavAttendance,
   documents = false,
+  equipment = false,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
-  const mine: NavGroup = { label: "Me", items: myNavItems(modules, attendance, documents) };
+  const mine: NavGroup = {
+    label: "Me",
+    items: myNavItems(modules, attendance, documents, equipment),
+  };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
 }
@@ -916,6 +932,14 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "documents",
   },
+  // Slice 2.4: what a company hands out. Off until the company turns Equipment on.
+  {
+    href: "/app/settings/equipment-kinds",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    module: "people",
+    areas: ["people"],
+    part: "equipment",
+  },
   // Slice ID.1: ID cards on or off (owner, super admin); admins and HR see the switch and counts.
   {
     href: "/app/settings/id-cards",
@@ -1123,6 +1147,26 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "documents",
   },
+  // Slice 2.4: the equipment register. Finance reads it; a line manager has their own team's.
+  {
+    href: "/app/people/equipment",
+    roles: MANAGERS,
+    areas: ["people"],
+    part: "equipment",
+  },
+  { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
+  {
+    href: "/app/people/equipment/new",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+    part: "equipment",
+  },
+  {
+    href: "/app/people/equipment/import",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+    part: "equipment",
+  },
   // Slice ID.1: make ID cards for many people, and the notice to show or print.
   {
     href: "/app/people/id-cards",
@@ -1182,6 +1226,7 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/my-pay", roles: MANAGERS, areas: [] },
   // Slice 2.1: a linked login's own papers, as the worker app has them.
   { href: "/app/my-documents", roles: MANAGERS, areas: [], part: "documents" },
+  { href: "/app/my-equipment", roles: MANAGERS, areas: [], part: "equipment" },
   // Slice 8.1: My tasks, a manager's own project tasks (any manager role: a line manager on a
   // project gets tasks too). Projects area: a role that hides Projects has no project tasks.
   { href: "/app/my-tasks", roles: MANAGERS, areas: ["projects"] },

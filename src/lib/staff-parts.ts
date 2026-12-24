@@ -27,8 +27,8 @@ export const STAFF_PARTS = [
   {
     id: "equipment",
     name: "Equipment",
-    body: "Who holds which laptop, radio or key.",
-    ready: false,
+    body: "Who has which laptop, radio, key or uniform, and who had it before.",
+    ready: true,
   },
 ] as const;
 

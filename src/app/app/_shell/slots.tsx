@@ -69,13 +69,15 @@ async function roleGroups(): Promise<NavGroup[] | null> {
   // The company's module switches (slice 3.0) hide the parts it has turned off.
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
   // Slice 12.5: its labels in the company's own words.
+  const mine = linked ? await getStaffParts(session.active.organisationId) : null;
   const groups = withMyTime(
     // Slice 11.8: Simple mode's shorter menu (hides only; every page still checks its own access).
     navForRole(session.active.access, company?.modules, company?.appMode),
     linked,
     company?.modules,
     attendance,
-    linked && (await getStaffParts(session.active.organisationId)).documents,
+    mine?.documents,
+    mine?.equipment,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));
