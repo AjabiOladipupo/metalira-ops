@@ -16,7 +16,7 @@ type Shown = Exclude<OpenedOffer, { state: "withdrawn" }>;
  * The address, then the letter, then the answer. What was typed and what was read stay in this page's memory
  * and go when it closes: nothing is kept on the device.
  */
-export function OfferPage({ token }: { token: string }) {
+export function OfferPage({ token, reportEmail }: { token: string; reportEmail?: string }) {
   const [email, setEmail] = useState("");
   const [offer, setOffer] = useState<OpenedOffer | null>(null);
   const [error, setError] = useState<string | undefined>();
@@ -36,6 +36,7 @@ export function OfferPage({ token }: { token: string }) {
     return (
       <Opened
         token={token}
+        reportEmail={reportEmail}
         email={email}
         offer={offer}
         onChange={setOffer}
@@ -99,12 +100,14 @@ export function OfferPage({ token }: { token: string }) {
 
 function Opened({
   token,
+  reportEmail,
   email,
   offer,
   onChange,
   onClose,
 }: {
   token: string;
+  reportEmail?: string;
   email: string;
   offer: Shown;
   onChange: (offer: OpenedOffer) => void;
@@ -210,6 +213,14 @@ function Opened({
         data-testid="never-pay"
       >
         {NEVER_PAY}
+        {reportEmail ? (
+          <span className="mt-1 block font-normal">
+            Think this is fake? Tell Metalira:{" "}
+            <a className="underline" href={`mailto:${reportEmail}`}>
+              {reportEmail}
+            </a>
+          </span>
+        ) : null}
       </p>
       <article className="rounded-xl border border-line px-4 py-4">
         <LetterText body={offer.body} />

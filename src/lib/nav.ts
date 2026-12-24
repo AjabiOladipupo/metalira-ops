@@ -1009,6 +1009,13 @@ export const EXTRA_PAGES: readonly {
     module: "shifts",
     areas: ["settings", "roster"],
   },
+  // Slice 3.1: shift swaps and open shifts, for whoever can change a rota.
+  {
+    href: "/app/roster/swaps",
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager"],
+    module: "shifts",
+    areas: ["roster"],
+  },
   // Slice L2.19: apply each worker's rotation to the coming weeks (the roster editors).
   {
     href: "/app/roster/rotations",

@@ -23,6 +23,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   letters: "letters sent to a person (slice 2.2a); nothing worked or paid",
   worker_checklists: "a person's joiner or leaver list (slice 2.3); nothing worked or paid",
   worker_checklist_tasks: "the tasks on that list (slice 2.3); nothing worked or paid",
+  shift_offers: "a shift offered or posted for someone to take (slice 3.1); nothing worked or paid",
+  shift_claims: "who asked for it (slice 3.1); the change itself is on the rota",
   worker_checklist_events: "who ticked or skipped a task (slice 2.3); nothing worked or paid",
   letter_contents: "what a letter says (slice 2.2a); nothing worked or paid, and it sets no pay",
   letter_signatures: "a person's answer to a letter (slice 2.2a); nothing worked or paid",

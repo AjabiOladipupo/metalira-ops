@@ -541,6 +541,7 @@ describe("todayPlan", () => {
         "hand_payments",
         "payments_to_match",
         "payroll_due",
+        "shift_swaps",
         "staff_documents",
         "tasks",
         "timesheets",
@@ -555,6 +556,7 @@ describe("todayPlan", () => {
       "checklists",
       "expense_claims",
       "leave",
+      "shift_swaps",
       "tasks",
       "timesheets",
     ]);

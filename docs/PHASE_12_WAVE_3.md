@@ -51,6 +51,33 @@ The earlier outline had seven items. I split the large ones, so each slice can b
 - **Notices:** in the app and by email.
 - **Not included:** automatic approval, and swaps between sites the worker isn't mapped to.
 
+#### What 3.1 built (24 Dec 2026)
+
+Migration `20270113100000_shift_swaps.sql`. Off until a company switches it on (Rota > Swaps and open shifts), with the notice in hours (12).
+
+- **Worker app** (`/m/swaps`, from My shifts): give away or swap one's own published shift; ask for a colleague's or an open one; for a swap, pick the shift given in return, and the first worker accepts.
+- **Manager app** (`/app/roster/swaps`): switch and notice; requests with Approve and Decline; post and take down open shifts. Home shows "Shift requests"; approvers are emailed.
+- **Same checks as the rota:** approval takes people off and puts them on with `private.remove_assignment` and `private.assign_worker_to_shift`, as the manager. Offers and previews make the same writes and roll them back. Added on top: mapped to the site, notice, not started, nobody clocked in.
+- **Published rota:** approval publishes a new version that changes only those shifts; unpublished edits stay unpublished.
+- **Cost:** "Costs more" is flagged when a monthly-paid person gets more shift days that week than the company's working week, or a monthly-paid person gives a shift to someone paid by the day or hour. Owners, HR and Finance with Payroll shown also see about how much (at least, where there is a public holiday), from the pay in force on that day. Who it is, and whether it is a sixth shift or a paid day, is told only to those who may name a pay type (slice 12.9: owner, HR, Finance); admins, line managers and operations managers see "Costs more: this change adds pay that week."
+- **Review fixes (24 Dec 2026):** a worker refused because of a colleague is told only "Your colleague can't take that shift"; asking again for the same shift within a day emails nobody, and swap emails stop at 15 a company a day (in the app after that); approval refuses a shift whose hours changed since it was offered.
+
+Claude's defaults (for the owner to confirm or change):
+
+1. Switch and notice are changed by the owner, super admin, admin or operations manager.
+2. Approving needs the right to make that change on the rota today for every person in it. So a line manager approves only when everyone involved is their own; otherwise operations or an admin does.
+3. The notice applies to offering and asking for a swap or give away. An open shift can be asked for until it starts. Approval is allowed until the shift starts.
+4. Give aways can also have several askers, and the manager picks.
+5. A swap is started by offering one's shift; the colleague answers with one of theirs. Nobody sees a colleague's rota.
+6. Open shifts can be posted only for a published week.
+7. A colleague's offer is told in the app only, not by email, and once a day for the same shift, so one person's taps can't use up the company's daily email allowance.
+8. The extra-shift flag counts client sites and own places where the rota decides pay; office days on usual days never count. It does not compare two daily or hourly rates.
+9. A worker can have at most 10 offers and 20 requests open.
+
+Not built: screens for a manager's own linked shifts (My time), and no Lira reads or cards.
+
+How to check: switch it on, publish a week with one person on a shift, sign in as that worker and a colleague at the same site, offer, ask, approve.
+
 ### 3.2 Expense claims
 
 **Example:** a field agent pays ₦4,500 for transport. They photograph the receipt. The manager approves it. It appears on the next payslip as a separate "Expenses repaid" line.

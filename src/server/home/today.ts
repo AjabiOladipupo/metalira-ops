@@ -99,6 +99,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   company_bank: "/app/settings/bank-account",
   timesheets: "/app/timesheets",
   leave: "/app/leave",
+  shift_swaps: "/app/roster/swaps",
   chat_reports: "/app/chat/reports",
   certificates: "/app/people/certificates",
   staff_documents: "/app/people/documents",
@@ -512,6 +513,15 @@ async function chatReportsFact(supabase: Client, organisationId: string): Promis
   return data;
 }
 
+/** Slice 3.1: the database counts only what this person may decide, and nothing while swaps are off. */
+async function shiftSwapsFact(supabase: Client, organisationId: string): Promise<number> {
+  const { data, error } = await supabase.rpc("shift_claims_waiting", {
+    p_organisation_id: organisationId,
+  });
+  if (error) throw new Error(`Could not count the shift requests (${error.code})`);
+  return data;
+}
+
 async function tasksFact(supabase: Client, organisationId: string, today: string): Promise<number> {
   const tasks = await loadMyTasks(supabase, organisationId);
   return taskCounts(tasks, today).overdue;
@@ -613,6 +623,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     managerInvites,
     overdueTasks,
     chatReports,
+    shiftSwaps,
   ] = await Promise.all([
     read("pay_runs", () => countPayRunsWaiting(supabase, org, userId)),
     read("bank_changes", () => countPendingRequests(supabase, org, userId, "bank_detail_change")),
@@ -681,6 +692,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("manager_invites", () => managerInvitesFact(supabase, org, now)),
     read("tasks", () => tasksFact(supabase, org, today)),
     read("chat_reports", () => chatReportsFact(supabase, org)),
+    read("shift_swaps", () => shiftSwapsFact(supabase, org)),
   ]);
 
   return buildToday(
@@ -690,6 +702,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       companyBank: approvalsUnchecked.has("company_bank") ? null : companyBank,
       timesheets,
       leave,
+      shiftSwaps,
       certificates,
       staffDocuments,
       letters,

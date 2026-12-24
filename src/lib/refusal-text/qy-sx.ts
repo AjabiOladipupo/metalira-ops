@@ -433,6 +433,40 @@ export const QY_SX: RefusalEntries = {
     "An owner or a super admin.",
     "Open Settings, App and features and choose Keep it simple or Show everything.",
   ],
+  MLSH0: ["Lira can't offer, take or approve shifts.", "", "Do it on screen."],
+  MLSH1: [
+    "Shift swaps are switched off for this company.",
+    "An owner or operations manager can switch them on.",
+    "Ask for it to be switched on under Rota, Swaps and open shifts.",
+  ],
+  MLSH2: [
+    "That shift request is no longer open, and requests are never deleted.",
+    "",
+    "Reload the page.",
+  ],
+  MLSH3: [
+    "It is too late: the shift has started, or needs more notice.",
+    "",
+    "Speak to your supervisor.",
+  ],
+  MLSH4: [
+    "That person can't take this shift.",
+    "",
+    "Choose someone mapped to the site who is free.",
+  ],
+  MLSH5: ["That request involves you.", "Another manager.", "Ask someone else to decide it."],
+  MLSH6: ["That shift is already offered, posted or asked for.", "", "Nothing more to do."],
+  MLSH7: [
+    "That shift isn't on a published rota of yours.",
+    "",
+    "Publish the week, or reload the page.",
+  ],
+  MLSH8: ["That is the most shift requests at once.", "", "Take one back, or try tomorrow."],
+  MLSH9: [
+    "Somebody has already clocked in for that shift.",
+    "",
+    "Correct the day on the timesheet instead.",
+  ],
   MLSO1: [
     "This address already belongs to someone in the company.",
     "",
