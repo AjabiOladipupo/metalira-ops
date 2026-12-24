@@ -261,6 +261,7 @@ export function workerExportFileName(staffId: string, isoDate: string): string {
 const FILE_FOLDERS: Record<string, string> = {
   certificate: "certificates",
   staff_document: "documents",
+  letter: "letters",
   set_off_agreement: "agreements",
   relief_proof: "tax-relief-proofs",
   payslip: "payslips",

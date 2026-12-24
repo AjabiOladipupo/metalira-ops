@@ -185,6 +185,7 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLLT6: "a PDF not shown yet or not stored (slice 2.2a)",
   MLLT7: "the name, the tick, the reason or the PIN or password (slice 2.2a)",
   MLLT8: "the type and the copies the app keeps signed letters under (slice 2.2a)",
+  MLLTA: "one's own letter, and one the sender would answer themselves (slice 2.2a)",
   MLLT9: "the limits on people, letters and openings (slice 2.2a)",
   MLSD1:
     "a paper, its file, a request for one and a type, none of them edited or deleted (slice 2.1)",

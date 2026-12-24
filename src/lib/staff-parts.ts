@@ -15,8 +15,8 @@ export const STAFF_PARTS = [
   {
     id: "letters",
     name: "Letters",
-    body: "Letters and policies people read and sign.",
-    ready: false,
+    body: "Contracts, letters and policies people read and sign in the app, on their own phone.",
+    ready: true,
   },
   {
     id: "checklists",

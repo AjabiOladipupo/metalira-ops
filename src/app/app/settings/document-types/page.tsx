@@ -22,7 +22,8 @@ async function DocumentTypes() {
     loadDepartments(ctx.supabase, ctx.organisationId),
   ]);
   const departments = departmentOptions(tree);
-  const active = types.filter((t) => !t.archived);
+  const active = types.filter((t) => !t.archived && !t.forLetters);
+  const signedLetters = types.some((t) => t.forLetters);
   const archived = types.filter((t) => t.archived);
   return (
     <>
@@ -48,6 +49,13 @@ async function DocumentTypes() {
           ))}
         </ul>
       )}
+      {signedLetters ? (
+        <p className="m-0 max-w-2xl text-sm text-fg-muted">
+          Letters signed in the app are filed under <strong>Signed letters</strong>, for the owner,
+          super admins, HR and the person only. The app keeps that type, so it can&apos;t be
+          changed.
+        </p>
+      ) : null}
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
         Licences and training stay in <Link href="/app/settings/certificates">Certificates</Link>,
         because rotas read them. Keep only papers you need: details about health, religion or a

@@ -138,6 +138,8 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "  selfies, profile picture and photos they added to their own incident reports.",
       "- Documents marked HR only in the app are here too. A file put on this person's record by",
       "  mistake and taken off again isn't: it is somebody else's.",
+      "- Letters sent to them are here with what each says, those taken back too. One that was taken",
+      "  back because it was about somebody else isn't.",
       "- Not here: whether they stopped their morning brief, and the last day they opened one. The",
       "  app keeps both for them alone.",
     );

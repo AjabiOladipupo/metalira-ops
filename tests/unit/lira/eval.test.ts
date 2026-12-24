@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { findCapability } from "@/server/capabilities/registry";
+import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import { ALL_MODULES_ON, modulesProblem } from "@/lib/modules";
 import { createProposeTools } from "@/server/lira/cards";
 import { accessFromRole, type Access } from "@/lib/access";
@@ -927,6 +927,36 @@ describe("recorded RP.HR-2 cards (staff IDs, calendar, leave setup, corrections)
     const run = await runRecorded(recordings.get("hr2-parity#12")!);
     expect(JSON.stringify(run.cards)).toContain("Gate book shows 19:00 (via Lira)");
     expect(JSON.stringify(run.proposals)).not.toContain("Gate book");
+  });
+});
+
+describe("recorded letters (slice 2.2a)", () => {
+  const rows = cases.filter((c) => c.file === "letters.md");
+
+  it("answers who hasn't answered, proposes the reminder card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(7);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+      // Never what a letter says.
+      expect(JSON.stringify(rec!.toolResults ?? {}), row.id).not.toMatch(
+        /"(body|text|pay|reason)"/,
+      );
+    }
+    expect([...proposed]).toEqual(["letters.remind"]);
+  });
+
+  it("offers Lira nothing that writes, sends, opens, signs or withdraws a letter", () => {
+    const letters = CAPABILITIES.filter((c) => /^letters\.|^me\..*letter/.test(c.name));
+    expect(letters.length).toBeGreaterThanOrEqual(12);
+    expect(letters.filter((c) => c.agent).map((c) => c.name)).toEqual([
+      "letters.unanswered",
+      "letters.remind",
+    ]);
   });
 });
 

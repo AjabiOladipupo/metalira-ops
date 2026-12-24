@@ -178,7 +178,7 @@ export const LB_OW: RefusalEntries = {
     "Send to fewer people at a time, or try again later.",
   ],
   MLLTA: [
-    "Nobody sends, withdraws or checks their own letters.",
+    "Nobody sends, withdraws or checks their own letters, or answers one they sent.",
     "Another owner, super admin or HR person.",
     "Ask one of them.",
   ],

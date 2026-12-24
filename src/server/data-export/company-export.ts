@@ -240,7 +240,7 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
           ? []
           : [
               "Incident reports that name you, and their photos: the app never shows a report to the person it names.",
-              "Your own staff documents, and files taken off a person's record as a mistake: an owner's export has them.",
+              "Your own staff documents and letters, and files taken off a person's record as a mistake: an owner's export has them.",
             ]),
       ],
       off,
