@@ -99,6 +99,7 @@ from (values
   ('part', '{invoices}', true, 'invoices', true, 'invoices invoice_sends credit_notes credit_note_lines credit_note_documents'),
   ('part', '{collections}', true, 'invoices', false, 'bank_statement_imports'),
   ('part', '{collections}', true, 'invoices', true, 'payments payment_allocations hand_payment_events receipts receipt_cancellations client_credit_entries client_credit_refunds credit_refund_matches reminder_pauses reminder_send_invoices wht_credit_notes wht_credit_note_items wht_credit_note_voids vat_withholding_proofs vat_withholding_proof_items vat_withholding_proof_voids'),
+  ('part', '{collections}', false, 'invoices', false, 'bank_statement_lines'),
   ('part', '{collections}', false, 'invoices', true, 'match_proposals statement_formats'),
   ('part', '{settings}', true, 'invoices', false, 'billing_settings small_business_declarations organisation_bank_accounts bank_verifications bank_verification_decisions'),
   ('part', '{settings}', true, 'invoices', true, 'billing_sequences vat_rates bank_verification_files bank_verification_uploads'),
@@ -190,6 +191,7 @@ worker_document.replaced worker_document.put_back worker_document.rejected worke
 worker_document.opened worker_document_request.asked worker_document_request.answered
 worker_document_request.cancelled worker_document_request.opened_again company.staff_part_changed
 person_fields.set_up person_fields.ordered person_fields.filled_in person_fields.hr_only_filled_in
+billing.statement_duplicate_kept billing.statement_duplicate_ignored billing.statement_line_ignored
 attendance.set bank_verification.approved bank_verification.cancelled bank_verification.rejected
 bank_verification.reverted bank_verification.solo_approved bank_verification.solo_notified
 bank_verification.solo_reminded bank_verification.submitted bank_verification.withdrawn billing.accountant_confirmed
@@ -595,6 +597,11 @@ begin
     -- What the app itself added while making the company (its first lists, its head office) is a record of
     -- the app's own: one transaction, so one moment. Making it and its first owner stay.
     and (coalesce(p_background, false) or l.at <> v_set_up or l.entity in ('organisations', 'memberships'))
+    -- And the starting types that switching Documents on adds: the switch is the news.
+    and (coalesce(p_background, false) or l.action <> 'document_types.insert' or not exists (
+      select 1 from public.audit_log s
+      where s.organisation_id = p_organisation_id and s.at = l.at and s.action = 'company.staff_part_changed'
+    ))
     and (p_before_at is null or (
       l.at <= p_before_at and (l.at < p_before_at or l.id < p_before_id)
     ))
@@ -784,8 +791,8 @@ $$;
 
 -- The copy goes to the person, so a line a manager could have typed about them is no more a fact there than
 -- on the page. The rows triggers write and the database's own events stay as they are. An event of the app
--- keeps who, when and what, without its reason or details: only looking at a personal number keeps its reason
--- and which number. Any other event isn't the app's, and is left out. Two lines of the function in force.
+-- keeps who, when and what, without its reason or details: only looking at a personal number keeps which
+-- number. Any other event isn't the app's, and is left out. Two lines of the function in force.
 do $$
 declare
   v_fn constant regprocedure := 'private.data_export_worker_audit(uuid, timestamptz, uuid, integer)';
@@ -802,8 +809,7 @@ begin
   end if;
   v_def := replace(v_def, v_columns, 'a.channel,
          -- 2.6b: nothing a manager could have typed
-         case when a.action in (select e.name from private.audit_app_events e where e.name <> ''pii.reveal'')
-           then null else a.reason end,
+         case when a.action in (select e.name from private.audit_app_events e) then null else a.reason end,
          case when a.action in (select e.name from private.audit_app_events e) then null else a.before end,
          case when a.action = ''pii.reveal''
              and a.after ->> ''field'' in (''nin'', ''bank_account'', ''rsa_pin'', ''certificate_number'')

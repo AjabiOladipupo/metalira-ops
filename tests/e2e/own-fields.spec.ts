@@ -96,6 +96,17 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   await form.getByLabel("Who sees it").selectOption("hr");
   await form.getByRole("button", { name: "Add field" }).click();
   await expect(page.getByRole("article", { name: "Welfare note" })).toContainText("HR only", NAV);
+  // Making an open field HR only doesn't take its name out of older history, and says so (2.6b).
+  const uniform = page.getByRole("article", { name: "Uniform size" });
+  const older = uniform.getByText("Admins can still see this name in older history.");
+  await uniform.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(uniform.getByLabel("Who sees it")).toBeVisible(NAV);
+  await expect(older).toHaveCount(0);
+  await uniform.getByLabel("Who sees it").selectOption("hr");
+  await expect(older).toBeVisible();
+  await uniform.getByLabel("Who sees it").selectOption("open");
+  await expect(older).toHaveCount(0);
+  await page.reload();
   await page.getByRole("button", { name: "Move Welfare note up" }).click();
   await expect(page.getByTestId("own-field").first()).toContainText("Welfare note", NAV);
   await look(page, "1-settings");

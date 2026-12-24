@@ -2157,7 +2157,7 @@ describe("the review's findings (24 Dec 2026)", () => {
     // A newer invite from somebody else, never used, says nothing about the PIN.
     await db.query(
       `insert into public.worker_invites (organisation_id, worker_id, token_hash, sent_via, created_by, created_at)
-       values ($1, $2, encode(extensions.digest('unused ' || $2::text, 'sha256'), 'hex'), 'email', $3, now() + interval '1 second')`,
+       values ($1, $2::uuid, encode(extensions.digest('unused ' || $2::uuid::text, 'sha256'), 'hex'), 'email', $3, now() + interval '1 second')`,
       [owner.orgId, w, owner.id],
     );
     await sign(login, second, w);

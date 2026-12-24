@@ -263,12 +263,13 @@ describe("complete: a new audited table or event needs a rule and words", () => 
   it("has words for every event a database function writes", async () => {
     const { rows } = await db.query<{ name: string; src: string }>(
       `select p.proname as name, p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-       where n.nspname in ('public', 'private')
-         and p.prosrc ~* '(insert\\s+into\\s+public\\.audit_log|log_audit|_audit\\()'`,
+       where n.nspname in ('public', 'private')`,
     );
     expect(rows.length).toBeGreaterThan(150);
-    // Settings, not events, and Metalira's own platform log.
-    const NOT_EVENTS = /^(metalira|support|feature|payment)\./;
+    // Every body is read: a name may be handed to a helper that writes it. Not events: settings, tables and
+    // columns, and Metalira's own platform log.
+    const NOT_EVENTS =
+      /^([a-z]|request|metalira|support|feature|payment|public|admin|admin_invite|admin_request|announcement|company_request|customer|customers|maintenance|mfa|session)\./;
     const PLATFORM_LOG = new Set([
       "company.ban_lifted",
       "company.banned",
@@ -282,6 +283,9 @@ describe("complete: a new audited table or event needs a rule and words", () => 
       "company.suspended",
       "company.suspension_lifted",
       "company.trial_extended",
+      "company.label_added",
+      "company.label_removed",
+      "company.note_added",
     ]);
     // An event whose last word is worked out: every value it can take.
     const ENDINGS: Readonly<Record<string, readonly string[]>> = {
@@ -330,7 +334,7 @@ describe("complete: a new audited table or event needs a rule and words", () => 
         if (NOT_EVENTS.test(open!) || PLATFORM_LOG.has(open!)) continue;
         if (!joined) {
           // Not a word cut out of a sentence ("the company's.").
-          if (!open!.endsWith(".")) found.add(open!);
+          if (!open!.endsWith(".") && !/\.(insert|update|delete)$/.test(open!)) found.add(open!);
         } else if (open! in ENDINGS) ENDINGS[open!]!.forEach((end) => found.add(`${open}${end}`));
         else unknownEndings.push(`${name}: ${open}`);
       }
@@ -505,6 +509,32 @@ describe("staff documents and own fields (2.1, 2.5)", () => {
     const off = `update public.organisations set letters_enabled = false where id = '${org}'; ${setup}`;
     expect(await count("admin", "letter.sent", off)).toBe(0);
     expect(await count("owner", "letter.sent", off)).toBe(2);
+  });
+
+  it("keeps the starting types of switching Documents on behind the box, not one added later", async () => {
+    // The real switch, on a company that hasn't used it.
+    const setup = `update public.organisations set documents_enabled = false where id = '${other}'`;
+    await as(
+      "stranger",
+      async () => {
+        await db.query("select public.set_staff_part($1, 'documents', true)", [other]);
+        const types = async (background: boolean) =>
+          (await page({ p_organisation_id: other, p_background: background })).filter(
+            (r) => r.action === "document_types.insert",
+          ).length;
+        expect(await types(true)).toBe(4);
+        expect(await types(false)).toBe(0);
+        await db.query("reset role");
+        await db.query(
+          `insert into public.audit_log (organisation_id, action, entity, entity_id, after, at)
+           values ($1, 'document_types.insert', 'document_types', gen_random_uuid(), '{}', now() - interval '1 second')`,
+          [other],
+        );
+        await db.query("set local role authenticated");
+        expect(await types(false)).toBe(1);
+      },
+      setup,
+    );
   });
 
   it("shows open own fields to admins, and what is HR only to those who hold HR", async () => {
@@ -903,7 +933,8 @@ describe("the page", () => {
         const blank = { before: null, after: null, reason: null };
         expect(of("people.employment_ended")).toMatchObject([blank]);
         expect(of("data_export.worker_finished")).toMatchObject([blank]);
-        expect(of("pii.reveal")).toMatchObject([{ after: { field: "nin" }, reason: "Tax form" }]);
+        expect(of("pii.reveal")).toMatchObject([{ after: { field: "nin" }, reason: null }]);
+        expect(JSON.stringify(rows)).not.toContain("Tax form");
         expect(of("workers.update")).toMatchObject([{ after: { job_title: "Lead" } }]);
       },
       setup,

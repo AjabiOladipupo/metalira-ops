@@ -2321,14 +2321,14 @@ isOneToOne: false
                   ]
                 },"letter_signatures": {
                   Row: {
-                    "answer": string,"at": string,"body_sha256": string,"checked_with": string | null,"id": string,"invite_sent_at": string | null,"invite_sent_by": string | null,"letter_id": string,"organisation_id": string,"pdf_sha256": string | null,"pin_set_at": string | null,"reason": string | null,"session_id": string,"signed_in_with": string | null,"statement": string,"typed_name": string | null,"user_id": string,"worker_id": string
+                    "answer": string,"at": string,"body_sha256": string,"checked_with": string | null,"id": string,"invite_by_sender": boolean | null,"invite_sent_at": string | null,"invite_sent_by": string | null,"letter_id": string,"organisation_id": string,"pdf_sha256": string | null,"pin_set_at": string | null,"reason": string | null,"session_id": string,"signed_in_with": string | null,"statement": string,"typed_name": string | null,"user_id": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answer": string,"at"?: string,"body_sha256": string,"checked_with"?: string | null,"id"?: string,"invite_sent_at"?: string | null,"invite_sent_by"?: string | null,"letter_id": string,"organisation_id": string,"pdf_sha256"?: string | null,"pin_set_at"?: string | null,"reason"?: string | null,"session_id": string,"signed_in_with"?: string | null,"statement": string,"typed_name"?: string | null,"user_id": string,"worker_id": string
+                    "answer": string,"at"?: string,"body_sha256": string,"checked_with"?: string | null,"id"?: string,"invite_by_sender"?: boolean | null,"invite_sent_at"?: string | null,"invite_sent_by"?: string | null,"letter_id": string,"organisation_id": string,"pdf_sha256"?: string | null,"pin_set_at"?: string | null,"reason"?: string | null,"session_id": string,"signed_in_with"?: string | null,"statement": string,"typed_name"?: string | null,"user_id": string,"worker_id": string
                   }
                   Update: {
-                    "answer"?: string,"at"?: string,"body_sha256"?: string,"checked_with"?: string | null,"id"?: string,"invite_sent_at"?: string | null,"invite_sent_by"?: string | null,"letter_id"?: string,"organisation_id"?: string,"pdf_sha256"?: string | null,"pin_set_at"?: string | null,"reason"?: string | null,"session_id"?: string,"signed_in_with"?: string | null,"statement"?: string,"typed_name"?: string | null,"user_id"?: string,"worker_id"?: string
+                    "answer"?: string,"at"?: string,"body_sha256"?: string,"checked_with"?: string | null,"id"?: string,"invite_by_sender"?: boolean | null,"invite_sent_at"?: string | null,"invite_sent_by"?: string | null,"letter_id"?: string,"organisation_id"?: string,"pdf_sha256"?: string | null,"pin_set_at"?: string | null,"reason"?: string | null,"session_id"?: string,"signed_in_with"?: string | null,"statement"?: string,"typed_name"?: string | null,"user_id"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -2399,14 +2399,14 @@ isOneToOne: false
                   ]
                 },"letters": {
                   Row: {
-                    "answered_at": string | null,"contains_pay": boolean,"document_id": string | null,"due_on": string | null,"due_reminded_at": string | null,"ended_by": string | null,"id": string,"inbox_item_id": string,"is_contract": boolean,"kind": string,"name": string,"organisation_id": string,"policy_send_id": string | null,"private": boolean,"reason": string | null,"reminded_at": string | null,"replaced_at": string | null,"replaced_by": string | null,"replaces": string | null,"sent_at": string,"sent_by": string,"signer_email": string,"signer_name": string,"signer_role": string,"status": string,"template_id": string,"template_version_id": string,"withdrawn_kind": string | null,"worker_id": string
+                    "answered_at": string | null,"contains_pay": boolean,"document_id": string | null,"due_on": string | null,"due_reminded_at": string | null,"ended_by": string | null,"id": string,"inbox_item_id": string,"is_contract": boolean,"kind": string,"name": string,"organisation_id": string,"policy_send_id": string | null,"private": boolean,"reason": string | null,"reminded_at": string | null,"replaced_at": string | null,"replaced_by": string | null,"replaces": string | null,"sent_at": string,"sent_by": string,"signer_email": string | null,"signer_name": string,"signer_role": string,"status": string,"template_id": string,"template_version_id": string,"withdrawn_kind": string | null,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answered_at"?: string | null,"contains_pay": boolean,"document_id"?: string | null,"due_on"?: string | null,"due_reminded_at"?: string | null,"ended_by"?: string | null,"id"?: string,"inbox_item_id": string,"is_contract": boolean,"kind": string,"name": string,"organisation_id": string,"policy_send_id"?: string | null,"private": boolean,"reason"?: string | null,"reminded_at"?: string | null,"replaced_at"?: string | null,"replaced_by"?: string | null,"replaces"?: string | null,"sent_at"?: string,"sent_by": string,"signer_email": string,"signer_name": string,"signer_role": string,"status"?: string,"template_id": string,"template_version_id": string,"withdrawn_kind"?: string | null,"worker_id": string
+                    "answered_at"?: string | null,"contains_pay": boolean,"document_id"?: string | null,"due_on"?: string | null,"due_reminded_at"?: string | null,"ended_by"?: string | null,"id"?: string,"inbox_item_id": string,"is_contract": boolean,"kind": string,"name": string,"organisation_id": string,"policy_send_id"?: string | null,"private": boolean,"reason"?: string | null,"reminded_at"?: string | null,"replaced_at"?: string | null,"replaced_by"?: string | null,"replaces"?: string | null,"sent_at"?: string,"sent_by": string,"signer_email"?: string | null,"signer_name": string,"signer_role": string,"status"?: string,"template_id": string,"template_version_id": string,"withdrawn_kind"?: string | null,"worker_id": string
                   }
                   Update: {
-                    "answered_at"?: string | null,"contains_pay"?: boolean,"document_id"?: string | null,"due_on"?: string | null,"due_reminded_at"?: string | null,"ended_by"?: string | null,"id"?: string,"inbox_item_id"?: string,"is_contract"?: boolean,"kind"?: string,"name"?: string,"organisation_id"?: string,"policy_send_id"?: string | null,"private"?: boolean,"reason"?: string | null,"reminded_at"?: string | null,"replaced_at"?: string | null,"replaced_by"?: string | null,"replaces"?: string | null,"sent_at"?: string,"sent_by"?: string,"signer_email"?: string,"signer_name"?: string,"signer_role"?: string,"status"?: string,"template_id"?: string,"template_version_id"?: string,"withdrawn_kind"?: string | null,"worker_id"?: string
+                    "answered_at"?: string | null,"contains_pay"?: boolean,"document_id"?: string | null,"due_on"?: string | null,"due_reminded_at"?: string | null,"ended_by"?: string | null,"id"?: string,"inbox_item_id"?: string,"is_contract"?: boolean,"kind"?: string,"name"?: string,"organisation_id"?: string,"policy_send_id"?: string | null,"private"?: boolean,"reason"?: string | null,"reminded_at"?: string | null,"replaced_at"?: string | null,"replaced_by"?: string | null,"replaces"?: string | null,"sent_at"?: string,"sent_by"?: string,"signer_email"?: string | null,"signer_name"?: string,"signer_role"?: string,"status"?: string,"template_id"?: string,"template_version_id"?: string,"withdrawn_kind"?: string | null,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -8022,6 +8022,9 @@ isOneToOne: false
 { Args: { "p_export_id": string }; Returns: {
               "bucket": string,"name": string,"size_bytes": number,"source": string
             }[]
+                           },
+"data_export_worker_letters_back":
+{ Args: { "p_export_id": string }; Returns: Json
                            },
 "data_export_worker_locations":
 { Args: { "p_export_id": string }; Returns: {

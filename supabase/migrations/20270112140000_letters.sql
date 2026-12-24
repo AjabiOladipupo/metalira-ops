@@ -262,8 +262,9 @@ create table public.letters (
   sent_by uuid not null,
   signer_name text not null,
   signer_role text not null,
-  -- The login the name belongs to: a name can be edited.
-  signer_email text not null,
+  -- For a letter to sign, the login the name belongs to: a name can be edited. Left out of one to read, so
+  -- that a policy doesn't give everybody a manager's sign-in email.
+  signer_email text,
   sent_at timestamptz not null default now(),
   due_on date,
   inbox_item_id uuid not null references public.inbox_items (id),
@@ -306,6 +307,7 @@ create table public.letters (
     references public.letters (organisation_id, id),
   constraint letters_document_fkey foreign key (organisation_id, document_id)
     references public.worker_documents (organisation_id, id),
+  constraint letters_signer_email check ((kind = 'sign') = (signer_email is not null)),
   constraint letters_pay_private check (private or not contains_pay),
   constraint letters_state check (
     (status = 'sent') = (answered_at is null)
@@ -395,10 +397,12 @@ create table public.letter_signatures (
   checked_with text constraint letter_signatures_checked_value check (checked_with in ('pin', 'password')),
   body_sha256 text not null,
   pdf_sha256 text,
-  -- For a PIN: when it was last set, and who last sent the person a sign-in invite, when.
+  -- For a PIN: when it was last set, the sign-in invite it was set from (when it was sent and by whom),
+  -- and whether whoever sent the letter sent that invite too.
   pin_set_at timestamptz,
   invite_sent_at timestamptz,
   invite_sent_by text,
+  invite_by_sender boolean,
   at timestamptz not null default now(),
   constraint letter_signatures_organisation_id_id_key unique (organisation_id, id),
   constraint letter_signatures_letter_fkey foreign key (organisation_id, letter_id)
@@ -1419,7 +1423,7 @@ begin
       kind, private, contains_pay, is_contract, sent_by, signer_name, signer_role, signer_email, due_on, inbox_item_id, replaces)
     select d.letter_id, p_version.organisation_id, d.worker_id, v_template.id, p_version.id, p_policy_send_id, v_template.name,
       v_template.kind, v_template.private or p_version.private, p_version.contains_pay, v_template.is_contract,
-      p_sender, p_signer_name, p_signer_role, p_signer_email, p_due_on, d.item_id, p_replaces
+      p_sender, p_signer_name, p_signer_role, case v_template.kind when 'sign' then p_signer_email end, p_due_on, d.item_id, p_replaces
     from d
   ), filled as (
     select d.*, private.letter_fill(p_version.body, d.details) as body from d
@@ -1617,7 +1621,7 @@ $$;
 -- 8. After sending: withdraw, on paper, remind
 -- ---------------------------------------------------------------------------------------------
 
--- p_wrong_person: it was about somebody else, so a copy of this person's data leaves it out (as 2.1 does).
+-- p_wrong_person: it was about somebody else, so a copy of this person's data says only that one was sent and taken back.
 create function private.withdraw_letter(p_organisation_id uuid, p_letter_id uuid, p_reason text, p_wrong_person boolean)
 returns void
 language plpgsql
@@ -1890,7 +1894,8 @@ begin
   v_worker := private.my_worker_in(p_organisation_id);
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'kind', x.kind, 'status', x.status,
-      'sent_at', x.sent_at, 'due_on', x.due_on, 'answered_at', x.answered_at, 'reason', x.reason)
+      'sent_at', x.sent_at, 'due_on', x.due_on, 'answered_at', x.answered_at, 'reason', x.reason,
+      'taken_back_by', case when x.status = 'withdrawn' then (select private.letter_clean(p.full_name) from public.profiles p where p.user_id = x.ended_by) end)
       order by (x.status = 'sent') desc, x.sent_at desc, x.id)
     from (
       select l.* from public.letters l
@@ -1917,7 +1922,9 @@ begin
   perform private.assert_section_on(p_organisation_id, 'letters');
   v_worker := private.my_worker_in(p_organisation_id);
   select jsonb_build_object('id', l.id, 'name', l.name, 'kind', l.kind, 'status', l.status, 'sent_at', l.sent_at,
-    'due_on', l.due_on, 'answered_at', l.answered_at, 'reason', l.reason, 'signer_name', l.signer_name,
+    'due_on', l.due_on, 'answered_at', l.answered_at, 'reason', l.reason,
+    'taken_back_by', case when l.status = 'withdrawn' then (select private.letter_clean(p.full_name) from public.profiles p where p.user_id = l.ended_by) end,
+    'signer_name', l.signer_name,
     'signer_role', l.signer_role, 'company_name', c.company_name, 'person_name', c.person_name,
     'body', case when l.status <> 'withdrawn' then c.body end, 'body_sha256', c.body_sha256,
     'pdf_sha256', c.sent_pdf_sha256, 'signed_copy', c.signed_pdf_sha256 is not null,
@@ -1989,23 +1996,27 @@ declare
   v_pin timestamptz;
   v_invited timestamptz;
   v_invited_by text;
+  v_by_sender boolean;
 begin
   select c.* into v_content from public.letter_contents c where c.letter_id = p_letter.id;
   if p_checked_with = 'pin' then
     select k.pin_set_at into v_pin from public.worker_credentials k where k.worker_id = p_letter.worker_id;
-    select i.created_at, coalesce(private.letter_clean(p.full_name), 'Metalira support') into v_invited, v_invited_by
+    select i.created_at, coalesce(private.letter_clean(p.full_name), 'Metalira support'),
+      coalesce(i.created_by = p_letter.sent_by, false)
+    into v_invited, v_invited_by, v_by_sender
     from public.worker_invites i left join public.profiles p on p.user_id = i.created_by
-    where i.worker_id = p_letter.worker_id order by i.created_at desc, i.id limit 1;
+    -- The one the PIN was set from, not a newer one nobody has used.
+    where i.worker_id = p_letter.worker_id and i.used_at = v_pin order by i.created_at desc, i.id limit 1;
   end if;
   insert into public.letter_signatures (organisation_id, letter_id, worker_id, answer, statement, typed_name, reason,
-    user_id, session_id, signed_in_with, checked_with, body_sha256, pdf_sha256, pin_set_at, invite_sent_at, invite_sent_by)
+    user_id, session_id, signed_in_with, checked_with, body_sha256, pdf_sha256, pin_set_at, invite_sent_at, invite_sent_by, invite_by_sender)
   values (p_letter.organisation_id, p_letter.id, p_letter.worker_id, p_answer, p_statement, p_typed_name, p_reason,
     private.session_uid(), (auth.jwt() ->> 'session_id')::uuid,
     (select string_agg(distinct e ->> 'method', ', ') from jsonb_array_elements(
       case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) e
       where jsonb_typeof(e) = 'object'),
     p_checked_with, v_content.body_sha256, v_content.sent_pdf_sha256, v_pin,
-    v_invited, v_invited_by);
+    v_invited, v_invited_by, v_by_sender);
   update public.letters l set status = p_answer, answered_at = now(), ended_by = private.session_uid() where l.id = p_letter.id;
 end;
 $$;
@@ -2288,7 +2299,7 @@ begin
       'signature', case when v_hr then (select jsonb_build_object('answer', s.answer, 'typed_name', s.typed_name, 'reason', s.reason,
           'at', s.at, 'checked_with', s.checked_with, 'signed_in_with', s.signed_in_with, 'pdf_sha256', s.pdf_sha256,
           'body_sha256', s.body_sha256, 'pin_set_at', s.pin_set_at, 'invite_sent_at', s.invite_sent_at,
-          'invite_sent_by', s.invite_sent_by) from public.letter_signatures s where s.letter_id = v_row.id) end,
+          'invite_sent_by', s.invite_sent_by, 'invite_by_sender', s.invite_by_sender) from public.letter_signatures s where s.letter_id = v_row.id) end,
       'signed_copy', case when v_hr then (select c.signed_pdf_sha256 from public.letter_contents c where c.letter_id = v_row.id) end,
       -- Scans that could be the paper they signed.
       'scans', case when v_hr and v_row.status = 'sent' then coalesce((
@@ -2948,6 +2959,34 @@ begin
     when 'staff-letters' then 'people'$l$);
 end;
 $patch$;
+
+-- Letters taken back as sent to the wrong person: a copy of the person's data doesn't hold them, only that
+-- each was sent and taken back, when and by whom. Otherwise the choice could hide a letter.
+create function private.data_export_worker_letters_back(p_export_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, 'worker');
+begin
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('sent_at', l.sent_at, 'taken_back_at', l.answered_at,
+      'taken_back_by', coalesce((select private.letter_clean(p.full_name) from public.profiles p where p.user_id = l.ended_by), ''))
+      order by l.sent_at, l.id)
+    from public.letters l
+    where l.organisation_id = v_export.organisation_id and l.worker_id = v_export.worker_id and l.withdrawn_kind = 'wrong_person'
+  ), '[]'::jsonb);
+end;
+$$;
+create function public.data_export_worker_letters_back(p_export_id uuid)
+returns jsonb language sql stable security invoker set search_path = ''
+as $$ select private.data_export_worker_letters_back(p_export_id) $$;
+revoke all on function private.data_export_worker_letters_back(uuid), public.data_export_worker_letters_back(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function private.data_export_worker_letters_back(uuid), public.data_export_worker_letters_back(uuid) to authenticated;
 
 -- A company's copy: every letter for an owner; a super admin's leaves out their own, as 2.1's does.
 create function private.staff_letter_paths(p_organisation_id uuid)
