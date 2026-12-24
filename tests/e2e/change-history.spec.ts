@@ -86,8 +86,53 @@ test("an owner finds a change, opens it for one person and downloads the list; a
       .select("id"),
   );
 
+  // The company's own fields: one managers see, one only HR sees.
+  const field = (name: string, visibility: "open" | "hr") =>
+    one(
+      client.rpc("save_person_field", {
+        p_organisation_id: org,
+        p_field_id: null as never,
+        p_name: name,
+        p_kind: "text",
+        p_choices: null as never,
+        p_visibility: visibility,
+        p_is_filter: false,
+      }),
+    );
+  const [uniform, welfare] = [
+    await field("Uniform size", "open"),
+    await field("Welfare note", "hr"),
+  ];
+  await one(
+    client.rpc("save_person_field_values", {
+      p_organisation_id: org,
+      p_rows: [
+        {
+          worker_id: musa.id,
+          values: { [uniform]: "Extra large", [welfare]: "Asked for help" },
+        },
+      ],
+    }),
+  );
+  await one(
+    client.rpc("set_staff_part", { p_organisation_id: org, p_part: "documents", p_enabled: true }),
+  );
+
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app/, NAV);
+  // An ordinary paper on Musa's page.
+  await page.goto(`/app/people/${musa.id}?tab=documents`);
+  const upload = page.getByTestId("document-upload").filter({ visible: true });
+  await expect(upload).toBeVisible(NAV);
+  await upload.getByLabel("Type").selectOption({ label: "Reference letter" });
+  await upload.getByLabel("File").setInputFiles({
+    name: "letter.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n", "utf8"),
+  });
+  await upload.getByRole("button", { name: "Add document" }).click();
+  await expect(page.getByTestId("document-saved")).toHaveText("Reference letter added.", NAV);
+
   await page.goto("/app/settings");
   await page.getByRole("link", { name: /Change history/ }).click();
   await expect(page).toHaveURL(/\/app\/settings\/history$/, NAV);
@@ -98,6 +143,17 @@ test("an owner finds a change, opens it for one person and downloads the list; a
   await expect(lines(page).filter({ hasText: /Phone:\s*changed/ })).toHaveCount(1);
   await expect(page.locator("body")).not.toContainText("08031234567");
   await expect(lines(page).filter({ hasText: "set someone's pay" })).toContainText("₦123,456.00");
+  await expect(lines(page).filter({ hasText: "added a staff document" })).toContainText(
+    "Reference letter",
+  );
+  await expect(lines(page).filter({ hasText: "filled in the company's own fields" })).toContainText(
+    "Uniform size",
+  );
+  await expect(lines(page).filter({ hasText: "filled in a field that only HR sees" })).toHaveCount(
+    1,
+  );
+  // Neither an answer nor the HR-only field's name, to an owner either.
+  await expect(page.locator("body")).not.toContainText(/Extra large|Welfare|Asked for help/);
   // The page never scrolls sideways.
   expect(
     await page.evaluate(
@@ -115,6 +171,9 @@ test("an owner finds a change, opens it for one person and downloads the list; a
   await expect(page).toHaveURL(new RegExp(`person=${musa.id}`), NAV);
   await expect(lines(page).filter({ hasText: "Musa" }).first()).toBeVisible(NAV);
   await expect(lines(page).filter({ hasText: "Chidi" })).toHaveCount(0);
+  await expect(lines(page).filter({ hasText: "added a staff document" })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: "Uniform size" })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: "only HR" })).toHaveCount(0);
   await picture(page, "one-person");
 
   // A name typed that is one person's opens theirs; one that fits two asks which.
@@ -155,6 +214,11 @@ test("an owner finds a change, opens it for one person and downloads the list; a
     await expect(lines(ada).filter({ hasText: "from Night team to Day team" })).toHaveCount(1, NAV);
     await expect(ada.locator("body")).not.toContainText("₦123,456.00");
     await expect(lines(ada).filter({ hasText: "set someone's pay" })).toHaveCount(0);
+    await expect(lines(ada).filter({ hasText: "added a staff document" })).toHaveCount(1);
+    await expect(lines(ada).filter({ hasText: "filled in the company's own fields" })).toHaveCount(
+      1,
+    );
+    await expect(lines(ada).filter({ hasText: "HR" })).toHaveCount(0);
     await picture(ada, "admin");
     await ada.goto("/app/settings/history?kind=payroll");
     await expect(ada.getByText("No changes fit these filters.")).toBeVisible(NAV);

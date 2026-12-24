@@ -85,7 +85,7 @@ const isRef = (type: FieldType): type is RefKind => REF_KINDS.has(type);
 
 /** Fields the app keeps for itself: a change to one of these alone is no news to anyone. */
 const OWN_FIELDS =
-  /^(id|organisation_id|currency|created_at|created_by|updated_at|updated_by|.*_sha256|sha256|size_bytes|storage_path|file_path|payload_hash|seq|sort_order|position|.*_notified_at|notified_at|reminded_at|worker_id|entity_id)$/;
+  /^(id|organisation_id|currency|created_at|created_by|updated_at|updated_by|.*_sha256|sha256|size_bytes|storage_path|file_path|payload_hash|seq|sort_order|position|.*_notified_at|notified_at|reminded_at|setup_step|setup_completed_at|staff_parts_used|worker_id|entity_id)$/;
 
 /** Who or what a row is about, read from these fields in this order. */
 const ABOUT: readonly (readonly [field: string, label: string, kind: RefKind])[] = [
