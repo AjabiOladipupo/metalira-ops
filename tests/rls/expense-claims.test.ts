@@ -117,7 +117,11 @@ async function send(
   });
 }
 
-async function claim(who: "musa" | "chidi", amountKobo = "450000", x: Parameters<typeof send>[2] = {}) {
+async function claim(
+  who: "musa" | "chidi",
+  amountKobo = "450000",
+  x: Parameters<typeof send>[2] = {},
+) {
   const sent = await send(logins[who].userId, amountKobo, x);
   expect(sent.error).toBeNull();
   return (sent.data as { id: string }).id;
@@ -356,7 +360,9 @@ describe("the receipt and the record", () => {
     expect(await code(withdraw(owner.client))).toBe("P0002");
     expect(await code(withdraw(logins.musa.client))).toBeUndefined();
     expect(await code(withdraw(logins.musa.client))).toBe("MLEX6");
-    expect(await code(send(logins.musa.userId, "200000", { sha: photo, replaces: id }))).toBeUndefined();
+    expect(
+      await code(send(logins.musa.userId, "200000", { sha: photo, replaces: id })),
+    ).toBeUndefined();
   });
 
   it("two sends of one photo at once make one claim", async () => {
@@ -375,10 +381,12 @@ describe("the receipt and the record", () => {
       "expense_claims",
       "expense_claim_decisions",
     ]) {
-      await expect(
-        db.query(`update public.${table} set created_at = now()`),
-      ).rejects.toMatchObject({ code: "MLEX1" });
-      await expect(db.query(`delete from public.${table}`)).rejects.toMatchObject({ code: "MLEX1" });
+      await expect(db.query(`update public.${table} set created_at = now()`)).rejects.toMatchObject(
+        { code: "MLEX1" },
+      );
+      await expect(db.query(`delete from public.${table}`)).rejects.toMatchObject({
+        code: "MLEX1",
+      });
       await expect(db.query(`truncate public.${table} cascade`)).rejects.toBeTruthy();
     }
   });
@@ -390,16 +398,28 @@ describe("the receipt and the record", () => {
     for (const client of [logins.musa.client, staff.lineManager.client, staff.hr.client]) {
       expect((await path(client)).data).toContain(owner.orgId);
     }
-    for (const client of [logins.chidi.client, staff.otherManager.client, staff.admin.client, other.client]) {
+    for (const client of [
+      logins.chidi.client,
+      staff.otherManager.client,
+      staff.admin.client,
+      other.client,
+    ]) {
       expect((await path(client)).error).not.toBeNull();
     }
-    const mine = await logins.chidi.client.rpc("my_expense_claims", { p_organisation_id: owner.orgId });
+    const mine = await logins.chidi.client.rpc("my_expense_claims", {
+      p_organisation_id: owner.orgId,
+    });
     expect((mine.data as { rows: { id: string }[] }).rows.map((r) => r.id)).not.toContain(id);
     const list = await staff.otherManager.client.rpc("expense_claims_list", {
       p_organisation_id: owner.orgId,
     });
     expect((list.data as { total: number }).total).toBe(0);
-    for (const client of [logins.musa.client, staff.lineManager.client, staff.admin.client, other.client]) {
+    for (const client of [
+      logins.musa.client,
+      staff.lineManager.client,
+      staff.admin.client,
+      other.client,
+    ]) {
       expect((await client.from("expense_claims").select("id")).data ?? []).toEqual([]);
     }
   });
@@ -418,7 +438,9 @@ describe("costs and billing", () => {
   it("a line manager can't bill a claim on; Finance can, and cancelling reverses it", async () => {
     const id = await claim("musa", "700000");
     expect(
-      await code(decide(staff.lineManager.client, id, "manager", true, { tag: "site", tagId: site })),
+      await code(
+        decide(staff.lineManager.client, id, "manager", true, { tag: "site", tagId: site }),
+      ),
     ).toBe("MLEXA");
     expect(await code(decide(staff.lineManager.client, id, "manager"))).toBeUndefined();
     expect(await code(costing(staff.lineManager.client, id))).toBe("42501");

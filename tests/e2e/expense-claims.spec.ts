@@ -27,6 +27,8 @@ async function check(page: Page, name: string) {
   );
   expect(overflow, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
   if (SHOTS) {
+    // Let the page finish fading in.
+    await page.waitForTimeout(800);
     const width = page.viewportSize()!.width;
     await page.screenshot({ path: `${SHOTS}/${name}-${width}.png`, fullPage: true });
   }

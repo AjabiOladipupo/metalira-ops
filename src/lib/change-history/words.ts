@@ -1395,7 +1395,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "two_step.on": did("turned on their two-step sign-in"),
   "two_step.off": did("turned off their two-step sign-in"),
   "two_step.reset": did("reset a manager's two-step sign-in", "membership_id"),
-  "two_step.device_added": did("added a phone app to a manager's two-step sign-in", "membership_id"),
+  "two_step.device_added": did(
+    "added a phone app to a manager's two-step sign-in",
+    "membership_id",
+  ),
   "two_step.device_removed": did(
     "removed a phone app from a manager's two-step sign-in",
     "membership_id",
