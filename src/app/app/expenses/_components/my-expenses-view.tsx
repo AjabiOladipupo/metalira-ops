@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ExpenseFormToggle } from "@/app/app/expenses/_components/claim-form";
 import { MyExpenseClaims } from "@/app/app/expenses/_components/my-claims";
 import { Button } from "@/components/ui/button";
-import { EXPENSE_NOT_PAID_YET, EXPENSE_PAGE_SIZE } from "@/lib/expenses";
+import { EXPENSE_HOW_PAID, EXPENSE_PAGE_SIZE } from "@/lib/expenses";
 import { formatNaira } from "@/lib/money";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadExpenseState, loadMyExpenseSites, loadMyExpenses } from "@/server/people/expenses";
@@ -38,7 +38,7 @@ export async function MyExpensesView({
         {state.financeLimitKobo > 0n
           ? `, and Finance too above ${formatNaira(state.financeLimitKobo)}`
           : ", and then Finance"}
-        . {EXPENSE_NOT_PAID_YET}
+        . {EXPENSE_HOW_PAID}
       </p>
       {state.enabled && state.workerId ? (
         <ExpenseFormToggle sites={sites} today={state.today} />

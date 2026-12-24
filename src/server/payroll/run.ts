@@ -4,6 +4,9 @@ import { createHash } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { z } from "zod";
+
+import { expenseSpentFor } from "@/lib/expenses";
 import { toKobo } from "@/lib/money";
 import type { PayslipResult } from "@/lib/payroll/contract";
 import type { EarningsResult, HolidayRateVersion } from "@/lib/payroll/earnings";
@@ -61,6 +64,7 @@ import {
   type RunAnomaly,
   type RunTotals,
   type WorkerResult,
+  type RunExpense,
 } from "@/lib/payroll/run";
 import {
   carryWindowFor,
@@ -363,7 +367,9 @@ async function runHistory(
         () =>
           supabase
             .from("payslips")
-            .select("id, run_id, worker_id, net_kobo::text, carried_forward_kobo::text")
+            .select(
+              "id, run_id, worker_id, net_kobo::text, expenses_kobo::text, carried_forward_kobo::text",
+            )
             .eq("organisation_id", organisationId)
             .in("run_id", runs)
             .in("worker_id", people),
@@ -374,7 +380,8 @@ async function runHistory(
     });
     for (const s of slips) {
       const slip = {
-        netKobo: toKobo(s.net_kobo),
+        // Slice 3.2: pay without expenses repaid, so one claim never reads as a pay change.
+        netKobo: toKobo(s.net_kobo) - toKobo(s.expenses_kobo),
         carriedForwardKobo: toKobo(s.carried_forward_kobo),
       };
       if (prev && s.run_id === prev.id) prevSlips.set(s.worker_id, slip);
@@ -493,6 +500,44 @@ async function loadLeaveCorrections(
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read leave corrections (${error.code})`);
   return { raw: data, parsed: parseLeaveCorrections(data) };
+}
+
+/** Slice 3.2: the claims a run repays (`payroll_expense_claims`), as the signed-in user. */
+async function loadExpenseClaimsForRun(
+  supabase: Client,
+  organisationId: string,
+  workerIds: readonly string[],
+  runId: string | null,
+): Promise<{ raw: Json[]; byWorker: Map<string, RunExpense[]> }> {
+  const raw: Json[] = [];
+  const byWorker = new Map<string, RunExpense[]>();
+  const row = z.object({
+    worker_id: z.uuid(),
+    claim_id: z.uuid(),
+    amount_kobo: z.string(),
+    spent_on: z.string(),
+    spent_for: z.string(),
+  });
+  for (let from = 0; from < workerIds.length; from += 2000) {
+    const { data, error } = await supabase.rpc("payroll_expense_claims", {
+      p_organisation_id: organisationId,
+      p_worker_ids: workerIds.slice(from, from + 2000),
+      ...(runId ? { p_run_id: runId } : {}),
+    });
+    if (error) throw new Error(`Could not read the expense claims (${error.code})`);
+    for (const c of z.array(row).parse(data)) {
+      raw.push(c);
+      const list = byWorker.get(c.worker_id) ?? [];
+      list.push({
+        claimId: c.claim_id,
+        amountKobo: toKobo(c.amount_kobo),
+        spentOn: c.spent_on,
+        what: expenseSpentFor(c.spent_for),
+      });
+      byWorker.set(c.worker_id, list);
+    }
+  }
+  return { raw, byWorker };
 }
 
 /** Slice L2.19: the run's rotation days (`payroll_rotation_days`), as the signed-in user. */
@@ -1148,6 +1193,17 @@ export async function calculateRun(
           target.runId,
         );
 
+  // Slice 3.2: approved expense claims, repaid on a regular or final-pay run. Read as the same user
+  // and hashed with the inputs; a submitted run reads only the claims it already holds.
+  const expenseClaims = await loadExpenseClaimsForRun(
+    supabase,
+    organisationId,
+    (offCycle && offCycle.reason !== "final_pay") || options.whatIf
+      ? []
+      : inputs.workers.map((w) => w.workerId),
+    target.runId,
+  );
+
   // Decision 15: one rule set for the whole run, the version in force on the pay date.
   const [storedVersions, storedHolidayRates] = await Promise.all([
     ruleSetVersions(supabase, organisationId),
@@ -1355,6 +1411,7 @@ export async function calculateRun(
             finalPayslip: finalPayslipFor(ctx, w),
             tax: taxOf(w.workerId),
             itfApplies,
+            expenses: expenseClaims.byWorker.get(w.workerId) ?? [],
           }),
         );
       } catch (e) {
@@ -1710,6 +1767,8 @@ export async function calculateRun(
       // Slice L2.19: present only when a worker of the run has a rotation in the cycle, so other
       // runs keep the hash they had before.
       ...(rotationDays.byWorker.size > 0 ? { rotation_days: rotationDays.raw } : {}),
+      // Slice 3.2: present only when the run repays a claim.
+      ...(expenseClaims.byWorker.size > 0 ? { expense_claims: expenseClaims.raw } : {}),
       // Slice PS.2: present only when somebody was paid past their last day.
       ...(paidAfter.length > 0 ? { paid_after_leaving: paidAfter } : {}),
       adjustments: [...adjustments].sort((a, b) => a.id.localeCompare(b.id)),

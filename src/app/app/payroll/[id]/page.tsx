@@ -1,3 +1,4 @@
+import { expensesRepaidKobo } from "@/lib/expenses";
 import { labelInWords } from "@/lib/label-words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
@@ -896,6 +897,9 @@ async function GrossToNetStep({ d, explain }: StepProps & { explain: string | un
           ? " and a 1% ITF accrual"
           : " (ITF doesn't apply: under 5 in the levy base)"}
         {say(". NHF applies only to {workers} who opted in.")}
+        {expensesRepaidKobo(d.run.totals) > 0n
+          ? ` Net pay includes ${naira(expensesRepaidKobo(d.run.totals))} of expenses repaid, which is not part of gross or employer cost.`
+          : ""}
       </p>
       {explainId ? <ExplainPanel d={d} payslipId={explainId} /> : null}
     </section>
@@ -948,6 +952,12 @@ async function SubmitStep({
           Net pay to {t.workerCount} {t.workerCount === 1 ? say("{worker}") : say("{workers}")}
         </dt>
         <dd className="m-0 text-right font-semibold tabular-nums">{naira(t.netKobo)}</dd>
+        {expensesRepaidKobo(t) > 0n ? (
+          <div className="contents" data-testid="control-expenses">
+            <dt>Of which expenses repaid</dt>
+            <dd className="m-0 text-right tabular-nums">{naira(expensesRepaidKobo(t))}</dd>
+          </div>
+        ) : null}
         {[...byState].map(([state, amount]) => (
           <div key={state ?? ""} className="contents">
             <dt>PAYE to {authorityLabel("paye", state)}</dt>

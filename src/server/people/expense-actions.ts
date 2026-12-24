@@ -107,7 +107,7 @@ export async function decideExpenseAction(
       ? "Not approved."
       : status === "waiting_finance"
         ? "Approved. It now waits for a second person in Finance."
-        : "Approved. It is in Costs and waits to be paid with salary.",
+        : "Approved. It is in Costs and will be paid with the next monthly pay run.",
   );
 }
 

@@ -657,4 +657,19 @@ export const CC_DX: RefusalEntries = {
     "Choose a site, or leave it to Finance.",
   ],
   MLEXB: ["This claim's cost is on an invoice.", "", "Credit that invoice line first."],
+  MLEXC: [
+    "This claim is in a pay run or already paid.",
+    "",
+    "Return or reverse the run first, or recover the money outside the app.",
+  ],
+  MLEXD: [
+    "An expense claim in this run was cancelled.",
+    "",
+    "Recalculate the run, then submit it again.",
+  ],
+  MLEXE: [
+    "The approval needs your confirmation.",
+    "",
+    "Tick that it was a business expense and not more than the receipt.",
+  ],
 };

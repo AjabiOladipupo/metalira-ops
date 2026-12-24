@@ -85,6 +85,18 @@ export function PayslipDetail({ view }: { view: PayslipView }) {
         ) : null}
       </section>
 
+      {view.repaid.length > 0 ? (
+        <section aria-labelledby="repaid">
+          <h2 id="repaid" className="m-0 mb-1 type-label text-fg-muted">
+            Expenses repaid
+          </h2>
+          <Lines lines={view.repaid} />
+          <p className="m-0 text-[13px] text-fg-muted">
+            Added to your net pay. Not part of gross pay.
+          </p>
+        </section>
+      ) : null}
+
       {view.employer.length > 0 ? (
         <section
           aria-labelledby="emp"

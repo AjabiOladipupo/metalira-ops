@@ -125,6 +125,7 @@ test("expense claims: switched on, sent from the phone, approved and in Costs", 
   await expect(card).toContainText("Musa Ibrahim", NAV);
   await check(page, "3-to-approve");
   await expect(async () => {
+    await card.getByRole("checkbox", { name: /business expense/ }).check({ timeout: 2_000 });
     await card.getByRole("button", { name: "Approve" }).click({ timeout: 2_000 });
     await expect(page.getByText("No claims are waiting.")).toBeVisible({ timeout: 4_000 });
   }).toPass({ timeout: 30_000 });

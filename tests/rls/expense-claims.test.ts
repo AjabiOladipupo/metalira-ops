@@ -143,6 +143,7 @@ const decide = (
     p_tag_kind: x.tag,
     p_tag_id: x.tagId,
     p_rebillable: x.rebill,
+    p_business: true,
   });
 
 const code = async (p: PromiseLike<{ error: { code: string } | null }>) => (await p).error?.code;
@@ -334,6 +335,23 @@ describe("approval", () => {
       [lm, owner.orgId, staff.lineManager.id],
     );
     expect(await code(decide(staff.lineManager.client, lmClaim, "manager"))).toBe("MLEX7");
+  });
+
+  it("needs the approver's confirmation, which is kept", async () => {
+    const id = await claim("musa");
+    const unticked = await staff.lineManager.client.rpc("decide_expense_claim", {
+      p_organisation_id: owner.orgId,
+      p_claim_id: id,
+      p_step: "manager",
+      p_approve: true,
+    });
+    expect(unticked.error?.code).toBe("MLEXE");
+    expect(await code(decide(staff.lineManager.client, id, "manager"))).toBeUndefined();
+    const { rows } = await db.query(
+      "select business_confirmed from public.expense_claim_decisions where claim_id = $1",
+      [id],
+    );
+    expect(rows).toEqual([{ business_confirmed: true }]);
   });
 
   it("never through Lira", async () => {

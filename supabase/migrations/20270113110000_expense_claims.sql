@@ -2,9 +2,10 @@
 -- decisions 6 and 7). Staff send a receipt, their line manager approves, and above a limit the
 -- company sets a second person (Finance) approves too. Off for every company until it switches it on.
 --
--- NOT BUILT: paying a claim. An approved claim waits, "to be paid with salary", until the accountant
--- says whether a repaid expense is ever taxable or counts for pension or NSITF. Nothing here touches
--- payroll, a bank file or any payment.
+-- Paying (section 11): an approved claim is paid once, on the next regular run or a final-pay run, as
+-- its own "Expenses repaid" payslip line added to net pay and outside gross pay, so outside PAYE,
+-- pension, NHF, NSITF, ITF, the one-third deduction limit and the minimum-wage check (the
+-- accountant's answers of 24 Dec 2026 as the owner reported them; docs/RULES_NIGERIA.md).
 --
 -- 1. expense_settings: insert-only; the latest row is the company's switch and second-approval limit.
 -- 2. expense_receipts: a photo in the private `expense-receipts` bucket, recorded by the server
@@ -20,7 +21,9 @@
 -- Refusals: MLEX0 never through Lira; MLEX1 claims and answers are kept as written; MLEX2 not
 -- switched on; MLEX3 no employee record to claim for; MLEX4 the same receipt; MLEX5 the date,
 -- amount or receipt; MLEX6 the claim isn't waiting for that; MLEX7 one's own claim; MLEX8 a second
--- person is needed; MLEX9 a daily limit; MLEXA the tag; MLEXB its cost is on an invoice.
+-- person is needed; MLEX9 a daily limit; MLEXA the tag; MLEXB its cost is on an invoice; MLEXC the
+-- claim is in a pay run or paid; MLEXD a claim in a pay run is no longer approved; MLEXE the
+-- approver hasn't confirmed it.
 
 set local lock_timeout = '5s';
 
@@ -170,6 +173,8 @@ create table public.expense_claim_decisions (
       )
     ),
   cost_entry_id uuid,
+  -- The approver's tick: a business expense, and not more than the receipt.
+  business_confirmed boolean not null default false,
   decided_by uuid not null,
   created_at timestamptz not null default now(),
   constraint expense_claim_decisions_seq_key unique (claim_id, seq),
@@ -188,6 +193,7 @@ create table public.expense_claim_decisions (
       else decision = 'recorded' and cost_entry_id is not null
     end
     and (decision <> 'rejected' or reason is not null)
+    and business_confirmed = (decision = 'approved')
   )
 );
 -- One answer a step (where its cost sits may be recorded more than once).
@@ -900,10 +906,11 @@ security definer
 set search_path = ''
 as $$
   insert into public.expense_claim_decisions (
-    organisation_id, claim_id, worker_id, seq, step, decision, reason, cost_entry_id, decided_by
+    organisation_id, claim_id, worker_id, seq, step, decision, reason, cost_entry_id,
+    business_confirmed, decided_by
   )
   select p_claim.organisation_id, p_claim.id, p_claim.worker_id, coalesce(max(d.seq), 0) + 1,
-    p_step, p_decision, p_reason, p_cost_entry_id, p_actor
+    p_step, p_decision, p_reason, p_cost_entry_id, p_decision = 'approved', p_actor
   from public.expense_claim_decisions d where d.claim_id = p_claim.id
 $$;
 
@@ -938,7 +945,8 @@ create function private.decide_expense_claim(
   p_tag_kind text default null,
   p_tag_id uuid default null,
   p_project_id uuid default null,
-  p_rebillable boolean default false
+  p_rebillable boolean default false,
+  p_business boolean default false
 )
 returns jsonb
 language plpgsql
@@ -986,6 +994,10 @@ begin
     perform private.expense_line(v_claim, p_step, 'rejected', v_uid, v_reason, null);
     perform private.expense_notice(v_claim, 'Your expense claim was not approved');
     return jsonb_build_object('status', 'rejected');
+  end if;
+  if p_business is not true then
+    raise exception 'Tick to confirm it was a business expense and not more than the receipt.'
+      using errcode = 'MLEXE';
   end if;
   v_final := p_step = 'finance' or not v_claim.needs_finance;
   if not v_final and (p_tag_kind is not null or p_project_id is not null or p_rebillable) then
@@ -1057,6 +1069,10 @@ begin
   if private.expense_status(v_claim) <> 'approved' then
     raise exception 'Only an approved claim is cancelled.' using errcode = 'MLEX6';
   end if;
+  if private.expense_pay(v_claim.id) is not null then
+    raise exception 'This claim is in a pay run or already paid, so it can''t be cancelled.'
+      using errcode = 'MLEXC';
+  end if;
   v_reason := private.cost_plain_text(p_reason, 3, 300,
     'Say why in 3 to 300 characters of plain text, without web addresses or personal numbers.');
   perform private.expense_reverse_cost(v_claim, v_uid, v_reason);
@@ -1115,6 +1131,28 @@ $$;
 -- 8. Reading
 -- ---------------------------------------------------------------------------------------------
 
+-- Where a claim is in payroll: in a submitted or approved run, or paid (the run is released). Null
+-- while it waits, also while only a draft holds it.
+create function private.expense_pay(p_claim_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'state', case when r.status = 'released' then 'paid' else 'in_run' end,
+    'pay_date', r.pay_date
+  )
+  from public.payslip_sources s
+  join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+  where s.source_kind = 'expense_claim' and s.source_id = p_claim_id and s.stands
+    and r.status in ('review', 'approved', 'released')
+  limit 1
+$$;
+
+revoke all on function private.expense_pay(uuid) from public, anon, authenticated, service_role;
+
 create function private.expense_row(p_claim public.expense_claims, p_status text)
 returns jsonb
 language sql
@@ -1135,6 +1173,7 @@ as $$
     'needs_finance', p_claim.needs_finance,
     'sent_at', p_claim.created_at,
     'status', p_status,
+    'pay', private.expense_pay(p_claim.id),
     'reason', (
       select d.reason from public.expense_claim_decisions d
       where d.claim_id = p_claim.id and d.decision in ('rejected', 'cancelled')
@@ -1388,11 +1427,11 @@ as $$ select private.submit_expense_claim(p_actor, p_organisation_id, p_category
 create function public.decide_expense_claim(
   p_organisation_id uuid, p_claim_id uuid, p_step text, p_approve boolean, p_reason text default null,
   p_tag_kind text default null, p_tag_id uuid default null, p_project_id uuid default null,
-  p_rebillable boolean default false
+  p_rebillable boolean default false, p_business boolean default false
 )
 returns jsonb language sql volatile set search_path = ''
 as $$ select private.decide_expense_claim(p_organisation_id, p_claim_id, p_step, p_approve, p_reason,
-  p_tag_kind, p_tag_id, p_project_id, p_rebillable) $$;
+  p_tag_kind, p_tag_id, p_project_id, p_rebillable, p_business) $$;
 
 create function public.withdraw_expense_claim(p_organisation_id uuid, p_claim_id uuid)
 returns jsonb language sql volatile set search_path = ''
@@ -1503,6 +1542,280 @@ begin
     where r.organisation_id = v_org and r.worker_id = v_worker
     union all
     select 'set-off-agreements',$l$);
+end;
+$patch$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 11. Paying a claim with salary
+-- ---------------------------------------------------------------------------------------------
+
+alter table public.payslips
+  add column expenses_kobo bigint not null default 0
+    constraint payslips_expenses_nonneg check (expenses_kobo >= 0);
+comment on column public.payslips.expenses_kobo is
+  'Slice 3.2: expenses repaid on this payslip, in net pay and outside gross.';
+alter table public.payslips drop constraint payslips_net;
+alter table public.payslips add constraint payslips_net check (
+  net_kobo = gross_kobo - paye_kobo - pension_employee_kobo - nhf_kobo - other_deductions_kobo
+    + expenses_kobo
+);
+
+-- A run's expenses repaid are net less (gross less what was taken out): no column, so the run's
+-- guards and reversal read as before. Each payslip keeps the strict rule above, and a save refuses
+-- run totals that aren't the payslips'.
+alter table public.payroll_runs drop constraint payroll_runs_net;
+alter table public.payroll_runs add constraint payroll_runs_net check (
+  net_kobo >= gross_kobo - paye_kobo - pension_employee_kobo - nhf_kobo - other_deductions_kobo
+);
+
+alter table public.payslip_lines drop constraint payslip_lines_code_value;
+alter table public.payslip_lines add constraint payslip_lines_code_value check (code in (
+  'basic', 'housing', 'transport', 'other_allowances', 'daily_pay', 'hourly_pay', 'overtime',
+  'off_day', 'public_holiday', 'leave_deduction', 'adjustment_earning', 'arrears', 'paye',
+  'pension_employee', 'nhf', 'deduction', 'carried_deduction', 'pension_employer', 'nsitf', 'itf',
+  'leave_refund', 'leave_arrears', 'clawback', 'expense_repaid'
+));
+alter table public.payslip_lines drop constraint payslip_lines_kind_value;
+alter table public.payslip_lines add constraint payslip_lines_kind_value check (
+  kind in ('earning', 'deduction', 'statutory', 'employer', 'reimbursement')
+);
+alter table public.payslip_lines drop constraint payslip_lines_kind_matches;
+alter table public.payslip_lines add constraint payslip_lines_kind_matches check (
+  case
+    when code in ('paye', 'pension_employee', 'nhf') then kind = 'statutory'
+    when code in ('deduction', 'carried_deduction', 'leave_arrears') then kind = 'deduction'
+    when code in ('pension_employer', 'nsitf', 'itf') then kind = 'employer'
+    when code = 'expense_repaid' then
+      kind = 'reimbursement' and not taxable and not pensionable and amount_kobo > 0
+    else kind = 'earning'
+  end
+);
+
+alter table public.payslip_sources drop constraint payslip_sources_kind_value;
+alter table public.payslip_sources add constraint payslip_sources_kind_value check (
+  source_kind in (
+    'timesheet_line', 'leave_request', 'pay_rate', 'adjustment', 'leave_refund', 'rotation_day',
+    'expense_claim'
+  )
+);
+-- A claim is on one standing payslip at most, whatever the dates say.
+create unique index payslip_sources_expense_claim_once
+  on public.payslip_sources (organisation_id, source_id)
+  where source_kind = 'expense_claim' and stands;
+
+-- The claims a run pays, for the payroll engine and its inputs fingerprint. A draft takes every
+-- approved claim no other run holds; a submitted or later run reads only the claims it holds, so a
+-- claim approved meanwhile waits for the next run instead of sending this one back. Regular and
+-- final-pay runs only.
+create function private.payroll_expense_claims(
+  p_organisation_id uuid,
+  p_worker_ids uuid[],
+  p_run_id uuid default null
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run public.payroll_runs%rowtype;
+begin
+  perform private.require_payroll_reader(p_organisation_id, p_worker_ids);
+  if p_worker_ids is null or cardinality(p_worker_ids) > 2000 then
+    raise exception 'Ask for 2000 workers or fewer at a time.' using errcode = '22023';
+  end if;
+  select r.* into v_run from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.id = p_run_id;
+  if v_run.id is not null and v_run.kind <> 'regular'
+    and not (v_run.kind = 'off_cycle' and v_run.off_cycle_reason = 'final_pay') then
+    return '[]'::jsonb;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'worker_id', c.worker_id, 'claim_id', c.id, 'amount_kobo', c.amount_kobo::text,
+      'spent_on', c.spent_on, 'spent_for', c.category
+    ) order by c.worker_id, c.spent_on, c.id)
+    from public.expense_claims c
+    where c.organisation_id = p_organisation_id
+      and c.worker_id = any (p_worker_ids)
+      and private.expense_status(c) = 'approved'
+      and case
+        when coalesce(v_run.status, 'draft') = 'draft' then not exists (
+          select 1 from public.payslip_sources s
+          where s.organisation_id = c.organisation_id and s.source_kind = 'expense_claim'
+            and s.source_id = c.id and s.stands and s.run_id is distinct from p_run_id
+        )
+        else exists (
+          select 1 from public.payslip_sources s
+          where s.organisation_id = c.organisation_id and s.source_kind = 'expense_claim'
+            and s.source_id = c.id and s.run_id = p_run_id
+        )
+      end
+  ), '[]'::jsonb);
+end;
+$$;
+
+create function public.payroll_expense_claims(
+  p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid default null
+)
+returns jsonb language sql stable set search_path = ''
+as $$ select private.payroll_expense_claims(p_organisation_id, p_worker_ids, p_run_id) $$;
+
+revoke all on function private.payroll_expense_claims(uuid, uuid[], uuid) from public, anon, service_role;
+revoke all on function public.payroll_expense_claims(uuid, uuid[], uuid) from public, anon, service_role;
+grant execute on function private.payroll_expense_claims(uuid, uuid[], uuid) to authenticated;
+grant execute on function public.payroll_expense_claims(uuid, uuid[], uuid) to authenticated;
+
+-- A run goes to review, is approved or released only while every claim it pays is still approved.
+-- Each claim's lock is taken, so a cancellation and a submit never pass each other.
+create function private.payroll_runs_expense_claims()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_claim public.expense_claims;
+  v_id uuid;
+begin
+  for v_id in
+    select s.source_id from public.payslip_sources s
+    where s.organisation_id = new.organisation_id and s.run_id = new.id
+      and s.source_kind = 'expense_claim'
+    order by s.source_id
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('expense_claim:' || v_id::text, 0));
+    select c.* into v_claim from public.expense_claims c where c.id = v_id;
+    if private.expense_status(v_claim) is distinct from 'approved' then
+      raise exception 'An expense claim in this run was cancelled. Recalculate the run.'
+        using errcode = 'MLEXD';
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+
+revoke all on function private.payroll_runs_expense_claims() from public, anon, authenticated;
+
+create trigger payroll_runs_expense_claims before update of status on public.payroll_runs
+  for each row when (
+    new.status is distinct from old.status and new.status in ('review', 'approved', 'released')
+    and new.kind <> 'reversal'
+  )
+  execute function private.payroll_runs_expense_claims();
+alter table public.payroll_runs enable always trigger payroll_runs_expense_claims;
+
+-- The worker's own: approved claims not yet paid, for the pay estimate.
+create function private.my_expenses_waiting(p_organisation_id uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(sum(c.amount_kobo), 0)::bigint
+  from public.expense_claims c
+  where c.organisation_id = p_organisation_id
+    and c.worker_id in (select private.my_self_worker_ids())
+    and private.expense_status(c) = 'approved'
+    and coalesce(private.expense_pay(c.id) ->> 'state', '') <> 'paid'
+$$;
+
+create function public.my_expenses_waiting(p_organisation_id uuid)
+returns bigint language sql stable set search_path = ''
+as $$ select private.my_expenses_waiting(p_organisation_id) $$;
+
+revoke all on function private.my_expenses_waiting(uuid) from public, anon, service_role;
+revoke all on function public.my_expenses_waiting(uuid) from public, anon, service_role;
+grant execute on function private.my_expenses_waiting(uuid) to authenticated;
+grant execute on function public.my_expenses_waiting(uuid) to authenticated;
+
+do $patch$
+declare
+  f constant regprocedure := 'private.save_payroll_results(uuid,uuid,uuid,jsonb,text)'::regprocedure;
+begin
+  perform private.patch_once(f, 'employer_cost_kobo, rule_set_id, pay_rate_ids, employment_type,',
+    'employer_cost_kobo, expenses_kobo, rule_set_id, pay_rate_ids, employment_type, -- 3.2');
+  perform private.patch_once(f, '      v_run.rule_set_id,
+      (select coalesce',
+    '      private.payroll_kobo(coalesce(e -> ''expenses_kobo'', ''"0"''::jsonb), false, ''expenses repaid''), -- 3.2
+      v_run.rule_set_id,
+      (select coalesce');
+  perform private.patch_once(f, '- s.other_deductions_kobo
+        or s.employer_cost_kobo',
+    '- s.other_deductions_kobo + s.expenses_kobo -- 3.2
+        or s.employer_cost_kobo');
+  -- A claim is paid on an expenses line of a regular or final-pay run, to its own claimant.
+  perform private.patch_once(f, '      else false
+    end, false)',
+    '      when ''expense_claim'' then x.code = ''expense_repaid'' and x.from_date = x.to_date -- 3.2
+        and (v_run.kind = ''regular''
+          or (v_run.kind = ''off_cycle'' and v_run.off_cycle_reason = ''final_pay''))
+        and exists (
+          select 1 from public.expense_claims c
+          where c.organisation_id = p_organisation_id and c.id = x.source_id
+            and c.worker_id = x.worker_id and c.spent_on = x.from_date
+            and private.expense_status(c) = ''approved''
+        )
+      else false
+    end, false)');
+  perform private.patch_once(f, '  -- One row per source per payslip, naming every line it backs.',
+    '  -- 3.2: an expenses line pays exactly one claim, its whole amount, once.
+  if exists (
+    select 1
+    from jsonb_array_elements(v_slips) e
+    cross join lateral jsonb_array_elements(e -> ''lines'') l
+    where l ->> ''code'' = ''expense_repaid''
+      and not (jsonb_array_length(l -> ''sources'') = 1
+        and coalesce(l -> ''sources'' -> 0 ->> ''kind'' = ''expense_claim'', false))
+  ) or exists (
+    select 1 from unnest(v_sources) x
+    left join public.expense_claims c
+      on c.organisation_id = p_organisation_id and c.id = x.source_id
+    where x.source_kind = ''expense_claim''
+      and (c.id is null or private.payroll_kobo(x.line -> ''amount_kobo'', false, ''an amount'')
+        is distinct from c.amount_kobo)
+  ) or exists (
+    select 1 from unnest(v_sources) x
+    where x.source_kind = ''expense_claim''
+    group by x.source_id
+    having count(*) > 1
+  ) then
+    raise exception ''An expenses line must pay one claim in full.'' using errcode = ''MLPR6'';
+  end if;
+
+  -- One row per source per payslip, naming every line it backs.');
+  perform private.patch_once(f, 'as itf
+      from public.payslip_lines l',
+    'as itf,
+        coalesce(sum(l.amount_kobo) filter (where l.kind = ''reimbursement''), 0) as reimb -- 3.2
+      from public.payslip_lines l');
+  perform private.patch_once(f, 't.nsitf, t.itf) is distinct from (',
+    't.nsitf, t.itf, t.reimb) is distinct from ( -- 3.2');
+  perform private.patch_once(f, 's.pension_employer_kobo, s.nsitf_kobo, s.itf_kobo
+      )',
+    's.pension_employer_kobo, s.nsitf_kobo, s.itf_kobo, s.expenses_kobo -- 3.2
+      )');
+  -- The source rows carry their line for adjustments only; claims need it too.
+  perform private.patch_once('private.payroll_result_sources(jsonb)'::regprocedure,
+    'case when s ->> ''kind'' = ''adjustment'' then l.e - ''sources'' end',
+    'case when s ->> ''kind'' in (''adjustment'', ''expense_claim'') then l.e - ''sources'' end');
+
+  -- A reversal copies the expenses with the payslip, so its net still adds up.
+  perform private.patch_once(
+    'private.reverse_payroll_run(uuid,uuid,text,boolean)'::regprocedure,
+    'trace, trace_version, sign, reverses_payslip_id',
+    'trace, trace_version, sign, reverses_payslip_id, expenses_kobo');
+  perform private.patch_once(
+    'private.reverse_payroll_run(uuid,uuid,text,boolean)'::regprocedure,
+    '    -1, s.id
+  from public.payslips s',
+    '    -1, s.id, s.expenses_kobo
+  from public.payslips s');
+  -- An expenses line names its claim, as an earning names what it pays.
+  perform private.patch_once('private.payslip_lines_need_source()'::regprocedure,
+    'if new.kind = ''earning''', 'if new.kind in (''earning'', ''reimbursement'')');
 end;
 $patch$;
 

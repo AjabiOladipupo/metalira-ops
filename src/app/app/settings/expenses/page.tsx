@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { EXPENSE_NOT_PAID_YET } from "@/lib/expenses";
+import { EXPENSE_HOW_PAID } from "@/lib/expenses";
 import { formatNaira } from "@/lib/money";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -32,7 +32,7 @@ async function Settings() {
       <p className="m-0 max-w-md text-sm text-fg-muted">
         Each claim goes to the person&apos;s line manager; an owner or super admin can stand in.
         Above the limit, a second person also approves: an owner, a super admin or Finance. Nobody
-        approves their own. {EXPENSE_NOT_PAID_YET}
+        approves their own. {EXPENSE_HOW_PAID}
       </p>
       <p className="m-0 text-sm">
         <Link href="/app/expenses" className="inline-flex min-h-11 items-center underline">

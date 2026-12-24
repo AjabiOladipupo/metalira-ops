@@ -29,7 +29,7 @@ const last4 = z
 const lineSchema = z.object({
   position: z.number().int(),
   code: z.string(),
-  kind: z.enum(["earning", "deduction", "statutory", "employer"]),
+  kind: z.enum(["earning", "deduction", "statutory", "employer", "reimbursement"]),
   label: z.string(),
   amount_kobo: kobo,
 });
@@ -95,7 +95,8 @@ export const payslipViewSchema = z
     if (
       sum(["earning"]) !== v.gross_kobo ||
       sum(["statutory", "deduction"]) !== takenOut ||
-      v.net_kobo !== v.gross_kobo - takenOut ||
+      // Slice 3.2: net is gross less what was taken out, plus expenses repaid.
+      v.net_kobo !== v.gross_kobo - takenOut + sum(["reimbursement"]) ||
       sum(["employer"]) !== v.pension_employer_kobo + v.nsitf_kobo + v.itf_kobo
     ) {
       ctx.addIssue({ code: "custom", message: "The payslip's lines don't add up to its totals." });
@@ -151,6 +152,8 @@ export interface PayslipView {
   earned: PayslipLineView[];
   /** Taken out: PAYE, pension, NHF, then other deductions, in order. */
   takenOut: PayslipLineView[];
+  /** Slice 3.2: expenses repaid, in net pay and not part of what you earned. Often empty. */
+  repaid: PayslipLineView[];
   /** Your employer also paid: employer pension, NSITF, ITF. */
   employer: PayslipLineView[];
   totalTakenOutKobo: Kobo;
@@ -200,6 +203,7 @@ function toView(r: Raw): PayslipView {
     ...r.lines.filter((l) => l.kind === "deduction"),
   ].map(line);
   const employer = r.lines.filter((l) => l.kind === "employer").map(line);
+  const repaid = r.lines.filter((l) => l.kind === "reimbursement").map(line);
   return {
     payslipId: r.payslip_id,
     runId: r.run_id,
@@ -238,6 +242,7 @@ function toView(r: Raw): PayslipView {
     annualRentKobo: r.annual_rent_kobo,
     earned,
     takenOut,
+    repaid,
     employer,
     totalTakenOutKobo: sumKobo(takenOut.map((l) => l.amountKobo)),
     yearToDate: {

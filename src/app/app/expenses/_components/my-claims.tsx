@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
-import { EXPENSE_STATUS_TEXT, expenseCategoryLabel, type ExpenseClaim } from "@/lib/expenses";
+import { expenseStatusText, expenseCategoryLabel, type ExpenseClaim } from "@/lib/expenses";
 import { keepForm } from "@/lib/keep-form";
 import { formatNaira, toKobo } from "@/lib/money";
 import { withdrawExpenseAction } from "@/server/people/expense-actions";
@@ -44,7 +44,7 @@ export function MyExpenseClaims({
             {c.siteName ? ` · ${c.siteName}` : ""}
           </p>
           <p className="m-0 text-sm font-medium" data-testid="expense-status">
-            {EXPENSE_STATUS_TEXT[c.status]}
+            {expenseStatusText(c)}
           </p>
           {c.reason ? <p className="m-0 text-sm break-words text-fg-muted">{c.reason}</p> : null}
           <a

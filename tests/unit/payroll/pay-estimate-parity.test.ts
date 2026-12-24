@@ -307,6 +307,7 @@ function client(c: Company) {
     payroll_paid_after_leaving: () => [],
     payroll_leave_corrections: () => correctionsOf(c, ids),
     payroll_rotation_days: () => rotationOf(c),
+    payroll_expense_claims: () => [],
     payroll_tax_context: () => taxOf(c, c.tax, c.headcount),
   };
   return {
@@ -740,6 +741,7 @@ describe("the run's history, holidays and rotations (money re-review M2)", () =>
         run_id: PREV_RUN,
         worker_id: id,
         net_kobo: naira(100_000).toString(),
+        expenses_kobo: "0",
         carried_forward_kobo: id === ids.carried ? naira(5_000).toString() : "0",
       })),
     },
@@ -809,6 +811,7 @@ describe("a leaver and a carried overpayment outside the window (money re-review
         run_id: PREV_RUN,
         worker_id: id,
         net_kobo: naira(100_000).toString(),
+        expenses_kobo: "0",
         carried_forward_kobo:
           id === ids.overdue
             ? naira(5_000).toString()

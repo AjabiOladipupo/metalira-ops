@@ -176,6 +176,7 @@ export const decideExpenseSchema = z.object({
   tag,
   projectId: optionalId,
   rebillable: flag,
+  business: flag,
 });
 
 /**
@@ -199,6 +200,7 @@ export const decideExpenseSpec: MutationSpec<typeof decideExpenseSchema, { statu
       p_tag_id: data.approve ? where.id : undefined,
       p_project_id: data.approve ? data.projectId : undefined,
       p_rebillable: data.approve && data.rebillable,
+      p_business: data.approve && data.business,
     });
     if (error) fromExpenseDbError(error);
     return { status: z.object({ status: z.string() }).parse(saved).status };
@@ -304,6 +306,7 @@ const claimRow = z.object({
   sent_at: z.string(),
   status: z.string(),
   reason: z.string().nullable(),
+  pay: z.object({ state: z.enum(["in_run", "paid"]), pay_date: z.string() }).nullable(),
 });
 
 const reviewRow = claimRow.extend({
@@ -337,6 +340,7 @@ function toClaim(row: z.output<typeof claimRow>): ExpenseClaim {
     sentAt: row.sent_at,
     status: row.status as ExpenseStatus,
     reason: row.reason,
+    pay: row.pay ? { state: row.pay.state, payDate: row.pay.pay_date } : null,
   };
 }
 
@@ -450,6 +454,17 @@ export async function loadExpenseTagOptions(
   });
   if (error) throw new Error(`Could not read the places (${error.code})`);
   return z.object({ sites: named, clients: named, projects: named }).parse(data);
+}
+
+/** The signed-in person's approved claims not yet paid, in kobo; ₦0 when it can't be read. */
+export async function loadExpensesWaiting(
+  supabase: Client,
+  organisationId: string,
+): Promise<bigint> {
+  const { data, error } = await supabase.rpc("my_expenses_waiting", {
+    p_organisation_id: organisationId,
+  });
+  return error || data === null ? 0n : toKobo(data);
 }
 
 /** A 60-second link to a claim's receipt for someone who may read the claim, or null. */

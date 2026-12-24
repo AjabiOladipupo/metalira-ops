@@ -4,7 +4,7 @@ import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-p
 
 import { formatDate } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
-import { formatNaira, type Kobo } from "@/lib/money";
+import { formatNaira, type Kobo, sumKobo } from "@/lib/money";
 import {
   lessNaira,
   pensionLine,
@@ -175,6 +175,9 @@ export function PayslipDocument({
           <Text style={s.heroValue}>{money(view.netKobo)}</Text>
           <Text style={s.heroNote}>
             Gross pay {money(view.grossKobo)} less {money(view.totalTakenOutKobo)} taken out
+            {view.repaid.length > 0
+              ? `, plus ${money(sumKobo(view.repaid.map((l) => l.amountKobo)))} of expenses repaid`
+              : ""}
           </Text>
         </View>
 
@@ -190,6 +193,14 @@ export function PayslipDocument({
             <Row label="Total taken out" value={lessNaira(view.totalTakenOutKobo, money)} last />
           </View>
         </View>
+
+        {view.repaid.length > 0 ? (
+          <View style={{ marginTop: 8 }}>
+            <Text style={s.sectionLabel}>Expenses repaid</Text>
+            <Lines lines={view.repaid} sign="earning" />
+            <Text style={s.small}>Not part of gross pay.</Text>
+          </View>
+        ) : null}
 
         {view.carriedForwardKobo > 0n ? (
           <Text style={[s.small, { marginTop: 8 }]}>

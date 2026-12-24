@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { useSay } from "@/components/words";
 import { formatDate } from "@/lib/dates";
 import {
-  EXPENSE_STATUS_TEXT,
+  EXPENSE_CONFIRM_TEXT,
   expenseCategoryLabel,
+  expenseStatusText,
   type ExpenseTagOptions,
   type ReviewClaim,
 } from "@/lib/expenses";
@@ -139,6 +140,17 @@ function Decide({
           <input name="reason" required minLength={3} maxLength={300} className={INPUT} />
         </label>
       ) : null}
+      {refusing ? null : (
+        <label className="flex min-h-11 items-start gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            name="business"
+            required
+            className="mt-0.5 size-[18px] shrink-0 accent-foreground"
+          />
+          {EXPENSE_CONFIRM_TEXT}
+        </label>
+      )}
       <div className="flex flex-wrap gap-2">
         {refusing ? (
           <>
@@ -252,7 +264,7 @@ export function ReviewCard({
         {claim.siteName ? ` · ${claim.siteName}` : ""}
       </p>
       <p className="m-0 text-sm text-fg-muted" data-testid="expense-status">
-        {EXPENSE_STATUS_TEXT[claim.status]}
+        {expenseStatusText(claim)}
         {claim.needsFinance && claim.status === "waiting_manager"
           ? " · Finance approves it too"
           : ""}
@@ -288,7 +300,7 @@ export function ReviewCard({
               {claim.cost && costWriter && options ? (
                 <Move claim={claim} options={options} />
               ) : null}
-              {finance ? <Cancel claimId={claim.id} /> : null}
+              {finance && !claim.pay ? <Cancel claimId={claim.id} /> : null}
             </>
           )}
         </>

@@ -288,6 +288,7 @@ function client(c: Company) {
       period: { start: PERIOD.start, end: PERIOD.end },
       workers: [],
     }),
+    payroll_expense_claims: () => [],
     payroll_rotation_days: () => ({
       version: 1,
       period: { start: PERIOD.start, end: PERIOD.end },

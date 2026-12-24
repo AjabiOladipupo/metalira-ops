@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useSay } from "@/components/words";
 import {
   EXPENSE_CATEGORIES,
+  EXPENSE_NOT_CLAIMABLE,
   MAX_RECEIPT_BYTES,
   RECEIPT_MAX_SIDE,
   type Named,
@@ -98,6 +99,7 @@ export function ExpenseClaimForm({ sites, today }: { sites: Named[]; today: stri
             </select>
           </label>
         ) : null}
+        <p className="m-0 text-sm text-fg-muted">{EXPENSE_NOT_CLAIMABLE}</p>
         <SubmitButton pendingLabel="Sending…" size="lg">
           Send claim
         </SubmitButton>

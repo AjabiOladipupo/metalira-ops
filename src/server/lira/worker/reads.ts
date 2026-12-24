@@ -274,6 +274,15 @@ export async function readMyPayslipExplain(
     carriedForward: slip.carriedForwardKobo !== 0n ? money(slip.carriedForwardKobo) : null,
     earned: slip.earned.map((l) => ({ label: generic.line(l), ...money(l.amountKobo) })),
     takenOut: slip.takenOut.map((l) => ({ label: generic.line(l), ...money(l.amountKobo) })),
+    // Slice 3.2: in take-home, not in what was earned.
+    ...(slip.repaid.length > 0
+      ? {
+          expensesRepaid: slip.repaid.map((l) => ({
+            label: generic.line(l),
+            ...money(l.amountKobo),
+          })),
+        }
+      : {}),
     calculation: trace.success
       ? trace.data.steps.slice(0, 60).map((s) => ({
           step: s.label != null ? generic.text(s.label) : null,
@@ -318,6 +327,7 @@ export const ENGINE_LINE_CODES: ReadonlySet<string> = new Set([
   "nsitf",
   "itf",
   "carried_deduction",
+  "expense_repaid",
 ]);
 
 const INSTALMENT = /,\s*(\d{1,3}) of (\d{1,3})\b/;

@@ -11,7 +11,7 @@ import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import {
   EXPENSE_GROUPS,
-  EXPENSE_NOT_PAID_YET,
+  EXPENSE_HOW_PAID,
   EXPENSE_PAGE_SIZE,
   EXPENSE_SETTERS,
   type ExpenseGroup,
@@ -92,7 +92,7 @@ async function Claims({ searchParams }: { searchParams: Search }) {
         ))}
       </nav>
       {group === "approved" ? (
-        <p className="m-0 text-sm text-fg-muted">{EXPENSE_NOT_PAID_YET}</p>
+        <p className="m-0 text-sm text-fg-muted">{EXPENSE_HOW_PAID}</p>
       ) : null}
       {list.rows.length === 0 ? (
         <EmptyState

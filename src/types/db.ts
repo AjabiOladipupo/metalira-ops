@@ -1597,14 +1597,14 @@ isOneToOne: false
                   ]
                 },"expense_claim_decisions": {
                   Row: {
-                    "claim_id": string,"cost_entry_id": string | null,"created_at": string,"decided_by": string,"decision": string,"id": string,"organisation_id": string,"reason": string | null,"seq": number,"step": string,"worker_id": string
+                    "business_confirmed": boolean,"claim_id": string,"cost_entry_id": string | null,"created_at": string,"decided_by": string,"decision": string,"id": string,"organisation_id": string,"reason": string | null,"seq": number,"step": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "claim_id": string,"cost_entry_id"?: string | null,"created_at"?: string,"decided_by": string,"decision": string,"id"?: string,"organisation_id": string,"reason"?: string | null,"seq": number,"step": string,"worker_id": string
+                    "business_confirmed"?: boolean,"claim_id": string,"cost_entry_id"?: string | null,"created_at"?: string,"decided_by": string,"decision": string,"id"?: string,"organisation_id": string,"reason"?: string | null,"seq": number,"step": string,"worker_id": string
                   }
                   Update: {
-                    "claim_id"?: string,"cost_entry_id"?: string | null,"created_at"?: string,"decided_by"?: string,"decision"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string | null,"seq"?: number,"step"?: string,"worker_id"?: string
+                    "business_confirmed"?: boolean,"claim_id"?: string,"cost_entry_id"?: string | null,"created_at"?: string,"decided_by"?: string,"decision"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string | null,"seq"?: number,"step"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -4255,14 +4255,14 @@ isOneToOne: false
                   ]
                 },"payslips": {
                   Row: {
-                    "carried_forward_kobo": number,"created_at": string,"currency": string,"cycle_days": number,"employed_rostered_days": number,"employer_cost_kobo": number,"employment_type": string,"gross_kobo": number,"id": string,"itf_kobo": number,"leave_deducted_days": number,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"organisation_id": string,"other_deductions_kobo": number,"pay_rate_ids": (string)[],"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"pfa_name": string | null,"reverses_payslip_id": string | null,"rostered_days": number,"rsa_pin_enc": string | null,"rsa_pin_snapshot": boolean,"rule_set_id": string,"run_id": string,"sign": number,"tax_state": string | null,"trace": NonNullable<Json>,"trace_version": number,"worker_id": string
+                    "carried_forward_kobo": number,"created_at": string,"currency": string,"cycle_days": number,"employed_rostered_days": number,"employer_cost_kobo": number,"employment_type": string,"expenses_kobo": number,"gross_kobo": number,"id": string,"itf_kobo": number,"leave_deducted_days": number,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"organisation_id": string,"other_deductions_kobo": number,"pay_rate_ids": (string)[],"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"pfa_name": string | null,"reverses_payslip_id": string | null,"rostered_days": number,"rsa_pin_enc": string | null,"rsa_pin_snapshot": boolean,"rule_set_id": string,"run_id": string,"sign": number,"tax_state": string | null,"trace": NonNullable<Json>,"trace_version": number,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "carried_forward_kobo": number,"created_at"?: string,"currency"?: string,"cycle_days": number,"employed_rostered_days": number,"employer_cost_kobo": number,"employment_type": string,"gross_kobo": number,"id"?: string,"itf_kobo": number,"leave_deducted_days": number,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"organisation_id": string,"other_deductions_kobo": number,"pay_rate_ids"?: (string)[],"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"pfa_name"?: string | null,"reverses_payslip_id"?: string | null,"rostered_days": number,"rsa_pin_enc"?: string | null,"rsa_pin_snapshot"?: boolean,"rule_set_id": string,"run_id": string,"sign"?: number,"tax_state"?: string | null,"trace": NonNullable<Json>,"trace_version": number,"worker_id": string
+                    "carried_forward_kobo": number,"created_at"?: string,"currency"?: string,"cycle_days": number,"employed_rostered_days": number,"employer_cost_kobo": number,"employment_type": string,"expenses_kobo"?: number,"gross_kobo": number,"id"?: string,"itf_kobo": number,"leave_deducted_days": number,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"organisation_id": string,"other_deductions_kobo": number,"pay_rate_ids"?: (string)[],"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"pfa_name"?: string | null,"reverses_payslip_id"?: string | null,"rostered_days": number,"rsa_pin_enc"?: string | null,"rsa_pin_snapshot"?: boolean,"rule_set_id": string,"run_id": string,"sign"?: number,"tax_state"?: string | null,"trace": NonNullable<Json>,"trace_version": number,"worker_id": string
                   }
                   Update: {
-                    "carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"cycle_days"?: number,"employed_rostered_days"?: number,"employer_cost_kobo"?: number,"employment_type"?: string,"gross_kobo"?: number,"id"?: string,"itf_kobo"?: number,"leave_deducted_days"?: number,"net_kobo"?: number,"nhf_kobo"?: number,"nsitf_kobo"?: number,"organisation_id"?: string,"other_deductions_kobo"?: number,"pay_rate_ids"?: (string)[],"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"pfa_name"?: string | null,"reverses_payslip_id"?: string | null,"rostered_days"?: number,"rsa_pin_enc"?: string | null,"rsa_pin_snapshot"?: boolean,"rule_set_id"?: string,"run_id"?: string,"sign"?: number,"tax_state"?: string | null,"trace"?: NonNullable<Json>,"trace_version"?: number,"worker_id"?: string
+                    "carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"cycle_days"?: number,"employed_rostered_days"?: number,"employer_cost_kobo"?: number,"employment_type"?: string,"expenses_kobo"?: number,"gross_kobo"?: number,"id"?: string,"itf_kobo"?: number,"leave_deducted_days"?: number,"net_kobo"?: number,"nhf_kobo"?: number,"nsitf_kobo"?: number,"organisation_id"?: string,"other_deductions_kobo"?: number,"pay_rate_ids"?: (string)[],"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"pfa_name"?: string | null,"reverses_payslip_id"?: string | null,"rostered_days"?: number,"rsa_pin_enc"?: string | null,"rsa_pin_snapshot"?: boolean,"rule_set_id"?: string,"run_id"?: string,"sign"?: number,"tax_state"?: string | null,"trace"?: NonNullable<Json>,"trace_version"?: number,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -8707,7 +8707,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "decide_expense_claim":
-{ Args: { "p_approve": boolean,"p_claim_id": string,"p_organisation_id": string,"p_project_id"?: string,"p_reason"?: string,"p_rebillable"?: boolean,"p_step": string,"p_tag_id"?: string,"p_tag_kind"?: string }; Returns: Json
+{ Args: { "p_approve": boolean,"p_business"?: boolean,"p_claim_id": string,"p_organisation_id": string,"p_project_id"?: string,"p_reason"?: string,"p_rebillable"?: boolean,"p_step": string,"p_tag_id"?: string,"p_tag_kind"?: string }; Returns: Json
                            },
 "decide_leave_hr":
 { Args: { "p_certificate_seen"?: boolean,"p_decision": string,"p_dry_run"?: boolean,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
@@ -9250,6 +9250,9 @@ isOneToOne: false
               "id": string,"name": string
             }[]
                            },
+"my_expenses_waiting":
+{ Args: { "p_organisation_id": string }; Returns: number
+                           },
 "my_google_sign_in_block":
 { Args: Record<PropertyKey, never>; Returns: {
               "blocked": boolean,"reason": string
@@ -9559,6 +9562,9 @@ isOneToOne: false
                            },
 "payroll_clock":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"payroll_expense_claims":
+{ Args: { "p_organisation_id": string,"p_run_id"?: string,"p_worker_ids": (string)[] }; Returns: Json
                            },
 "payroll_files_due":
 { Args: { "p_limit"?: number,"p_organisation_id"?: string }; Returns: {
