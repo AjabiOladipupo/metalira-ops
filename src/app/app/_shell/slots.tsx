@@ -19,6 +19,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyAttendance } from "@/server/people/attendance";
 import {
   moduleForHref,
+  staffPartForHref,
   navForRole,
   navInWords,
   withChat,
@@ -34,6 +35,8 @@ import { managerPageChat } from "@/server/chat/page";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
+import { getStaffParts } from "@/server/identity/staff-parts";
+import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
@@ -72,6 +75,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     linked,
     company?.modules,
     attendance,
+    linked && (await getStaffParts(session.active.organisationId)).documents,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));
@@ -371,6 +375,19 @@ async function RouteGateInner({ href, children }: { href: string; children: Reac
         </>
       );
     }
+  }
+  // Slice 2.1: a part of the staff file the company hasn't turned on.
+  const staffPart = staffPartForHref(href);
+  if (staffPart && !(await getStaffParts(session.active.organisationId))[staffPart]) {
+    return (
+      <>
+        {mark}
+        <SwitchedOffPage
+          module={staffPart}
+          canManage={hasAnyPack(session.active.access, STAFF_PART_SETTERS)}
+        />
+      </>
+    );
   }
   // Slice 12.5: the company's own words arrive with the page, inside its boundary.
   return (

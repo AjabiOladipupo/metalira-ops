@@ -1,0 +1,62 @@
+import type { ManagerRole } from "@/lib/roles";
+
+/**
+ * Phase 12 wave 2: the staff file's parts a company turns on for itself (slice 2.1). Isomorphic. Each is
+ * off until an owner or an admin turns it on (public.set_staff_part), and off again whatever its switch
+ * says while People is off. Turning one off hides it and deletes nothing. The database repeats every rule.
+ */
+export const STAFF_PARTS = [
+  {
+    id: "documents",
+    name: "Documents",
+    body: "A private file for each person: ID copy, signed contract, guarantor form and any other paper, with expiry dates.",
+    ready: true,
+  },
+  {
+    id: "letters",
+    name: "Letters",
+    body: "Letters and policies people read and sign.",
+    ready: false,
+  },
+  {
+    id: "checklists",
+    name: "Checklists",
+    body: "What is left to do when somebody joins or leaves.",
+    ready: false,
+  },
+  {
+    id: "equipment",
+    name: "Equipment",
+    body: "Who holds which laptop, radio or key.",
+    ready: false,
+  },
+] as const;
+
+export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
+export type StaffParts = Record<StaffPartId, boolean>;
+
+export const STAFF_PART_IDS = STAFF_PARTS.map((p) => p.id) as [StaffPartId, ...StaffPartId[]];
+
+/** The parts built so far: the only ones a company is offered. A slice sets `ready` when it ships. */
+export const READY_STAFF_PARTS = STAFF_PARTS.filter((p) => p.ready);
+
+export const NO_STAFF_PARTS: StaffParts = {
+  documents: false,
+  letters: false,
+  checklists: false,
+  equipment: false,
+};
+
+export const STAFF_PART_SETTERS = [
+  "owner",
+  "super_admin",
+  "admin",
+] as const satisfies readonly ManagerRole[];
+
+export function isStaffPart(value: unknown): value is StaffPartId {
+  return STAFF_PARTS.some((p) => p.id === value);
+}
+
+export function staffPartName(id: StaffPartId): string {
+  return STAFF_PARTS.find((p) => p.id === id)?.name ?? id;
+}

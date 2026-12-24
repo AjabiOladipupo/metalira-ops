@@ -669,6 +669,9 @@ describe("customers", () => {
         "managers_signed_in_30",
         "managers_signed_in_7",
         "sites",
+        // Slice 2.1: how many files and how big, never whose or what.
+        "staff_documents",
+        "staff_document_bytes",
       ].sort(),
     );
     expect(c.owners).toEqual([expect.objectContaining({ email: customer.email.toLowerCase() })]);

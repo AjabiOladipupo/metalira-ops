@@ -3,7 +3,7 @@ title: Org chart
 summary: See who reports to whom, find a person, and print it.
 audience: manager
 group: People and leave
-order: 7
+order: 8
 roles: owner, super_admin, admin, hr, ops_manager, line_manager
 industries: all
 screens: /app/people/org-chart

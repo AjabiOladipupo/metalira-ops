@@ -131,8 +131,10 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "  written about them, with the field's name. Those kept as HR only are in it too.",
       "- data/punch-locations.csv: where each clock-in and clock-out was made.",
       "- data/audit-log.csv: the history of changes to their records (who and when).",
-      "- files/...: their payslips, certificates, agreements, relief proofs, clock-in selfies,",
-      "  profile picture and photos they added to their own incident reports.",
+      "- files/...: their payslips, documents, certificates, agreements, relief proofs, clock-in",
+      "  selfies, profile picture and photos they added to their own incident reports.",
+      "- Documents marked HR only in the app are here too. A file put on this person's record by",
+      "  mistake and taken off again isn't: it is somebody else's.",
       "- Not here: whether they stopped their morning brief, and the last day they opened one. The",
       "  app keeps both for them alone.",
     );

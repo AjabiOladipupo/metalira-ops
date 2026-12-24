@@ -338,6 +338,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Start here: set up your company"
   },
   {
+    "screen": "/app/people/documents",
+    "slug": "staff-documents",
+    "title": "Staff documents"
+  },
+  {
+    "screen": "/app/settings/document-types",
+    "slug": "staff-documents",
+    "title": "Staff documents"
+  },
+  {
     "screen": "/app/settings/subscription",
     "slug": "subscription",
     "title": "Your subscription"

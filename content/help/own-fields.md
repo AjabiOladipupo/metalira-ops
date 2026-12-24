@@ -3,7 +3,7 @@ title: Your own fields
 summary: Keep details the app doesn't have, such as uniform size, languages or grant code.
 audience: manager
 group: People and leave
-order: 6
+order: 7
 roles: owner, super_admin, admin, hr
 industries: all
 screens: /app/settings/own-fields, /app/people/own-fields

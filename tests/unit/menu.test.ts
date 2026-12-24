@@ -281,6 +281,7 @@ describe("Settings sections", () => {
       "Your own fields",
       "Who clocks in",
       "Certificates",
+      "Document types",
       "ID cards",
       "Rotation patterns",
       "Probation",

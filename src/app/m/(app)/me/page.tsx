@@ -19,6 +19,7 @@ import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
 import { workerPageAlerts } from "@/server/alerts/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
+import { getStaffParts } from "@/server/identity/staff-parts";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
 import { loadMyOwnFields } from "@/server/people/own-fields";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
@@ -300,6 +301,7 @@ async function ProfilePanel() {
         </span>
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
+      <MeDocumentsLink organisationId={session.organisationId} />
       <Link
         href="/m/me/certificates"
         data-testid="me-certificates-link"
@@ -419,6 +421,24 @@ async function MeLiraLink() {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">{workerLiraMessages.meLink}</span>
         <span className="text-sm text-fg-muted">{workerLiraMessages.meLinkHint}</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> My documents (slice 2.1), while the company has Documents on. */
+async function MeDocumentsLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).documents) return null;
+  return (
+    <Link
+      href="/m/me/documents"
+      data-testid="me-documents-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">My documents</span>
+        <span className="text-sm text-fg-muted">Your papers, and what your company asks for</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

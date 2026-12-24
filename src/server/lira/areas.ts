@@ -100,6 +100,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
   "patrols.missed": ["attendance"],
   // L2.16: certificates and licences are People's (People > Certificates).
   "credentials.expiring": ["people"],
+  // Slice 2.1: whose documents are missing or running out (People > Documents).
+  "documents.missing_or_expiring": ["people"],
   // L2.18: probations due for a decision (People > Probation).
   "probation.due": ["people"],
   // L2.17: incident counts by kind, severity and site (Incidents, linked from Live attendance).

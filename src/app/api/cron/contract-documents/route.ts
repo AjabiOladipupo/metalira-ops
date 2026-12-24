@@ -7,6 +7,7 @@ import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
+import { runStaffDocumentSweep } from "@/server/people/staff-document-sweep";
 import { runIdCardPhotoSweep } from "@/server/people/id-card-photos";
 import { runProfilePhotoSweep } from "@/server/people/profile-photos";
 import { tidyPhoneAlerts } from "@/server/alerts/send";
@@ -67,6 +68,16 @@ async function handle(request: Request): Promise<Response> {
   } catch (error) {
     console.error(
       "people.certificate_upload_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
+  // Slice 2.1: staff document uploads that never became a file.
+  let staffDocumentUploadsDeleted: number | null = null;
+  try {
+    staffDocumentUploadsDeleted = (await runStaffDocumentSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "people.staff_document_sweep_failed:",
       error instanceof Error ? error.name : "unknown error",
     );
   }
@@ -138,6 +149,7 @@ async function handle(request: Request): Promise<Response> {
     proofUploadsDeleted,
     statementUploadsDeleted,
     certificateUploadsDeleted,
+    staffDocumentUploadsDeleted,
     setOffUploadsDeleted,
     costUploadsDeleted,
     verificationUploadsDeleted,

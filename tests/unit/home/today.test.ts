@@ -537,6 +537,7 @@ describe("todayPlan", () => {
         "hand_payments",
         "payments_to_match",
         "payroll_due",
+        "staff_documents",
         "tasks",
         "timesheets",
         "unbilled",

@@ -304,7 +304,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/settings/data"
     ],
     "updated": "2026-12-21",
-    "body": "Open [Settings > Data and export](/app/settings/data).\n\n## Download everything\n\nOwners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.\n\n## A person asks for their data\n\nWorkers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.\n\n## Close the account\n\nOnly an owner can close the account.\n\n1. Download the full export first.\n2. Choose **Close the account**, say why, type CLOSE and enter your password.\n\nThe page shows the date your company's data will be deleted. Until then the app keeps working and any owner can **Reopen the account**. Every owner is emailed when it closes, 14 days before the deletion and the day before.\n\nYour company may have to keep payroll, tax and invoice records for longer: check with your accountant or lawyer before you close."
+    "body": "Open [Settings > Data and export](/app/settings/data).\n\n## Download everything\n\nOwners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.\n\nIf your files come to more than 2 GB, download the data without files, then each part under **Files in parts**. Unzip them all into one folder.\n\n## A person asks for their data\n\nWorkers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.\n\n## Close the account\n\nOnly an owner can close the account.\n\n1. Download the full export first.\n2. Choose **Close the account**, say why, type CLOSE and enter your password.\n\nThe page shows the date your company's data will be deleted. Until then the app keeps working and any owner can **Reopen the account**. Every owner is emailed when it closes, 14 days before the deletion and the day before.\n\nYour company may have to keep payroll, tax and invoice records for longer: check with your accountant or lawyer before you close."
   },
   {
     "slug": "first-payroll-run",
@@ -551,7 +551,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "summary": "See who reports to whom, find a person, and print it.",
     "audience": "manager",
     "group": "People and leave",
-    "order": 7,
+    "order": 8,
     "roles": [
       "owner",
       "super_admin",
@@ -575,7 +575,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "summary": "Keep details the app doesn't have, such as uniform size, languages or grant code.",
     "audience": "manager",
     "group": "People and leave",
-    "order": 6,
+    "order": 7,
     "roles": [
       "owner",
       "super_admin",
@@ -873,6 +873,30 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > App and features](/app/settings/app), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Costs** and **Stores** are left out of the menu. **Money overview** stays: what is left over each month once wages and other costs come off what you billed. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)"
   },
   {
+    "slug": "staff-documents",
+    "title": "Staff documents",
+    "summary": "Keep each person's ID copy, signed contract and other papers, and see what is missing or running out.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 6,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/documents",
+      "/app/settings/document-types"
+    ],
+    "updated": "2026-12-23",
+    "body": "Documents is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Choose what you keep\n\nOpen [Settings > Document types](/app/settings/document-types). You start with ID copy, Signed contract, Guarantor form and Reference letter.\n\n1. Select **Change** on a type, or add your own.\n2. Choose who opens it. **Restricted** is the start: the owner, super admins, HR and the person.\n3. Choose who must have it: everyone, some staff categories or some departments.\n\nAdmins and operations managers see that a restricted paper is on file and when it expires. They can't open it. Making a type stricter closes its files at once. Making it more open tells you how many files that opens, and asks first.\n\n**HR only** hides a paper from the person in the app. It is still in a copy of their own data, if they ask for one.\n\n## Add a document\n\n1. Open the person's page, then **Documents**.\n2. Select **Add a document**, choose the type and the file, and add the expiry date.\n\nPDF, PNG or JPEG, up to 10 MB. The app keeps no file name.\n\n## Ask for one\n\nOpen [People > Documents](/app/people/documents). **Missing** lists who must have a paper and has none. **Expiring** lists what runs out soon.\n\nSelect **Ask for it**. The person gets a message in the app, and an email if they have an address. Choose one type above the list to ask everyone on the page at once.\n\nWhat a person sends shows under **To check**. Open it on their page. Is it theirs, and can you read it? Then accept it, or send it back with a reason they will read.\n\n## Put it on the wrong person?\n\nOn the person's page, an owner, a super admin or HR selects **Something is wrong** under the document.\n\n- **Wrong person:** it closes for that person at once and goes on the right person's file.\n- **Wrong type or dates:** it stays on this person's file, corrected.\n- **Wrong file:** it closes for everyone. Add the right one after.\n\nThe history keeps who changed it, when and why.\n\n## Good to know\n\n- Nobody adds to, checks or corrects their own file. Your own papers are in **My documents** if your login is linked to your employee record.\n- The change log records each time a manager opens a file. For a restricted paper it doesn't show why it was corrected: the history on the person's page does.\n- A line manager opens their own team's papers of the types that allow it, from [My team](/app/team).\n- Documents are kept while your company uses the app, for people who left too.\n- Keep your own copy of signed papers. Our daily backup covers records, not uploaded files. [Settings > Data and export](/app/settings/data) downloads all of them.\n- Licences and training stay in [Certificates](/app/people/certificates), because rotas read them."
+  },
+  {
     "slug": "subscription",
     "title": "Your subscription",
     "summary": "The trial, choosing a plan, paying Metalira's invoices, and what read-only means.",
@@ -912,7 +936,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/switched-off"
     ],
     "updated": "2026-12-23",
-    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
+    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
   },
   {
     "slug": "team-chat",
@@ -1023,6 +1047,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "1. Open [Clock](/m/clock) when you get to your site.\n2. Wait while the phone finds your location. It takes up to 20 seconds. Stay outside if you can.\n3. Put your face in the oval and take the selfie.\n4. Tap to clock in.\n\nAt the end of your shift, open Clock again and tap to clock out.\n\n## The first time\n\nRead the location and selfie notices and tap **I have read this**. If you would rather not clock in with your phone, tell your supervisor: they clock you in and out instead.\n\n## If something goes wrong\n\n- **Outside the site area:** you can still clock in. Say why. Your supervisor will check it.\n- **Location is blocked:** allow location for this app in your phone's settings, then try again.\n- **No network:** it is saved on the phone and sent when the network returns. See [No network](/m/help/guide/worker-offline).\n\nYour shifts are under [My shifts](/m/shifts)."
+  },
+  {
+    "slug": "worker-documents",
+    "title": "Your documents",
+    "summary": "See your papers on file, and send the ones your company asks for.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 8,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/me/documents"
+    ],
+    "updated": "2026-12-23",
+    "body": "Open [Me](/m/me), then **My documents**. It shows if your company keeps documents in the app.\n\n## Send a document\n\n1. Under **Your company needs**, choose the type.\n2. Take a photo or choose a file. Lay the paper flat, in good light, with all four corners showing.\n3. Add the expiry date if there is one, then tap **Send**.\n\nIt says **Waiting for a check** until HR looks at it. If it isn't accepted, you see why and can send it again.\n\n## Open one\n\nTap **Open**. The file downloads to your phone. If others use your phone, delete it from your downloads after.\n\n## Something is wrong\n\nIf a paper isn't yours, or a date is wrong, tell HR. They can correct it."
   },
   {
     "slug": "worker-id-card",
