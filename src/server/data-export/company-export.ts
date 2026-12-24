@@ -114,7 +114,7 @@ export function hiddenAreaLines(access: Access, areas: readonly AppArea[]): stri
     .filter((area) => !roleShowsArea(access, area))
     .map((area) =>
       area === "payroll" && roleShowsArea(access, "people")
-        ? `${AREA_LABELS.payroll}: your role doesn't show it, so payslips, pay runs and their files aren't in this export. Pay rates, and letters that state pay, are in it: your role reads those under ${AREA_LABELS.people}.`
+        ? `${AREA_LABELS.payroll}: your role doesn't show it, so payslips, pay runs, tax reliefs, deduction agreements and Payroll's other records and files aren't in this export. Pay rates, and letters that state pay, are in it: your role reads those under ${AREA_LABELS.people}.`
         : `${AREA_LABELS[area]}: your role doesn't show it, so its records and files aren't in this export.`,
     );
 }
