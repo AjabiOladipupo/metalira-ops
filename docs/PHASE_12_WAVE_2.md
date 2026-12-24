@@ -182,12 +182,14 @@ paper moved onto it included. An admin reads only rows of a type that was ordina
 For a restricted type the log says "Reason kept with the paper." and never the words. A company export follows the same rule.
 
 **A file and its paper are recorded in one step**, after every check, and the database refuses a file on record without a paper. So a refused
-one leaves only an upload, deleted at once and again by the daily sweep. Every upload started is counted.
+one leaves only an upload, deleted at once and again by the daily sweep. Every upload started is counted. The add takes only the stored object the server looked at, unchanged and less than
+90 minutes old, and a refused upload's check is forgotten.
 
 **No file name is stored.** Scans are named after people, and a file can turn out to be somebody else's.
 
 **A wrong upload** has three choices: wrong person, wrong type or dates, wrong file. The old entry opens for nobody, an owner included. A
-paper the mistake had replaced comes back, and a request it had answered is open again. No daily limit stops a correction. The wrong person's data copy holds neither the file, nor the record, nor the log of it.
+paper the mistake had replaced comes back, and a request it had answered is open again unless another current paper of the type
+answers it. No daily limit stops a correction. The wrong person's data copy holds neither the file, nor the record, nor the log of it.
 
 **The files in parts.** A company with more than 2 GB of files, or more than 50,000, sees "Files in parts" on Settings > Data and export: by
 the year each file was stored, and a year in parts of about 500 MB or 2,000 files, oldest first. New files go at the end. Limit: 30 parts an
@@ -198,7 +200,7 @@ brought back from it (decision 9).
 
 **Defaults I chose** (Claude, under the owner's delegation):
 1. "20 uploads a person a day" counts uploads started for one person's record, whoever starts them. One manager may start 300 a day, so HR
-   can load a new team's papers; a worker 20.
+   can load a new team's papers; a worker 20. What managers add and what the person sends are counted apart.
 2. More than one current paper of a type is allowed, such as two reference letters. Whoever adds one says which it takes the place of.
 3. Four types to start with: ID copy, Signed contract and Guarantor form (restricted), Reference letter (ordinary). Nobody has to have them.
 4. "Who must have it" is everyone, some staff categories, or some departments with those under them.
