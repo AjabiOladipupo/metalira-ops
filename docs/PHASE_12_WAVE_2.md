@@ -464,8 +464,8 @@ may not know is left out for them everywhere: the list, the counts, "late", the 
 | A restricted paper; bank details approved; pay rate set | Not line managers. Admins and ops managers already see these on the person's page |
 | Everything else | Whoever sees the list |
 
-Somebody who sees every list always sees its heading, with no task under it when HR follows them all. HR's note on a restricted paper's task stays with those who may open the paper. Readers without HR or owner rights always read the same sentence, whatever is on the list: "HR follows contracts and final pay apart, so lists never show them to
-you, done or not." Nothing on a list, in an email or in the history says why somebody left or that a probation was decided.
+Somebody who sees every list always sees its heading, with no task under it when HR follows them all. HR's note on a restricted paper's task stays with those who may open the paper. A line under every list says what the reader's role never sees, the same on every list. An admin reads: "HR follows contracts and final pay apart, so lists never show them to
+you, done or not." For them an empty list reads "Nothing left that you can see". Nothing on a list, in an email or in the history says why somebody left or that a probation was decided.
 
 **Who does it now** is worked out at each reading too. A task given to a manager who has left, changed role, can't see People or is the person
 themselves is HR's at once, and an owner's when there is no HR. It says whose it was. A new line manager has the line manager's tasks at once. The person's own
@@ -479,13 +479,13 @@ tasks become HR's to chase once they are late.
 - A start date or last day moved: the dates move. A department moved: only the line manager changes. A changed list touches new lists only.
 - The nearest department's list is used, then the staff category's, then everyone's.
 
-**It holds nothing up.** The trigger never raises and waits at most a second for a lock: an addition or an ending goes through whatever happens to the list. A fault is written down, the 06:00 job
+**It holds nothing up.** The trigger never raises and waits at most a second for a lock: an addition or an ending goes through whatever happens to the list. A fault is written down, the 05:40 job
 tries again, and the admin portal's System health counts it. No payroll, clock-in, leave or ending function reads a checklist; a test scans the database for one.
 The final-pay run shows "2 leaver tasks open" as a note.
 
 **Many at once.** Past 200 lists, or 3 seconds, in one import or bulk ending, the rest start the next morning.
 
-**The 06:00 job** (`/api/cron/query-reminders`) goes company by company, at most 100 people's lists a call. It repairs, catches up with what happened while Checklists was off, closes lists 60 days after their date, and
+**The 05:40 job** (`/api/cron/checklists`, before the morning email) goes company by company, at most 100 people's lists a call. It repairs, catches up with what happened while Checklists was off, closes lists 60 days after their date, and
 sends each named manager one email for all their new tasks. The email holds counts only.
 
 **The person** sees "3 things to do as you join" on Home and `/m/checklist`: each task with the button that does it. What they sent reads "Sent. Somebody is checking it".

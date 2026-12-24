@@ -33,7 +33,7 @@ If its part of the app is off when the list starts, somebody ticks it by hand in
 
 ## What you may not see
 
-Only the owner, super admins and HR see tasks about contracts, and only people who can open Payroll see final pay. They never show for anybody else, done or not.
+Only the owner, super admins and HR see tasks about contracts, and only people who can open Payroll see final pay. Line managers don't see bank details, pay rates or restricted papers either. A line under each list says what your role never sees, done or not.
 
 ## Nothing waits for a list
 

@@ -5,9 +5,9 @@ import { APP_AREAS, accessFromRole } from "@/lib/access";
 import {
   CHECKLIST_CHECKS,
   CHECKS,
-  HR_FOLLOWS,
   dayWords,
   neverShown,
+  nothingLeft,
   myTaskWords,
   myTasksLeft,
   taskStatus,
@@ -39,6 +39,15 @@ const task = (over: Partial<ChecklistTask> = {}): ChecklistTask => ({
   can_skip: true,
   ...over,
 });
+const ROLES = [
+  "owner",
+  "super_admin",
+  "hr",
+  "admin",
+  "ops_manager",
+  "finance",
+  "line_manager",
+] as const;
 const day = (s: string) => s.slice(0, 10);
 
 describe("where a task stands", () => {
@@ -106,8 +115,23 @@ describe("who a task can go to", () => {
   });
 
   it("says HR follows contracts and pay apart by role alone, never by what is on a list", () => {
-    for (const role of ["admin", "line_manager", "ops_manager", "finance"] as const)
-      expect(neverShown(accessFromRole(role)), role).toBe(HR_FOLLOWS);
+    const says = (role: (typeof ROLES)[number]) => neverShown(accessFromRole(role));
+    expect(says("admin")).toBe(
+      "HR follows contracts and final pay apart, so lists never show them to you, done or not.",
+    );
+    expect(says("ops_manager")).toBe(says("admin"));
+    // Finance does see final pay.
+    expect(says("finance")).toBe(
+      "HR follows contracts, papers you can't open and first clock-ins apart, so lists never show them to you, done or not.",
+    );
+    expect(says("line_manager")).toBe(
+      "HR follows contracts, final pay, bank details, pay rates and papers you can't open apart, so lists never show them to you, done or not.",
+    );
+    // "Nothing left" is only for those who see it all.
+    for (const role of ROLES)
+      expect(nothingLeft(accessFromRole(role)), role).toBe(
+        says(role) === null ? "Nothing left" : "Nothing left that you can see",
+      );
     for (const role of ["owner", "super_admin", "hr"] as const)
       expect(neverShown(accessFromRole(role)), role).toBeNull();
     const hides = accessFromRole("custom", {
@@ -116,7 +140,8 @@ describe("who a task can go to", () => {
       areas: APP_AREAS.filter((a) => a !== "payroll"),
     } as unknown as Parameters<typeof accessFromRole>[1]);
     expect(neverShown(hides)).toMatch(/hides Payroll/);
-    expect(HR_FOLLOWS).not.toMatch(/this list|here is/i);
+    for (const role of ROLES)
+      expect(neverShown(accessFromRole(role)) ?? "").not.toMatch(/this list|here is/i);
   });
 });
 

@@ -1755,7 +1755,7 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
       expect(await refusal("select public.checklists_daily($1)", [org])).toBe("42501");
     }));
 
-  it("tells each named manager once, of tasks they can open", () =>
+  it("tells each named manager of tasks they can open, until the email went; System health counts the late ones", () =>
     tx(async () => {
       await be("hr");
       await save("joiner", [
@@ -1764,20 +1764,55 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
         { title: "Three", who: "manager", manager_user_id: U.finance },
       ]);
       await be(null);
-      await person();
+      const first = await person();
       await person();
       await db.query("delete from public.memberships where user_id = $1", [U.finance]);
-      await be("server");
-      const r = await one<{ notices: { user_id: string; tasks: number; people: number }[] }>(
-        "select public.checklists_daily($1) as x",
-        [org],
+      type Tell = { user_id: string; tasks: number; people: number; lists: string[] };
+      const tell = async () => {
+        await be("server");
+        const companies = await db.query("select * from public.checklists_companies()");
+        const r = await one<Tell[]>("select public.checklists_to_tell($1) as x", [org]);
+        await be(null);
+        return { due: JSON.stringify(companies.rows).includes(org), r };
+      };
+      const untold = () =>
+        one<number>(
+          "select count(distinct checklist_id)::int as x from private.checklists_untold($1) where started_at < now() - interval '1 day'",
+          [org],
+        );
+      const one_ = await tell();
+      expect(one_.due).toBe(true);
+      expect(one_.r).toMatchObject([{ user_id: U.ops, tasks: 4, people: 2 }]);
+      // The email didn't go: the same again, and it counts once a day has passed.
+      expect((await tell()).r).toMatchObject([{ user_id: U.ops, tasks: 4 }]);
+      expect(await untold()).toBe(0);
+      await raw(["worker_checklists"], () =>
+        db.query(
+          "update public.worker_checklists set started_at = now() - interval '2 days' where organisation_id = $1",
+          [org],
+        ),
       );
-      expect(r.notices.map((x) => [x.user_id, x.tasks, x.people])).toEqual([[U.ops, 4, 2]]);
-      expect(
-        await one("select jsonb_array_length(public.checklists_daily($1) -> 'notices') as x", [
-          org,
-        ]),
-      ).toBe(0);
+      expect(await untold()).toBe(2);
+      await be("server");
+      await db.query("select public.checklists_told($1, $2, $3)", [org, U.ops, one_.r[0]!.lists]);
+      await be(null);
+      expect(await untold()).toBe(0);
+      expect(await tell()).toEqual({ due: false, r: [] });
+      // Done before the morning: nothing to say.
+      const w = await person();
+      for (const t of ["One", "Two"])
+        expect(await mark("ops", await taskId(w, t), "done")).toBe("none");
+      expect((await tell()).r).toEqual([]);
+      expect(await lists(first)).toHaveLength(1);
+      for (const who of ["hr", "owner"]) {
+        await be(who);
+        for (const sql of [
+          "checklists_to_tell($1)",
+          "checklists_told($1, $1, '{}')",
+          "checklists_daily($1)",
+        ])
+          expect(await refusal(`select public.${sql}`, [org]), sql).toBe("42501");
+      }
     }));
 
   it("the morning email counts what Home counts", () =>
@@ -1986,6 +2021,8 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
     expect(rows.filter((r) => !r.open).map((r) => r.name.replace(/\(.*/, ""))).toEqual([
       "checklists_companies",
       "checklists_daily",
+      "checklists_to_tell",
+      "checklists_told",
     ]);
   });
 

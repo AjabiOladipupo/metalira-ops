@@ -6687,14 +6687,14 @@ isOneToOne: false
                   ]
                 },"worker_checklists": {
                   Row: {
-                    "chosen_date": boolean,"counts_from": string,"ended_at": string | null,"ended_by": string | null,"ended_why": string | null,"facts_from": string | null,"id": string,"kind": string,"name": string,"notified_at": string | null,"organisation_id": string,"reason": string | null,"started_at": string,"started_by": string | null,"status": string,"template_id": string,"template_version": number,"worker_id": string
+                    "chosen_date": boolean,"counts_from": string,"ended_at": string | null,"ended_by": string | null,"ended_why": string | null,"facts_from": string | null,"id": string,"kind": string,"name": string,"organisation_id": string,"reason": string | null,"started_at": string,"started_by": string | null,"status": string,"template_id": string,"template_version": number,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "chosen_date"?: boolean,"counts_from": string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_why"?: string | null,"facts_from"?: string | null,"id"?: string,"kind": string,"name": string,"notified_at"?: string | null,"organisation_id": string,"reason"?: string | null,"started_at"?: string,"started_by"?: string | null,"status"?: string,"template_id": string,"template_version": number,"worker_id": string
+                    "chosen_date"?: boolean,"counts_from": string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_why"?: string | null,"facts_from"?: string | null,"id"?: string,"kind": string,"name": string,"organisation_id": string,"reason"?: string | null,"started_at"?: string,"started_by"?: string | null,"status"?: string,"template_id": string,"template_version": number,"worker_id": string
                   }
                   Update: {
-                    "chosen_date"?: boolean,"counts_from"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_why"?: string | null,"facts_from"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"notified_at"?: string | null,"organisation_id"?: string,"reason"?: string | null,"started_at"?: string,"started_by"?: string | null,"status"?: string,"template_id"?: string,"template_version"?: number,"worker_id"?: string
+                    "chosen_date"?: boolean,"counts_from"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_why"?: string | null,"facts_from"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"organisation_id"?: string,"reason"?: string | null,"started_at"?: string,"started_by"?: string | null,"status"?: string,"template_id"?: string,"template_version"?: number,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -7859,6 +7859,12 @@ isOneToOne: false
                            },
 "checklists_page":
 { Args: { "p_kind"?: string,"p_limit"?: number,"p_list": string,"p_offset"?: number,"p_organisation_id": string,"p_q"?: string }; Returns: Json
+                           },
+"checklists_to_tell":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"checklists_told":
+{ Args: { "p_checklist_ids": (string)[],"p_organisation_id": string,"p_user_id": string }; Returns: undefined
                            },
 "choose_company_plan":
 { Args: { "p_expected_workers": number,"p_organisation_id": string,"p_plan": string }; Returns: undefined

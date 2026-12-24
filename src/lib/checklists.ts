@@ -131,6 +131,7 @@ export function dayWords(kind: ChecklistKind, days: number): string {
 
 export const CHECKLIST_LISTS = ["late", "mine", "open", "done", "ended"] as const;
 export type ChecklistListId = (typeof CHECKLIST_LISTS)[number];
+/** `done` for somebody who doesn't see every task: `nothingLeft`. */
 export const CHECKLIST_LIST_LABELS: Record<ChecklistListId, string> = {
   late: "Late",
   mine: "Mine to do",
@@ -139,16 +140,36 @@ export const CHECKLIST_LIST_LABELS: Record<ChecklistListId, string> = {
   ended: "Closed",
 };
 
-/** Always the same words, whatever is on a list: they must not say that a task is hidden on this one. */
-export const HR_FOLLOWS =
-  "HR follows contracts and final pay apart, so lists never show them to you, done or not.";
+/** What somebody with these packs never sees on a list, as private.checklist_knows leaves it out. */
+function hiddenChecks(access: Access): string[] {
+  if (hasAnyPack(access, ["owner", "hr"])) {
+    return canSeeArea(access, "payroll") ? [] : ["final pay"];
+  }
+  const office = hasAnyPack(access, ["admin", "ops_manager"]);
+  const finance = hasAnyPack(access, ["finance"]);
+  return [
+    "contracts",
+    ...(finance && canSeeArea(access, "payroll") ? [] : ["final pay"]),
+    ...(office || finance ? [] : ["bank details", "pay rates"]),
+    ...(office ? [] : ["papers you can't open"]),
+    ...((office && canSeeArea(access, "attendance")) || (!office && !finance)
+      ? []
+      : ["first clock-ins"]),
+  ];
+}
 
-const PAY_HIDDEN = "Your role hides Payroll, so lists never show you final pay, done or not.";
-
-/** What this reader never sees on a list, by their role alone; null when they see everything. */
+/**
+ * The sentence under every list for somebody who doesn't see everything, by their role alone and never by
+ * what is on a list, so it can't say that a task is hidden on this one. Null for those who see it all.
+ */
 export function neverShown(access: Access): string | null {
-  if (!hasAnyPack(access, ["owner", "hr"])) return HR_FOLLOWS;
-  return canSeeArea(access, "payroll") ? null : PAY_HIDDEN;
+  const hidden = hiddenChecks(access);
+  if (hidden.length === 0) return null;
+  const last = hidden.at(-1)!;
+  const what = hidden.length === 1 ? last : `${hidden.slice(0, -1).join(", ")} and ${last}`;
+  return hasAnyPack(access, ["owner", "hr"])
+    ? `Your role hides Payroll, so lists never show you ${what}, done or not.`
+    : `HR follows ${what} apart, so lists never show them to you, done or not.`;
 }
 
 export const endedWords: Record<"time" | "left" | "stayed" | "hand", string> = {
@@ -160,6 +181,10 @@ export const endedWords: Record<"time" | "left" | "stayed" | "hand", string> = {
 
 export const TASK_STATES = ["open", "done", "skipped", "off", "past"] as const;
 export type TaskState = (typeof TASK_STATES)[number];
+
+/** Never "all done" for somebody who may not see all of it. */
+export const nothingLeft = (access: Access): string =>
+  neverShown(access) === null ? "Nothing left" : "Nothing left that you can see";
 
 const count = z.number().int().nonnegative();
 

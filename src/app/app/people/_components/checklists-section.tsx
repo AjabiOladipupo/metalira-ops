@@ -4,6 +4,7 @@ import {
   CHECKLIST_KIND_LABELS,
   endedWords,
   neverShown,
+  nothingLeft,
   taskStatus,
   whoseTask,
   type ChecklistTask,
@@ -46,6 +47,7 @@ export async function ChecklistsSection({
   if (lists.length === 0 && can_start.length === 0 && !own) return null;
   const open = lists.filter((l) => l.status === "open");
   const closed = lists.filter((l) => l.status !== "open");
+  const seesAll = neverShown(ctx.access) === null;
   const left = open.flatMap((l) => l.tasks).filter((t) => t.state === "open").length;
   // The start date or last day when a list could still count from it, else today.
   const own_date = workerActive ? startDate : (endDate ?? ctx.today);
@@ -55,11 +57,14 @@ export async function ChecklistsSection({
       id="checklists"
       title="Joining and leaving"
       description={
-        open.length === 0
-          ? "No list open."
-          : left === 0
-            ? "Nothing left to do."
-            : `${left} ${left === 1 ? "task" : "tasks"} left.`
+        // One's own: whether there is a list isn't theirs to read here.
+        own && lists.length === 0
+          ? undefined
+          : open.length === 0
+            ? "No list open."
+            : left === 0
+              ? `${nothingLeft(ctx.access)}.`
+              : `${left} ${left === 1 ? "task" : "tasks"} left${seesAll ? "" : " that you can see"}.`
       }
     >
       {own ? (
@@ -76,7 +81,7 @@ export async function ChecklistsSection({
         />
       ) : null}
       {open.map((l) => (
-        <Checklist key={l.id} list={l} />
+        <Checklist key={l.id} list={l} seesAll={seesAll} />
       ))}
       {closed.length > 0 ? (
         <details>
@@ -85,7 +90,7 @@ export async function ChecklistsSection({
           </summary>
           <div className="mt-2 flex flex-col gap-6">
             {closed.map((l) => (
-              <Checklist key={l.id} list={l} />
+              <Checklist key={l.id} list={l} seesAll={seesAll} />
             ))}
           </div>
         </details>
@@ -97,7 +102,7 @@ export async function ChecklistsSection({
   );
 }
 
-function Checklist({ list }: { list: PersonChecklist }) {
+function Checklist({ list, seesAll }: { list: PersonChecklist; seesAll: boolean }) {
   const counted = list.tasks.filter((t) => t.state === "open" || t.state === "done");
   const done = counted.filter((t) => t.state === "done").length;
   return (
@@ -105,7 +110,9 @@ function Checklist({ list }: { list: PersonChecklist }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h3 className="m-0 text-base font-semibold break-words">{list.name}</h3>
         <span className="text-sm text-fg-muted tabular-nums">
-          {counted.length > 0 ? `${done} of ${counted.length} done · ` : ""}
+          {counted.length > 0
+            ? `${done} of ${counted.length}${seesAll ? "" : " you can see"} done · `
+            : ""}
           {CHECKLIST_KIND_LABELS[list.kind].toLowerCase()} {formatDate(list.counts_from)}
         </span>
       </div>
@@ -115,9 +122,6 @@ function Checklist({ list }: { list: PersonChecklist }) {
           {list.ended_at ? `, ${day(list.ended_at)}` : ""}
           {list.ended_by ? `, by ${list.ended_by}` : ""}.{list.reason ? ` “${list.reason}”` : ""}
         </p>
-      ) : null}
-      {list.tasks.length === 0 ? (
-        <p className="m-0 text-sm">Nothing on it that your role follows.</p>
       ) : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {list.tasks.map((t) => (

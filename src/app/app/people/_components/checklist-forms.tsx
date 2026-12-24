@@ -257,7 +257,7 @@ export function StopChecklistForm({ checklistId, name }: { checklistId: string; 
         name="reason"
         autoFocus
         maxLength={MAX_CHECKLIST_NOTE}
-        hint="It can't be opened again, but you can start a new one. What was done is kept."
+        hint="Everybody who sees this list can read it. It can't be opened again, but you can start a new one, and what was done is kept."
       />
       <FormAlert message={error} />
       <div className="flex flex-wrap gap-2">

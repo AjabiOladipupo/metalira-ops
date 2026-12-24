@@ -131,7 +131,7 @@ const healthSchema = z.object({
   /** Slice 14.4a. Missing between a deploy and its migration. */
   chat_files: chatFilesSchema.optional(),
   /** Slice 2.3: checklists that didn't start by themselves. */
-  checklists: z.object({ repaired_7: count, waiting: count }).optional(),
+  checklists: z.object({ repaired_7: count, waiting: count, untold: count }).optional(),
   maintenance: z.object({
     active: z.boolean(),
     message: z.string().nullable(),

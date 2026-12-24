@@ -18,6 +18,7 @@ import {
   CHECKLIST_LIST_LABELS,
   endedWords,
   neverShown,
+  nothingLeft,
   type ChecklistListId,
   type ChecklistRow,
 } from "@/lib/checklists";
@@ -37,7 +38,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const NONE: Record<ChecklistListId, string> = {
   late: "Nothing is late.",
   mine: "Nothing here is yours to do.",
-  open: "Nobody has anything left to do.",
+  open: "Nobody has anything left to do that you can see.",
   done: "No open list is finished yet.",
   ended: "No list has closed yet.",
 };
@@ -64,6 +65,7 @@ async function Checklists({
     for (const [k, v] of Object.entries({ list, kind: kind ?? "", q, ...over })) if (v) p.set(k, v);
     return `${PATH}?${p}`;
   };
+  const none = nothingLeft(ctx.access);
   const nothing = shown.counts.open + shown.counts.done === 0 && list !== "ended" && !q && !kind;
   return (
     <>
@@ -93,7 +95,7 @@ async function Checklists({
             className="h-11 rounded-lg"
           >
             <Link href={hrefFor({ list: l })} aria-current={l === list ? "page" : undefined}>
-              {CHECKLIST_LIST_LABELS[l]}
+              {l === "done" ? none : CHECKLIST_LIST_LABELS[l]}
               {l !== "ended" && list !== "ended" ? (
                 <span className="tabular-nums">{shown.counts[l].toLocaleString("en-NG")}</span>
               ) : null}
@@ -134,7 +136,9 @@ async function Checklists({
           message={
             nothing
               ? "No lists yet. One starts by itself when you add somebody who is just starting, or when somebody leaves."
-              : NONE[list]
+              : list === "open" && neverShown(ctx.access) === null
+                ? "Nobody has anything left to do."
+                : NONE[list]
           }
           action={
             nothing && keeper ? (
@@ -149,7 +153,7 @@ async function Checklists({
         <>
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="checklists">
             {shown.rows.map((r) => (
-              <Row key={r.id} row={r} />
+              <Row key={r.id} row={r} none={none} />
             ))}
           </ul>
           <Pagination
@@ -166,7 +170,7 @@ async function Checklists({
   );
 }
 
-function Row({ row }: { row: ChecklistRow }) {
+function Row({ row, none }: { row: ChecklistRow; none: string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-line px-4 py-3">
       <div className="flex min-w-0 flex-col gap-1">
@@ -182,11 +186,7 @@ function Row({ row }: { row: ChecklistRow }) {
         </span>
         {row.status === "open" ? (
           <Status tone={row.late > 0 ? "action" : row.left > 0 ? "pending" : "done"}>
-            {row.tasks === 0
-              ? "Nothing on it that your role follows"
-              : row.left === 0
-                ? "Nothing left"
-                : `${row.left} left${row.late > 0 ? `, ${row.late} late` : ""}`}
+            {row.left === 0 ? none : `${row.left} left${row.late > 0 ? `, ${row.late} late` : ""}`}
           </Status>
         ) : (
           <Status tone="partial">

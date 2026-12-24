@@ -307,7 +307,7 @@ function Checklists({ h }: { h: SystemHealth }) {
   return (
     <Section
       title="Joiner and leaver checklists"
-      description="Lists the app couldn't start when somebody was added or left. Nobody's record or pay is held up by one, and the 06:00 job tries again."
+      description="Lists the app couldn't start when somebody was added or left. Nobody's record or pay is held up by one, and the 05:40 job tries again."
       testId="admin-system-checklists"
     >
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
@@ -322,6 +322,12 @@ function Checklists({ h }: { h: SystemHealth }) {
           value={n(c.repaired_7)}
           note="Started late by the morning job"
           variant="outline"
+        />
+        <KpiTile
+          label="Managers not told"
+          value={n(c.untold)}
+          note="Lists over a day old whose email hasn't gone"
+          variant={c.untold > 0 ? "filled" : "outline"}
         />
       </div>
     </Section>

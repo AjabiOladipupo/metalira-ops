@@ -22,14 +22,16 @@ const answerSchema = z.object({
   closed: z.number(),
   failed: z.number(),
   more: z.boolean(),
-  notices: z.array(
-    z.object({
-      user_id: z.uuid(),
-      tasks: z.number(),
-      people: z.number(),
-    }),
-  ),
 });
+const tellSchema = z.array(
+  z.object({
+    user_id: z.uuid(),
+    tasks: z.number(),
+    people: z.number(),
+    lists: z.array(z.uuid()),
+  }),
+);
+type Tell = z.output<typeof tellSchema>[number];
 
 export interface ChecklistsDailyResult {
   /** Lists the database couldn't start when somebody was added or ended, started now (System health counts them). */
@@ -47,9 +49,9 @@ const MOST_CALLS = 25;
 const COMPANIES = 500;
 
 /**
- * Checklists' part of the 06:00 job (slice 2.3). Company by company, in calls of a second or two so that
- * nobody waits for one: the database puts lists right and closes old ones, and every call may say which
- * managers named on new lists have tasks. Each of them gets one email for all of theirs. Stops at `deadline`;
+ * Checklists' own morning job, 05:40 (slice 2.3). Company by company, in calls of a second or two so that
+ * nobody waits for one: the database puts lists right and closes old ones. Then each manager named on new
+ * lists gets one email for all of theirs, and is marked as told once it went. Stops at `deadline`;
  * the next day takes what is left.
  */
 export async function runChecklistsDaily(deadline: number): Promise<ChecklistsDailyResult> {
@@ -64,7 +66,7 @@ export async function runChecklistsDaily(deadline: number): Promise<ChecklistsDa
     if (error) throw new Error(`Could not list the companies with checklists (${error.code})`);
     for (const organisationId of companies ?? []) {
       if (Date.now() >= deadline) break;
-      const told = new Map<string, { tasks: number; people: number }>();
+      let ok = true;
       for (let i = 0; i < MOST_CALLS && (i === 0 || Date.now() < deadline); i += 1) {
         const { data, error: failed } = await admin.rpc("checklists_daily", {
           p_organisation_id: organisationId,
@@ -73,6 +75,7 @@ export async function runChecklistsDaily(deadline: number): Promise<ChecklistsDa
           // One company's trouble never stops the next one's.
           console.error("checklists.company_failed:", failed.code);
           result.failed += 1;
+          ok = false;
           break;
         }
         const day = answerSchema.parse(data);
@@ -81,15 +84,29 @@ export async function runChecklistsDaily(deadline: number): Promise<ChecklistsDa
         result.caughtUp += day.caught_up;
         result.closed += day.closed;
         result.failed += day.failed;
-        for (const n of day.notices) {
-          const had = told.get(n.user_id) ?? { tasks: 0, people: 0 };
-          told.set(n.user_id, { tasks: had.tasks + n.tasks, people: had.people + n.people });
-        }
         if (!day.more) break;
       }
-      // Marked as told already, so these go even past the deadline: a few managers a company.
-      for (const [userId, n] of told) {
-        if (await emailTasks(admin, organisationId, userId, n)) result.emailed += 1;
+      if (!ok || Date.now() >= deadline) continue;
+      const { data: tell, error: unread } = await admin.rpc("checklists_to_tell", {
+        p_organisation_id: organisationId,
+      });
+      if (unread) {
+        console.error("checklists.to_tell_failed:", unread.code);
+        result.failed += 1;
+        continue;
+      }
+      for (const n of tellSchema.parse(tell)) {
+        if (Date.now() >= deadline) break;
+        const outcome = await emailTasks(admin, organisationId, n);
+        if (outcome === "sent") result.emailed += 1;
+        if (outcome === "later") continue;
+        // Only now, so an email that didn't go is tried again tomorrow.
+        const { error: unmarked } = await admin.rpc("checklists_told", {
+          p_organisation_id: organisationId,
+          p_user_id: n.user_id,
+          p_checklist_ids: n.lists,
+        });
+        if (unmarked) console.error("checklists.told_failed:", unmarked.code);
       }
     }
     if ((companies ?? []).length < COMPANIES) break;
@@ -101,14 +118,17 @@ export async function runChecklistsDaily(deadline: number): Promise<ChecklistsDa
 async function emailTasks(
   admin: ReturnType<typeof createAdminSupabase>,
   organisationId: string,
-  userId: string,
-  n: { tasks: number; people: number },
-): Promise<boolean> {
+  n: Tell,
+): Promise<"sent" | "nowhere" | "later"> {
   try {
     const ref = randomUUID();
-    const { data: user } = await admin.auth.admin.getUserById(userId);
+    const { data: user, error: unread } = await admin.auth.admin.getUserById(n.user_id);
+    if (unread && unread.status !== 404) throw new Error("user");
     const to = user.user?.email;
-    if (!to || !user.user?.email_confirmed_at || !z.email().safeParse(to).success) return false;
+    if (!to || !user.user?.email_confirmed_at || !z.email().safeParse(to).success) {
+      // No address to write to: there is nothing to try again.
+      return "nowhere";
+    }
     const claim = await admin.rpc("claim_manager_email", {
       p_organisation_id: organisationId,
       p_kind: "checklist_tasks",
@@ -118,8 +138,8 @@ async function emailTasks(
       p_global_cap: INBOX_EMAIL_CAPS.overall,
     });
     if (claim.error) throw new Error(claim.error.code);
-    // The day's emails are used up: the tasks are on Home and in the morning email once they are late.
-    if (!claim.data) return false;
+    // The day's emails are used up.
+    if (!claim.data) return "later";
     const { data: org } = await admin
       .from("organisations")
       .select("name")
@@ -139,9 +159,9 @@ async function emailTasks(
       tags: [{ name: "type", value: "checklist_tasks" }],
       idempotencyKey: `checklist-tasks/${ref}`,
     });
-    return sent.status === "sent";
+    return sent.status === "sent" ? "sent" : "later";
   } catch (error) {
     console.error("checklists.email_failed:", error instanceof Error ? error.name : "unknown");
-    return false;
+    return "later";
   }
 }
