@@ -27,7 +27,7 @@ import {
   type MutationSpec,
 } from "@/server/identity/mutate";
 import { loadDepartments } from "@/server/people/people-data";
-import { readAllPages } from "@/server/supabase/read-all";
+import { readAllPages, readAllById } from "@/server/supabase/read-all";
 import type { PostgrestError } from "@supabase/supabase-js";
 
 import { TIMESHEET_CORRECTORS } from "./timesheets";
@@ -162,11 +162,9 @@ async function resolveScope(ctx: ReadCtx, data: FillApproveInput): Promise<Scope
   let siteLabel: string | null = null;
   let clientId: string | null = null;
   if (data.client) {
-    const { data: rows, error } = await ctx.supabase
-      .from("clients")
-      .select("id, name")
-      .eq("organisation_id", org)
-      .limit(5000);
+    const { data: rows, error } = await readAllById(() =>
+      ctx.supabase.from("clients").select("id, name").eq("organisation_id", org),
+    );
     if (error)
       throw new MutationError("failed", "Could not read the clients.", {}, { cause: error });
     const found = (rows ?? []).filter((c) => keyOf(c.name) === keyOf(data.client!));
@@ -176,9 +174,13 @@ async function resolveScope(ctx: ReadCtx, data: FillApproveInput): Promise<Scope
     clientLabel = found[0]!.name;
   }
   if (data.site || clientId) {
-    let query = ctx.supabase.from("sites").select("id, name, client_id").eq("organisation_id", org);
-    if (clientId) query = query.eq("client_id", clientId);
-    const { data: rows, error } = await query.limit(5000);
+    const { data: rows, error } = await readAllById(() => {
+      const query = ctx.supabase
+        .from("sites")
+        .select("id, name, client_id")
+        .eq("organisation_id", org);
+      return clientId ? query.eq("client_id", clientId) : query;
+    });
     if (error) throw new MutationError("failed", "Could not read the sites.", {}, { cause: error });
     let found = rows ?? [];
     if (data.site) {
@@ -823,11 +825,13 @@ export function adjustReason(reason: string): string {
 
 /** Finds one worker by full name or staff ID, as the person. */
 async function resolveWorker(ctx: ReadCtx, given: string): Promise<{ id: string }> {
-  const { data: rows, error } = await ctx.supabase
-    .from("workers")
-    .select("id, first_name, last_name, staff_id")
-    .eq("organisation_id", ctx.organisationId)
-    .limit(5000);
+  // Everybody: two people with one name are told apart only when both are read.
+  const { data: rows, error } = await readAllById(() =>
+    ctx.supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id")
+      .eq("organisation_id", ctx.organisationId),
+  );
   if (error)
     throw new MutationError("failed", "Could not read the employees.", {}, { cause: error });
   const key = keyOf(given);

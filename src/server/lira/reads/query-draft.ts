@@ -13,6 +13,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { QUERY_DRAFTERS } from "@/server/people/queries";
 import { filledDraft, loadDraftFacts, type LoadedFacts } from "@/server/people/query-draft";
 import { signedQueryDraftLink } from "@/server/people/query-draft-link";
+import { readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { withViewer } from "./context";
@@ -81,15 +82,17 @@ export interface QueryDraftDeps {
 const keyOf = (text: string) => text.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 
 async function loadWorkers(supabase: Client, organisationId: string) {
-  const { data, error } = await supabase
-    .from("workers")
-    .select("id, first_name, last_name, staff_id")
-    .eq("organisation_id", organisationId)
-    .limit(5000);
+  // Everybody: two people with one name are told apart only when both are read.
+  const { data, error } = await readAllById(() =>
+    supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id")
+      .eq("organisation_id", organisationId),
+  );
   if (error) {
     throw new MutationError("failed", "Could not read the employees.", {}, { cause: error });
   }
-  return data ?? [];
+  return data;
 }
 
 /** The draft's link and what the model may know: counts, the range and the reply-by date. */
