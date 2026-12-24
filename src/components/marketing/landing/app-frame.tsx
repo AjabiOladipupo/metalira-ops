@@ -48,7 +48,8 @@ export function FrameSidebar() {
 
 const box = "flex h-9 items-center rounded-lg border border-line px-3 text-[13px] font-medium";
 
-export function FrameTopBar() {
+/** `who`: the initials of the person signed in; the owner by default. */
+export function FrameTopBar({ who = "AO" }: { who?: string }) {
   return (
     <div
       inert
@@ -63,7 +64,7 @@ export function FrameTopBar() {
       <span className={cn(box, "hidden gap-6 lg:flex")}>
         All sites <Glyph name="down" className="size-3.5" />
       </span>
-      <span className="hidden h-9 flex-1 items-center gap-2 rounded-lg bg-surface px-3 text-[13px] text-fg-muted md:flex">
+      <span className="hidden h-9 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg bg-surface px-3 text-[13px] whitespace-nowrap text-fg-muted md:flex">
         <Glyph name="search" className="size-3.5" />
         Search workers, sites, invoices
       </span>
@@ -76,9 +77,35 @@ export function FrameTopBar() {
           </span>
         </span>
         <span className="grid size-9 place-items-center rounded-full bg-foreground text-[12px] font-semibold text-background">
-          AO
+          {who}
         </span>
       </span>
+    </div>
+  );
+}
+
+/** One screen of the manager app in its own window, with the menu item it belongs to lit. */
+export function AppWindow({
+  section,
+  menu = true,
+  who,
+  className,
+  children,
+}: {
+  section: string;
+  /** False leaves the menu out, for a window that runs off the page. */
+  menu?: boolean;
+  who?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div data-section={section} className={cn("product-frame", className)}>
+      {menu ? <FrameSidebar /> : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <FrameTopBar who={who} />
+        <div className="product-screen @container min-h-0 flex-1 overflow-hidden">{children}</div>
+      </div>
     </div>
   );
 }

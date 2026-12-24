@@ -29,7 +29,7 @@ import {
  * app's own components. Keep each in step with its page: a visitor who signs up must recognise it.
  * Every screen is `inert` (a picture has nothing to press) with a sentence for screen readers.
  */
-function Screen({
+export function Screen({
   describe,
   className,
   children,
@@ -48,7 +48,7 @@ function Screen({
   );
 }
 
-function PageTitle({
+export function PageTitle({
   title,
   headline,
   children,
@@ -72,7 +72,7 @@ function PageTitle({
   );
 }
 
-function SectionTabs({ items, current }: { items: readonly string[]; current: string }) {
+export function SectionTabs({ items, current }: { items: readonly string[]; current: string }) {
   return (
     <div className="-mt-1 flex gap-5 overflow-hidden border-b border-line text-[13px] font-medium">
       {items.map((item) => (
@@ -90,7 +90,7 @@ function SectionTabs({ items, current }: { items: readonly string[]; current: st
   );
 }
 
-function Btn({
+export function Btn({
   children,
   primary = false,
   className,
@@ -112,7 +112,7 @@ function Btn({
   );
 }
 
-function Filters({ first, others }: { first?: string; others: readonly string[] }) {
+export function Filters({ first, others }: { first?: string; others: readonly string[] }) {
   return (
     <div className="flex gap-2 overflow-hidden rounded-full border border-line p-1.5 text-[13px] font-medium">
       {first ? (
@@ -134,7 +134,7 @@ function Filters({ first, others }: { first?: string; others: readonly string[] 
   );
 }
 
-function Cards({ cards }: { cards: readonly { label: string; value: string; note: string }[] }) {
+export function Cards({ cards }: { cards: readonly { label: string; value: string; note: string }[] }) {
   const longest = Math.max(...cards.map((c) => c.value.length));
   return (
     <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-4">
@@ -165,7 +165,7 @@ function Cards({ cards }: { cards: readonly { label: string; value: string; note
   );
 }
 
-const label = "font-display text-[11px] font-medium tracking-[0.06em] uppercase text-fg-muted";
+export const label = "font-display text-[11px] font-medium tracking-[0.06em] uppercase text-fg-muted";
 
 /* ---------------------------------------------------------------------- Home */
 
@@ -188,30 +188,37 @@ const TODAY: readonly [count: number, title: string, sentence: string, action: s
   [4, "Ready to bill", "4 invoices ready to make from approved work.", "Bill the work"],
 ];
 
+/** What waits for a person, as Home lists it. */
+export function TodayRows() {
+  return (
+    <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+      {TODAY.map(([count, title, sentence, action]) => (
+        <li
+          key={title}
+          className="flex flex-col gap-3 rounded-xl border border-line px-4 py-3 @2xl:flex-row @2xl:items-center"
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-4">
+            <span className="w-8 shrink-0 text-center font-display text-[22px] leading-none font-semibold tabular-nums">
+              {count}
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-[14px] font-semibold">{title}</span>
+              <span className="text-[13px] text-fg-muted tabular-nums">{sentence}</span>
+            </span>
+          </span>
+          <Btn className="@2xl:w-auto">{action}</Btn>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function HomeScreen() {
   return (
     <Screen describe="Home: a list of what needs you today, each with a count and one button. One payroll run to approve, 6 timesheet days, 2 leave requests, 3 payments to match, 1 overdue invoice and 4 invoices ready to bill.">
       <PageTitle title="Home">Shifts, approvals and money that need you today.</PageTitle>
       <span className="-mb-1.5 font-display text-[18px] font-medium">Needs you today</span>
-      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-        {TODAY.map(([count, title, sentence, action]) => (
-          <li
-            key={title}
-            className="flex flex-col gap-3 rounded-xl border border-line px-4 py-3 @2xl:flex-row @2xl:items-center"
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-4">
-              <span className="w-8 shrink-0 text-center font-display text-[22px] leading-none font-semibold tabular-nums">
-                {count}
-              </span>
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-[14px] font-semibold">{title}</span>
-                <span className="text-[13px] text-fg-muted tabular-nums">{sentence}</span>
-              </span>
-            </span>
-            <Btn className="@2xl:w-auto">{action}</Btn>
-          </li>
-        ))}
-      </ul>
+      <TodayRows />
     </Screen>
   );
 }
@@ -402,6 +409,34 @@ const BY_SITE = [
   ["Yaba office", 1, 1, 0, 0, "24 min ago"],
 ] as const;
 
+/** The people who are late now, each with Call and Send replacement. */
+export function LateRows() {
+  return (
+    <div className="flex flex-col gap-2.5 @2xl:gap-0 @2xl:rounded-xl @2xl:border @2xl:border-line">
+      {LATE.map(([name, id, place, shift]) => (
+        <div
+          key={id}
+          className="flex flex-col gap-2 rounded-xl border border-line p-3.5 text-[13px] @2xl:grid @2xl:grid-cols-[1.1fr_1.7fr_0.8fr_0.8fr_auto] @2xl:items-center @2xl:gap-3 @2xl:rounded-none @2xl:border-0 @2xl:border-b @2xl:px-3.5 @2xl:py-2.5 @2xl:last:border-b-0"
+        >
+          <span className="font-semibold">
+            {name}
+            <span className="block text-[12px] font-normal text-fg-muted">{id}</span>
+          </span>
+          <span>{place}</span>
+          <span className="text-fg-muted tabular-nums">{shift}</span>
+          <Status tone="action" className="text-[13px]">
+            Late 22 min
+          </Status>
+          <span className="flex gap-2">
+            <Btn>Call</Btn>
+            <Btn className="border-foreground">Send replacement</Btn>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function AttendanceScreen() {
   return (
     <Screen describe="Live attendance at 07:22: 47 people on site, 2 late, 1 no-show, 6 starting in the next 2 hours and 4 clocked out. The two late people are listed with buttons to call them or send a replacement, then a count for each site.">
@@ -434,28 +469,7 @@ export function AttendanceScreen() {
         ))}
       </div>
       <span className="-mb-1.5 font-display text-[19px] font-medium">Late now (2)</span>
-      <div className="flex flex-col gap-2.5 @2xl:gap-0 @2xl:rounded-xl @2xl:border @2xl:border-line">
-        {LATE.map(([name, id, place, shift]) => (
-          <div
-            key={id}
-            className="flex flex-col gap-2 rounded-xl border border-line p-3.5 text-[13px] @2xl:grid @2xl:grid-cols-[1.1fr_1.7fr_0.8fr_0.8fr_auto] @2xl:items-center @2xl:gap-3 @2xl:rounded-none @2xl:border-0 @2xl:border-b @2xl:px-3.5 @2xl:py-2.5 @2xl:last:border-b-0"
-          >
-            <span className="font-semibold">
-              {name}
-              <span className="block text-[12px] font-normal text-fg-muted">{id}</span>
-            </span>
-            <span>{place}</span>
-            <span className="text-fg-muted tabular-nums">{shift}</span>
-            <Status tone="action" className="text-[13px]">
-              Late 22 min
-            </Status>
-            <span className="flex gap-2">
-              <Btn>Call</Btn>
-              <Btn className="border-foreground">Send replacement</Btn>
-            </span>
-          </div>
-        ))}
-      </div>
+      <LateRows />
       <table className="hidden w-full border-collapse text-[13px] @2xl:table">
         <thead>
           <tr className="text-left [&>*]:border-b [&>*]:border-line [&>*]:py-2 [&>*]:font-semibold">
@@ -500,6 +514,7 @@ const WAITING: readonly Day[] = [
   { name: "Ibrahim Musa", where: "Apapa Warehouse · Main gate", hours: "12 h" },
   { name: "Halima Sani", where: "Ikeja Retail Park · Reception", hours: "8 h" },
   { name: "Emeka Nwosu", where: "Apapa Warehouse · Night gate", hours: "12 h" },
+  { name: "Grace Udo", where: "Yaba office · Stores", hours: "8 h" },
 ];
 const DETAIL = [
   ["Worked", "0 min"],
@@ -509,6 +524,40 @@ const DETAIL = [
   ["Device vs server time", "Matched"],
   ["Method", "Own phone"],
 ] as const;
+
+/** Timesheet days waiting for a decision. */
+export function WaitingDays() {
+  return (
+    <ul className="m-0 w-full list-none self-start overflow-hidden rounded-xl border border-line p-0">
+      {WAITING.map((d, i) => (
+        <li
+          key={d.name}
+          className={cn(
+            "flex gap-3 border-b border-line px-3.5 py-3 text-[13px] last:border-b-0",
+            i === 0 && "bg-surface shadow-[inset_0_0_0_1.5px_var(--signal)]",
+          )}
+        >
+          <span className="mt-0.5 size-4 shrink-0 rounded-[4px] border border-line bg-background" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-[14px] font-semibold">{d.name}</span>
+            <span className="text-fg-muted">{d.where} · Sun 22 Nov</span>
+            {d.flag ? (
+              <span className="self-start rounded border border-foreground px-1.5 py-0.5 text-[11px] font-medium">
+                {d.flag}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex shrink-0 flex-col items-end gap-1">
+            <span className="text-[14px] font-semibold tabular-nums">{d.hours}</span>
+            <Status tone="action" className="text-[13px]">
+              {d.flag ? "Needs decision" : "Clean"}
+            </Status>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function TimesheetsScreen() {
   return (
@@ -523,34 +572,7 @@ export function TimesheetsScreen() {
       </PageTitle>
       <Filters first="20 Nov – 19 Dec" others={["All sites", "All departments"]} />
       <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <ul className="m-0 list-none self-start overflow-hidden rounded-xl border border-line p-0">
-          {WAITING.map((d, i) => (
-            <li
-              key={d.name}
-              className={cn(
-                "flex gap-3 border-b border-line px-3.5 py-3 text-[13px] last:border-b-0",
-                i === 0 && "bg-surface shadow-[inset_0_0_0_1.5px_var(--signal)]",
-              )}
-            >
-              <span className="mt-0.5 size-4 shrink-0 rounded-[4px] border border-line bg-background" />
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-[14px] font-semibold">{d.name}</span>
-                <span className="text-fg-muted">{d.where} · Sun 22 Nov</span>
-                {d.flag ? (
-                  <span className="self-start rounded border border-foreground px-1.5 py-0.5 text-[11px] font-medium">
-                    {d.flag}
-                  </span>
-                ) : null}
-              </span>
-              <span className="flex shrink-0 flex-col items-end gap-1">
-                <span className="text-[14px] font-semibold tabular-nums">{d.hours}</span>
-                <Status tone="action" className="text-[13px]">
-                  {d.flag ? "Needs decision" : "Clean"}
-                </Status>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <WaitingDays />
         <div className="flex flex-col gap-3 self-start rounded-xl border border-line p-4 text-[13px]">
           <span className={label}>Not billed until minutes are counted</span>
           <span className="-mt-1.5 font-display text-[21px] font-medium">Kunle Bamidele</span>
@@ -581,9 +603,9 @@ export function TimesheetsScreen() {
 
 /* ----------------------------------------------------------------- Pay staff */
 
-const signed = (kobo: Kobo) => `${kobo < 0n ? "−" : "+"}${formatNaira(kobo < 0n ? -kobo : kobo)}`;
+export const signed = (kobo: Kobo) => `${kobo < 0n ? "−" : "+"}${formatNaira(kobo < 0n ? -kobo : kobo)}`;
 
-function Rows({
+export function Rows({
   rows,
 }: {
   rows: readonly { name: string; value: string; strong?: boolean; rule?: boolean }[];
@@ -603,14 +625,32 @@ function Rows({
   );
 }
 
+/** The four steps of a pay run, the one it is at in black (run-top.tsx). */
+export function RunSteps({ at }: { at: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
+      {["Check", "Approve", "Pay", "Payslips"].map((name, i) => (
+        <span
+          key={name}
+          className={cn(
+            "flex h-10 items-center gap-2.5 rounded-lg border px-3 text-[13px] font-medium",
+            i + 1 === at
+              ? "border-foreground bg-foreground text-background"
+              : i + 1 < at
+                ? "border-surface bg-surface"
+                : "border-line text-fg-muted",
+          )}
+        >
+          <span className="font-display text-[12px] font-bold">{i + 1 < at ? "✓" : i + 1}</span>
+          {name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function PayrollScreen() {
   const whole = (kobo: Kobo) => formatNaira(kobo, { whole: true });
-  const steps = [
-    ["✓", "Check"],
-    ["2", "Approve"],
-    ["3", "Pay"],
-    ["4", "Payslips"],
-  ] as const;
   return (
     <Screen
       describe={`The November 2026 pay run for ${PAY_RUN.people} workers, net pay ${whole(PAY_RUN.net)}, at the Approve step. It says it is your turn, shows PAYE, pension and NSITF, and compares the run with October: who joined, who left and whose pay changed. A different person prepared it.`}
@@ -634,24 +674,7 @@ export function PayrollScreen() {
         <span>Check it against the last run and the problems HR looked at.</span>
         <span className="text-fg-muted">By 25 Nov 2026, pay day.</span>
       </div>
-      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-        {steps.map(([n, name]) => (
-          <span
-            key={name}
-            className={cn(
-              "flex h-10 items-center gap-2.5 rounded-lg border px-3 text-[13px] font-medium",
-              n === "2"
-                ? "border-foreground bg-foreground text-background"
-                : n === "✓"
-                  ? "border-surface bg-surface"
-                  : "border-line text-fg-muted",
-            )}
-          >
-            <span className="font-display text-[12px] font-bold">{n}</span>
-            {name}
-          </span>
-        ))}
-      </div>
+      <RunSteps at={2} />
       <div className="grid gap-4 @2xl:grid-cols-2">
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           <span className="font-display text-[18px] font-medium">Approval</span>
