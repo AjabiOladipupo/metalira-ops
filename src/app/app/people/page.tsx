@@ -284,7 +284,11 @@ async function PeopleList({
     ]);
   // Slice 2.5: from here on without a filter this person isn't offered, so no link carries it on.
   const filters = withOfferedOwnFilters(asked, directory.filterOptions);
-  const { documents: documentsOn, letters: lettersOn } = await getStaffParts(ctx.organisationId);
+  const {
+    documents: documentsOn,
+    letters: lettersOn,
+    equipment: equipmentOn,
+  } = await getStaffParts(ctx.organisationId);
   const actions = (
     <>
       <BankApprovalsLink count={pendingBankChanges} />
@@ -299,6 +303,7 @@ async function PeopleList({
         canIdCards={cardsOn}
         canDocuments={documentsOn && canAccessHref(ctx.access, "/app/people/documents")}
         canLetters={lettersOn && canAccessHref(ctx.access, "/app/people/letters")}
+        canEquipment={equipmentOn && canAccessHref(ctx.access, "/app/people/equipment")}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />
     </>

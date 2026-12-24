@@ -218,7 +218,8 @@ beforeAll(async () => {
     [worker, org],
   );
   await db.query(
-    "update public.organisations set documents_enabled = true, letters_enabled = true where id = $1",
+    `update public.organisations
+     set documents_enabled = true, letters_enabled = true, equipment_enabled = true where id = $1`,
     [org],
   );
   await db.query(
@@ -291,6 +292,17 @@ describe("complete: a new audited table or event needs a rule and words", () => 
     ]);
     // An event whose last word is worked out: every value it can take.
     const ENDINGS: Readonly<Record<string, readonly string[]>> = {
+      // Slice 2.4: the kinds of a line of the equipment register.
+      "equipment.": [
+        "given",
+        "returned",
+        "moved",
+        "lost",
+        "found",
+        "damaged",
+        "retired",
+        "corrected",
+      ],
       "bank_verification.": [
         "approved",
         "rejected",

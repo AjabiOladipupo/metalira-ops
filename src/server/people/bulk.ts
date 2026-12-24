@@ -17,7 +17,10 @@ import {
   accessOf,
 } from "@/server/identity/mutate";
 
+import { readStaffParts } from "@/server/identity/staff-parts";
+
 import { throwAttendanceRefusal } from "./attendance-refusal";
+import { loadHeldBy } from "./equipment-data";
 import { peopleExportCsv, peopleExportFileName } from "./export-csv";
 import { loadOwnFieldAnswers, loadOwnFields } from "./own-fields";
 import { loadManagerUsers } from "./people-data";
@@ -307,6 +310,8 @@ export interface BulkEndPreviewPerson {
   leavePending: number;
   leaveApproved: number;
   refusal: string | null;
+  /** Slice 2.4: what they still hold from the equipment register. A note only. */
+  stillHeld: string[];
 }
 
 export interface BulkEndPreview {
@@ -346,6 +351,9 @@ export const previewBulkEndSpec: MutationSpec<typeof previewBulkEndSchema, BulkE
     });
     if (error) fromDbError(error);
     const result = previewResult.parse(data);
+    const held = (await readStaffParts(ctx.supabase, ctx.organisationId)).equipment
+      ? await loadHeldBy(ctx.supabase, ctx.organisationId, ids)
+      : new Map<string, string[]>();
     const people = result.people
       .map((p) => ({
         workerId: p.worker_id,
@@ -356,6 +364,7 @@ export const previewBulkEndSpec: MutationSpec<typeof previewBulkEndSchema, BulkE
         leavePending: p.leave_pending,
         leaveApproved: p.leave_approved,
         refusal: p.refusal,
+        stillHeld: held.get(p.worker_id) ?? [],
       }))
       .sort((a, b) => (a.name ?? "~").localeCompare(b.name ?? "~", "en", { sensitivity: "base" }));
     return { endDate: result.end_date, people, selection: previewed(ids) };
