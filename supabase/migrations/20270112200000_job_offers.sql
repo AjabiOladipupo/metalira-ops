@@ -166,7 +166,8 @@ create table public.letter_links (
     (delivery is null or token_hash is not null) and (opened_at is null or token_hash is not null)
     and (failed_checks < 5 or ended_at is not null) and expires_at > created_at)
 );
-create index letter_links_offer_idx on public.letter_links (organisation_id, offer_id, created_at desc);
+create index letter_links_offer_idx on public.letter_links (offer_id, created_at desc);
+create index letter_links_org_idx on public.letter_links (organisation_id, offer_id);
 comment on table public.letter_links is
   'The emailed links of a job offer (slice 2.2b). token_hash is the SHA-256 of a secret nobody in the company is ever shown. 14 days, five wrong addresses, five links an offer.';
 
