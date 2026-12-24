@@ -159,6 +159,11 @@ function fakeDb(tables: Record<string, Row[]>) {
         rows = rows.filter((r) => !(column in r) || values.includes(r[column]));
         return builder;
       };
+      // The next page of a read: these few rows are all on the first.
+      builder.gt = () => {
+        rows = [];
+        return builder;
+      };
       builder.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
       builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
         Promise.resolve({ data: rows, error: null }).then(resolve, reject);

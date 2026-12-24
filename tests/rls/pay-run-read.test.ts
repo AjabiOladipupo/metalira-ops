@@ -89,6 +89,8 @@ async function cases(companies: number, seed: number): Promise<Case[]> {
            select array_agg(w.id) from (select id from public.workers where organisation_id = r.organisation_id order by id desc limit 3) w
          ) end, r.id
        from public.payroll_runs r
+       -- Only these companies: another test's may have a thousand people.
+       where r.organisation_id in (select o from gen_orgs)
      ) q`,
   );
   return rows;

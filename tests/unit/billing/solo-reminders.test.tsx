@@ -26,7 +26,7 @@ vi.mock("@/server/supabase/admin", () => ({
     },
     from() {
       const builder: Record<string, unknown> = {};
-      for (const name of ["select", "eq", "in", "overlaps"]) builder[name] = () => builder;
+      for (const name of ["select", "eq", "in", "overlaps", "not"]) builder[name] = () => builder;
       builder.then = (resolve: (value: unknown) => unknown) =>
         Promise.resolve({
           data: state.owners.map((o) => ({
