@@ -1,5 +1,4 @@
 import { errorSummary } from "@/lib/observability/scrub";
-import { isCrossSiteRequest } from "@/lib/cross-site";
 import { ensureOfferPdf } from "@/server/people/offer-files";
 import { openOffer } from "@/server/people/offer-links";
 import { readLetterPdf } from "@/server/people/letter-files";
@@ -26,7 +25,11 @@ const plain = (message: string, status: number) =>
 const NOT_OPENED = "That didn't open a letter. Go back, and open it again.";
 
 export async function POST(request: Request, { params }: RouteContext<"/letter/[token]/file">) {
-  if (isCrossSiteRequest(request)) return plain(NOT_OPENED, 403);
+  // Not isCrossSiteRequest: this page sends no referrer, so a browser posts its form with the origin "null". There
+  // is no session here to misuse either: the link and the address are all that count.
+  if (/^(cross|same)-site$/i.test(request.headers.get("sec-fetch-site") ?? "")) {
+    return plain(NOT_OPENED, 403);
+  }
   const size = Number(request.headers.get("content-length") ?? "0");
   if (size > 4_000) return plain(NOT_OPENED, 413);
   const form = await request.formData().catch(() => null);

@@ -613,10 +613,10 @@ describe("a link", () => {
     expect(await without("select 1")).not.toBeNull();
     for (const sql of [
       `update public.organisations set letters_enabled = false where id = '${owner.orgId}'`,
-      `update public.organisations set people_enabled = false, payroll_enabled = false where id = '${owner.orgId}'`,
+      `update public.organisations set people_enabled = false, payroll_enabled = false, shifts_enabled = false where id = '${owner.orgId}'`,
       `update public.company_subscriptions set status = 'read_only' where organisation_id = '${owner.orgId}'`,
-      `insert into private.platform_feature_kills (feature, organisation_id, killed, reason, set_by) values ('self_onboarding', '${owner.orgId}', true, 'x', gen_random_uuid())`,
-      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by) values ('${owner.orgId}', 'suspended', 'x', gen_random_uuid())`,
+      `insert into private.platform_feature_kills (feature, subject_organisation_id, killed, reason, set_by) values ('self_onboarding', '${owner.orgId}', true, 'A test', gen_random_uuid())`,
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by) values ('${owner.orgId}', 'suspend', 'A test', gen_random_uuid())`,
       `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on) values ('${owner.orgId}', gen_random_uuid(), current_date, (current_date + interval '12 months')::date)`,
     ]) {
       expect(await without(sql), sql).toBeNull();
@@ -829,20 +829,18 @@ describe("joining", () => {
        values ($1, $2, 'staff', 'Baker', true, encode(extensions.gen_random_bytes(32), 'hex'), 'approved', $3, $4, now(), now(), $3)`,
       [owner.orgId, o.email, staff.hr.id, w],
     );
-    await db.query("begin");
-    await db.query("set local session_replication_role = replica");
-    await db.query("update public.memberships set worker_id = $1 where user_id = $2", [
-      w,
-      staff.superAdmin.id,
-    ]);
-    await db.query("commit");
+    // The super admin whose own record it is, or was once.
+    await db.query(
+      `insert into public.manager_clock_links (organisation_id, worker_id, membership_id, manager_user_id, status, requested_by, expires_at)
+       select $1, $2, m.id, $3, 'pending', $4, now() + interval '7 days' from public.memberships m
+       where m.organisation_id = $1 and m.user_id = $3`,
+      [owner.orgId, w, staff.superAdmin.id, owner.id],
+    );
+    await db.query(
+      "update public.manager_clock_links set status = 'accepted', accepted_at = now() where worker_id = $1",
+      [w],
+    );
     expect((await join(o, w, staff.superAdmin.client)).error?.code).toBe("MLLTA");
-    await db.query("begin");
-    await db.query("set local session_replication_role = replica");
-    await db.query("update public.memberships set worker_id = null where user_id = $1", [
-      staff.superAdmin.id,
-    ]);
-    await db.query("commit");
     expect((await join(o, w)).error).toBeNull();
   });
 
@@ -888,11 +886,12 @@ describe("joining", () => {
     const signed = await makePdf(o, "signed");
     // As 2.2a's tests prove it, signing itself is the person's own; here only that it was.
     await db.query("begin");
-    await db.query("set local session_replication_role = replica");
+    await db.query("alter table public.letters disable trigger letters_guard");
     await db.query(
       "update public.letters set status = 'signed', answered_at = now() where id = $1",
       [letter],
     );
+    await db.query("alter table public.letters enable always trigger letters_guard");
     await db.query("commit");
     const todo = await admin.rpc("offers_to_finish", { p_limit: 500 });
     expect(todo.data!.find((r) => r.offer_id === o.id)).toMatchObject({ file: true });
