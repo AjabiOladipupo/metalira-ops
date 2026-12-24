@@ -149,6 +149,22 @@ async function setUp() {
       p_worker_id: workers[0]!.id,
     }),
   );
+  // A second shift each, the next two days, for the swap.
+  for (const [i, days] of [
+    [0, 1],
+    [1, 2],
+  ] as const) {
+    const day = new Date(`${monday()}T12:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + days);
+    ok(
+      await ownerClient.rpc("assign_worker_to_shift", {
+        p_organisation_id: owner.orgId,
+        p_post_id: post.id,
+        p_shift_date: day.toISOString().slice(0, 10),
+        p_worker_id: workers[i]!.id,
+      }),
+    );
+  }
   ok(
     await ownerClient.rpc("publish_roster", {
       p_organisation_id: owner.orgId,
@@ -156,7 +172,9 @@ async function setUp() {
       p_week_start: monday(),
     }),
   );
-  return { owner, workers };
+  const open = new Date(`${monday()}T12:00:00Z`);
+  open.setUTCDate(open.getUTCDate() + 3);
+  return { owner, workers, openDay: open.toISOString().slice(0, 10) };
 }
 
 async function shot(page: Page, name: string) {
@@ -187,14 +205,14 @@ async function workerPage(
 test.describe("shift swaps", () => {
   test.skip(!supabaseReady, NEEDS_SUPABASE);
 
-  test("a worker gives a shift away and the owner approves it", async ({
+  test("a give away, a swap and an open shift, each approved by the owner", async ({
     browser,
     page,
     baseURL,
     viewport,
   }) => {
-    test.setTimeout(150_000);
-    const { owner, workers } = await setUp();
+    test.setTimeout(240_000);
+    const { owner, workers, openDay } = await setUp();
 
     await signInViaUi(page, owner.email, owner.password);
     await expect(page).toHaveURL(/\/app/, { timeout: 15_000 });
@@ -207,7 +225,8 @@ test.describe("shift swaps", () => {
     const ibrahim = await workerPage(browser, baseURL, viewport!, workers[0]!.invite);
     await ibrahim.page.goto("/m/shifts");
     await ibrahim.page.getByRole("link", { name: "Swaps and open shifts" }).click();
-    await ibrahim.page.getByRole("button", { name: "Give it away" }).click();
+    const mine = ibrahim.page.getByTestId("swaps-mine").getByRole("listitem");
+    await mine.first().getByRole("button", { name: "Give it away" }).click();
     await expect(ibrahim.page.getByRole("button", { name: "Take it back" })).toBeVisible();
 
     const musa = await workerPage(browser, baseURL, viewport!, workers[1]!.invite);
@@ -225,10 +244,46 @@ test.describe("shift swaps", () => {
     await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByTestId("swaps-empty")).toBeVisible();
 
-    await musa.page.goto("/m/shifts");
-    await expect(musa.page.getByTestId("shifts-upcoming")).toContainText("Apapa Warehouse");
-    await ibrahim.page.goto("/m/shifts");
-    await expect(ibrahim.page.getByTestId("shifts-empty")).toBeVisible();
+    // Musa has two shifts now, Ibrahim one. (Read here: My shifts stops two weeks ahead.)
+    await musa.page.goto("/m/swaps");
+    await expect(musa.page.getByTestId("swaps-mine").getByRole("listitem")).toHaveCount(2);
+    await ibrahim.page.goto("/m/swaps");
+    await expect(mine).toHaveCount(1);
+
+    // Swap: Ibrahim offers, Musa puts up one of his, Ibrahim accepts.
+    await mine.first().getByRole("button", { name: "Swap it" }).click();
+    await expect(ibrahim.page.getByRole("button", { name: "Take it back" })).toBeVisible();
+    await musa.page.goto("/m/swaps");
+    await musa.page.getByRole("link", { name: "Offer a shift in return" }).click();
+    await musa.page
+      .getByTestId("swaps-available")
+      .getByRole("button", { name: /Apapa Warehouse/ })
+      .first()
+      .click();
+    await expect(musa.page.getByText("Waiting for your colleague to say yes")).toBeVisible();
+    await ibrahim.page.reload();
+    await ibrahim.page.getByRole("button", { name: "Accept" }).click();
+    await expect(ibrahim.page.getByText("Waiting for a manager.")).toBeVisible();
+    await page.goto("/app/roster/swaps");
+    await expect(page.getByText("In return for")).toBeVisible();
+    await shot(page, "manager-swap");
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByTestId("swaps-empty")).toBeVisible();
+
+    // Open shift: the owner posts it, Ibrahim asks, the owner approves.
+    await page.getByLabel("Post", { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel("Day", { exact: true }).fill(openDay);
+    await page.getByRole("button", { name: "Post open shift" }).click();
+    await expect(page.getByTestId("swap-offer")).toContainText("Open shift");
+    await ibrahim.page.goto("/m/swaps");
+    await ibrahim.page.getByRole("button", { name: "Ask for this shift" }).click();
+    await expect(ibrahim.page.getByText("Waiting for a manager")).toBeVisible();
+    await page.reload();
+    await shot(page, "manager-open");
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByTestId("swaps-empty")).toBeVisible();
+    await ibrahim.page.goto("/m/swaps");
+    await expect(mine).toHaveCount(2);
 
     await ibrahim.context.close();
     await musa.context.close();

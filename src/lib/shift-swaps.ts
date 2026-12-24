@@ -69,7 +69,17 @@ export type MySwaps = z.output<typeof mySwapsSchema>;
 export const swapChoicesSchema = z.array(z.object({ assignment_id: z.string(), shift }));
 export type SwapChoice = z.output<typeof swapChoicesSchema>[number];
 
-const extra = z.object({ w: z.string(), name: z.string(), week: z.string() });
+const extra = z.object({
+  /** extra_day: a day beyond the working week; paid_day: a monthly shift given to daily or hourly pay. */
+  kind: z.enum(["extra_day", "paid_day"]),
+  w: z.string(),
+  name: z.string(),
+  date: z.string(),
+  from_name: z.string().nullable(),
+  minutes: z.number().nullable(),
+  /** A public holiday falls there, so the amount is at least this. */
+  holiday: z.boolean(),
+});
 export type ExtraShift = z.output<typeof extra>;
 
 export const boardSchema = z.discriminatedUnion("enabled", [
@@ -98,6 +108,19 @@ export const boardSchema = z.discriminatedUnion("enabled", [
 ]);
 export type SwapBoard = z.output<typeof boardSchema>;
 export type BoardOffer = Extract<SwapBoard, { enabled: true }>["offers"][number];
+
+/** The "Costs more" line. `amount` only for someone who may see pay. */
+export function extraLine(e: ExtraShift, amount: string | undefined): string {
+  const about = e.holiday ? "at least" : "about";
+  if (e.kind === "paid_day") {
+    return `Costs more: ${e.name} is paid for this day and ${e.from_name}'s salary stays the same${
+      amount ? `, ${about} ${amount}` : ""
+    }.`;
+  }
+  return `Costs more: an extra shift for ${e.name} that week${
+    amount ? `, ${about} ${amount} more pay` : ""
+  }.`;
+}
 
 /** "Fri 8 Jan · 18:00 to 06:00 · Gate A, Apapa Warehouse". */
 export function shiftLine(s: SwapShift, timeZone: string): string {

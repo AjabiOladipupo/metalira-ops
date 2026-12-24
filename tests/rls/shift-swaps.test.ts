@@ -222,11 +222,11 @@ async function assign(workerId: string, postId: string, date: string): Promise<s
   return (data as { assignment_id: string }).assignment_id;
 }
 
-async function publish() {
+async function publish(week = monday) {
   const { error } = await ops.client.rpc("publish_roster", {
     ...org(),
     p_site_id: siteId,
-    p_week_start: monday,
+    p_week_start: week,
   });
   expect(error).toBeNull();
 }
@@ -507,6 +507,131 @@ describe("shift swaps and open shifts", () => {
     expect(first).toContain(worker.b);
     expect(first).not.toContain(worker.d);
     expect(await told()).toEqual([]);
+  });
+
+  const week2 = addDays(monday, 7);
+  const later = (n: number) => addDays(week2, n);
+  const offerShift = async (who: "a" | "b", assignmentId: string, kind: "give" | "swap") => {
+    const offer = await session[who].rpc("offer_shift", {
+      ...org(),
+      p_assignment_id: assignmentId,
+      p_kind: kind,
+    });
+    expect(offer.error).toBeNull();
+    return offer.data!;
+  };
+
+  it("never tells a worker why a colleague can't swap; the manager still sees it", async () => {
+    const x = await assign(worker.a, post.day, later(0));
+    const clash = await assign(worker.b, post.day, later(2));
+    const away = await assign(worker.b, post.day, later(3));
+    await publish(week2);
+    // Ibrahim is busy elsewhere when Musa's first shift is, and on leave on the day of the second.
+    const depot = await liveSite(owner.client, owner.orgId, "Ikeja Depot");
+    await assign(worker.a, depot.day, later(2));
+    const offer = await offerShift("a", x, "swap");
+    const onLeave = (on: boolean) =>
+      db.query(
+        on
+          ? `set session_replication_role = replica;
+             insert into public.leave_types (organisation_id, code, name)
+             values ('${owner.orgId}', 'annual', 'Annual') on conflict do nothing;
+             insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+               start_date, end_date, days, status)
+             select '${owner.orgId}', '${worker.a}', t.id, ${later(3).slice(0, 4)}, '${later(3)}', '${later(3)}',
+               1, 'approved'
+             from public.leave_types t where t.organisation_id = '${owner.orgId}' limit 1;
+             set session_replication_role = origin`
+          : `set session_replication_role = replica;
+             delete from public.leave_requests where organisation_id = '${owner.orgId}';
+             set session_replication_role = origin`,
+      );
+    const ask = (y: string) =>
+      session.b.rpc("claim_shift", { ...org(), p_offer_id: offer, p_swap_assignment_id: y });
+    const generic = { code: "MLSH4", message: "Your colleague can't take that shift." };
+    expect((await ask(clash)).error).toMatchObject(generic);
+    const claim = await ask(away);
+    expect(claim.error).toBeNull();
+    await onLeave(true);
+    const second = await session.b.rpc("withdraw_shift_claim", {
+      ...org(),
+      p_claim_id: claim.data!,
+    });
+    expect(second.error).toBeNull();
+    expect((await ask(away)).error).toMatchObject(generic);
+    await onLeave(false);
+    // Waiting for a manager, then the leave is approved: the manager is told why.
+    const again = await ask(away);
+    expect(again.error).toBeNull();
+    await session.a.rpc("answer_shift_swap", { ...org(), p_claim_id: again.data!, p_accept: true });
+    await onLeave(true);
+    const preview = await decide(ops.client, again.data!, true, true);
+    expect((preview.data as { problem: string }).problem).toContain("On approved leave");
+    await onLeave(false);
+    await session.a.rpc("withdraw_shift_offer", { ...org(), p_offer_id: offer });
+  });
+
+  it("emails nobody for the same person asking again, and stops at the day's share", async () => {
+    const x = await assign(worker.a, post.day, later(4));
+    await publish(week2);
+    const offer = await offerShift("a", x, "give");
+    const notice = async (claimId: string) => {
+      const { data, error } = await admin.rpc("shift_swap_notice", {
+        ...org(),
+        p_offer_id: null as unknown as string,
+        p_claim_id: claimId,
+        p_event: "asked",
+      });
+      expect(error).toBeNull();
+      return data as { managers: string[]; repeat: boolean; emails_left: number };
+    };
+    const ask = async () => {
+      const claim = await session.b.rpc("claim_shift", { ...org(), p_offer_id: offer });
+      expect(claim.error).toBeNull();
+      return claim.data!;
+    };
+    const first = await ask();
+    const before = await notice(first);
+    expect(before.repeat).toBe(false);
+    expect(before.managers.length).toBeGreaterThan(0);
+    await session.b.rpc("withdraw_shift_claim", { ...org(), p_claim_id: first });
+    const again = await notice(await ask());
+    expect(again.repeat).toBe(true);
+    expect(again.managers).toEqual([]);
+    await db.query(
+      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+       select $1, 'shift_swap', gen_random_uuid(), 5 from generate_series(1, 3)`,
+      [owner.orgId],
+    );
+    expect((await notice(first)).emails_left).toBe(0);
+    await session.a.rpc("withdraw_shift_offer", { ...org(), p_offer_id: offer });
+  });
+
+  it("says it costs more when a monthly shift goes to someone paid by the day", async () => {
+    await db.query("update public.organisations set work_days_per_week = 6 where id = $1", [
+      owner.orgId,
+    ]);
+    await db.query(
+      `insert into public.pay_rates (organisation_id, worker_id, pay_type, daily_rate_kobo, effective_from)
+       values ($1, $2, 'daily', 500000, '2025-01-06')`,
+      [owner.orgId, worker.c],
+    );
+    const x = await assign(worker.b, post.day, later(5));
+    await publish(week2);
+    const offer = await offerShift("b", x, "give");
+    const claim = await session.c.rpc("claim_shift", { ...org(), p_offer_id: offer });
+    expect(claim.error).toBeNull();
+    const preview = await decide(ops.client, claim.data!, true, true);
+    expect(preview.data).toMatchObject({
+      problem: null,
+      extra: [{ kind: "paid_day", w: worker.c, from_name: "Musa Bello", minutes: 720 }],
+    });
+    // The hours the two agreed to have changed: offer it again.
+    await db.query(
+      "update public.shift_offers set starts_at = starts_at - interval '1 hour' where id = $1",
+      [offer],
+    );
+    expect((await decide(ops.client, claim.data!, true)).error?.code).toBe("MLSH3");
   });
 
   it("keeps the tables to the rota's editors and writes to the functions", async () => {

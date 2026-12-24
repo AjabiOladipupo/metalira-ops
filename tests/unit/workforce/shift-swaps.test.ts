@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   claimStatusLine,
   decideClaimSchema,
+  extraLine,
   noticeHoursSchema,
   shiftLine,
 } from "@/lib/shift-swaps";
@@ -28,6 +29,8 @@ const facts = {
   reason: null,
   workers: [],
   managers: [],
+  repeat: false,
+  emails_left: 15,
 };
 
 describe("shift swap words", () => {
@@ -51,6 +54,22 @@ describe("shift swap words", () => {
     expect(swapMessage("declined", { ...facts, reason: "Too many changes" }, "x").body).toContain(
       "Too many changes",
     );
+  });
+
+  it("says why it costs more, with naira only when given", () => {
+    const paid = {
+      kind: "paid_day" as const,
+      w: facts.claim_worker_id,
+      name: "Musa Bello",
+      date: "2027-01-08",
+      from_name: "Ibrahim Sani",
+      minutes: 720,
+      holiday: false,
+    };
+    expect(extraLine(paid, undefined)).toBe(
+      "Costs more: Musa Bello is paid for this day and Ibrahim Sani's salary stays the same.",
+    );
+    expect(extraLine({ ...paid, holiday: true }, "₦5,000")).toContain("at least ₦5,000");
   });
 
   it("keeps the notice and reason inputs to what the database takes", () => {

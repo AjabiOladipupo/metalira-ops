@@ -4,8 +4,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { canReadPay } from "@/lib/pay-access";
 import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
-import { addDays } from "@/lib/dates";
-import { formatNaira } from "@/lib/money";
+import { formatNaira, roundHalfUp, toKobo } from "@/lib/money";
 import { overtimeValue } from "@/lib/payroll/earnings";
 import { roundFraction } from "@/lib/payroll/paye";
 import { payPolicyFor } from "@/lib/payroll/worker-calculation";
@@ -105,9 +104,10 @@ export async function countSwapClaimsWaiting(
 }
 
 /**
- * What one extra (sixth) shift adds for each person named, for someone who may see pay: the engine's
- * own off-day rate (the pay version and payroll rules in force that week). Keyed `worker:week`.
- * Anyone else, and any read that fails, gets nothing: the screen then says only that it costs more.
+ * What each "Costs more" line adds, for someone who may see pay: the pay version in force on the day
+ * itself, and for a sixth shift the engine's off-day rate under the rules in force then. Keyed
+ * `worker:date`. Anyone else, and any read that fails, gets nothing: the screen then says only that it
+ * costs more.
  */
 export async function extraShiftCosts(
   supabase: Client,
@@ -125,20 +125,30 @@ export async function extraShiftCosts(
     if (org.error) return {};
     const out: Record<string, string> = {};
     for (const e of extras) {
-      const on = addDays(e.week, 6);
-      const [rates, rules] = await Promise.all([
-        supabase
-          .from("pay_rates")
-          .select("pay_type, basic_kobo, housing_kobo, transport_kobo, other_allowances_kobo")
-          .eq("organisation_id", organisationId)
-          .eq("worker_id", e.w)
-          .lte("effective_from", on)
-          .order("effective_from", { ascending: false })
-          .limit(1),
-        loadPayrollRules(supabase, organisationId, on),
-      ]);
+      const rates = await supabase
+        .from("pay_rates")
+        .select(
+          "pay_type, basic_kobo, housing_kobo, transport_kobo, other_allowances_kobo, daily_rate_kobo, hourly_rate_kobo, effective_to",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("worker_id", e.w)
+        .lte("effective_from", e.date)
+        .order("effective_from", { ascending: false })
+        .limit(1);
       const r = rates.data?.[0];
-      if (!r || r.pay_type !== "monthly") continue;
+      if (!r || (r.effective_to !== null && r.effective_to < e.date)) continue;
+      if (e.kind === "paid_day") {
+        const value =
+          r.pay_type === "daily"
+            ? toKobo(r.daily_rate_kobo ?? 0)
+            : r.pay_type === "hourly"
+              ? roundHalfUp(toKobo(r.hourly_rate_kobo ?? 0) * BigInt(e.minutes ?? 0), 60n)
+              : 0n;
+        if (value > 0n) out[`${e.w}:${e.date}`] = formatNaira(value);
+        continue;
+      }
+      if (r.pay_type !== "monthly") continue;
+      const rules = await loadPayrollRules(supabase, organisationId, e.date);
       const policy = payPolicyFor(
         {
           organisation: {
@@ -152,15 +162,15 @@ export async function extraShiftCosts(
       const value = overtimeValue(
         {
           payType: "monthly",
-          basic: BigInt(r.basic_kobo ?? 0),
-          housing: BigInt(r.housing_kobo ?? 0),
-          transport: BigInt(r.transport_kobo ?? 0),
-          otherAllowances: BigInt(r.other_allowances_kobo ?? 0),
+          basic: toKobo(r.basic_kobo ?? 0),
+          housing: toKobo(r.housing_kobo ?? 0),
+          transport: toKobo(r.transport_kobo ?? 0),
+          otherAllowances: toKobo(r.other_allowances_kobo ?? 0),
         } as never,
         policy.offDayPaidMinutes,
         policy,
       );
-      out[`${e.w}:${e.week}`] = formatNaira(roundFraction(value));
+      out[`${e.w}:${e.date}`] = formatNaira(roundFraction(value));
     }
     return out;
   } catch (error) {

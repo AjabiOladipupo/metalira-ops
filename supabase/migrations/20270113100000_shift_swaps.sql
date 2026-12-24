@@ -302,7 +302,9 @@ $$;
 -- [{"w": worker, "p": post, "d": date}] to put on. The writes are the rota's own, so its guard and triggers
 -- decide, and every one of them is rolled back. The person asking is not the one who would make the change,
 -- so it runs with nobody signed in (their own-shift rule is for the manager who approves).
-create function private.shift_moves_problem(p_organisation_id uuid, p_leaving uuid[], p_joining jsonb)
+create function private.shift_moves_problem(
+  p_organisation_id uuid, p_leaving uuid[], p_joining jsonb, p_caller uuid
+)
 returns text
 language plpgsql
 volatile
@@ -311,19 +313,26 @@ set search_path = ''
 as $$
 declare
   v_move record;
+  v_leave uuid;
+  -- Whose move is being made; kept when the writes are rolled back.
+  v_who uuid;
   v_code text;
   v_message text;
 begin
   begin
     perform set_config('request.jwt.claims', '', true);
     perform set_config('request.jwt.claim.sub', '', true);
-    update public.shift_assignments a
-    set status = 'removed', removed_at = now()
-    where a.organisation_id = p_organisation_id and a.id = any (p_leaving) and a.status = 'assigned';
+    foreach v_leave in array p_leaving loop
+      select a.worker_id into v_who from public.shift_assignments a where a.id = v_leave;
+      update public.shift_assignments a
+      set status = 'removed', removed_at = now()
+      where a.organisation_id = p_organisation_id and a.id = v_leave and a.status = 'assigned';
+    end loop;
     for v_move in
       select (x ->> 'w')::uuid as worker_id, (x ->> 'p')::uuid as post_id, (x ->> 'd')::date as day
       from jsonb_array_elements(p_joining) x
     loop
+      v_who := v_move.worker_id;
       insert into public.shift_assignments (
         organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at
       )
@@ -337,20 +346,22 @@ begin
       return null;
     when others then
       get stacked diagnostics v_code = returned_sqlstate, v_message = message_text;
-      if v_code = '23P01' then
-        return 'Already on an overlapping shift.';
+      if not (v_code = '23P01' or v_code like 'ML%' or v_code = 'P0002') then
+        raise;
       end if;
-      if v_code like 'ML%' or v_code = 'P0002' then
-        return v_message;
+      -- A colleague's leave, shifts and last day are theirs: the person asking is told only that
+      -- it can't be done. The manager's preview keeps the reason.
+      if v_who is distinct from p_caller then
+        return 'Your colleague can''t take that shift.';
       end if;
-      raise;
+      return case when v_code = '23P01' then 'Already on an overlapping shift.' else v_message end;
   end;
 end;
 $$;
 
--- The moves one claim makes.
+-- The moves one claim makes, as told to p_caller (one of the two people).
 create function private.shift_claim_problem(
-  p_organisation_id uuid, p_offer public.shift_offers, p_worker_id uuid, p_swap uuid
+  p_organisation_id uuid, p_offer public.shift_offers, p_worker_id uuid, p_swap uuid, p_caller uuid
 )
 returns text
 language plpgsql
@@ -364,7 +375,8 @@ declare
   v_back_post uuid;
 begin
   if not private.mapped_to_site(p_organisation_id, p_worker_id, p_offer.site_id, p_offer.shift_date) then
-    return 'Not mapped to this site.';
+    return case when p_worker_id = p_caller then 'Not mapped to this site.'
+      else 'Your colleague can''t take that shift.' end;
   end if;
   if p_swap is not null then
     select a.site_id, a.shift_date, s.post_id into v_back_site, v_back_date, v_back_post
@@ -373,7 +385,7 @@ begin
     where a.organisation_id = p_organisation_id and a.id = p_swap;
     if v_back_site is null
       or not private.mapped_to_site(p_organisation_id, p_offer.from_worker_id, v_back_site, v_back_date) then
-      return 'The other person isn''t mapped to that site.';
+      return 'Your colleague can''t take that shift.';
     end if;
   end if;
   return private.shift_moves_problem(
@@ -381,7 +393,8 @@ begin
     array_remove(array[p_offer.from_assignment_id, p_swap], null),
     jsonb_build_array(jsonb_build_object('w', p_worker_id, 'p', p_offer.post_id, 'd', p_offer.shift_date))
       || case when p_swap is null then '[]'::jsonb else jsonb_build_array(
-        jsonb_build_object('w', p_offer.from_worker_id, 'p', v_back_post, 'd', v_back_date)) end
+        jsonb_build_object('w', p_offer.from_worker_id, 'p', v_back_post, 'd', v_back_date)) end,
+    p_caller
   );
 end;
 $$;
@@ -410,47 +423,62 @@ as $$
     ), false))
 $$;
 
--- Days this week that count towards a monthly worker's sixth shift, as payroll counts them: client sites,
--- and the company's own places while the rota decides pay there.
-create function private.shift_counted_days(p_organisation_id uuid, p_worker_id uuid, p_monday date)
-returns integer
+create function private.shift_pay_type(p_organisation_id uuid, p_worker_id uuid, p_date date)
+returns text
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select count(distinct a.shift_date)::integer
-  from public.shift_assignments a
-  join public.sites s on s.organisation_id = a.organisation_id and s.id = a.site_id
-  where a.organisation_id = p_organisation_id and a.worker_id = p_worker_id and a.status = 'assigned'
-    and a.shift_date between p_monday and p_monday + 6
-    and (s.kind = 'client' or exists (
-      select 1 from private.office_rota_ranges(p_organisation_id) r
-      where r.site_id = a.site_id and a.shift_date between r.from_date and r.to_date
-    ))
+  select r.pay_type::text from public.pay_rates r
+  where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id
+    and r.effective_from <= p_date and (r.effective_to is null or r.effective_to >= p_date)
+  order by r.effective_from desc limit 1
 $$;
 
--- Extra (beyond the working week) days, only for someone on monthly pay that day.
-create function private.shift_extra_days(p_organisation_id uuid, p_worker_id uuid, p_date date)
-returns integer
+-- The days of the week beyond the working week (the latest ones, as payroll takes them) on which the
+-- person is on monthly pay.
+create function private.shift_extra_dates(p_organisation_id uuid, p_worker_id uuid, p_monday date)
+returns date[]
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select case when (
-    select r.pay_type from public.pay_rates r
-    where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id
-      and r.effective_from <= p_date and (r.effective_to is null or r.effective_to >= p_date)
-    order by r.effective_from desc limit 1
-  ) = 'monthly' then greatest(
-    private.shift_counted_days(p_organisation_id, p_worker_id, p_date - (extract(isodow from p_date)::integer - 1))
-      - (select o.work_days_per_week from public.organisations o where o.id = p_organisation_id), 0)
-  else 0 end
+  select coalesce(array_agg(x.shift_date order by x.shift_date), '{}')
+  from (
+    select d.shift_date, row_number() over (order by d.shift_date) as n
+    from (
+      select distinct a.shift_date
+      from public.shift_assignments a
+      join public.sites s on s.organisation_id = a.organisation_id and s.id = a.site_id
+      where a.organisation_id = p_organisation_id and a.worker_id = p_worker_id and a.status = 'assigned'
+        and a.shift_date between p_monday and p_monday + 6
+        and (s.kind = 'client' or exists (
+          select 1 from private.office_rota_ranges(p_organisation_id) r
+          where r.site_id = a.site_id and a.shift_date between r.from_date and r.to_date
+        ))
+    ) d
+  ) x
+  where x.n > (select o.work_days_per_week from public.organisations o where o.id = p_organisation_id)
+    and private.shift_pay_type(p_organisation_id, p_worker_id, x.shift_date) = 'monthly'
+$$;
+
+create function private.shift_holiday_between(p_organisation_id uuid, p_from date, p_to date)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.public_holidays h
+    where h.organisation_id = p_organisation_id and h.removed_at is null
+      and h.holiday_date between p_from and p_to)
 $$;
 
 -- Makes the changes, as the signed-in manager, with the rota's own functions. Returns the new assignments and
--- who would now have a sixth shift they didn't have: [{"w", "name", "date"}].
+-- what would now cost more: [{"kind": "extra_day" | "paid_day", "w", "name", "date", "from_name", "minutes",
+-- "holiday"}].
 create function private.apply_shift_claim(
   p_organisation_id uuid, p_offer public.shift_offers, p_worker_id uuid, p_swap uuid
 )
@@ -463,25 +491,41 @@ as $$
 declare
   v_back_date date;
   v_back_post uuid;
+  v_back_site uuid;
   v_gone uuid[] := array_remove(array[p_offer.from_assignment_id, p_swap], null);
   v_added uuid[];
   v_reason text := case p_offer.kind when 'swap' then 'Shift swap' else 'Shift given to a colleague' end;
-  v_before integer[];
   v_weeks jsonb;
-  v_extra jsonb;
+  v_before jsonb := '[]';
+  v_extra jsonb := '[]';
+  v_week record;
+  v_after date[];
+  v_type text;
+  v_site uuid;
   v_id uuid;
 begin
+  if p_swap is not null then
+    select a.shift_date, s.post_id, a.site_id into v_back_date, v_back_post, v_back_site
+    from public.shift_assignments a
+    join public.shifts s on s.organisation_id = a.organisation_id and s.id = a.shift_id
+    where a.organisation_id = p_organisation_id and a.id = p_swap;
+  end if;
+  -- The exclusive roster lock first, sites in order: assigning takes it shared and publishing
+  -- exclusive, and two approvals must not each wait to raise theirs.
+  for v_site in
+    select distinct x from unnest(array_remove(array[p_offer.site_id, v_back_site], null)) x order by 1
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('roster_copy:' || v_site::text, 0));
+  end loop;
+  -- A clock-in holds its assignment while it is written, so it is waited for, then seen.
+  perform 1 from public.shift_assignments a
+  where a.organisation_id = p_organisation_id and a.id = any (v_gone)
+  order by a.id for update;
   if exists (
     select 1 from public.punches p
     where p.organisation_id = p_organisation_id and p.shift_assignment_id = any (v_gone)
   ) then
     raise exception 'Somebody has already clocked in for this shift.' using errcode = 'MLSH9';
-  end if;
-  if p_swap is not null then
-    select a.shift_date, s.post_id into v_back_date, v_back_post
-    from public.shift_assignments a
-    join public.shifts s on s.organisation_id = a.organisation_id and s.id = a.shift_id
-    where a.organisation_id = p_organisation_id and a.id = p_swap;
   end if;
   -- Each person and week touched.
   select jsonb_agg(distinct jsonb_build_object('w', x.w, 'date', x.d - (extract(isodow from x.d)::integer - 1)))
@@ -491,8 +535,13 @@ begin
       (p_worker_id, v_back_date), (p_offer.from_worker_id, v_back_date)
   ) x(w, d)
   where x.w is not null and x.d is not null;
-  select array_agg(private.shift_extra_days(p_organisation_id, (e ->> 'w')::uuid, (e ->> 'date')::date) order by n)
-  into v_before from jsonb_array_elements(v_weeks) with ordinality as t(e, n);
+  for v_week in
+    select (e ->> 'w')::uuid as w, (e ->> 'date')::date as monday
+    from jsonb_array_elements(v_weeks) with ordinality as t(e, n) order by n
+  loop
+    v_before := v_before || to_jsonb(cardinality(
+      private.shift_extra_dates(p_organisation_id, v_week.w, v_week.monday)));
+  end loop;
 
   foreach v_id in array v_gone loop
     perform private.remove_assignment(p_organisation_id, v_id, v_reason);
@@ -504,11 +553,36 @@ begin
       p_organisation_id, v_back_post, v_back_date, p_offer.from_worker_id) ->> 'assignment_id')::uuid;
   end if;
 
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'w', e ->> 'w', 'name', private.shift_worker_name((e ->> 'w')::uuid), 'week', e ->> 'date')), '[]')
-  into v_extra
-  from jsonb_array_elements(v_weeks) with ordinality as t(e, n)
-  where private.shift_extra_days(p_organisation_id, (e ->> 'w')::uuid, (e ->> 'date')::date) > v_before[n];
+  for v_week in
+    select (e ->> 'w')::uuid as w, (e ->> 'date')::date as monday, n
+    from jsonb_array_elements(v_weeks) with ordinality as t(e, n) order by n
+  loop
+    v_after := private.shift_extra_dates(p_organisation_id, v_week.w, v_week.monday);
+    if cardinality(v_after) > (v_before ->> (v_week.n::integer - 1))::integer then
+      v_extra := v_extra || jsonb_build_object(
+        'kind', 'extra_day', 'w', v_week.w, 'name', private.shift_worker_name(v_week.w),
+        'date', v_after[cardinality(v_after)], 'from_name', null, 'minutes', null,
+        'holiday', private.shift_holiday_between(p_organisation_id, v_week.monday, v_week.monday + 6));
+    end if;
+  end loop;
+
+  -- A give away from a monthly salary to someone paid by the day or hour: the salary stays and the
+  -- day is paid as well. (By the day, not again for a day they already work.)
+  if p_offer.kind = 'give'
+    and private.shift_pay_type(p_organisation_id, p_offer.from_worker_id, p_offer.shift_date) = 'monthly' then
+    v_type := private.shift_pay_type(p_organisation_id, p_worker_id, p_offer.shift_date);
+    if v_type = 'hourly' or (v_type = 'daily' and not exists (
+      select 1 from public.shift_assignments a
+      where a.organisation_id = p_organisation_id and a.worker_id = p_worker_id and a.status = 'assigned'
+        and a.shift_date = p_offer.shift_date and not (a.id = any (v_added))
+    )) then
+      v_extra := v_extra || jsonb_build_object(
+        'kind', 'paid_day', 'w', p_worker_id, 'name', private.shift_worker_name(p_worker_id),
+        'date', p_offer.shift_date, 'from_name', private.shift_worker_name(p_offer.from_worker_id),
+        'minutes', (extract(epoch from p_offer.ends_at - p_offer.starts_at) / 60)::integer,
+        'holiday', private.shift_holiday_between(p_organisation_id, p_offer.shift_date, p_offer.shift_date));
+    end if;
+  end if;
 
   return jsonb_build_object('removed', to_jsonb(v_gone), 'added', to_jsonb(v_added), 'extra', v_extra);
 end;
@@ -601,6 +675,17 @@ as $$
   where a.id = p_assignment_id
 $$;
 
+create function private.shift_member_sees_roster(p_custom_role_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_custom_role_id is null or exists (
+    select 1 from public.custom_roles r where r.id = p_custom_role_id and 'roster' = any (r.areas))
+$$;
+
 -- Who to email that something is waiting: the line manager both people share when that person can sign in,
 -- else operations managers, else owners and admins. Never one of the two people.
 create function private.shift_swap_approvers(p_organisation_id uuid, p_workers uuid[])
@@ -627,6 +712,7 @@ begin
     where m.organisation_id = p_organisation_id
       and (m.id = v_membership or (v_worker is not null and m.worker_id = v_worker))
       and m.role::text <> 'worker'
+      and private.shift_member_sees_roster(m.custom_role_id)
       and coalesce(not (m.worker_id = any (p_workers)), true);
   end if;
   foreach v_keys in array array[1, 2] loop
@@ -635,6 +721,7 @@ begin
     from public.memberships m
     where m.organisation_id = p_organisation_id
       and m.packs::text[] && case v_keys when 1 then array['ops_manager'] else array['owner', 'admin'] end
+      and private.shift_member_sees_roster(m.custom_role_id)
       and coalesce(not (m.worker_id = any (p_workers)), true);
   end loop;
   return coalesce(v_users, '{}');
@@ -682,6 +769,7 @@ declare
   v_me uuid;
   v_hours integer;
   v_a record;
+  v_req record;
   v_id uuid;
 begin
   perform private.shift_swaps_not_lira();
@@ -700,7 +788,12 @@ begin
   if v_a.id is null or not private.shift_is_published(p_assignment_id) then
     raise exception 'That isn''t one of your published shifts. Reload the page.' using errcode = 'MLSH7';
   end if;
-  if v_a.starts_at < now() + make_interval(hours => v_hours) then
+  -- The post's hours as they are now: what the published rota shows and what a taker would get.
+  select * into v_req from private.post_day_requirement(p_organisation_id, v_a.post_id, v_a.shift_date);
+  if v_req.requirement_id is null then
+    raise exception 'That shift is no longer staffed. Ask your supervisor.' using errcode = 'MLSH7';
+  end if;
+  if least(v_a.starts_at, v_req.starts_at) < now() + make_interval(hours => v_hours) then
     raise exception 'Too late to offer this shift: it needs % hours'' notice.', v_hours using errcode = 'MLSH3';
   end if;
   if exists (select 1 from public.shift_offers o where o.from_assignment_id = p_assignment_id and o.status = 'open') then
@@ -718,8 +811,8 @@ begin
     organisation_id, kind, site_id, post_id, shift_id, shift_date, starts_at, ends_at,
     from_worker_id, from_assignment_id, created_by
   )
-  values (p_organisation_id, p_kind, v_a.site_id, v_a.post_id, v_a.shift_id, v_a.shift_date, v_a.starts_at,
-    v_a.ends_at, v_me, p_assignment_id, private.session_uid())
+  values (p_organisation_id, p_kind, v_a.site_id, v_a.post_id, v_a.shift_id, v_a.shift_date, v_req.starts_at,
+    v_req.ends_at, v_me, p_assignment_id, private.session_uid())
   returning id into v_id;
   perform private.shift_audit(p_organisation_id, 'shift_swap.offered', 'shift_offers', v_id, null,
     jsonb_build_object('worker_id', v_me, 'kind', p_kind, 'shift_date', v_a.shift_date, 'site_id', v_a.site_id), null);
@@ -824,9 +917,10 @@ begin
         and c.created_at > now() - interval '1 day') >= 40 then
     raise exception 'That''s the most shifts you can ask for at once.' using errcode = 'MLSH8';
   end if;
-  v_problem := private.shift_claim_problem(p_organisation_id, v_offer, v_me, p_swap_assignment_id);
+  v_problem := private.shift_claim_problem(p_organisation_id, v_offer, v_me, p_swap_assignment_id, v_me);
   if v_problem is not null then
-    raise exception 'You can''t take this shift. %', v_problem using errcode = 'MLSH4';
+    raise exception '%', case when v_problem = 'Your colleague can''t take that shift.' then v_problem
+      else 'You can''t take this shift. ' || v_problem end using errcode = 'MLSH4';
   end if;
   insert into public.shift_claims (organisation_id, offer_id, worker_id, swap_assignment_id, status)
   values (p_organisation_id, p_offer_id, v_me, p_swap_assignment_id,
@@ -871,9 +965,11 @@ begin
     if not private.shift_offer_live(v_offer) or v_offer.starts_at < now() + make_interval(hours => v_hours) then
       raise exception 'Too late to accept: the shift needs % hours'' notice.', v_hours using errcode = 'MLSH3';
     end if;
-    v_problem := private.shift_claim_problem(p_organisation_id, v_offer, v_claim.worker_id, v_claim.swap_assignment_id);
+    v_problem := private.shift_claim_problem(
+      p_organisation_id, v_offer, v_claim.worker_id, v_claim.swap_assignment_id, v_me);
     if v_problem is not null then
-      raise exception 'This swap can''t be made. %', v_problem using errcode = 'MLSH4';
+      raise exception '%', case when v_problem = 'Your colleague can''t take that shift.' then v_problem
+        else 'This swap can''t be made. ' || v_problem end using errcode = 'MLSH4';
     end if;
   end if;
   update public.shift_claims c
@@ -987,7 +1083,7 @@ begin
         and v_offer.starts_at < now() + make_interval(hours => v_org.shift_swap_notice_hours);
       -- A swap depends on the shift given back, so it is checked when one is chosen.
       continue when v_offer.kind <> 'swap'
-        and private.shift_claim_problem(p_organisation_id, v_offer, v_me, null) is not null;
+        and private.shift_claim_problem(p_organisation_id, v_offer, v_me, null, v_me) is not null;
     end if;
     v_seen := v_seen + 1;
     v_available := v_available || jsonb_build_object(
@@ -1038,7 +1134,8 @@ begin
     order by s.starts_at
     limit 30
   loop
-    continue when private.shift_claim_problem(p_organisation_id, v_offer, v_me, v_s.assignment_id) is not null;
+    continue when private.shift_claim_problem(
+      p_organisation_id, v_offer, v_me, v_s.assignment_id, v_me) is not null;
     v_out := v_out || jsonb_build_object('assignment_id', v_s.assignment_id,
       'shift', jsonb_build_object('date', v_s.shift_date, 'starts_at', v_s.starts_at, 'ends_at', v_s.ends_at,
         'post_name', v_s.post_name, 'site_name', v_s.site_name));
@@ -1126,6 +1223,7 @@ declare
   v_code text;
   v_message text;
   v_filled boolean;
+  v_req record;
 begin
   perform private.shift_swaps_not_lira();
   if private.session_uid() is null or p_approve is null then
@@ -1136,9 +1234,15 @@ begin
   if v_claim.id is null then
     raise exception 'This request is no longer waiting. Reload the page.' using errcode = 'MLSH2';
   end if;
-  select * into v_offer from public.shift_offers o
-  where o.organisation_id = p_organisation_id and o.id = v_claim.offer_id for update;
-  select * into v_claim from public.shift_claims c where c.id = p_claim_id for update;
+  -- A preview holds nothing.
+  if coalesce(p_dry_run, false) then
+    select * into v_offer from public.shift_offers o
+    where o.organisation_id = p_organisation_id and o.id = v_claim.offer_id;
+  else
+    select * into v_offer from public.shift_offers o
+    where o.organisation_id = p_organisation_id and o.id = v_claim.offer_id for update;
+    select * into v_claim from public.shift_claims c where c.id = p_claim_id for update;
+  end if;
   if v_claim.worker_id in (select private.my_identity_worker_ids())
     or coalesce(v_offer.from_worker_id in (select private.my_identity_worker_ids()), false) then
     raise exception 'This request involves you, so someone else must decide it.' using errcode = 'MLSH5';
@@ -1170,6 +1274,18 @@ begin
     raise exception 'Too late: the shift has started or has changed.' using errcode = 'MLSH3';
   end if;
   perform private.shift_swaps_assert_on(p_organisation_id);
+  select * into v_req from private.post_day_requirement(p_organisation_id, v_offer.post_id, v_offer.shift_date);
+  if v_req.requirement_id is null or v_req.starts_at <= now()
+    or (v_req.starts_at, v_req.ends_at) is distinct from (v_offer.starts_at, v_offer.ends_at)
+    or exists (
+      select 1 from public.shift_assignments a
+      join public.shifts s on s.organisation_id = a.organisation_id and s.id = a.shift_id
+      cross join lateral private.post_day_requirement(p_organisation_id, s.post_id, a.shift_date) q
+      where a.id = v_claim.swap_assignment_id and q.starts_at <= now()
+    ) then
+    raise exception 'The shift''s hours have changed or it has started. Take it down and offer it again.'
+      using errcode = 'MLSH3';
+  end if;
   if not private.mapped_to_site(p_organisation_id, v_claim.worker_id, v_offer.site_id, v_offer.shift_date)
     or (v_claim.swap_assignment_id is not null and not exists (
       select 1 from public.shift_assignments a
@@ -1360,6 +1476,8 @@ declare
   v_workers uuid[] := '{}';
   v_managers uuid[] := '{}';
   v_w record;
+  v_repeat boolean := false;
+  v_sent integer;
 begin
   select * into v_offer from public.shift_offers o
   where o.organisation_id = p_organisation_id
@@ -1389,13 +1507,30 @@ begin
     loop
       exit when coalesce(cardinality(v_workers), 0) >= 50;
       continue when v_offer.kind <> 'swap'
-        and private.shift_claim_problem(p_organisation_id, v_offer, v_w.id, null) is not null;
+        and private.shift_claim_problem(p_organisation_id, v_offer, v_w.id, null, v_w.id) is not null;
       v_workers := v_workers || v_w.id;
     end loop;
   elsif p_event = 'asked' then
     v_workers := array_remove(array[v_offer.from_worker_id], null);
   end if;
-  if v_claim.id is not null and v_claim.status = 'waiting' and p_event in ('asked', 'accepted') then
+  -- The same person asking for the same shift again within a day emails nobody about it.
+  if v_claim.id is not null and p_event in ('asked', 'accepted', 'refused') then
+    v_repeat := exists (
+      select 1 from public.shift_claims c
+      join public.shift_offers o on o.id = c.offer_id
+      where c.organisation_id = p_organisation_id and c.worker_id = v_claim.worker_id and c.id <> v_claim.id
+        and o.shift_id = v_offer.shift_id and c.created_at < v_claim.created_at
+        and c.created_at > now() - interval '1 day');
+  end if;
+  -- Swap emails have their own small share of the company's day.
+  select (select count(*) from public.inbox_items i
+      where i.organisation_id = p_organisation_id and i.kind = 'shift_swap'
+        and i.emailed_at > now() - interval '1 day')
+    + coalesce((select sum(e.recipients) from public.manager_emails e
+      where e.organisation_id = p_organisation_id and e.kind = 'shift_swap'
+        and e.created_at > now() - interval '1 day'), 0)
+  into v_sent;
+  if not v_repeat and v_claim.id is not null and v_claim.status = 'waiting' and p_event in ('asked', 'accepted') then
     v_managers := private.shift_swap_approvers(p_organisation_id,
       array_remove(array[v_offer.from_worker_id, v_claim.worker_id], null));
   end if;
@@ -1422,7 +1557,9 @@ begin
     'claim_status', v_claim.status,
     'reason', v_claim.reason,
     'workers', to_jsonb(v_workers),
-    'managers', to_jsonb(v_managers));
+    'managers', to_jsonb(v_managers),
+    'repeat', v_repeat,
+    'emails_left', greatest(15 - v_sent, 0));
 end;
 $$;
 
@@ -1467,9 +1604,10 @@ declare
     'decide_shift_claim', 'shift_swap_board', 'shift_claims_waiting'];
   v_all constant text[] := array['shift_swaps_not_lira', 'shift_swaps_assert_on', 'shift_swap_me',
     'shift_swap_me_required', 'shift_worker_name', 'shift_is_published', 'shift_offer_live',
-    'shift_moves_problem', 'shift_claim_problem', 'shift_can_decide', 'shift_counted_days', 'shift_extra_days',
+    'shift_moves_problem', 'shift_claim_problem', 'shift_can_decide', 'shift_pay_type', 'shift_extra_dates',
+    'shift_holiday_between',
     'apply_shift_claim', 'publish_shift_changes', 'shift_swap_shift', 'shift_swap_assignment',
-    'shift_swap_approvers', 'shift_swap_history', 'shift_swap_claim_json', 'shift_offer_visible',
+    'shift_swap_approvers', 'shift_member_sees_roster', 'shift_swap_history', 'shift_swap_claim_json', 'shift_offer_visible',
     'shift_swap_notice', 'shift_audit'];
   v_fn regprocedure;
 begin

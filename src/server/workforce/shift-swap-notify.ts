@@ -46,6 +46,8 @@ const facts = z.object({
   reason: z.string().nullable(),
   workers: z.array(z.uuid()),
   managers: z.array(z.uuid()),
+  repeat: z.boolean(),
+  emails_left: z.number(),
 });
 type Facts = z.output<typeof facts>;
 
@@ -100,9 +102,10 @@ async function emailManagers(
   organisationId: string,
   claimId: string,
   f: Facts,
+  emailsLeft: number,
 ): Promise<void> {
   const addresses: string[] = [];
-  for (const userId of f.managers.slice(0, 5)) {
+  for (const userId of f.managers.slice(0, Math.min(5, emailsLeft))) {
     const { data } = await admin.auth.admin.getUserById(userId);
     const to = data.user?.email;
     if (to && data.user?.email_confirmed_at && z.email().safeParse(to).success) addresses.push(to);
@@ -163,28 +166,31 @@ export async function notifyShiftSwap(
     if (!parsed.success) return;
     const f = parsed.data;
     const publicationId = Object.values(publications)[0];
-    const inAppOnly = event === "offered";
+    // Offers to colleagues, repeats and anything past the day's share for swap emails: app only.
+    const quiet = event === "offered" || f.repeat;
+    let left = f.emails_left;
     for (const workerId of f.workers) {
       const message = swapMessage(event, f, workerId);
       try {
-        await notifyWorker(
+        const sent = await notifyWorker(
           organisationId,
           workerId,
           { kind: "shift_swap", ...message, link: "/m/swaps" },
           {
-            inAppOnly,
+            inAppOnly: quiet || left <= 0,
             ...(publicationId && event === "approved"
               ? { rosterPublicationId: publicationId }
               : {}),
           },
         );
+        if (sent.email === "sent") left -= 1;
       } catch (e) {
         if (e instanceof AlreadyNotifiedError) continue;
         console.error("shift_swaps.notify_failed:", e instanceof Error ? e.name : "unknown error");
       }
     }
     if (ids.claimId && f.managers.length > 0) {
-      await emailManagers(admin, organisationId, ids.claimId, f);
+      await emailManagers(admin, organisationId, ids.claimId, f, left);
     }
   } catch (e) {
     console.error("shift_swaps.notice_failed:", e instanceof Error ? e.name : "unknown error");

@@ -10,6 +10,7 @@ import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { todayIn } from "@/lib/dates";
 import {
   claimStatusLine,
+  extraLine,
   OFFER_KIND_LABEL,
   shiftLine,
   type BoardOffer,
@@ -33,12 +34,9 @@ function ExtraNote({
   costs: Record<string, string>;
 }) {
   return extra.map((e) => (
-    <p key={`${e.w}:${e.week}`} className="m-0 flex items-start gap-2 text-sm font-medium">
+    <p key={`${e.w}:${e.date}`} className="m-0 flex items-start gap-2 text-sm font-medium">
       <StatusDot tone="action" className="mt-1.5" />
-      <span>
-        Costs more: an extra shift for {e.name} that week
-        {costs[`${e.w}:${e.week}`] ? `, about ${costs[`${e.w}:${e.week}`]} more pay` : ""}.
-      </span>
+      <span>{extraLine(e, costs[`${e.w}:${e.date}`])}</span>
     </p>
   ));
 }
@@ -132,7 +130,7 @@ async function Swaps() {
       <PageHeader
         title="Swaps and open shifts"
         description={say(
-          "{Workers} ask; you approve before the shift starts. Pay and billing follow who clocks in.",
+          "{Workers} ask; you approve before the shift starts. Pay and billing follow who clocks in; for monthly pay the rota's days also count, as for any rota change.",
         )}
       />
       {canSet ? (
