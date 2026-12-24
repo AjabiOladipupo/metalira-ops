@@ -660,7 +660,7 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
       );
     }
     const kind = r.kind;
-    // Every payslip: a schedule that misses someone is wrong at the authority (slice 14.1).
+    // Every payslip: a schedule that misses someone is wrong at the authority (slice PS.1).
     const { data: slipData, error: slipError } = await readAllById(
       () =>
         supabase

@@ -1,4 +1,4 @@
-/** Slice 14.1: a payroll read never stops at 1,000 rows and never sends an address too long to be answered. */
+/** Slice PS.1: a payroll read never stops at 1,000 rows and never sends an address too long to be answered. */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

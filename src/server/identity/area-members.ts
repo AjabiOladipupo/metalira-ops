@@ -27,7 +27,7 @@ export async function loadAreaApprovalInputs(
       .select("requested_by")
       .eq("organisation_id", organisationId)
       .eq("status", "pending"),
-    // Every login, the workers' too: more than one page past 1,000 people (slice 14.1).
+    // Every login, the workers' too: more than one page past 1,000 people (slice PS.1).
     readAllById(() =>
       supabase
         .from("memberships")

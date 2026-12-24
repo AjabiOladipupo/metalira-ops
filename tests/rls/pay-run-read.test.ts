@@ -1,5 +1,5 @@
 /**
- * Slice 14.1 (docs/PHASE_5.md "Pay run speed (14.1)"): what a pay run reads, worked out for everyone at once
+ * Slice PS.1 (docs/PHASE_5.md "Pay run speed (PS.1)"): what a pay run reads, worked out for everyone at once
  * instead of day by day. Against the previous read, kept word for word as an oracle
  * (helpers/payroll-run-inputs-before.sql), over random companies with 1 to 13 posted months
  * (helpers/pay-histories.sql):

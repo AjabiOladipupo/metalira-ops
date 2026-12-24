@@ -33,7 +33,7 @@ export async function loadPayoutCandidates(
   supabase: Client,
   organisationId: string,
 ): Promise<PayoutCandidate[]> {
-  // One document, so nobody paid is missing: a list of rows stops at 1,000 (slice 14.1).
+  // One document, so nobody paid is missing: a list of rows stops at 1,000 (slice PS.1).
   const { data, error } = await supabase.rpc("payout_match_candidates_document", {
     p_organisation_id: organisationId,
   });

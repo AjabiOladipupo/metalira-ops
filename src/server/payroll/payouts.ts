@@ -178,7 +178,7 @@ export async function loadPayoutPlan(
   runId: string,
   withCiphertext = false,
 ): Promise<PlanWithCiphertext> {
-  // One document, so everybody in the run is in it: a list of rows stops at 1,000 (slice 14.1).
+  // One document, so everybody in the run is in it: a list of rows stops at 1,000 (slice PS.1).
   const { data, error } = await client.rpc("payout_plan_document", {
     p_organisation_id: organisationId,
     p_run_id: runId,

@@ -1,5 +1,5 @@
 /**
- * Slice 14.1 (docs/PHASE_5.md "Pay run speed (14.1)"), through the app's own server code and the API: a pay run
+ * Slice PS.1 (docs/PHASE_5.md "Pay run speed (PS.1)"), through the app's own server code and the API: a pay run
  * finishes whatever the company's size or history.
  *
  * - The work the read and the save take is counted by the database, never timed: a past month costs the read

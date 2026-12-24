@@ -1,5 +1,5 @@
--- Slice 14.1: a pay run that finishes, whatever the company's size or history.
--- (docs/PHASE_5.md "Pay run speed (14.1)".) What is read, saved and shown is the same as before; only how is new.
+-- Slice PS.1: a pay run that finishes, whatever the company's size or history.
+-- (docs/PHASE_5.md "Pay run speed (PS.1)".) Everybody is paid the same as before; only how is new.
 
 create function private.patch_once(p_function regprocedure, p_line text, p_new text)
 returns void
@@ -390,9 +390,9 @@ declare
   v_context_from date;
   v_arrears_from date;
   v_workers uuid[];
-  v_owed uuid[] := '{}'; -- 14.1
-  v_arrears jsonb; -- 14.1
-  v_keep uuid[]; -- 14.1
+  v_owed uuid[] := '{}'; -- PS.1
+  v_arrears jsonb; -- PS.1
+  v_keep uuid[]; -- PS.1
   v_result jsonb;
   -- 12.4: whether anyone is, was or will be paid outside Metalira, and who is left out.
   v_any_excluded boolean;
@@ -454,7 +454,7 @@ begin
     and (
       p_worker_ids is not null
       or (w.start_date <= v_end and (w.end_date is null or w.end_date >= v_start))
-      -- 14.1: somebody not employed in the cycle who is still owed a day, looked up for all of them at once.
+      -- PS.1: somebody not employed in the cycle who is still owed a day, looked up for all of them at once.
       or w.id = any (v_owed)
     );
   if cardinality(v_workers) > 2000 then
@@ -489,7 +489,7 @@ begin
   -- keeps its inputs (and hash).
   v_rota := private.office_rota_json(p_organisation_id, v_workers, v_arrears_from, v_end);
 
-  -- 14.1: approved days of posted cycles nobody has paid, with their week's shift days.
+  -- PS.1: approved days of posted cycles nobody has paid, with their week's shift days.
   -- Days a salary already paid stay out, except of a correction run, and of people whose past days are
   -- anybody's question: left out of pay, settled outside, or switched off clocking in.
   if not exists (
@@ -587,7 +587,7 @@ begin
             where a.organisation_id is not distinct from p_organisation_id and a.worker_id = w.id
               and (a.status = 'assigned' or a.removed_reason = 'on_leave')
               -- private.on_office_day, written out: asked of every shift someone ever had, it was
-              -- planned again each time (14.1).
+              -- planned again each time (PS.1).
               and not exists (
                 select 1
                 from public.worker_assignments wa
@@ -618,7 +618,7 @@ begin
               and l.status = 'approved'
               and l.work_date between v_context_from and v_end
           ), '[]'::jsonb),
-          -- 14.1: worked out for everyone at once (private.payroll_arrears_json).
+          -- PS.1: worked out for everyone at once (private.payroll_arrears_json).
           'arrears', coalesce(v_arrears -> w.id::text -> 'arrears', '[]'::jsonb),
           'no_show_dates', coalesce((
             select jsonb_agg(distinct l.work_date order by l.work_date)
@@ -652,7 +652,7 @@ begin
           ), '[]'::jsonb),
           -- Slice 6.11 (money review H1-a): shifts in the posted periods arrears come from, so a
           -- no-shift arrears day is an off day only when its own period's calendar has it off.
-          -- 14.1: only the cycles a day above is from, the only ones the engine asks about.
+          -- PS.1: only the cycles a day above is from, the only ones the engine asks about.
           'arrears_shifts', coalesce((
             select jsonb_agg(
               jsonb_build_object('date', a.shift_date, 'on_leave', a.status = 'removed')
@@ -860,20 +860,25 @@ $$;
 -- 4. Saving what a run worked out
 -- ---------------------------------------------------------------------------------------------
 
--- Every source of every line in the results, as the run's payslips name them.
-create function private.payroll_result_sources(p_results jsonb)
-returns table (
-  slip bigint, worker_id uuid, "position" integer, code text, line jsonb, source_kind text,
-  source_id uuid, from_date date, to_date date, off_day boolean
-)
+-- Every source of every line in the results, as the run's payslips name them. The results of 1,500 people are
+-- some 15 MB, so they are read through once and the sources kept, not read again for each check.
+create type private.payroll_result_source as (
+  slip bigint, worker_id uuid, "position" integer, code text,
+  line jsonb, -- an adjustment's only
+  source_kind text, source_id uuid, from_date date, to_date date, off_day boolean
+);
+
+create function private.payroll_result_sources(p_payslips jsonb)
+returns setof private.payroll_result_source
 language sql
 stable
 set search_path = ''
 as $$
-  select p.n, (p.e ->> 'worker_id')::uuid, l.n::integer, l.e ->> 'code', l.e - 'sources', s ->> 'kind',
+  select p.n, (p.e ->> 'worker_id')::uuid, l.n::integer, l.e ->> 'code',
+    case when s ->> 'kind' = 'adjustment' then l.e - 'sources' end, s ->> 'kind',
     (s ->> 'id')::uuid, (s ->> 'from')::date, (s ->> 'to')::date,
     coalesce((s ->> 'off_day')::boolean, false)
-  from jsonb_array_elements(p_results -> 'payslips') with ordinality as p(e, n)
+  from jsonb_array_elements(p_payslips) with ordinality as p(e, n)
   cross join lateral jsonb_array_elements(p.e -> 'lines') with ordinality as l(e, n)
   cross join lateral jsonb_array_elements(l.e -> 'sources') as s
 $$;
@@ -945,6 +950,16 @@ begin
 end;
 $$;
 
+-- Every earning line names what it pays, checked at the end for each line: the line's own payslip's sources, not
+-- the company's.
+do $$
+begin
+  perform private.patch_once('private.payslip_lines_need_source()'::regprocedure,
+    'where s.organisation_id = new.organisation_id and s.payslip_id = new.payslip_id',
+    'where s.organisation_id is not distinct from new.organisation_id and s.payslip_id = new.payslip_id -- PS.1');
+end;
+$$;
+
 -- p_results is as before (20261122120000 and later), and so is every refusal.
 create or replace function private.save_payroll_results(p_organisation_id uuid, p_run_id uuid, p_actor uuid, p_results jsonb, p_inputs_sha256 text)
  RETURNS jsonb
@@ -977,6 +992,9 @@ declare
   -- Slice 5.10 (L3): this run's clawbacks so far per corrected payslip.
   v_clawed jsonb := '{}'::jsonb;
   v_corrected uuid;
+  -- PS.1: the payslips without their explanations, and every line's sources, read through once.
+  v_slips jsonb;
+  v_sources private.payroll_result_source[];
 begin
   if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
     raise exception 'Only the server saves payroll results.' using errcode = '42501';
@@ -1038,10 +1056,15 @@ begin
 
   delete from public.payroll_anomalies a
   where a.organisation_id = p_organisation_id and a.run_id = p_run_id;
+  -- PS.1: the draft's sources and lines first, all at once; left to the payslips they go person by person.
+  delete from public.payslip_sources s
+  where s.organisation_id = p_organisation_id and s.run_id = p_run_id;
+  delete from public.payslip_lines l
+  where l.organisation_id = p_organisation_id and l.run_id = p_run_id;
   delete from public.payslips s
   where s.organisation_id = p_organisation_id and s.run_id = p_run_id;
 
-  -- 14.1: worked out as sets, one statement for everyone's payslips, one for their lines, one for their
+  -- PS.1: worked out as sets, one statement for everyone's payslips, one for their lines, one for their
   -- sources, instead of one for each row. The checks are the ones made before, row by row; anything wrong
   -- still refuses the whole save.
   if exists (
@@ -1052,9 +1075,11 @@ begin
   ) then
     raise exception 'A payslip isn''t in the expected shape.' using errcode = 'MLPR6';
   end if;
+  select coalesce(jsonb_agg(e - 'trace' order by n), '[]'::jsonb) into v_slips
+  from jsonb_array_elements(p_results -> 'payslips') with ordinality as p(e, n);
   begin
     if exists (
-      select 1 from jsonb_array_elements(p_results -> 'payslips') e
+      select 1 from jsonb_array_elements(v_slips) e
       where not exists (
         select 1 from public.workers w
         where w.organisation_id = p_organisation_id and w.id = (e ->> 'worker_id')::uuid
@@ -1068,7 +1093,7 @@ begin
   begin
     if exists (
       select 1
-      from jsonb_array_elements(p_results -> 'payslips') e
+      from jsonb_array_elements(v_slips) e
       cross join lateral jsonb_array_elements_text(e -> 'pay_rate_ids') x
       where not exists (
         select 1 from public.pay_rates r
@@ -1136,7 +1161,7 @@ begin
 
   if exists (
     select 1
-    from jsonb_array_elements(p_results -> 'payslips') e
+    from jsonb_array_elements(v_slips) e
     cross join lateral jsonb_array_elements(e -> 'lines') l
     where jsonb_typeof(l -> 'pensionable') is distinct from 'boolean'
       or jsonb_typeof(l -> 'taxable') is distinct from 'boolean'
@@ -1165,7 +1190,7 @@ begin
       (l.e ->> 'pensionable')::boolean, (l.e ->> 'taxable')::boolean,
       case when l.e ->> 'kind' = 'earning' and jsonb_typeof(l.e -> 'regular') = 'boolean'
         then (l.e ->> 'regular')::boolean end
-    from jsonb_array_elements(p_results -> 'payslips') as p(slip)
+    from jsonb_array_elements(v_slips) as p(slip)
     cross join lateral jsonb_array_elements(p.slip -> 'lines') with ordinality as l(e, n);
   exception
     when check_violation or not_null_violation then
@@ -1175,7 +1200,7 @@ begin
   -- Slice 5.9a: a clawback line pays exactly one adjustment too.
   if exists (
     select 1
-    from jsonb_array_elements(p_results -> 'payslips') e
+    from jsonb_array_elements(v_slips) e
     cross join lateral jsonb_array_elements(e -> 'lines') l
     where l ->> 'code' in ('adjustment_earning', 'deduction', 'clawback')
       and not (jsonb_array_length(l -> 'sources') = 1
@@ -1186,7 +1211,7 @@ begin
   -- Slice 5.7c: a leave refund line pays exactly one refund, and only refund lines pay one.
   if exists (
     select 1
-    from jsonb_array_elements(p_results -> 'payslips') e
+    from jsonb_array_elements(v_slips) e
     cross join lateral jsonb_array_elements(e -> 'lines') l
     where l ->> 'code' = 'leave_refund'
       and not (jsonb_array_length(l -> 'sources') = 1
@@ -1195,14 +1220,15 @@ begin
     raise exception 'A leave refund line pays exactly one refund.' using errcode = 'MLPR6';
   end if;
   begin
+    select array_agg(x) into v_sources from private.payroll_result_sources(v_slips) x;
     if exists (
-      select 1 from private.payroll_result_sources(p_results) x
+      select 1 from unnest(v_sources) x
       where x.source_kind = 'leave_refund' and x.code <> 'leave_refund'
     ) then
       raise exception 'Only a leave refund line pays a refund.' using errcode = 'MLPR6';
     end if;
     if exists (
-      select 1 from private.payroll_result_sources(p_results) x
+      select 1 from unnest(v_sources) x
       where x.source_id is null or x.from_date is null or x.to_date is null or x.to_date < x.from_date
     ) then
       raise exception 'A payslip source isn''t in the expected shape.' using errcode = 'MLPR6';
@@ -1212,7 +1238,7 @@ begin
       raise exception 'A payslip source isn''t in the expected shape.' using errcode = 'MLPR6';
   end;
   select x.source_kind into v_src_kind
-  from private.payroll_result_sources(p_results) x
+  from unnest(v_sources) x
   where not coalesce(case x.source_kind
       when 'timesheet_line' then x.from_date = x.to_date and exists (
         select 1 from public.timesheet_lines l
@@ -1281,7 +1307,7 @@ begin
     select x.worker_id, x.code, x.source_id,
       private.payroll_kobo(x.line -> 'amount_kobo', x.code in ('leave_deduction', 'clawback'), 'a line''s amount'),
       x.line
-    from private.payroll_result_sources(p_results) x
+    from unnest(v_sources) x
     where x.source_kind = 'adjustment'
     order by x.slip, x.position
   loop
@@ -1335,7 +1361,7 @@ begin
     end if;
   end loop;
   if exists (
-    select 1 from private.payroll_result_sources(p_results) x
+    select 1 from unnest(v_sources) x
     where x.source_kind = 'adjustment'
     group by x.slip, x.source_id, x.from_date, x.to_date
     having count(*) > 1
@@ -1354,7 +1380,7 @@ begin
         'id', x.source_id, 'from', x.from_date, 'to', x.to_date,
         'positions', jsonb_agg(x.position order by x.position)
       )
-    from private.payroll_result_sources(p_results) x
+    from unnest(v_sources) x
     where x.source_kind = 'leave_refund'
     group by x.worker_id, x.source_id, x.from_date, x.to_date
   loop
@@ -1438,7 +1464,7 @@ begin
       ),
       p_run_id, x.worker_id, x.source_kind, x.source_id, x.from_date, x.to_date,
       bool_or(x.off_day), array_agg(x.position order by x.position)
-    from private.payroll_result_sources(p_results) x
+    from unnest(v_sources) x
     group by x.worker_id, x.source_kind, x.source_id, x.from_date, x.to_date;
   exception
     when exclusion_violation then
@@ -1612,18 +1638,33 @@ declare
   f constant regprocedure := 'private.approve_payroll_run(uuid,uuid)'::regprocedure;
 begin
   perform private.patch_once(f, 'on s.organisation_id = r.organisation_id and s.source_id = r.id',
-    'on s.organisation_id is not distinct from r.organisation_id and s.source_id = r.id -- 14.1');
+    'on s.organisation_id is not distinct from r.organisation_id and s.source_id = r.id -- PS.1');
   perform private.patch_once(f, 'on s.organisation_id = l.organisation_id and s.source_id = l.id',
-    'on s.organisation_id is not distinct from l.organisation_id and s.source_id = l.id -- 14.1');
+    'on s.organisation_id is not distinct from l.organisation_id and s.source_id = l.id -- PS.1');
   perform private.patch_once(f, 'on s.organisation_id = q.organisation_id and s.source_id = q.id',
-    'on s.organisation_id is not distinct from q.organisation_id and s.source_id = q.id -- 14.1');
+    'on s.organisation_id is not distinct from q.organisation_id and s.source_id = q.id -- PS.1');
+  -- Days decided, and shifts added or taken off, since the run was read: each person's own, not the company's.
+  perform private.patch_once(f, 'on l.organisation_id = d.organisation_id and l.id = d.line_id
+    where d.organisation_id = p_organisation_id',
+    'on l.organisation_id is not distinct from d.organisation_id and l.id = d.line_id -- PS.1
+    where d.organisation_id is not distinct from p_organisation_id');
+  perform private.patch_once(f, 'from public.shift_assignments a
+    where a.organisation_id = p_organisation_id',
+    'from public.shift_assignments a -- PS.1
+    where a.organisation_id is not distinct from p_organisation_id');
+  -- Each payslip's explanation is opened once, not for each thing compared with it.
+  perform private.patch_once(f, 'with mine as (', 'with mine as materialized ( -- PS.1');
   perform private.patch_once(f, 'on s.source_kind = ''timesheet_line'' and l.organisation_id = s.organisation_id',
-    'on s.source_kind = ''timesheet_line'' and l.organisation_id is not distinct from s.organisation_id -- 14.1');
+    'on s.source_kind = ''timesheet_line'' and l.organisation_id is not distinct from s.organisation_id -- PS.1');
   perform private.patch_once(f, 'on s.source_kind = ''leave_request'' and q.organisation_id = s.organisation_id',
-    'on s.source_kind = ''leave_request'' and q.organisation_id is not distinct from s.organisation_id -- 14.1');
+    'on s.source_kind = ''leave_request'' and q.organisation_id is not distinct from s.organisation_id -- PS.1');
   perform private.patch_once(f, 'on s.source_kind = ''pay_rate'' and r.organisation_id = s.organisation_id',
-    'on s.source_kind = ''pay_rate'' and r.organisation_id is not distinct from s.organisation_id -- 14.1');
+    'on s.source_kind = ''pay_rate'' and r.organisation_id is not distinct from s.organisation_id -- PS.1');
 end;
 $do$;
+
+-- Only the server calls this, and it saves everybody or nobody, so stopping it at 8 seconds would leave a large
+-- company with no way to pay. The API takes a function's own limit for the request.
+alter function public.save_payroll_results(uuid, uuid, uuid, jsonb, text) set statement_timeout = '20s';
 
 drop function private.patch_once(regprocedure, text, text);

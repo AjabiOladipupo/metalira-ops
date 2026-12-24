@@ -407,7 +407,7 @@ export async function loadRunDetail(
       .eq("organisation_id", organisationId)
       .eq("id", run.ruleSetId)
       .maybeSingle(),
-    // Every row of these, however many people the run pays (slice 14.1).
+    // Every row of these, however many people the run pays (slice PS.1).
     readAllById(() =>
       supabase
         .from("payslips")

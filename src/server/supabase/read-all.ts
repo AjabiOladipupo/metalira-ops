@@ -124,7 +124,7 @@ export function byCreatedAt<T extends { id: string; created_at: string }>(rows: 
 /**
  * How many ids one request names. A read's ids travel in its web address, and the gateway refuses an
  * address over about 8,000 characters ("URI too long"): 200 ids take 7,400 of them, so 200 people and a
- * year's runs in one request were refused (slice 14.1).
+ * year's runs in one request were refused (slice PS.1).
  */
 export const IDS_A_REQUEST = 100;
 

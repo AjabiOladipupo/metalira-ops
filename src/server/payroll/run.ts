@@ -352,7 +352,7 @@ async function runHistory(
 
   const ids = [...new Set([...posted.map((r) => r.id), ...(prev ? [prev.id] : [])])];
   if (ids.length > 0 && workerIds.length > 0) {
-    // Every one of them: 200 people over 6 months are more than one page (slice 14.1).
+    // Every one of them: 200 people over 6 months are more than one page (slice PS.1).
     const slips = await readParts(peopleAndRuns(workerIds, ids), async ({ people, runs }) => {
       const { data, error: slipError } = await readAllById(
         () =>

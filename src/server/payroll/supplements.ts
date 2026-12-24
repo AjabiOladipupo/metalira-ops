@@ -158,7 +158,7 @@ export async function loadSupplementPlan(
   runId: string,
   withCiphertext = false,
 ): Promise<{ rows: SupplementRow[]; ciphertext: Map<string, string> }> {
-  // One document, so everybody left is in it: a list of rows stops at 1,000 (slice 14.1).
+  // One document, so everybody left is in it: a list of rows stops at 1,000 (slice PS.1).
   const { data, error } = await client.rpc("payout_supplement_plan_document", {
     p_organisation_id: organisationId,
     p_run_id: runId,

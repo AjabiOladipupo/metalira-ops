@@ -95,7 +95,7 @@ describe("readRemittanceRows (money re-review L-c)", () => {
     expect(out.remVoids).toHaveLength(2500);
     expect(out.payments).toHaveLength(5000);
     // 3 full pages and an empty one for the remittances. Their voids and payments are asked for by the
-    // remittances' ids, 100 at a time (slice 14.1), each with an empty page after it.
+    // remittances' ids, 100 at a time (slice PS.1), each with an empty page after it.
     expect(requests).toEqual({
       statutory_remittances: 4,
       statutory_remittance_voids: 50,
