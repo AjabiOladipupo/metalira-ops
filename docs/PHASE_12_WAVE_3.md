@@ -91,12 +91,21 @@ accountant pack (an extra column only when there are expenses) and the pay estim
 
 **Lira** never sends, approves, cancels or pays a claim.
 
+**Review fixes (money and security, 24 Dec 2026).** Someone who left is taken into the next monthly run while an
+approved claim of theirs waits; final-pay and missed-worker runs take their people's claims back from a regular draft
+(marked to be worked out again). An owner or Finance records an approved claim as **Paid outside payroll** (never their
+own, with a reason; the cost stays; no undo), and the card warns those who read payroll when the person has left or is
+left off payroll. The cost says only "Expense claim, <kind>": never a name or the claimant's words, since a rebilled
+cost prints on the client's invoice. A claim's cost can't be reversed on the Costs page. The Submit step says how many
+approved claims aren't on the run. Runs keep `expenses_kobo`, so their net rule stays strict. A receipt photo is deleted
+only when the database refuses it; the switch and the person's record are checked before uploading; a daily sweep
+removes photos with no claim.
+
 **Claude defaults (owner delegation):** the switch and limit are owner and super admin only; a claim up to ₦10,000,000,
 30 a day a person; HR reads all claims but doesn't approve; admins don't read them; the cost is tagged "no site
 (overhead)" when the claimant named none; switching claims off stops new ones only (approved ones are still paid).
 
-**Not covered:** someone who left in an earlier period and isn't on a later run (make a final-pay run, or pay outside);
-cash advances, cards, mileage; email or push notices to approvers (they see it on Home).
+**Not covered:** cash advances, cards, mileage; email or push notices to approvers (they see it on Home).
 
 ---
 

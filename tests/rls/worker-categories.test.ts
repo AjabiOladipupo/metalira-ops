@@ -221,10 +221,12 @@ describe("who reads and changes a category", () => {
       "private.end_employment_with_notice", // the reason someone leaves
       "private.letter_audience", // who a letter goes to (2.2a)
       "private.my_reportees", // shows it to the line manager
+      "private.payroll_expense_claims", // an expense claim's own category, never workers.category (3.2)
       "private.set_attendance", // whether they clock in (12.9)
       "private.staff_documents_required", // who must have a type of paper (2.1)
       "private.staff_documents", // the lists of missing papers, filtered by it (2.1)
       "private.start_checklist_now", // which list of tasks fits them (2.3)
+      "private.submit_expense_claim", // the claim's category as sent; reads only the person's id and status (3.2)
     ]);
   });
 
