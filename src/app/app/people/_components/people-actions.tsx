@@ -1,4 +1,4 @@
-import { BadgeCheck, IdCard } from "lucide-react";
+import { BadgeCheck, FileText, IdCard } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ export function PeopleActions({
   canInviteManagers,
   canCertificates,
   canIdCards,
+  canDocuments,
 }: {
   canEdit: boolean;
   /** Owner and HR only: the file carries pay (owner decision, 23 Nov 2026). */
@@ -31,6 +32,8 @@ export function PeopleActions({
   canInviteManagers: boolean;
   canCertificates: boolean;
   canIdCards: boolean;
+  /** Slice 2.1: once the company has Documents on. */
+  canDocuments: boolean;
 }) {
   const ways = addPeopleWays({
     canEdit,
@@ -47,6 +50,14 @@ export function PeopleActions({
           <Link href="/app/people/id-cards">
             <IdCard strokeWidth={1.75} aria-hidden />
             ID cards
+          </Link>
+        </Button>
+      ) : null}
+      {canDocuments ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/documents">
+            <FileText strokeWidth={1.75} aria-hidden />
+            Documents
           </Link>
         </Button>
       ) : null}

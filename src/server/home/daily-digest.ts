@@ -363,6 +363,13 @@ export function digestFacts(
     const expired = num(counts, "cert_expired");
     certExpiring = expiring === null || expired === null ? null : { expiring, expired };
   }
+  // Slice 2.1: the database answers only for a company with Documents on, so no count is no row.
+  const toCheck = has("staff_documents") ? num(counts, "documents_waiting") : null;
+  const runningOut = has("staff_documents") ? num(counts, "documents_expiring") : null;
+  const staffDocuments =
+    toCheck === null || runningOut === null
+      ? undefined
+      : { waiting: toCheck, expiring: runningOut };
   return {
     home: {
       payRuns: single("pay_runs"),
@@ -371,6 +378,7 @@ export function digestFacts(
       timesheets,
       leave: single("leave"),
       certificates: single("certificates"),
+      staffDocuments,
       handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),
       managerInvites: single("manager_invites"),

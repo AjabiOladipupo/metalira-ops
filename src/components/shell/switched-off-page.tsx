@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { moduleName, sectionLabel, type ModuleId, type SectionId } from "@/lib/modules";
+import { isStaffPart, staffPartName, type StaffPartId } from "@/lib/staff-parts";
 
 /** Where owners and admins turn parts of the app on and off (slice 3.0). */
 export const MODULES_SETTINGS_HREF = "/app/settings/app#modules";
@@ -17,12 +18,17 @@ export function SwitchedOffPage({
   module,
   canManage,
 }: {
-  /** A module (slice 3.0), or Clients and billing or Projects (slice 12.0). */
-  module: ModuleId | SectionId;
+  /** A module (slice 3.0), Clients and billing or Projects (12.0), or a part of the staff file (2.1). */
+  module: ModuleId | SectionId | StaffPartId;
   canManage: boolean;
 }) {
   const name =
-    module === "billing" || module === "projects" ? sectionLabel(module) : moduleName(module);
+    module === "billing" || module === "projects"
+      ? sectionLabel(module)
+      : isStaffPart(module)
+        ? staffPartName(module)
+        : moduleName(module);
+  const place = isStaffPart(module) ? "Personal files" : "Modules";
   return (
     <>
       <PageHeader
@@ -34,13 +40,19 @@ export function SwitchedOffPage({
       <EmptyState
         message={
           canManage
-            ? `Turn ${name} on under Settings, App and features, Modules.`
+            ? `Turn ${name} on under Settings, App and features, ${place}.`
             : `Ask an owner or an admin to turn ${name} on.`
         }
         action={
           canManage ? (
             <Button asChild className="h-11 rounded-lg px-5">
-              <Link href={MODULES_SETTINGS_HREF}>Open Modules</Link>
+              <Link
+                href={
+                  isStaffPart(module) ? "/app/settings/app#personal-files" : MODULES_SETTINGS_HREF
+                }
+              >
+                Open {place}
+              </Link>
             </Button>
           ) : undefined
         }

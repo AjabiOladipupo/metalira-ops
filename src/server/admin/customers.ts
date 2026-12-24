@@ -311,6 +311,11 @@ const customerSchema = z.object({
     revenue: z.boolean(),
     costs: z.boolean(),
     stores: z.boolean(),
+    // Left out by a database from before slice 2.1.
+    documents: z.boolean().default(false),
+    letters: z.boolean().default(false),
+    checklists: z.boolean().default(false),
+    equipment: z.boolean().default(false),
   }),
   subscription: z
     .object({
@@ -340,6 +345,9 @@ const customerSchema = z.object({
     managers_signed_in_30: z.number().int(),
     last_sign_in_at: nullableDate,
     sites: z.number().int(),
+    // Slice 2.1: how many stored files and how big; left out by a database from before it.
+    staff_documents: z.number().int().default(0),
+    staff_document_bytes: z.number().int().default(0),
     clock_ins_7: z.number().int(),
     last_clock_in_at: nullableDate,
     last_manager_action_at: nullableDate,

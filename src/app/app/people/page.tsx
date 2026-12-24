@@ -1,5 +1,6 @@
 import type { Say } from "@/lib/words";
 import { pageSay } from "@/server/identity/company-words";
+import { getStaffParts } from "@/server/identity/staff-parts";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -278,6 +279,7 @@ async function PeopleList({
         ? idCardsOn(ctx.supabase, ctx.organisationId)
         : Promise.resolve(false),
     ]);
+  const { documents: documentsOn } = await getStaffParts(ctx.organisationId);
   const actions = (
     <>
       <BankApprovalsLink count={pendingBankChanges} />
@@ -290,6 +292,7 @@ async function PeopleList({
         canDetails={canAccessHref(ctx.access, "/app/people/details")}
         canInviteManagers={canAccessHref(ctx.access, "/app/settings/team")}
         canIdCards={cardsOn}
+        canDocuments={documentsOn && canAccessHref(ctx.access, "/app/people/documents")}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />
     </>

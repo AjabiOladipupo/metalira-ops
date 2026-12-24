@@ -43,6 +43,8 @@ import { loadMyTasks } from "@/server/projects/tasks";
 import { payrollNotReadyOnce, unbilledOnce } from "@/server/setup/shared-reads";
 import { readAllPages } from "@/server/supabase/read-all";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
+import { readStaffParts } from "@/server/identity/staff-parts";
+import { loadStaffDocumentCounts } from "@/server/people/staff-documents-data";
 import type { Database } from "@/types/db";
 
 /**
@@ -94,6 +96,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   leave: "/app/leave",
   chat_reports: "/app/chat/reports",
   certificates: "/app/people/certificates",
+  staff_documents: "/app/people/documents",
   payroll_due: "/app/payroll",
   payments_to_match: "/app/collections",
   hand_payments: "/app/collections",
@@ -586,6 +589,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     timesheets,
     leave,
     certificates,
+    staffDocuments,
     payrollDue,
     paymentsToMatch,
     handPayments,
@@ -603,6 +607,12 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("timesheets", () => timesheetFact(supabase, org, userId, access, today)),
     read("leave", () => leaveFact(supabase, org)),
     read("certificates", () => certificatesFact(supabase, org, userId)),
+    // Slice 2.1: no row at all while the company has Documents off.
+    read("staff_documents", async () =>
+      (await readStaffParts(supabase, org)).documents
+        ? loadStaffDocumentCounts(supabase, org)
+        : undefined,
+    ),
     read("payroll_due", () =>
       payrollDueFact(
         supabase,
@@ -633,6 +643,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       timesheets,
       leave,
       certificates,
+      staffDocuments,
       payrollDue,
       paymentsToMatch,
       handPayments,

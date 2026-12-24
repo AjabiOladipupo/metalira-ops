@@ -15,6 +15,8 @@ Open [Settings > Data and export](/app/settings/data).
 
 Owners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.
 
+If your files come to more than 2 GB, download the data without files, then each part under **Files in parts**. Unzip them all into one folder.
+
 ## A person asks for their data
 
 Workers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.
