@@ -96,7 +96,7 @@ import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
-import { loadNothingDue } from "./nothing-due";
+import { loadNothingDue, loadPaidAfterLeaving } from "./nothing-due";
 import { loadBroughtBack, loadLeftOut } from "./pay-exclusions";
 
 /**
@@ -1364,6 +1364,16 @@ export async function calculateRun(
     return out;
   };
 
+  // Slice PS.2: somebody who left before the cycle but whose standing salary runs past their last day was
+  // paid too much: they stay on the run, with a warning, until a person has handled it.
+  const goneBefore =
+    offCycle || options.workerIds
+      ? []
+      : runWorkers.flatMap((w) =>
+          w.endDate !== null && w.endDate < period.start ? [w.workerId] : [],
+        );
+  const paidAfter = await loadPaidAfterLeaving(supabase, organisationId, goneBefore, target.runId);
+
   let slips = compute(false);
   // Slice 5.9a (tax adviser, ITF Act): 5 or more employees on the pay date, or the company's
   // N50m turnover switch.
@@ -1468,6 +1478,15 @@ export async function calculateRun(
         ),
       ),
     );
+  }
+  for (const p of paidAfter) {
+    if (p.handled) continue;
+    anomalies.push({
+      workerId: p.workerId,
+      code: "paid_after_leaving",
+      severity: "warning",
+      detail: { paid_to: p.paidTo, last_day: p.lastDay },
+    });
   }
   // An adjustment for a worker the inputs don't hold (left before the period, or not in a
   // one-worker preview's scope) blocks the run instead of stranding it (money review L-new-2).
@@ -1689,6 +1708,8 @@ export async function calculateRun(
       // Slice L2.19: present only when a worker of the run has a rotation in the cycle, so other
       // runs keep the hash they had before.
       ...(rotationDays.byWorker.size > 0 ? { rotation_days: rotationDays.raw } : {}),
+      // Slice PS.2: present only when somebody was paid past their last day.
+      ...(paidAfter.length > 0 ? { paid_after_leaving: paidAfter } : {}),
       adjustments: [...adjustments].sort((a, b) => a.id.localeCompare(b.id)),
       ...(excluded.length > 0 ? { paid_off_cycle: onOffCycle } : {}),
       // Slice 5.9a: the tax year so far (every other payslip and opening balance read), the

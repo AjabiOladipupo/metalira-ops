@@ -950,7 +950,13 @@ warnings: their rostered days are never recorded as paid, because the salary cov
   Tax still to take from somebody ("PAYE not withheld") does keep them on. **Ask the tax adviser** whether to tell the person or the tax office about it (docs/RULES_NIGERIA.md).
 - **Metalira's subscription.** A payslip of ₦0 of somebody not employed in the month no longer counts them as active in it. Clocking in, a timesheet day, a payslip that pays something, or being
   employed with a payslip count as before. No live company has such a payslip, so no past month needs correcting.
-- **Who may approve.** Whoever recorded a leaver's opening balance, relief or rent is no longer counted as having changed the run, since the run doesn't pay that person.
+- **Paid past their last day.** Somebody whose standing salary runs past their last day (the ending was recorded after the cycle was paid) stays on the run with a warning, "Paid to 19 Nov 2026, last day
+  30 Oct 2026", that a person marks. Nothing is taken by itself: an overpayment comes off wages only through Correct a released payslip, within 3 months. Once marked on a posted run, or once a payslip of
+  that period is corrected with a deduction on one, it doesn't come back unless the last day or the paid period changes (`private.paid_after_leaving`, used by the run and checked again by the save).
+- **What "nothing due" doesn't cover** is said on the page: loans, days waiting for approval and final pay such as untaken leave. Anybody with a running recurring item or a day waiting is marked there.
+- **Who may approve.** Whoever recorded the opening balance, relief or rent of somebody left off still counts as having changed the run, since that can be what took them off. A day, leave or tax record
+  of theirs that changes while the run is being approved refuses the approval, as for anybody on it.
+- **Everybody left before the cycle:** the draft can't be submitted, and says "Nobody is due anything. Discard this draft."
 - **PAYE.** Without the later payslips of ₦0, a leaver's last item is taxed the same to the kobo whether it is paid before or after the next monthly run (test).
 - **Log entries** now share out a long list in what was there before too, so a draft with more than about 54 items can be discarded (`private.audit_parts`).
 - **Lists past 1,000 people.** Read whole now, not cut at 1,000: the names Lira's timesheet cards and query drafts look through (a second person of the same name could go unseen), the counts on the

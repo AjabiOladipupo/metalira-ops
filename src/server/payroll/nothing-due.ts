@@ -1,32 +1,75 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import type { NothingDuePerson } from "@/lib/payroll/nothing-due";
-import { idParts, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
-/** The names of the people a run left off because they left and nothing is due (slice PS.2). */
+const people = z.array(
+  z
+    .object({
+      worker_id: z.uuid(),
+      name: z.string(),
+      staff_id: z.string(),
+      end_date: z.iso.date().nullable(),
+      waiting_days: z.number().int(),
+      running_item: z.boolean(),
+    })
+    .transform((p) => ({
+      workerId: p.worker_id,
+      name: p.name,
+      staffId: p.staff_id,
+      endDate: p.end_date,
+      waitingDays: p.waiting_days,
+      runningItem: p.running_item,
+    })),
+);
+
+/** The people a run left off because they left and nothing is due (slice PS.2), by name. */
 export async function loadNothingDue(
   supabase: SupabaseClient<Database>,
   organisationId: string,
   workerIds: readonly string[],
 ): Promise<NothingDuePerson[]> {
-  const rows = await readParts(idParts(workerIds), async (some) => {
-    const { data, error } = await supabase
-      .from("workers")
-      .select("id, first_name, last_name, staff_id, end_date")
-      .eq("organisation_id", organisationId)
-      .in("id", some);
-    if (error) throw new Error(`Could not read who left (${error.code})`);
-    return data ?? [];
+  if (workerIds.length === 0) return [];
+  const { data, error } = await supabase.rpc("payroll_nothing_due_people", {
+    p_organisation_id: organisationId,
+    p_worker_ids: [...workerIds],
   });
-  return rows
-    .map((w) => ({
-      workerId: w.id,
-      name: `${w.first_name} ${w.last_name}`.trim(),
-      staffId: w.staff_id,
-      endDate: w.end_date,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.staffId.localeCompare(b.staffId));
+  if (error) throw new Error(`Could not read who left (${error.code})`);
+  return people.parse(data);
+}
+
+const paidAfter = z.array(
+  z
+    .object({
+      worker_id: z.uuid(),
+      last_day: z.iso.date(),
+      paid_to: z.iso.date(),
+      handled: z.boolean(),
+    })
+    .transform((p) => ({
+      workerId: p.worker_id,
+      lastDay: p.last_day,
+      paidTo: p.paid_to,
+      handled: p.handled,
+    })),
+);
+
+/** Who among these leavers has a standing salary paid past their last day, and whether it was handled. */
+export async function loadPaidAfterLeaving(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+  workerIds: readonly string[],
+  runId: string | null,
+): Promise<z.output<typeof paidAfter>> {
+  if (workerIds.length === 0) return [];
+  const { data, error } = await supabase.rpc("payroll_paid_after_leaving", {
+    p_organisation_id: organisationId,
+    p_worker_ids: [...workerIds],
+    ...(runId ? { p_run_id: runId } : {}),
+  });
+  if (error) throw new Error(`Could not read who was paid after leaving (${error.code})`);
+  return paidAfter.parse(data);
 }

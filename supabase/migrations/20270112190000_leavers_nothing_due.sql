@@ -41,6 +41,132 @@ $do$;
 -- The people a regular run worked out and left off: they left before the cycle and nothing is due either way.
 -- Decided by the engine after the whole calculation (src/lib/payroll/nothing-due.ts); kept on the run so the
 -- page and the previews name them, and checked here again as far as the database can.
+
+-- Somebody whose standing salary was paid past their last day (they left before the money went, or the ending was
+-- recorded late) has been paid too much. They stay on the run, with a warning a person marks, until it is handled
+-- for that last day and that paid period: marked on a posted run, or a payslip of it corrected with a deduction on
+-- one. A changed last day, or more salary paid past it, brings it back.
+create function private.paid_after_leaving(p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid)
+returns table (worker_id uuid, last_day date, paid_to date, handled boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x.id, x.end_date, x.paid_to,
+    exists (
+      select 1
+      from public.payroll_anomalies a
+      join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+      where a.organisation_id = p_organisation_id and a.worker_id = x.id and a.code = 'paid_after_leaving'
+        and a.acknowledged_at is not null and a.run_id is distinct from p_run_id
+        and r.status in ('approved', 'released') and r.kind <> 'reversal'
+        and a.detail ->> 'last_day' = x.end_date::text and a.detail ->> 'paid_to' = x.paid_to::text
+    ) or exists (
+      select 1
+      from public.payroll_adjustments c
+      join public.payroll_runs r on r.organisation_id = c.organisation_id and r.id = c.run_id
+      where c.organisation_id = p_organisation_id and c.worker_id = x.id and c.kind = 'deduction'
+        and c.corrects_payslip_id = any (x.slips) and c.run_id is distinct from p_run_id
+        and r.status in ('approved', 'released') and r.kind <> 'reversal'
+    )
+  from (
+    select w.id, w.end_date, max(s.to_date) as paid_to, array_agg(distinct s.payslip_id) as slips
+    from public.workers w
+    join public.payslip_sources s
+      on s.worker_id = w.id and s.organisation_id is not distinct from w.organisation_id
+        and s.source_kind = 'pay_rate' and s.stands and s.to_date > w.end_date
+    join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+    where w.organisation_id = p_organisation_id and w.id = any (p_worker_ids)
+      and r.status in ('approved', 'released') and r.kind <> 'reversal'
+    group by w.id, w.end_date
+  ) x
+$$;
+
+revoke all on function private.paid_after_leaving(uuid, uuid[], uuid) from public, anon, authenticated;
+
+-- The same, for the run being worked out, as the person working it out.
+create function private.payroll_paid_after_leaving(p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_payroll_reader(p_organisation_id);
+  return (
+    select coalesce(jsonb_agg(to_jsonb(x) order by x.worker_id), '[]'::jsonb)
+    from private.paid_after_leaving(p_organisation_id, p_worker_ids, p_run_id) x
+  );
+end;
+$$;
+
+create function public.payroll_paid_after_leaving(p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.payroll_paid_after_leaving(p_organisation_id, p_worker_ids, p_run_id)
+$$;
+
+-- Who a run left off, by name, with what this run didn't look at: a loan or other recurring item that still has
+-- instalments to come, and timesheet days waiting for approval.
+create function private.payroll_nothing_due_people(p_organisation_id uuid, p_worker_ids uuid[])
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_payroll_reader(p_organisation_id);
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'worker_id', w.id, 'name', btrim(w.first_name || ' ' || w.last_name), 'staff_id', w.staff_id,
+      'end_date', w.end_date,
+      'waiting_days', (
+        select count(*) from public.timesheet_lines l
+        where l.organisation_id is not distinct from p_organisation_id and l.worker_id = w.id
+          and l.status in ('pending', 'disputed') and l.worked_minutes + l.ot_minutes > 0
+      ),
+      'running_item', exists (
+        select 1
+        from public.payroll_adjustments a
+        join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+        where a.organisation_id is not distinct from p_organisation_id and a.worker_id = w.id
+          and a.instalment_count > 1 and r.status in ('approved', 'released') and r.kind <> 'reversal'
+        group by a.series_id
+        having max(a.instalment_number) < max(a.instalment_count)
+      )
+    ) order by w.first_name, w.last_name, w.staff_id), '[]'::jsonb)
+    from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = any (p_worker_ids)
+  );
+end;
+$$;
+
+create function public.payroll_nothing_due_people(p_organisation_id uuid, p_worker_ids uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.payroll_nothing_due_people(p_organisation_id, p_worker_ids)
+$$;
+
+revoke all on function private.payroll_paid_after_leaving(uuid, uuid[], uuid) from public, anon;
+revoke all on function private.payroll_nothing_due_people(uuid, uuid[]) from public, anon;
+revoke all on function public.payroll_paid_after_leaving(uuid, uuid[], uuid) from public, anon;
+revoke all on function public.payroll_nothing_due_people(uuid, uuid[]) from public, anon;
+grant execute on function private.payroll_paid_after_leaving(uuid, uuid[], uuid) to authenticated, service_role;
+grant execute on function private.payroll_nothing_due_people(uuid, uuid[]) to authenticated, service_role;
+grant execute on function public.payroll_paid_after_leaving(uuid, uuid[], uuid) to authenticated, service_role;
+grant execute on function public.payroll_nothing_due_people(uuid, uuid[]) to authenticated, service_role;
+
 alter table public.payroll_runs
   add column nothing_due uuid[] not null default '{}'
     constraint payroll_runs_nothing_due_regular check (kind = 'regular' or nothing_due = '{}');
@@ -52,6 +178,7 @@ do $do$
 declare
   f constant regprocedure := 'private.save_payroll_results(uuid,uuid,uuid,jsonb,text)'::regprocedure;
   g constant regprocedure := 'private.payroll_runs_guard()'::regprocedure;
+  a constant regprocedure := 'private.approve_payroll_run(uuid,uuid)'::regprocedure;
 begin
   perform private.patch_once(f, '  v_sources private.payroll_result_source[];',
     '  v_sources private.payroll_result_source[];
@@ -59,7 +186,7 @@ begin
   perform private.patch_once(f, '  get diagnostics v_slip_count = row_count;',
     '  get diagnostics v_slip_count = row_count;
   -- PS.2: nobody is dropped by this list who was employed in the cycle, has a payslip or an item on the run,
-  -- or whose last standing payslip carried a deduction on.
+  -- whose last standing payslip carried a deduction on, or who was paid past their last day and nobody has said so.
   if jsonb_typeof(coalesce(p_results -> ''nothing_due'', ''[]''::jsonb)) <> ''array'' then
     raise exception ''The people with nothing due aren''''t in the expected shape.'' using errcode = ''MLPR6'';
   end if;
@@ -92,6 +219,8 @@ begin
         order by r.period_start desc, r.created_at desc
         limit 1
       ), 0) <> 0
+  ) or exists (
+    select 1 from private.paid_after_leaving(p_organisation_id, v_nothing_due, p_run_id) x where not x.handled
   ) then
     raise exception ''Somebody listed as having nothing due is still to be paid or has a balance.''
       using errcode = ''MLPR6'';
@@ -105,6 +234,58 @@ begin
   perform private.patch_once(g, '    old.worker_count
   ) and not', '    old.worker_count, old.nothing_due
   ) and not');
+
+  -- Approving looks at them as at everybody on the run: a day, leave or tax record that changed while it is being
+  -- approved refuses it.
+  perform private.patch_once(a, '    with scope as (
+      select s.worker_id from public.payslips s
+      where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+      union', '    with scope as (
+      select n.id as worker_id from unnest(v_run.nothing_due) n(id) -- PS.2
+      union
+      select s.worker_id from public.payslips s
+      where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+      union');
+  perform private.patch_once(a, '    select distinct s.worker_id from public.payslips s
+    where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+    order by s.worker_id
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(''leave_requests:''',
+    '    select s.worker_id from public.payslips s
+    where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+    union select n.id from unnest(v_run.nothing_due) n(id) -- PS.2
+    order by 1
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(''leave_requests:''');
+  perform private.patch_once(a, '    select distinct s.worker_id from public.payslips s
+    where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+    order by s.worker_id
+  loop
+    perform private.payroll_year_lock(',
+    '    select s.worker_id from public.payslips s
+    where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+    union select n.id from unnest(v_run.nothing_due) n(id) -- PS.2
+    order by 1
+  loop
+    perform private.payroll_year_lock(');
+  -- Whoever changed their tax records may have taken them off the run, so they count as having changed it.
+  perform private.patch_once('private.payroll_run_touchers(uuid,uuid)'::regprocedure, '  ws as (
+', '  ws as (
+    select unnest(r.nothing_due) as worker_id from public.payroll_runs r -- PS.2
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+    union
+');
+  perform private.patch_once('private.payroll_anomaly_severity(text)'::regprocedure,
+    '''leave_over_taken'', ''leave_by_hand''',
+    '''leave_over_taken'', ''leave_by_hand'',
+      -- PS.2: salary was paid past the last day of somebody who left.
+      ''paid_after_leaving''');
+  perform private.patch_once('private.submit_payroll_run(uuid,uuid)'::regprocedure,
+    '    raise exception ''The run has no payslips.'' using errcode = ''MLPRD'';',
+    '    if cardinality(v_run.nothing_due) > 0 then -- PS.2
+      raise exception ''Nobody is due anything. Discard this draft.'' using errcode = ''MLPRD'';
+    end if;
+    raise exception ''The run has no payslips.'' using errcode = ''MLPRD'';');
 end;
 $do$;
 

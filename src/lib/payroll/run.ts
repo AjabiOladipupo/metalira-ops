@@ -375,7 +375,9 @@ export type AnomalyCode =
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
    */
-  | "overpayment_window_passed";
+  | "overpayment_window_passed"
+  /** Slice PS.2: salary was paid past the last day of somebody who left. */
+  | "paid_after_leaving";
 
 /** Blocking anomalies are fixed, never acknowledged (MUST 4: no_rostered_days blocks). */
 export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
@@ -428,6 +430,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   no_opening_balance: "warning",
   leaver_carry_unrecoverable: "warning",
   overpayment_window_passed: "warning",
+  paid_after_leaving: "warning",
 };
 
 export type AnomalyDetail = Record<string, string | number | boolean | string[]>;

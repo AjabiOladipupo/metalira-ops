@@ -66,6 +66,22 @@ export interface NothingDuePerson {
   name: string;
   staffId: string;
   endDate: string | null;
+  /** Timesheet days of theirs still waiting for approval. */
+  waitingDays: number;
+  /** A loan or other recurring item with instalments still to come. */
+  runningItem: boolean;
+}
+
+/** What this run didn't settle for them, or nothing: "1 day waiting for approval, a loan or recurring item running". */
+export function notCheckedText(p: Pick<NothingDuePerson, "waitingDays" | "runningItem">): string {
+  return [
+    p.waitingDays > 0
+      ? `${p.waitingDays} ${p.waitingDays === 1 ? "day" : "days"} waiting for approval`
+      : null,
+    p.runningItem ? "a loan or recurring item still running" : null,
+  ]
+    .filter((x) => x !== null)
+    .join(", ");
 }
 
 /** "Left, nothing due: 3 people". */
@@ -84,11 +100,10 @@ export function nothingDueRows(
   people: readonly NothingDuePerson[],
 ): { label: string; after: string }[] {
   if (people.length === 0) return [];
-  const names = people
-    .slice(0, LISTED)
-    .map(
-      (p) => `${p.name} (${p.staffId}${p.endDate ? `, last day ${formatDate(p.endDate)}` : ""})`,
-    );
+  const names = people.slice(0, LISTED).map((p) => {
+    const open = notCheckedText(p);
+    return `${p.name} (${p.staffId}${p.endDate ? `, last day ${formatDate(p.endDate)}` : ""}${open ? `; has ${open}` : ""})`;
+  });
   const more = people.length - names.length;
   return [
     {

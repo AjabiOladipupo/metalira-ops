@@ -9023,6 +9023,12 @@ isOneToOne: false
 "payroll_left_out":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json
                            },
+"payroll_nothing_due_people":
+{ Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"payroll_paid_after_leaving":
+{ Args: { "p_organisation_id": string,"p_run_id"?: string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
 "payroll_period":
 { Args: { "p_date": string,"p_organisation_id": string }; Returns: {
               "pay_date": string,"period_end": string,"period_start": string

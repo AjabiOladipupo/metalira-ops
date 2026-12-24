@@ -1,6 +1,7 @@
 /** Slice PS.2: who a monthly run leaves off because they left and nothing is due either way. */
 import { describe, expect, it } from "vitest";
 
+import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import type { EarningsResult } from "@/lib/payroll/earnings";
 import type { PayslipResult } from "@/lib/payroll/contract";
 import {
@@ -50,6 +51,7 @@ describe("nothingDue", () => {
     ["leave to take back", { earnings: earnings({ deductions: [{} as never] }) }],
     ["an amount on a line", { payslip: payslip({ lines: [line(1n)] }) }],
     ["an employer cost", { payslip: payslip({ employerCostKobo: 1n }) }],
+    ["salary paid past their last day", { warnings: ["paid_after_leaving"] }],
     ["tax still to take", { warnings: ["paye_not_withheld"] }],
     ["a day with no pay rate", { warnings: ["no_pay_rate"] }],
     ["days owed after being paid outside", { warnings: ["net_change", "paid_here_again"] }],
@@ -59,6 +61,17 @@ describe("nothingDue", () => {
   });
 });
 
+it("the warning says what was paid, what the rules allow, and that nothing is taken", () => {
+  const said = describeAnomaly(
+    "paid_after_leaving",
+    { paid_to: "2026-11-19", last_day: "2026-10-30" },
+    "Musa Ade",
+  );
+  expect(said.title).toBe("Paid to 19 Nov 2026, last day 30 Oct 2026 · Musa Ade");
+  expect(said.body).toContain("This run takes nothing back.");
+  expect(said.body).toContain("Correct a released payslip");
+});
+
 describe("what a preview says", () => {
   const people = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -66,6 +79,8 @@ describe("what a preview says", () => {
       name: `Musa Ade${i}`,
       staffId: `S-${i}`,
       endDate: "2026-11-19",
+      waitingDays: 0,
+      runningItem: false,
     }));
 
   it("names everybody, up to 50", () => {
@@ -73,6 +88,11 @@ describe("what a preview says", () => {
     expect(nothingDueRows(people(1))).toEqual([
       { label: "Left, nothing due: 1 person", after: "Musa Ade0 (S-0, last day 19 Nov 2026)" },
     ]);
+    expect(
+      nothingDueRows([{ ...people(1)[0]!, waitingDays: 2, runningItem: true }])[0]!.after,
+    ).toBe(
+      "Musa Ade0 (S-0, last day 19 Nov 2026; has 2 days waiting for approval, a loan or recurring item still running)",
+    );
     expect(nothingDueRows(people(53))[0]!.after).toMatch(/ and 3 more on the run page$/);
     expect(nothingDueSentence([])).toBe("");
     expect(nothingDueSentence(people(3))).toBe(" Left, nothing due: 3 people, not on this run.");
