@@ -304,6 +304,7 @@ function client(c: Company) {
   const rpcs: Record<string, () => unknown> = {
     payroll_inputs: () => inputsOf(c, c.workers),
     payroll_brought_back: () => [],
+    payroll_paid_after_leaving: () => [],
     payroll_leave_corrections: () => correctionsOf(c, ids),
     payroll_rotation_days: () => rotationOf(c),
     payroll_tax_context: () => taxOf(c, c.tax, c.headcount),

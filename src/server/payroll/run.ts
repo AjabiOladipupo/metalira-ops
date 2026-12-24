@@ -34,6 +34,7 @@ import {
   type OffCycleReason,
 } from "@/lib/payroll/run-format";
 import {
+  koboDetail,
   canonicalJson,
   carrySettledLater,
   carryBlockDetail,
@@ -91,10 +92,12 @@ import {
   readAllById,
   readParts,
 } from "@/server/supabase/read-all";
+import { nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
+import { loadNothingDue, loadPaidAfterLeaving } from "./nothing-due";
 import { loadBroughtBack, loadLeftOut } from "./pay-exclusions";
 
 /**
@@ -186,6 +189,8 @@ export interface RunCalculation {
   leftOut: LeftOutPerson[];
   /** Slice 12.4: paid outside Metalira before, and paid by this run. */
   broughtBack: BroughtBackPerson[];
+  /** Slice PS.2: people who left before the cycle and are owed nothing, so not on this run. */
+  nothingDue: NothingDuePerson[];
 }
 
 interface Version {
@@ -1360,6 +1365,13 @@ export async function calculateRun(
     return out;
   };
 
+  // Slice PS.2: anybody of the company who left before the cycle but whose standing salary runs past their
+  // last day was paid too much. The run says so until a person marks it, also when it has no payslip for them.
+  const paidAfter =
+    offCycle || options.workerIds || whatIf
+      ? []
+      : await loadPaidAfterLeaving(supabase, organisationId, period.start, target.runId);
+
   let slips = compute(false);
   // Slice 5.9a (tax adviser, ITF Act): 5 or more employees on the pay date, or the company's
   // N50m turnover switch.
@@ -1464,6 +1476,19 @@ export async function calculateRun(
         ),
       ),
     );
+  }
+  for (const p of paidAfter) {
+    if (p.handled) continue;
+    anomalies.push({
+      workerId: p.workerId,
+      code: "paid_after_leaving",
+      severity: "warning",
+      detail: {
+        paid_to: p.paidTo,
+        last_day: p.lastDay,
+        ...(p.correctedKobo > 0n ? koboDetail(p.correctedKobo) : {}),
+      },
+    });
   }
   // An adjustment for a worker the inputs don't hold (left before the period, or not in a
   // one-worker preview's scope) blocks the run instead of stranding it (money review L-new-2).
@@ -1685,6 +1710,8 @@ export async function calculateRun(
       // Slice L2.19: present only when a worker of the run has a rotation in the cycle, so other
       // runs keep the hash they had before.
       ...(rotationDays.byWorker.size > 0 ? { rotation_days: rotationDays.raw } : {}),
+      // Slice PS.2: present only when somebody was paid past their last day.
+      ...(paidAfter.length > 0 ? { paid_after_leaving: paidAfter } : {}),
       adjustments: [...adjustments].sort((a, b) => a.id.localeCompare(b.id)),
       ...(excluded.length > 0 ? { paid_off_cycle: onOffCycle } : {}),
       // Slice 5.9a: the tax year so far (every other payslip and opening balance read), the
@@ -1736,17 +1763,40 @@ export async function calculateRun(
     }),
   );
 
-  const totals = runTotals(workers.map((w) => w.payslip));
+  // Slice PS.2: decided last, when everything about a person is known; the fingerprint above still
+  // covers them. Only on the monthly run: any other run's people were chosen.
+  const leftIds = new Set(
+    offCycle || options.workerIds
+      ? []
+      : runWorkers
+          .filter((w) =>
+            nothingDue({
+              endDate: w.endDate,
+              periodStart: period.start,
+              payslip: slips.get(w.workerId) ?? null,
+              earnings: earnings.get(w.workerId)!,
+              adjustments: adjustments.filter((a) => a.workerId === w.workerId).length,
+              carriedKobo: historyOf(w.workerId).carriedKobo,
+              leaveCorrections: corrections.parsed.byWorker.has(w.workerId),
+              warnings: anomalies.flatMap((a) => (a.workerId === w.workerId ? [a.code] : [])),
+            }),
+          )
+          .map((w) => w.workerId),
+  );
+  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId));
+  const onRunAnomalies = anomalies.filter((a) => a.workerId === null || !leftIds.has(a.workerId));
+  const totals = runTotals(onRunWorkers.map((w) => w.payslip));
   return {
     period,
     ruleSet: { id: ruleSetId, name: rules.name },
-    workers,
+    workers: onRunWorkers,
     failed,
-    anomalies,
+    anomalies: onRunAnomalies,
     totals,
     itfApplies,
     inputsSha256,
-    payload: resultsPayload(period, workers, anomalies, itfApplies),
+    payload: resultsPayload(period, onRunWorkers, onRunAnomalies, itfApplies, [...leftIds].sort()),
+    nothingDue: await loadNothingDue(supabase, organisationId, [...leftIds]),
     leftOut: people,
     broughtBack: offCycle
       ? back.filter((p) => fullPay && (p.outside || p.settled.length > 0) && onRun.has(p.workerId))
