@@ -1676,6 +1676,29 @@ begin
 end;
 $$;
 
+-- One task, for Lira's card: what it shows, and what Confirm compares. Null when it isn't there for them.
+create function private.checklist_task(p_organisation_id uuid, p_task_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.checklists_caller(p_organisation_id, private.manager_packs()::text[]);
+begin
+  return (
+    select jsonb_build_object('id', v.task_id, 'worker_id', v.worker_id, 'person', btrim(w.first_name || ' ' || w.last_name),
+      'kind', l.kind, 'task', v.title, 'state', v.state, 'due_on', v.due_on, 'by_hand', v.check_kind is null,
+      'can_tick', v.can_tick, 'can_skip', v.can_skip)
+    from public.worker_checklist_tasks k
+    cross join lateral private.checklist_view(p_organisation_id, v_uid, array[k.checklist_id], null, true, false) v
+    join public.worker_checklists l on l.id = v.checklist_id
+    join public.workers w on w.id = v.worker_id
+    where k.organisation_id = p_organisation_id and k.id = p_task_id and v.task_id = k.id);
+end;
+$$;
+
 -- Settings > Checklists: the lists, their tasks now, and the managers a task can go to.
 create function private.checklist_settings(p_organisation_id uuid)
 returns jsonb
@@ -1957,6 +1980,9 @@ create function public.checklists_left(
 )
 returns jsonb language sql stable set search_path = ''
 as $$ select private.checklists_left(p_organisation_id, p_kind, p_name, p_late, p_limit) $$;
+create function public.checklist_task(p_organisation_id uuid, p_task_id uuid)
+returns jsonb language sql stable set search_path = ''
+as $$ select private.checklist_task(p_organisation_id, p_task_id) $$;
 create function public.checklist_settings(p_organisation_id uuid)
 returns jsonb language sql stable set search_path = ''
 as $$ select private.checklist_settings(p_organisation_id) $$;
@@ -1974,7 +2000,7 @@ declare
   v_fn regprocedure;
   v_open constant text[] := array['save_checklist_template', 'archive_checklist_template', 'start_checklist', 'stop_checklist',
     'mark_checklist_task', 'person_checklists', 'checklists_page', 'checklist_counts', 'leaver_tasks_open', 'checklists_left',
-    'checklist_settings', 'my_checklist', 'mark_my_checklist_task'];
+    'checklist_settings', 'checklist_task', 'my_checklist', 'mark_my_checklist_task'];
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace

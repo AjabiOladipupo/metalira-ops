@@ -36,6 +36,9 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/own-document-actions.ts openOwnDocumentAction": "worker app",
   "src/app/m/(app)/me/documents/file/route.ts GET": "worker app",
   "src/app/app/people/documents/file/route.ts GET": "the database checks the area",
+  // Slice 2.3: one's own tasks as a new starter; Lira's tick is its card alone.
+  "src/server/people/own-checklist-actions.ts markOwnTaskAction": "the person's own",
+  "src/server/lira/checklist-actions.ts liraMarkChecklistTaskAction": "always refuses",
   // Slice 2.2a: one's own letters, in the worker app and for a linked manager; and a letter's PDF, whose
   // area the database checks (open_letter_file). Lira's reminder is its card alone.
   "src/server/people/own-letter-actions.ts signOwnLetterAction": "the person's own",

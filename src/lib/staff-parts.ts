@@ -21,8 +21,8 @@ export const STAFF_PARTS = [
   {
     id: "checklists",
     name: "Checklists",
-    body: "What is left to do when somebody joins or leaves.",
-    ready: false,
+    body: "A list of tasks that starts by itself when somebody joins or leaves, with who does each and by when.",
+    ready: true,
   },
   {
     id: "equipment",

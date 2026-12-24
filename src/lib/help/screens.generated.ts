@@ -103,6 +103,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "See who changed what"
   },
   {
+    "screen": "/app/people/checklists",
+    "slug": "checklists",
+    "title": "Joining and leaving checklists"
+  },
+  {
+    "screen": "/app/settings/checklists",
+    "slug": "checklists",
+    "title": "Joining and leaving checklists"
+  },
+  {
     "screen": "/app/clients",
     "slug": "clients-and-contracts",
     "title": "Clients and contracts"

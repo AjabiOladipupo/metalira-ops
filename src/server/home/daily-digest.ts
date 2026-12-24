@@ -379,6 +379,13 @@ export function digestFacts(
     late === null || declined === null || paused === null || answered === null
       ? undefined
       : { late, declined, paused, answered };
+  // Slice 2.3: their own late tasks.
+  const listTasks = has("checklists") ? num(counts, "checklist_tasks") : null;
+  const listPeople = has("checklists") ? num(counts, "checklist_people") : null;
+  const checklists =
+    listTasks === null || listPeople === null
+      ? undefined
+      : { tasks: listTasks, people: listPeople };
   return {
     home: {
       payRuns: single("pay_runs"),
@@ -389,6 +396,7 @@ export function digestFacts(
       certificates: single("certificates"),
       staffDocuments,
       letters,
+      checklists,
       handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),
       managerInvites: single("manager_invites"),

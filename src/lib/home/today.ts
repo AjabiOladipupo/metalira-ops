@@ -24,6 +24,7 @@ export type TodayKey =
   | "certificates"
   | "staff_documents"
   | "letters"
+  | "checklists"
   | "payroll_due"
   | "payments_to_match"
   | "hand_payments"
@@ -65,6 +66,8 @@ export interface TodayFacts {
     /** Signed or read since yesterday: news for the morning email only. */
     answered?: number;
   } | null;
+  /** Slice 2.3: this person's own joiner and leaver tasks past their date, and for how many people. */
+  checklists?: { tasks: number; people: number } | null;
   payrollDue?: PayrollDueFact | null;
   /**
    * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
@@ -262,6 +265,7 @@ const TITLES: Record<TodayKey, string> = {
   certificates: "Certificates",
   staff_documents: "Documents",
   letters: "Letters",
+  checklists: "Joining and leaving",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
   hand_payments: "Payments entered by hand",
@@ -383,6 +387,16 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
             : l.paused > 0
               ? { label: "Send it again", href: "/app/people/letters#groups" }
               : { label: "See whose", href: "/app/people/letters?list=answered" },
+    }),
+  );
+  add(
+    "checklists",
+    facts.checklists,
+    (c) => c.tasks > 0,
+    (c) => ({
+      figure: n(c.tasks),
+      sentence: `${plural(c.tasks, "task")} of yours for ${plural(c.people, "person", "people")} joining or leaving ${c.tasks === 1 ? "is" : "are"} late.`,
+      action: { label: "See which", href: "/app/people/checklists?list=mine" },
     }),
   );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);

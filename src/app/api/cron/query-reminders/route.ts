@@ -1,6 +1,7 @@
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runProbationReminders } from "@/server/people/probation-reminders";
+import { runChecklistsDaily } from "@/server/people/checklists-daily";
 import { runLettersDaily } from "@/server/people/letters-daily";
 import { runQueryReminders } from "@/server/people/query-reminders";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
@@ -78,7 +79,13 @@ async function handle(request: Request): Promise<Response> {
     console.error("letters.daily_failed:", error instanceof Error ? error.name : "unknown");
     return null;
   });
+  // Slice 2.3: joiner and leaver lists put right and closed, and one email a manager named on new ones.
+  const checklists = await runChecklistsDaily(startedAt + 50_000).catch((error: unknown) => {
+    console.error("checklists.daily_failed:", error instanceof Error ? error.name : "unknown");
+    return null;
+  });
   return Response.json({
+    checklists,
     letters,
     ...result,
     certificates,

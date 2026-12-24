@@ -300,6 +300,34 @@ function DataAndClosures({ h }: { h: SystemHealth }) {
   );
 }
 
+/** Slice 2.3: a fault never stops somebody being added or ended, so it is counted here instead. */
+function Checklists({ h }: { h: SystemHealth }) {
+  const c = h.checklists;
+  if (!c) return null;
+  return (
+    <Section
+      title="Joiner and leaver checklists"
+      description="Lists the app couldn't start when somebody was added or left. Nobody's record or pay is held up by one, and the 06:00 job tries again."
+      testId="admin-system-checklists"
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+        <KpiTile
+          label="Still to put right"
+          value={n(c.waiting)}
+          note="Tried again each morning"
+          variant={c.waiting > 0 ? "filled" : "outline"}
+        />
+        <KpiTile
+          label="Put right in 7 days"
+          value={n(c.repaired_7)}
+          note="Started late by the morning job"
+          variant="outline"
+        />
+      </div>
+    </Section>
+  );
+}
+
 /** Slice 14.4a: every customer shares one file store, and chat stops first when it fills. */
 function ChatFiles({ h }: { h: SystemHealth }) {
   const c = h.chat_files;
@@ -461,6 +489,7 @@ async function SystemInner() {
       <Lira h={h} />
       <DataAndClosures h={h} />
       <ChatFiles h={h} />
+      <Checklists h={h} />
       <Maintenance h={h} canSwitch={adminCan(admin.role, "maintenance")} />
       <GlobalFeatures canSwitch={adminCan(admin.role, "features")} />
     </>

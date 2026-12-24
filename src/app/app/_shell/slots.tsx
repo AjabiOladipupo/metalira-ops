@@ -40,6 +40,7 @@ import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
+import { hasOwnChecklist } from "@/server/people/checklists-data";
 import { loadMyAnnouncements, pausedFeatures } from "@/server/identity/platform-notices";
 import { AnnouncementBanner } from "@/components/shell/announcement-banner";
 
@@ -78,6 +79,8 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     attendance,
     mine?.documents,
     mine?.letters,
+    // Slice 2.3: only while there is something to do.
+    mine?.checklists === true && (await hasOwnChecklist(session.active.organisationId)),
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));

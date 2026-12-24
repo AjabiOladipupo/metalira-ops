@@ -22,6 +22,7 @@ export const DIGEST_HOME_KEYS = [
   "certificates",
   "staff_documents",
   "letters",
+  "checklists",
   "hand_payments",
   "worker_invites",
   "manager_invites",
