@@ -261,6 +261,7 @@ export function TemplateForm({
         </div>
         <textarea
           ref={text}
+          data-kept
           id={`${uid}-body`}
           value={body}
           onChange={(e) => setBody(e.target.value)}

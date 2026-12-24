@@ -124,9 +124,16 @@ test("letters: written, filled in, sent, signed on a phone, and followed", async
   await page.goto("/app/people/letters");
   await expect(page.getByText("This part is switched off")).toBeVisible(NAV);
   for (const part of ["letters", "documents"]) {
-    await page.goto("/app/settings/app#personal-files");
-    await page.getByTestId(`staff-part-${part}`).click();
-    await expect(page.getByTestId("staff-parts-saved")).toContainText(": on.", NAV);
+    // The switch is drawn before the page is live, so a first click may be lost.
+    await expect(async () => {
+      await page.goto("/app/settings/app#personal-files");
+      const box = page.getByTestId(`staff-part-${part}`);
+      if (await box.isChecked()) return;
+      await box.click();
+      await expect(page.getByTestId("staff-parts-saved")).toContainText(": on.", {
+        timeout: 5_000,
+      });
+    }).toPass({ timeout: 40_000 });
   }
 
   // Written from the outline. A part still to write keeps it from being sent.
