@@ -930,6 +930,35 @@ describe("recorded RP.HR-2 cards (staff IDs, calendar, leave setup, corrections)
   });
 });
 
+describe("recorded checklists (slice 2.3)", () => {
+  const rows = cases.filter((c) => c.file === "checklists.md");
+
+  it("says what is left, proposes a card for one task and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(7);
+    const proposed: string[] = [];
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.push(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+      expect(JSON.stringify(rec!.toolResults ?? {}), row.id).not.toMatch(
+        /"(note|reason|pay|category)"/,
+      );
+    }
+    expect(proposed).toEqual(["checklists.mark", "checklists.mark"]);
+  });
+
+  it("offers Lira nothing that starts, stops or writes a list, or ticks its own", () => {
+    const mine = CAPABILITIES.filter((c) => /^checklists\.|mark_checklist/.test(c.name));
+    expect(mine.length).toBe(8);
+    expect(mine.filter((c) => c.agent).map((c) => c.name)).toEqual([
+      "checklists.left",
+      "checklists.mark",
+    ]);
+  });
+});
+
 describe("recorded letters (slice 2.2a)", () => {
   const rows = cases.filter((c) => c.file === "letters.md");
 

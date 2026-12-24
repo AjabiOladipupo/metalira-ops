@@ -99,6 +99,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   audience: ["Sent to", "choice"],
   new_joiners: ["People who join too", "yes"],
   copy: ["Copy", "choice"],
+  task: ["Task", "text"],
+  counts_from: ["Counts from", "date"],
+  applies_to: ["For", "choice"],
   reason: ["Reason", "text"],
   // People
   first_name: ["First name", "text"],
@@ -490,6 +493,11 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // 2.2a. Never what a letter says. A private one's rows hold no name either.
   letters: part("a letter", "name kind status private", { named: "name" }),
   letter_templates: part("the wording of a letter", "name kind status private", { named: "name" }),
+  // 2.3. A line about a contract or final pay goes only to those who may know of it (private.audit_rules).
+  checklist_templates: part("a joiner or leaver list", "name kind applies_to status", {
+    named: "name",
+  }),
+  worker_checklist_events: part("a person's joiner or leaver list", "kind task counts_from"),
   policy_sends: part("a letter sent to a group", "name audience people new_joiners"),
   // 2.2b. Never to whom, for which job or for how much.
   job_offers: part("a job offer", "status"),
@@ -947,6 +955,19 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "offer.joined": did("sent an accepted job offer to an employee, to sign in the app"),
   "offer.opened": did("opened a job offer's PDF", "copy"),
   "offer.copied": did("made a copy of what is held about a job offer"),
+  "checklist.started": did("started a list of tasks", "kind counts_from"),
+  "checklist.moved": did("moved the dates of a list of tasks", "kind counts_from"),
+  "checklist.closed": did("closed a list of tasks", "kind"),
+  "checklist.reopened": did("opened a list of tasks again", "kind counts_from"),
+  "checklist.cancelled": did("stopped a list of tasks", "kind"),
+  "checklist.ticked": did("ticked a task", "task kind"),
+  "checklist.tick_taken_back": did("took back a tick", "task kind"),
+  "checklist.skipped": did("said a task doesn't apply", "task kind"),
+  "checklist.skip_taken_back": did("put back a task that was skipped", "task kind"),
+  "checklist_template.added": did("added a joiner or leaver list", "name kind"),
+  "checklist_template.changed": did("changed a joiner or leaver list", "name kind"),
+  "checklist_template.archived": did("archived a joiner or leaver list", "name kind"),
+  "checklist_template.brought_back": did("brought back a joiner or leaver list", "name kind"),
   "person_fields.set_up": did(
     "set up one of the company's own fields",
     "name kind visibility filter archived choices",

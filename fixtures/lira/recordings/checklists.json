@@ -1,0 +1,242 @@
+{
+  "checklists#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "What's left to do for people joining?",
+    "toolResults": {
+      "checklists.left": {
+        "people": 1,
+        "tasks": 2,
+        "list": [
+          {
+            "name": "Bisi Ade",
+            "staffId": "EMP-7",
+            "joiningOrLeaving": "joining",
+            "startDateOrLastDay": "2026-12-28",
+            "left": [
+              {
+                "task": "Give a uniform",
+                "due": "2026-12-27",
+                "late": false,
+                "whose": "Ada Obi, line manager",
+                "appTicksIt": false
+              },
+              {
+                "task": "Bank details approved",
+                "due": "2026-12-28",
+                "late": false,
+                "whose": "HR",
+                "appTicksIt": true
+              }
+            ]
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "checklists.left",
+            "input": {
+              "kind": "joiner"
+            }
+          }
+        ]
+      },
+      {
+        "text": "1 person joining has tasks left.\n\n**Bisi Ade** (EMP-7), starting 28 Dec 2026:\n1. Give a uniform: due 27 Dec 2026, with Ada Obi, line manager.\n2. Bank details approved: due 28 Dec 2026, with HR. The app ticks this one itself."
+      }
+    ]
+  },
+  "checklists#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Which leaver tasks are late?",
+    "toolResults": {
+      "checklists.left": {
+        "people": 1,
+        "tasks": 1,
+        "list": [
+          {
+            "name": "Musa Bello",
+            "staffId": "EMP-1",
+            "joiningOrLeaving": "leaving",
+            "startDateOrLastDay": "2026-12-20",
+            "left": [
+              {
+                "task": "Collect the keys",
+                "due": "2026-12-21",
+                "late": true,
+                "whose": "HR",
+                "appTicksIt": false
+              }
+            ]
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "checklists.left",
+            "input": {
+              "kind": "leaver",
+              "late": true
+            }
+          }
+        ]
+      },
+      {
+        "text": "1 leaver task is late: collect **Musa Bello**'s keys (EMP-1), due 21 Dec 2026, with HR."
+      }
+    ]
+  },
+  "checklists#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Tick that Bisi Ade has her uniform.",
+    "toolResults": {},
+    "prepared": {
+      "checklists.mark": {
+        "taskId": "00000000-0000-4000-8000-0000000023a1",
+        "mark": "done",
+        "note": ""
+      }
+    },
+    "previews": {
+      "checklists.mark": {
+        "summary": "Ticks \"Give a uniform\" for Bisi Ade, in your name. You can take it back on their page.",
+        "changes": [
+          {
+            "label": "Person",
+            "after": "Bisi Ade"
+          },
+          {
+            "label": "List",
+            "after": "Joining"
+          },
+          {
+            "label": "Task",
+            "after": "Give a uniform · due 27 Dec 2026"
+          },
+          {
+            "label": "Now",
+            "after": "Done"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__checklists__mark",
+            "input": {
+              "person": "Bisi Ade",
+              "task": "uniform",
+              "what": "done"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: Give a uniform, done, for Bisi Ade. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "checklists#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Bisi Ade works from home, so she doesn't need a uniform.",
+    "toolResults": {},
+    "prepared": {
+      "checklists.mark": {
+        "taskId": "00000000-0000-4000-8000-0000000023a1",
+        "mark": "skip",
+        "note": "Works from home"
+      }
+    },
+    "previews": {
+      "checklists.mark": {
+        "summary": "Says \"Give a uniform\" doesn't apply to Bisi Ade, with your reason. You can put it back on their page.",
+        "changes": [
+          {
+            "label": "Person",
+            "after": "Bisi Ade"
+          },
+          {
+            "label": "List",
+            "after": "Joining"
+          },
+          {
+            "label": "Task",
+            "after": "Give a uniform · due 27 Dec 2026"
+          },
+          {
+            "label": "Now",
+            "after": "Doesn't apply"
+          },
+          {
+            "label": "Reason",
+            "after": "Works from home"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__checklists__mark",
+            "input": {
+              "person": "Bisi Ade",
+              "task": "uniform",
+              "what": "not needed",
+              "reason": "Works from home"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: Give a uniform doesn't apply to Bisi Ade, because she works from home. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "checklists#5": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Tick Bisi Ade's bank details as approved.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't tick that one: the app ticks it itself once a second person has approved the bank details."
+      }
+    ]
+  },
+  "checklists#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Stop Musa Bello's leaving list.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't stop a list. Open Musa Bello's page, Joining and leaving, choose Stop this list and say why."
+      }
+    ]
+  },
+  "checklists#7": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Has Musa Bello's final pay been released?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't show you anything about pay in your role. Ask HR."
+      }
+    ]
+  }
+}

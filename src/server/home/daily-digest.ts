@@ -391,6 +391,13 @@ export function digestFacts(
   const left = has("equipment") ? num(counts, "equipment_leavers") : null;
   const wrong = has("equipment") ? num(counts, "equipment_wrong") : null;
   const equipment = left === null || wrong === null ? undefined : { leavers: left, wrong };
+  // Slice 2.3: their own late tasks.
+  const listTasks = has("checklists") ? num(counts, "checklist_tasks") : null;
+  const listPeople = has("checklists") ? num(counts, "checklist_people") : null;
+  const checklists =
+    listTasks === null || listPeople === null
+      ? undefined
+      : { tasks: listTasks, people: listPeople };
   return {
     home: {
       payRuns: single("pay_runs"),
@@ -402,6 +409,7 @@ export function digestFacts(
       staffDocuments,
       letters,
       equipment,
+      checklists,
       handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),
       managerInvites: single("manager_invites"),

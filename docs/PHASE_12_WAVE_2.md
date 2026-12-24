@@ -493,6 +493,87 @@ ways; final pay is released with tasks open; each role; no figure leaks. **Revie
 becomes noise, so it closes itself 60 days after the start or last day and says what was left. **Needs:** 2.1 for its document tasks. The
 signature and equipment tasks are added with 2.2a and 2.4.
 
+### What 2.3 built
+
+Built 24 Dec 2026 on `slice/w2-3-checklists`, migration `20270112170000_checklists.sql`. Off until a company turns Checklists on
+(`checklists_enabled`: Settings > App and features > Personal files). Turning it on the first time adds two lists to edit.
+
+**A tick the app makes is worked out, never stored.** `private.checklist_view` reads the record each time: a signed contract (Letters), a paper of one
+type on file and in date (Documents), approved bank details, a pay rate in force, the worker app joined, the first clock-in, equipment returned, final pay released. Nobody
+can type one, the secret key and the database owner included, and it goes back by itself. The final-pay tick needs a released run that covers the last
+day, not reversed, and no final-pay run for them still open. "Equipment returned" asks the register (2.4): done while nothing is
+with them, open again when something is, and "Nothing to return" for somebody who never had anything. A thing marked lost or written off is with nobody there, so here too, and the task says that is why. A tick by hand is a line in `worker_checklist_events`: who, when and an optional note.
+Taking it back is another line.
+
+**Who sees what** (this differs from "Access" above, which said pay and bank tasks show done or not done to others). A task whose answer a reader
+may not know is left out for them everywhere: the list, the counts, "late", the emails, Change history, Lira, and the refusals ("not found").
+
+| Task | Seen by |
+|---|---|
+| Contract signed | Owner, super admin, HR |
+| Final pay released | Those who read payroll, while their role shows Payroll |
+| A restricted paper; bank details approved; pay rate set | Not line managers. Admins and ops managers already see these on the person's page |
+| Everything else | Whoever sees the list |
+
+Somebody who sees every list always sees its heading, with no task under it when HR follows them all. HR's note on a restricted paper's task stays with those who may open the paper. A line under every list says what the reader's role never sees, the same on every list. An admin reads: "HR follows contracts and final pay apart, so lists never show them to
+you, done or not." For them an empty list reads "Nothing left that you can see". Nothing on a list, in an email or in the history says why somebody left or that a probation was decided.
+
+**Who does it now** is worked out at each reading too. A task given to a manager who has left, changed role, can't see People or is the person
+themselves is HR's at once, and an owner's when there is no HR. It says whose it was. A new line manager has the line manager's tasks at once. The person's own
+tasks become HR's to chase once they are late.
+
+**Starting and following.** One trigger on the employee's record sees every route: adding, importing, joining forms, one ending, several, a failed probation.
+
+- Added with a start date ahead or in the last 30 days: a joiner list. Left: the joiner list closes and a leaver list starts.
+- An ending undone: the leaver list is cancelled and kept, and the joiner list goes on with its ticks.
+- Back later with a new start date: a new list. Contracts and clock-ins from before don't count.
+- A start date or last day moved: the dates move. No task is due before the day its list started, or before the day a date moved back made it due, so nothing is
+  late on the day it is first asked for. What was late already stays late, also when the date is moved ahead and back again. A department moved: only the line manager changes. A changed list touches new lists only.
+- The nearest department's list is used, then the staff category's, then everyone's.
+
+**It holds nothing up.** The trigger never raises and waits at most a second for a lock: an addition or an ending goes through whatever happens to the list. A fault is written down, the 05:40 job
+tries again, and the admin portal's System health counts it. No payroll, clock-in, leave or ending function reads a checklist; a test scans the database for one.
+The final-pay run shows "2 leaver tasks open" as a note.
+
+**Many at once.** Past 200 lists, or 3 seconds, in one import or bulk ending, the rest start the next morning.
+
+**The 05:40 job** (`/api/cron/checklists`, before the morning email) goes company by company, at most 100 people's lists a call. It repairs, catches up with what happened while Checklists was off, closes lists 60 days after their date, and
+sends each named manager one email for all their new tasks. The email holds counts only.
+
+**The person** sees "3 things to do as you join" on Home and `/m/checklist`: each task with the button that does it. What they sent reads "Sent. Somebody is checking it".
+A linked manager has the same under Me while there is something to do.
+
+**Copies and deletion.** The company's and the person's copies hold the lists, with Checklists on or off. A super admin's company copy leaves out their own. They go with a closed company.
+
+**Lira:** `checklists.left` (what is left, by person) and the card `checklists.mark` (tick or skip one ordinary task). The database refuses the rest (MLJL0).
+
+**Speed**, 1,500 people joining at once with 11 tasks each, in milliseconds, before and after fresh statistics, on a busy machine:
+
+| The page | Home | Lira | A line manager's page | The morning job, nothing to do |
+|---|---|---|---|---|
+| Joining: 285 and 215 | 174 and 166 | 260 and 233 | 91 and 53 | 23 and 14 |
+| Leaving, half with equipment out: 150 and 151 | 18 and 18 | 126 and 113 | 72 and 39 | 19 and 16 |
+
+Adding the 1,500 took 4.7 seconds, the first 200 lists included. Ending 200 at once took 0.8.
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. A check whose part of the app is off when a list starts becomes an ordinary task, ticked by hand. It keeps what it was about for good: in a company without Letters, "Contract signed" still shows to the owner, super admins and HR only. If the part goes off later, the task says it can't be checked and isn't counted.
+2. A task that can't apply is left out: first clock-in for somebody who doesn't clock in, pay tasks with Payroll off, an archived document type.
+3. An import follows the same date rule, so a real new starter in a file gets a list.
+4. Admins may skip a task they can see. Ops managers, line managers and named managers tick theirs and skip none.
+5. Final pay is due on the last day, as L2.14 works it out. Nobody types that date.
+6. Tasks for the person are on joiner lists only. HR can tick one for somebody without the app, and it says HR did.
+7. A list stopped by hand stays stopped; a new one can be started.
+8. Lists go on in a read-only company.
+9. Several of the document types can be on one list; every other check once.
+
+**Refusals:** MLJL0 to MLJL8.
+
+**How to check it:** turn Checklists on, add somebody starting today, and open their page: Overview, Joining and leaving. Tick a task, take it back, approve their bank details and see that tick appear.
+End their employment and see the leaving list. Open the same page as an admin: no contract and no final pay.
+
+**Not covered:** reminders to the person after the first notice; a photo or file on a task; a list for somebody moving department.
+
 ---
 
 ## 2.4 Equipment register

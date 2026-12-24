@@ -627,6 +627,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"checklist_template_tasks": {
+                  Row: {
+                    "check_kind": string | null,"document_type_id": string | null,"id": string,"manager_user_id": string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"template_id": string,"title": string | null,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "check_kind"?: string | null,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"template_id": string,"title"?: string | null,"version": number
+                  }
+                  Update: {
+                    "check_kind"?: string | null,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days"?: number,"organisation_id"?: string,"position"?: number,"responsible"?: string,"template_id"?: string,"title"?: string | null,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_template_tasks_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_template_tasks_template_fkey"
+      columns: ["organisation_id","template_id"]
+isOneToOne: false
+      referencedRelation: "checklist_templates"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "checklist_template_tasks_type_fkey"
+      columns: ["organisation_id","document_type_id"]
+isOneToOne: false
+      referencedRelation: "document_types"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"checklist_templates": {
+                  Row: {
+                    "applies_to": string,"categories": (Database["public"]['Enums']["worker_category"])[],"created_at": string,"created_by": string,"department_ids": (string)[],"id": string,"kind": string,"name": string,"organisation_id": string,"status": string,"updated_at": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applies_to"?: string,"categories"?: (Database["public"]['Enums']["worker_category"])[],"created_at"?: string,"created_by": string,"department_ids"?: (string)[],"id"?: string,"kind": string,"name": string,"organisation_id": string,"status"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "applies_to"?: string,"categories"?: (Database["public"]['Enums']["worker_category"])[],"created_at"?: string,"created_by"?: string,"department_ids"?: (string)[],"id"?: string,"kind"?: string,"name"?: string,"organisation_id"?: string,"status"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_templates_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"client_contacts": {
                   Row: {
                     "client_id": string,"created_at": string,"created_by": string | null,"email": string,"id": string,"is_primary": boolean,"name": string,"organisation_id": string,"phone": string | null,"role": string,"status": string,"updated_at": string
@@ -6845,6 +6897,114 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_checklist_events": {
+                  Row: {
+                    "at": string,"by_person": boolean,"by_user_id": string | null,"checklist_id": string,"counts_from": string | null,"id": string,"kind": string,"note": string | null,"organisation_id": string,"seq": number,"task_id": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"by_person"?: boolean,"by_user_id"?: string | null,"checklist_id": string,"counts_from"?: string | null,"id"?: string,"kind": string,"note"?: string | null,"organisation_id": string,"seq"?: never,"task_id"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "at"?: string,"by_person"?: boolean,"by_user_id"?: string | null,"checklist_id"?: string,"counts_from"?: string | null,"id"?: string,"kind"?: string,"note"?: string | null,"organisation_id"?: string,"seq"?: never,"task_id"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_checklist_events_list_fkey"
+      columns: ["organisation_id","checklist_id"]
+isOneToOne: false
+      referencedRelation: "worker_checklists"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_checklist_events_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_checklist_events_task_fkey"
+      columns: ["organisation_id","task_id"]
+isOneToOne: false
+      referencedRelation: "worker_checklist_tasks"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_checklist_events_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"worker_checklist_tasks": {
+                  Row: {
+                    "check_kind": string | null,"checklist_id": string,"document_type_id": string | null,"id": string,"late_from": string | null,"manager_user_id": string | null,"not_before": string,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "check_kind"?: string | null,"checklist_id": string,"document_type_id"?: string | null,"id"?: string,"late_from"?: string | null,"manager_user_id"?: string | null,"not_before": string,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "check_kind"?: string | null,"checklist_id"?: string,"document_type_id"?: string | null,"id"?: string,"late_from"?: string | null,"manager_user_id"?: string | null,"not_before"?: string,"offset_days"?: number,"organisation_id"?: string,"position"?: number,"responsible"?: string,"title"?: string,"was_check"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_checklist_tasks_list_fkey"
+      columns: ["organisation_id","checklist_id"]
+isOneToOne: false
+      referencedRelation: "worker_checklists"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_checklist_tasks_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_checklist_tasks_type_fkey"
+      columns: ["organisation_id","document_type_id"]
+isOneToOne: false
+      referencedRelation: "document_types"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_checklist_tasks_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"worker_checklists": {
+                  Row: {
+                    "chosen_date": boolean,"counts_from": string,"ended_at": string | null,"ended_by": string | null,"ended_why": string | null,"facts_from": string | null,"id": string,"kind": string,"name": string,"organisation_id": string,"reason": string | null,"started_at": string,"started_by": string | null,"status": string,"template_id": string,"template_version": number,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "chosen_date"?: boolean,"counts_from": string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_why"?: string | null,"facts_from"?: string | null,"id"?: string,"kind": string,"name": string,"organisation_id": string,"reason"?: string | null,"started_at"?: string,"started_by"?: string | null,"status"?: string,"template_id": string,"template_version": number,"worker_id": string
+                  }
+                  Update: {
+                    "chosen_date"?: boolean,"counts_from"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_why"?: string | null,"facts_from"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"organisation_id"?: string,"reason"?: string | null,"started_at"?: string,"started_by"?: string | null,"status"?: string,"template_id"?: string,"template_version"?: number,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_checklists_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_checklists_template_fkey"
+      columns: ["organisation_id","template_id"]
+isOneToOne: false
+      referencedRelation: "checklist_templates"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_checklists_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_consents": {
                   Row: {
                     "accepted_at": string,"channel": string,"created_by": string | null,"id": string,"kind": string,"notice_version": string,"organisation_id": string,"withdrawn_at": string | null,"worker_id": string
@@ -7602,6 +7762,9 @@ isOneToOne: false
 "approve_timesheet_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
                            },
+"archive_checklist_template":
+{ Args: { "p_archive": boolean,"p_organisation_id": string,"p_template_id": string }; Returns: undefined
+                           },
 "archive_custom_role":
 { Args: { "p_custom_role_id": string,"p_organisation_id": string }; Returns: undefined
                            },
@@ -7978,6 +8141,33 @@ isOneToOne: false
                            },
 "check_worker_document_upload":
 { Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: undefined
+                           },
+"checklist_counts":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"checklist_settings":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"checklist_task":
+{ Args: { "p_organisation_id": string,"p_task_id": string }; Returns: Json
+                           },
+"checklists_companies":
+{ Args: { "p_after"?: string,"p_limit"?: number }; Returns: string[]
+                           },
+"checklists_daily":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"checklists_left":
+{ Args: { "p_kind"?: string,"p_late"?: boolean,"p_limit"?: number,"p_name"?: string,"p_organisation_id": string }; Returns: Json
+                           },
+"checklists_page":
+{ Args: { "p_kind"?: string,"p_limit"?: number,"p_list": string,"p_offset"?: number,"p_organisation_id": string,"p_q"?: string }; Returns: Json
+                           },
+"checklists_to_tell":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"checklists_told":
+{ Args: { "p_checklist_ids": (string)[],"p_organisation_id": string,"p_user_id": string }; Returns: undefined
                            },
 "choose_company_plan":
 { Args: { "p_expected_workers": number,"p_organisation_id": string,"p_plan": string }; Returns: undefined
@@ -8663,6 +8853,9 @@ isOneToOne: false
 "leave_year_organisations":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"leaver_tasks_open":
+{ Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
 "letter_counts":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
@@ -8804,11 +8997,17 @@ isOneToOne: false
 "mark_bank_verification_solo_reminded":
 { Args: { "p_decision_id": string }; Returns: boolean
                            },
+"mark_checklist_task":
+{ Args: { "p_mark": string,"p_note"?: string,"p_organisation_id": string,"p_task_id": string }; Returns: string
+                           },
 "mark_company_bank_approver_departure_notified":
 { Args: { "p_id": string }; Returns: undefined
                            },
 "mark_morning_brief_seen":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: boolean
+                           },
+"mark_my_checklist_task":
+{ Args: { "p_done": boolean,"p_organisation_id": string,"p_task_id": string }; Returns: undefined
                            },
 "mark_paid_outside_file":
 { Args: { "p_item_id": string,"p_line_id"?: string,"p_organisation_id": string,"p_paid_on"?: string,"p_reason": string }; Returns: string
@@ -8855,6 +9054,9 @@ isOneToOne: false
                            },
 "my_brief_pay_day":
 { Args: { "p_organisation_id": string }; Returns: string
+                           },
+"my_checklist":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "my_clock_context":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -9246,6 +9448,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
               "from_date": string,"off": boolean,"source": string,"source_id": string
             }[]
+                           },
+"person_checklists":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
 "person_documents":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
@@ -9997,6 +10202,9 @@ isOneToOne: false
 "rotation_plan_context":
 { Args: { "p_from": string,"p_organisation_id": string,"p_site_id"?: string,"p_to": string }; Returns: Json
                            },
+"save_checklist_template":
+{ Args: { "p_applies_to": string,"p_categories"?: (Database["public"]['Enums']["worker_category"])[],"p_department_ids"?: (string)[],"p_kind": string,"p_name": string,"p_organisation_id": string,"p_tasks": Json,"p_template_id"?: string,"p_version"?: number }; Returns: string
+                           },
 "save_cost_category":
 { Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_kind"?: string,"p_name"?: string,"p_organisation_id": string }; Returns: Json
                            },
@@ -10298,6 +10506,9 @@ isOneToOne: false
 "start_bank_verification_upload":
 { Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json
                            },
+"start_checklist":
+{ Args: { "p_counts_from"?: string,"p_organisation_id": string,"p_template_id": string,"p_worker_id": string }; Returns: string
+                           },
 "start_contract_without_rates":
 { Args: { "p_contract_id": string,"p_go_live_date"?: string,"p_organisation_id": string,"p_send_welcome"?: boolean }; Returns: Json
                            },
@@ -10331,6 +10542,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "project_id": string,"project_name": string,"site_id": string,"site_name": string
             }[]
+                           },
+"stop_checklist":
+{ Args: { "p_checklist_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
 "stop_equipment_item":
 { Args: { "p_item_id": string,"p_organisation_id": string,"p_stop": boolean }; Returns: undefined

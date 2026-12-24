@@ -985,8 +985,17 @@ import {
   setCompanyChatSpec,
 } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
+import { CHECKLIST_READERS } from "@/lib/checklists";
 import { LETTER_MANAGERS } from "@/lib/letters";
+import { checklistsLeftInput, loadChecklistsLeftForLira } from "@/server/lira/reads/checklists";
 import { loadUnansweredForLira, unansweredInput } from "@/server/lira/reads/letters";
+import {
+  archiveChecklistTemplateSpec,
+  markChecklistTaskSpec,
+  saveChecklistTemplateSpec,
+  startChecklistSpec,
+  stopChecklistSpec,
+} from "@/server/people/checklists";
 import {
   archiveLetterTemplateSpec,
   paperLetterSpec,
@@ -1006,6 +1015,7 @@ import {
   withdrawOfferSpec,
 } from "@/server/people/offers";
 
+import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
@@ -1205,6 +1215,8 @@ const ID_CARDS =
   "ID cards and their pictures are handled on screen by a person, never through Lira.";
 const OFFERS_NOTE =
   "Slice 2.2b: job offers are done on screen only. Lira isn't told of them, and the database refuses it (MLJF0).";
+const CHECKLISTS_NOTE =
+  "Lira ticks or skips one ordinary task at a time, as a card, and nothing else (slice 2.3). The database refuses the rest.";
 const LETTERS_NOTE =
   "Lira never writes, sends, opens, signs, declines or withdraws a letter, and never reads what one says (slice 2.2a). The database refuses it too.";
 /** What a person's own answer names; each action has its own fields beside it. */
@@ -6154,6 +6166,101 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-document-actions", "openOwnDocumentAction"),
     agent: false,
     agentNote: STAFF_DOCUMENTS,
+  },
+  // Slice 2.3, checklists (docs/PHASE_12_WAVE_2.md "What 2.3 built"): one read and one card for one task.
+  {
+    name: "checklists.left",
+    description:
+      "Lists what is left to do for people joining or leaving: each person's open tasks, whose they are and when they are due.",
+    kind: "read",
+    audience: "manager",
+    roles: CHECKLIST_READERS,
+    input: checklistsLeftInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadChecklistsLeftForLira(supabase, organisationId, checklistsLeftInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "checklists.mark",
+    description:
+      "Ticks one task on one person's joiner or leaver list, or says it doesn't apply and why. Not a task the app ticks itself.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(markChecklistTaskSpec),
+    changes: "one",
+    // Only Lira's card writes through this name; the direct action refuses (lira/checklist-actions).
+    action: at("lira/checklist-actions", "liraMarkChecklistTaskAction"),
+    preview: previewMarkChecklistTask,
+    agent: true,
+  },
+  {
+    name: "checklists.mark_on_screen",
+    description: "Tick a task, take a tick back, skip one or put it back, on screen.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(markChecklistTaskSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "markChecklistTaskAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.start",
+    description: "Start a joiner or leaver list for somebody by hand.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startChecklistSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "startChecklistAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.stop",
+    description: "Stop somebody's list, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopChecklistSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "stopChecklistAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.save_template",
+    description: "Write a joiner or leaver list, or change it for new lists.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveChecklistTemplateSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "saveChecklistTemplateAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.archive_template",
+    description: "Archive a joiner or leaver list, or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveChecklistTemplateSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "archiveChecklistTemplateAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "me.mark_checklist_task",
+    description: "Tick one of one's own tasks as a new starter, or take one's own tick back.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: z.object({ taskId: z.uuid() }),
+    changes: "one",
+    action: at("people/own-checklist-actions", "markOwnTaskAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
   },
   // Slice 2.2a, letters (docs/PHASE_12_WAVE_2.md "What 2.2a built"): one read and one reminder card.
   {
