@@ -474,7 +474,8 @@ import and its template; Fill in from a file (`/app/people/own-fields`); People 
 
 **Known limits (security review, 24 Dec 2026, accepted):** (closed by 2.6b: an admin could tell from the change log that the company has an HR-only field and when one was
 filled in; those rows are now for owners, super admins and admins who hold HR.) An HR person can work out that an HR-only field has an answer about them when its kind can't
-be changed and nobody else has one. The number and name checks are for mistakes.
+be changed and nobody else has one. The number and name checks are for mistakes. A field that was open and is made HR only
+keeps its name in the change log's older lines, which admins read; set-up says so at the switch.
 
 **Claude defaults:** a name the staff file already uses (Email, Site, Status) is refused; a choice somebody has can't be removed; up to 200 fields counting
 archived ones; one change-log row a save, with counts and open fields' names; a line manager's chart has the people who report to them directly, not those
@@ -584,13 +585,14 @@ admins read what they read before.
 **What a manager could write by hand.** `public.log_audit` takes an event from any manager's session. Two things are always sure in such a row, because
 the database sets them: who wrote it, and when. So:
 
-- The 316 events that only database functions write are listed in `private.audit_database_events`, and `log_audit` now refuses them. Nobody can
+- The 319 events that only database functions write are listed in `private.audit_database_events`, and `log_audit` now refuses them. Nobody can
   type "approved a payroll run".
 - The app writes 48 events through `log_audit` itself (`WRITTEN_BY_APP` in `words.ts`). 26 are something the login did itself, such as opening or downloading a
   file: shown with who it was about and its counts and dates, never free text (looking at a personal
   number keeps its reason). The other 22 (ending someone's employment, publishing payslips, choosing a plan and so on)
   are shown as the sentence alone: no name, value or reason, and never on a person's own history. The changed rows tell those.
-- A person's copy of their data (9.2) agrees: the app's events keep who, when and what, without reason or details, and unknown ones are left out.
+- A person's copy of their data (9.2) agrees: the app's events keep who, when and what (and which
+  personal number was looked at), never a typed reason or details, and unknown ones are left out.
 - Any other event reads "wrote a line the app has no words for", with nothing from it.
 
 **Staff documents and own fields.** A paper added, corrected, turned down, asked for or opened is a line with its type and expiry, on the page and on the
@@ -630,7 +632,7 @@ timesheet days (1,501 log lines) 1,968 and 1,873 ms; submitting a payroll of 1,5
 
 1. Admins fail closed: no rule, no row. Owners and super admins never lose one.
 2. Phone numbers, emails, addresses, tax numbers, notes, messages and descriptions are never shown, to owners either: the line says "changed".
-3. Counters, copies, rows an event already tells and the lists the app adds while making a company are left out until **Also show the app's own records** is ticked.
+3. Counters, copies, rows an event already tells and the lists the app adds while making a company or switching Documents on are left out until **Also show the app's own records** is ticked.
 4. A change to one field of a person's record reads as a sentence; anything longer lists its fields.
 5. Someone whose login was never the company's is never named.
 6. No Lira read (MLHI0). No email. Nothing new in the log but the download itself, which only the download can write.

@@ -674,6 +674,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   credit_refund_matches: part("a refund matched to the bank statement"),
   match_proposals: part("suggested payment matches"),
   bank_statement_imports: part("a bank statement"),
+  bank_statement_lines: part("a line of a bank statement", "status amount_kobo value_date"),
   statement_formats: part("a bank statement layout"),
   reminder_pauses: part("payment reminders for a client", "action"),
   reminder_send_invoices: part("a payment reminder"),
@@ -1186,6 +1187,15 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "billing.reminders_resumed": did("turned payment reminders back on"),
   "billing.reminder_claimed": did("prepared a payment reminder"),
   "billing.statement_imported": did("uploaded a bank statement", "period_from period_to"),
+  "billing.statement_duplicate_kept": did(
+    "kept a bank statement line that looked like a repeat",
+    "amount_kobo value_date",
+  ),
+  "billing.statement_duplicate_ignored": did(
+    "left out a bank statement line that was a repeat",
+    "amount_kobo value_date",
+  ),
+  "billing.statement_line_ignored": did("left out a bank statement line", "amount_kobo value_date"),
   "billing.statement_format_saved": did("saved a bank statement layout"),
   "billing.match_proposals_recorded": did("suggested payment matches"),
   "billing.payment_confirmed": did(
