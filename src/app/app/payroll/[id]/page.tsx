@@ -3,6 +3,7 @@ import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { CorrectionExplainer } from "@/components/correction-explainer";
 import { Illustration } from "@/components/illustration";

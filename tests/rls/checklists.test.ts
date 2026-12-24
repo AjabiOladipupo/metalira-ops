@@ -988,6 +988,31 @@ describe("who sees which task", () => {
       expect(await mark("finance", t, "skip", "Why")).toBe("MLJL2");
     }));
 
+  it("whether a contract is signed, or a restricted paper or bank details came, changes nothing for those who may not know", () =>
+    tx(async () => {
+      await twoLists();
+      const w = await person({ start_date: day(-3), line_manager_membership_id: await lead() });
+      const view = async (who: string) => {
+        await be(who);
+        const r = await one<unknown>(
+          `select jsonb_build_array(public.person_checklists($1, $2), public.checklists_page($1, 'open'), public.checklists_page($1, 'late'),
+             public.checklist_counts($1), public.checklists_left($1), (select count(*) from public.audit_log), (select count(*) from public.inbox_items)) as x`,
+          [org, w],
+        );
+        await be(null);
+        return JSON.stringify(r);
+      };
+      const before = [await view("admin"), await view("ops"), await view("lead"), await view("hr")];
+      await contract(w);
+      expect(await view("admin")).toBe(before[0]);
+      expect(await view("ops")).toBe(before[1]);
+      expect(await view("lead")).toBe(before[2]);
+      expect(await view("hr")).not.toBe(before[3]);
+      await paper(w, types.restricted);
+      await bank(w);
+      expect(await view("lead")).toBe(before[2]);
+    }));
+
   it("the history: a contract's and final pay's lines are closed to admins; the rest are read, never by the person it is about", () =>
     tx(async () => {
       await twoLists();
