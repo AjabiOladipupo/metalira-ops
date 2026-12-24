@@ -588,3 +588,89 @@ begin
   return v_result;
 end;
 $function$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 3. Log entries with a long list
+-- ---------------------------------------------------------------------------------------------
+-- The activity log takes 16 KB a row: about 400 ids. Marking 500 warnings as checked (what the app sends at
+-- a time) was refused for that, and so were discarding a run with many items and bulk changes to more than
+-- about 400 people. Such an entry is now several rows with every item on one of them, marked "part x of y".
+
+-- As private.log_audit_impl, and the same row whenever it fits.
+create function private.log_audit_long(
+  p_organisation_id uuid, p_action text, p_entity text, p_entity_id uuid, p_before jsonb, p_after jsonb,
+  p_reason text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_key text;
+  v_list jsonb;
+  v_parts integer := 1;
+  v_rows jsonb[];
+begin
+  select e.key, e.value into v_key, v_list
+  from jsonb_each(p_after) e
+  where jsonb_typeof(e.value) = 'array' and octet_length(p_after::text) > 16384
+  order by octet_length(e.value::text) desc
+  limit 1;
+  -- It fits, or there is no list to share out (refused there, as before).
+  if v_key is null then
+    perform private.log_audit_impl(
+      p_organisation_id, p_action, p_entity, p_entity_id, p_before, p_after, p_reason
+    );
+    return;
+  end if;
+  loop
+    v_parts := v_parts * 2;
+    select array_agg(x.row order by x.part) into v_rows
+    from (
+      select p.part, p_after || jsonb_build_object(
+        v_key, jsonb_agg(p.value order by p.n), 'part', p.part, 'parts', v_parts
+      ) as row
+      from (
+        select a.value, a.n, 1 + (a.n - 1) * v_parts / jsonb_array_length(v_list) as part
+        from jsonb_array_elements(v_list) with ordinality a(value, n)
+      ) p
+      group by p.part
+    ) x;
+    -- One item too long on its own is refused below, as before.
+    exit when v_parts > jsonb_array_length(v_list)
+      or not exists (select 1 from unnest(v_rows) r where octet_length(r::text) > 16384);
+  end loop;
+  for v_parts in 1 .. cardinality(v_rows) loop
+    perform private.log_audit_impl(
+      p_organisation_id, p_action, p_entity, p_entity_id, p_before, v_rows[v_parts], p_reason
+    );
+  end loop;
+end;
+$$;
+
+revoke all on function private.log_audit_long(uuid, text, text, uuid, jsonb, jsonb, text)
+  from public, anon, authenticated;
+
+do $$
+declare
+  v_name text;
+  v_function regprocedure;
+  v_def text;
+begin
+  foreach v_name in array array[
+    'acknowledge_payroll_anomalies', 'acknowledge_payroll_anomaly_batch', 'create_off_cycle_run',
+    'discard_off_cycle_run', 'discard_regular_run', 'make_payout_supplement', 'bulk_approve_leave',
+    'bulk_end_employment', 'bulk_map_workers', 'bulk_set_department', 'bulk_set_line_manager'
+  ] loop
+    select p.oid into strict v_function
+    from pg_catalog.pg_proc p
+    where p.pronamespace = 'private'::regnamespace and p.proname = v_name;
+    v_def := pg_catalog.pg_get_functiondef(v_function);
+    if position('perform private.log_audit_impl(' in v_def) = 0 then
+      raise exception '%: no log entry found', v_name;
+    end if;
+    execute replace(v_def, 'perform private.log_audit_impl(', 'perform private.log_audit_long(');
+  end loop;
+end;
+$$;
