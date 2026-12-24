@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 
 /**
@@ -142,9 +143,12 @@ export const CHECKLIST_LIST_LABELS: Record<ChecklistListId, string> = {
 export const HR_FOLLOWS =
   "HR follows contracts and final pay apart, so lists never show them to you, done or not.";
 
-/** Whether this reader never sees some checks, by role alone. */
-export function hrFollowsNote(packs: Iterable<string>): boolean {
-  return ![...packs].some((p) => p === "owner" || p === "hr");
+const PAY_HIDDEN = "Your role hides Payroll, so lists never show you final pay, done or not.";
+
+/** What this reader never sees on a list, by their role alone; null when they see everything. */
+export function neverShown(access: Access): string | null {
+  if (!hasAnyPack(access, ["owner", "hr"])) return HR_FOLLOWS;
+  return canSeeArea(access, "payroll") ? null : PAY_HIDDEN;
 }
 
 export const endedWords: Record<"time" | "left" | "stayed" | "hand", string> = {

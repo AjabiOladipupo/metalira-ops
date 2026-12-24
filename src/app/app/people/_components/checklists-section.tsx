@@ -2,9 +2,8 @@ import { Status } from "@/components/status";
 import { canSeeArea } from "@/lib/access";
 import {
   CHECKLIST_KIND_LABELS,
-  HR_FOLLOWS,
   endedWords,
-  hrFollowsNote,
+  neverShown,
   taskStatus,
   whoseTask,
   type ChecklistTask,
@@ -91,8 +90,8 @@ export async function ChecklistsSection({
           </div>
         </details>
       ) : null}
-      {lists.length > 0 && hrFollowsNote(ctx.access.packs) ? (
-        <p className="m-0 text-xs text-fg-muted">{HR_FOLLOWS}</p>
+      {lists.length > 0 && neverShown(ctx.access) ? (
+        <p className="m-0 text-xs text-fg-muted">{neverShown(ctx.access)}</p>
       ) : null}
     </Section>
   );
@@ -106,8 +105,8 @@ function Checklist({ list }: { list: PersonChecklist }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h3 className="m-0 text-base font-semibold break-words">{list.name}</h3>
         <span className="text-sm text-fg-muted tabular-nums">
-          {done} of {counted.length} done · {CHECKLIST_KIND_LABELS[list.kind].toLowerCase()}{" "}
-          {formatDate(list.counts_from)}
+          {counted.length > 0 ? `${done} of ${counted.length} done · ` : ""}
+          {CHECKLIST_KIND_LABELS[list.kind].toLowerCase()} {formatDate(list.counts_from)}
         </span>
       </div>
       {list.ended_why ? (
@@ -116,6 +115,9 @@ function Checklist({ list }: { list: PersonChecklist }) {
           {list.ended_at ? `, ${day(list.ended_at)}` : ""}
           {list.ended_by ? `, by ${list.ended_by}` : ""}.{list.reason ? ` “${list.reason}”` : ""}
         </p>
+      ) : null}
+      {list.tasks.length === 0 ? (
+        <p className="m-0 text-sm">Nothing on it that your role follows.</p>
       ) : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {list.tasks.map((t) => (

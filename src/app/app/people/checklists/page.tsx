@@ -16,9 +16,8 @@ import {
   CHECKLIST_KIND_LABELS,
   CHECKLIST_LISTS,
   CHECKLIST_LIST_LABELS,
-  HR_FOLLOWS,
   endedWords,
-  hrFollowsNote,
+  neverShown,
   type ChecklistListId,
   type ChecklistRow,
 } from "@/lib/checklists";
@@ -160,8 +159,8 @@ async function Checklists({
           />
         </>
       )}
-      {hrFollowsNote(ctx.access.packs) ? (
-        <p className="m-0 max-w-2xl text-xs text-fg-muted">{HR_FOLLOWS}</p>
+      {neverShown(ctx.access) ? (
+        <p className="m-0 max-w-2xl text-xs text-fg-muted">{neverShown(ctx.access)}</p>
       ) : null}
     </>
   );
@@ -183,9 +182,11 @@ function Row({ row }: { row: ChecklistRow }) {
         </span>
         {row.status === "open" ? (
           <Status tone={row.late > 0 ? "action" : row.left > 0 ? "pending" : "done"}>
-            {row.left === 0
-              ? "Nothing left"
-              : `${row.left} left${row.late > 0 ? `, ${row.late} late` : ""}`}
+            {row.tasks === 0
+              ? "Nothing on it that your role follows"
+              : row.left === 0
+                ? "Nothing left"
+                : `${row.left} left${row.late > 0 ? `, ${row.late} late` : ""}`}
           </Status>
         ) : (
           <Status tone="partial">

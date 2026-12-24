@@ -1,12 +1,13 @@
 /** Slice 2.3: how a task, whose it is and its day read; who a task can be given to; the person's own words. */
 import { describe, expect, it, vi } from "vitest";
 
+import { APP_AREAS, accessFromRole } from "@/lib/access";
 import {
   CHECKLIST_CHECKS,
   CHECKS,
   HR_FOLLOWS,
   dayWords,
-  hrFollowsNote,
+  neverShown,
   myTaskWords,
   myTasksLeft,
   taskStatus,
@@ -105,10 +106,16 @@ describe("who a task can go to", () => {
   });
 
   it("says HR follows contracts and pay apart by role alone, never by what is on a list", () => {
-    expect(hrFollowsNote(["admin"])).toBe(true);
-    expect(hrFollowsNote(["line_manager"])).toBe(true);
-    expect(hrFollowsNote(["hr"])).toBe(false);
-    expect(hrFollowsNote(["owner"])).toBe(false);
+    for (const role of ["admin", "line_manager", "ops_manager", "finance"] as const)
+      expect(neverShown(accessFromRole(role)), role).toBe(HR_FOLLOWS);
+    for (const role of ["owner", "super_admin", "hr"] as const)
+      expect(neverShown(accessFromRole(role)), role).toBeNull();
+    const hides = accessFromRole("custom", {
+      role: { id: "r", name: "People team" },
+      packs: ["hr"],
+      areas: APP_AREAS.filter((a) => a !== "payroll"),
+    } as unknown as Parameters<typeof accessFromRole>[1]);
+    expect(neverShown(hides)).toMatch(/hides Payroll/);
     expect(HR_FOLLOWS).not.toMatch(/this list|here is/i);
   });
 });
