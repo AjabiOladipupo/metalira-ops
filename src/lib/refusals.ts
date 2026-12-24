@@ -178,6 +178,11 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
     "agreeing, taking back or writing off on a contract that isn't waiting for rates (slice 13.7)",
   MLNR9: "write-off days outside the contract, marked already, or not on its posts (slice 13.7)",
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
+  MLSH2: "a shift request that is closed or gone, and one that is never deleted (slice 3.1)",
+  MLSH3: "too late to offer, ask, accept or approve (slice 3.1)",
+  MLSH4: "why a person can't take a shift or a swap can't be made (slice 3.1)",
+  MLSH6: "a shift already offered, posted or asked for (slice 3.1)",
+  MLSH7: "not a published shift of yours, or a week not published (slice 3.1)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
   MLJF2: "an offer that is gone, answered, closed or not to be joined (slice 2.2b)",

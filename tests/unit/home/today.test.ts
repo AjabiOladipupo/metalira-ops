@@ -540,6 +540,7 @@ describe("todayPlan", () => {
         "hand_payments",
         "payments_to_match",
         "payroll_due",
+        "shift_swaps",
         "staff_documents",
         "tasks",
         "timesheets",
@@ -550,7 +551,13 @@ describe("todayPlan", () => {
   });
 
   it("gives a line manager their team's decisions and own tasks, never approvals or money", () => {
-    expect(plan("line_manager")).toEqual(["checklists", "leave", "tasks", "timesheets"]);
+    expect(plan("line_manager")).toEqual([
+      "checklists",
+      "leave",
+      "shift_swaps",
+      "tasks",
+      "timesheets",
+    ]);
   });
 
   it("gives Finance the money rows and approvals, and of people only tasks given to them", () => {

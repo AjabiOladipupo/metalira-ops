@@ -393,6 +393,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Start here: set up your company"
   },
   {
+    "screen": "/app/roster/swaps",
+    "slug": "shift-swaps",
+    "title": "Shift swaps and open shifts"
+  },
+  {
     "screen": "/app/people/documents",
     "slug": "staff-documents",
     "title": "Staff documents"

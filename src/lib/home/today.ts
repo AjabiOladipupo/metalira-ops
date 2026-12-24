@@ -20,6 +20,7 @@ export type TodayKey =
   | "company_bank"
   | "timesheets"
   | "leave"
+  | "shift_swaps"
   | "chat_reports"
   | "certificates"
   | "staff_documents"
@@ -55,6 +56,8 @@ export interface TodayFacts {
   companyBank?: number | null;
   timesheets?: { days: number; lastPeriodDays: number; href: string } | null;
   leave?: number | null;
+  /** Slice 3.1: workers' requests for shifts that this person may decide. */
+  shiftSwaps?: number | null;
   chatReports?: number | null;
   certificates?: number | null;
   /** Slice 2.1: uploads this person may check, and papers near or past their expiry date. */
@@ -273,6 +276,7 @@ const TITLES: Record<TodayKey, string> = {
   company_bank: "Company bank account",
   timesheets: "Timesheets",
   leave: "Leave",
+  shift_swaps: "Shift requests",
   chat_reports: "Chat reports",
   certificates: "Certificates",
   staff_documents: "Documents",
@@ -345,6 +349,11 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
     figure: n(c),
     sentence: `${plural(c, "leave request")} for you to decide.`,
     action: { label: "Decide leave", href: "/app/leave" },
+  }));
+  add("shift_swaps", facts.shiftSwaps, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "shift request")} for you to decide.`,
+    action: { label: "Decide requests", href: "/app/roster/swaps" },
   }));
   add("chat_reports", facts.chatReports, count, (c) => ({
     figure: n(c),
