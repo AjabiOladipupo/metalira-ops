@@ -379,6 +379,43 @@ describe("the work a run takes, counted", () => {
     expect(many.did("session_trusted")).toBeLessThan(5);
     expect((many.out as { payslips: number }).payslips).toBe(30);
   }, 60_000);
+
+  it("one payslip that can't be saved saves none of them, and the run stays as it was", async () => {
+    const c = await company("nothing", 3, 1);
+    const runId = await prepare(c);
+    const run = (
+      await admin.from("payroll_runs").select("pay_date, rule_set_id").eq("id", runId).single()
+    ).data!;
+    const { payload, inputsSha256 } = await calculateRun(c.hr.client, c.org, {
+      runId,
+      periodStart: now,
+      payDate: run.pay_date,
+      ruleSetId: run.rule_set_id,
+    });
+    const state = async () =>
+      (
+        await db.query(
+          `select r.updated_at, r.net_kobo, (select array_agg(p.id order by p.id) from public.payslips p where p.run_id = r.id) as slips,
+             (select count(*) from public.payslip_lines l where l.run_id = r.id) as lines,
+             (select count(*) from public.payslip_sources s where s.run_id = r.id) as sources,
+             (select count(*) from public.audit_log a where a.entity_id = r.id) as log
+           from public.payroll_runs r where r.id = $1`,
+          [runId],
+        )
+      ).rows[0];
+    const before = await state();
+    const broken = JSON.parse(JSON.stringify(payload)) as { payslips: { net_kobo: string }[] };
+    broken.payslips.at(-1)!.net_kobo = String(BigInt(broken.payslips.at(-1)!.net_kobo) + 1n);
+    const refused = await admin.rpc("save_payroll_results", {
+      p_organisation_id: c.org,
+      p_run_id: runId,
+      p_actor: c.hr.id,
+      p_results: broken as never,
+      p_inputs_sha256: inputsSha256,
+    });
+    expect(refused.error).not.toBeNull();
+    expect(await state()).toEqual(before);
+  }, 60_000);
 });
 
 describe("more than 1,000 people", () => {
