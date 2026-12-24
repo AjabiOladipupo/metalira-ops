@@ -72,7 +72,7 @@ import { loadPayrollRules } from "./rule-sets-data";
 type Client = SupabaseClient<Database>;
 
 const PAGE = 1000;
-const CHUNK = 200;
+const CHUNK = 100;
 
 /** Whether the reader may see pay figures next to names (`canReadPay`). Fails closed. */
 export interface CheckOptions {

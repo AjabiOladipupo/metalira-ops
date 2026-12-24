@@ -1,5 +1,5 @@
--- Test oracle only (tests/rls/pay-run-read.test.ts): private.payroll_run_inputs as it was before slice PS.1
--- (20270112180000_pay_run_speed.sql), word for word, under another name. Never change it with the read.
+-- Test oracle only (tests/rls/helpers/pay-run-read.ts): private.payroll_run_inputs as it was before slice PS.1
+-- (20270112145000_pay_run_speed.sql), word for word, under another name. Never change it with the read.
 CREATE OR REPLACE FUNCTION private.payroll_run_inputs_old(p_organisation_id uuid, p_period_start date, p_worker_ids uuid[], p_run_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql

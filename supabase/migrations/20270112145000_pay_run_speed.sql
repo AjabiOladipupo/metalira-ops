@@ -809,9 +809,14 @@ begin
     v_parts := v_parts * 2;
     select array_agg(x.row order by x.part) into v_rows
     from (
-      select p.part, p_after || jsonb_build_object(
-        v_key, jsonb_agg(p.value order by p.n), 'part', p.part, 'parts', v_parts
-      ) as row
+      -- How many there were is said once: each row counts its own, and any other number is on the first.
+      select p.part, case when p.part = 1 then p_after
+          else p_after - array['count', 'changed', 'approved', 'skipped'] end
+        || jsonb_build_object(
+          v_key, jsonb_agg(p.value order by p.n), 'part', p.part, 'parts', v_parts
+        )
+        || case when p_after ->> 'count' = jsonb_array_length(v_list)::text
+          then jsonb_build_object('count', count(*)) else '{}'::jsonb end as row
       from (
         select a.value, a.n, 1 + (a.n - 1) * v_parts / jsonb_array_length(v_list) as part
         from jsonb_array_elements(v_list) with ordinality a(value, n)
@@ -1666,5 +1671,10 @@ $do$;
 -- Only the server calls this, and it saves everybody or nobody, so stopping it at 8 seconds would leave a large
 -- company with no way to pay. The API takes a function's own limit for the request.
 alter function public.save_payroll_results(uuid, uuid, uuid, jsonb, text) set statement_timeout = '20s';
+
+-- Working a run out again takes its old payslips away, and the database looks for lines and sources left on each
+-- one. Without these it could look through the whole company's, every month so far, for each payslip.
+create index payslip_lines_payslip_idx on public.payslip_lines (organisation_id, payslip_id);
+create index payslip_sources_payslip_idx on public.payslip_sources (organisation_id, payslip_id);
 
 drop function private.patch_once(regprocedure, text, text);

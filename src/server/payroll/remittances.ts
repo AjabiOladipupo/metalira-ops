@@ -700,13 +700,13 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
     }
 
     const workers = new Map<string, WorkerRecord>();
-    for (let i = 0; i < workerIds.length; i += 200) {
+    for (let i = 0; i < workerIds.length; i += 100) {
       const columns = `id, staff_id, first_name, last_name${kind === "paye" ? ", tin" : ""}${kind === "pension" ? ", rsa_pin_enc" : ""}`;
       const { data: rows, error } = await supabase
         .from("workers")
         .select(columns)
         .eq("organisation_id", organisationId)
-        .in("id", workerIds.slice(i, i + 200));
+        .in("id", workerIds.slice(i, i + 100));
       if (error) throw new Error(`Could not read the workers (${error.code})`);
       for (const w of (rows ?? []) as unknown as WorkerRecord[]) workers.set(w.id, w);
     }

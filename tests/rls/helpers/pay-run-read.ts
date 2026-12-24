@@ -1,8 +1,8 @@
 /**
  * Slice PS.1 (docs/PHASE_5.md "Pay run speed (PS.1)"): what a pay run reads, worked out for everyone at once
  * instead of day by day. Against the previous read, kept word for word as an oracle
- * (helpers/payroll-run-inputs-before.sql), over random companies with 1 to 13 posted months
- * (helpers/pay-histories.sql):
+ * (payroll-run-inputs-before.sql), over random companies with 1 to 13 posted months
+ * (pay-histories.sql):
  *
  * - Nothing differs but past days a salary already paid, which are left out, and the old shifts of cycles
  *   no remaining day is from. Everybody who was in the run still is.
@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type pg from "pg";
-import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { parsePayrollInputs, parseRotationDays } from "@/lib/payroll/inputs";
 import { NTA_2025_V2 } from "@/lib/payroll/rule-set";
@@ -28,10 +28,9 @@ import {
   workerTax,
 } from "@/lib/payroll/worker-calculation";
 
-import { pgClient } from "./helpers/supabase";
+import { pgClient } from "./supabase";
 
-const helper = (name: string) =>
-  readFileSync(path.join(import.meta.dirname, "helpers", name), "utf8");
+const helper = (name: string) => readFileSync(path.join(import.meta.dirname, name), "utf8");
 const CYCLE = "2026-11-20";
 
 type Raw = Record<string, unknown> & {
@@ -52,30 +51,13 @@ interface Case {
 
 let db: pg.Client;
 
-beforeAll(async () => {
-  db = await pgClient();
-});
-afterAll(async () => {
-  await db?.end();
-});
-beforeEach(async () => {
-  await db.query("begin");
-  await db.query("select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', true)");
-  await db.query(helper("payroll-run-inputs-before.sql"));
-  await db.query(helper("pay-histories.sql"));
-});
-afterEach(async () => {
-  await db.query("rollback");
-});
+/** One read: a company's cycle, for everybody or some, for a run or none. */
+type Read = Pick<Case, "org" | "start" | "kind"> & { ids: string[] | null; run: string | null };
 
 /** Every read of these companies: each cycle, the draft, no run, part of the people, each off-cycle run. */
-async function cases(companies: number, seed: number): Promise<Case[]> {
-  await db.query("select pg_temp.gen($1, $2)", [companies, seed]);
-  const { rows } = await db.query<Case>(
-    `select q.org::text, q.start::text, q.kind,
-       private.payroll_run_inputs_old(q.org, q.start, q.ids, q.run) as before,
-       private.payroll_run_inputs(q.org, q.start, q.ids, q.run) as after,
-       private.payroll_rotation_days(q.org, q.start, q.ids, q.run) as rotation
+async function reads(): Promise<Read[]> {
+  const { rows } = await db.query<Read>(
+    `select q.org::text, q.start::text, q.kind, q.ids::text[] as ids, q.run::text
      from (
        select g.o as org, date '${CYCLE}' as start, 'regular' as kind, null::uuid[] as ids, null::uuid as run
        from gen_orgs g
@@ -91,9 +73,21 @@ async function cases(companies: number, seed: number): Promise<Case[]> {
        from public.payroll_runs r
        -- Only these companies: another test's may have a thousand people.
        where r.organisation_id in (select o from gen_orgs)
-     ) q`,
+     ) q
+     order by q.org, q.start, q.kind, q.run`,
   );
   return rows;
+}
+
+/** What the previous read and this one answer. */
+async function answers(q: Read): Promise<Case> {
+  const { rows } = await db.query<Pick<Case, "before" | "after" | "rotation">>(
+    `select private.payroll_run_inputs_old($1, $2, $3, $4) as before,
+       private.payroll_run_inputs($1, $2, $3, $4) as after,
+       private.payroll_rotation_days($1, $2, $3, $4) as rotation`,
+    [q.org, q.start, q.ids, q.run],
+  );
+  return { ...q, ...rows[0]! };
 }
 
 const plain = (value: unknown) =>
@@ -146,44 +140,71 @@ const without = (raw: Raw) => ({
   workers: raw.workers.map((w) => ({ ...w, arrears: null, arrears_shifts: null })),
 });
 
-describe("what a run reads", () => {
-  it.each([
-    [0.11, 14],
-    [0.37, 14],
-    [0.73, 14],
-  ])(
-    "pays everyone the same as the previous read (seed %s)",
-    async (seed, companies) => {
-      const all = await cases(companies, seed);
-      const seen = { days: 0, left: 0, people: 0, paid: 0 };
-      for (const c of all) {
-        expect(without(c.after)).toEqual(without(c.before));
-        const was = payslips(c.before, c.rotation, c.kind);
-        const now = payslips(c.after, c.rotation, c.kind);
-        for (const [i, w] of c.before.workers.entries()) {
-          const kept = c.after.workers[i]!;
-          // What stays is what was there, word for word and in the same order.
-          const ids = new Set(kept.arrears.map((a) => a.id));
-          expect(kept.arrears).toEqual(w.arrears.filter((a) => ids.has(a.id)));
-          const dates = new Set(kept.arrears_shifts.map((s) => s.date));
-          expect(kept.arrears_shifts).toEqual(w.arrears_shifts.filter((s) => dates.has(s.date)));
-          if (c.kind === "correction") expect(kept.arrears).toEqual(w.arrears);
+const COMPANIES = 14;
+const PARTS = 12;
 
-          const [a, b] = [was.get(w.worker_id)!, now.get(w.worker_id)!];
-          expect(b.result, `${c.org} ${c.start} ${c.kind} ${w.worker_id}`).toEqual(a.result);
-          expect(a.payRateIds).toEqual(expect.arrayContaining(b.payRateIds));
-          seen.people += 1;
-          seen.days += w.arrears.length;
-          seen.left += w.arrears.length - kept.arrears.length;
-          if (JSON.stringify(a.result).includes('"code":"arrears"')) seen.paid += 1;
+/** The proof for one seed: the companies are made once, and their reads dealt out over the tests. */
+export function payRunReadProof(seed: number) {
+  describe(`what a run reads (seed ${seed})`, () => {
+    let all: Read[] = [];
+    const checked = new Set<string>();
+    const seen = { reads: 0, days: 0, left: 0, people: 0, paid: 0 };
+
+    beforeAll(async () => {
+      db = await pgClient();
+      await db.query("begin");
+      await db.query(
+        "select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', true)",
+      );
+      await db.query(helper("payroll-run-inputs-before.sql"));
+      await db.query(helper("pay-histories.sql"));
+      await db.query("select pg_temp.gen($1, $2)", [COMPANIES, seed]);
+      all = await reads();
+    }, 60_000);
+    afterAll(async () => {
+      await db?.query("rollback");
+      await db?.end();
+    });
+
+    it.each(Array.from({ length: PARTS }, (_, n) => n + 1))(
+      "pays everyone the same as the previous read (part %s of 12)",
+      async (part) => {
+        for (const q of all.filter((_, n) => n % PARTS === part - 1)) {
+          const c = await answers(q);
+          checked.add(c.org);
+          seen.reads += 1;
+          expect(without(c.after)).toEqual(without(c.before));
+          const was = payslips(c.before, c.rotation, c.kind);
+          const now = payslips(c.after, c.rotation, c.kind);
+          for (const [i, w] of c.before.workers.entries()) {
+            const kept = c.after.workers[i]!;
+            // What stays is what was there, word for word and in the same order.
+            const ids = new Set(kept.arrears.map((a) => a.id));
+            expect(kept.arrears).toEqual(w.arrears.filter((a) => ids.has(a.id)));
+            const dates = new Set(kept.arrears_shifts.map((s) => s.date));
+            expect(kept.arrears_shifts).toEqual(w.arrears_shifts.filter((s) => dates.has(s.date)));
+            if (c.kind === "correction") expect(kept.arrears).toEqual(w.arrears);
+
+            const [a, b] = [was.get(w.worker_id)!, now.get(w.worker_id)!];
+            expect(b.result, `${c.org} ${c.start} ${c.kind} ${w.worker_id}`).toEqual(a.result);
+            expect(a.payRateIds).toEqual(expect.arrayContaining(b.payRateIds));
+            seen.people += 1;
+            seen.days += w.arrears.length;
+            seen.left += w.arrears.length - kept.arrears.length;
+            if (JSON.stringify(a.result).includes('"code":"arrears"')) seen.paid += 1;
+          }
         }
-      }
-      // Not an empty proof: days were left out, others stayed, and arrears were paid.
+      },
+      120_000,
+    );
+
+    it("isn't an empty proof: days were left out, others stayed, and arrears were paid", () => {
+      expect(checked.size).toBe(COMPANIES);
+      expect(seen.reads).toBe(all.length);
       expect(seen.people).toBeGreaterThan(300);
       expect(seen.left).toBeGreaterThan(200);
       expect(seen.days - seen.left).toBeGreaterThan(200);
       expect(seen.paid).toBeGreaterThan(50);
-    },
-    180_000,
-  );
-});
+    });
+  });
+}

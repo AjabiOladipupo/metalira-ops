@@ -25,7 +25,7 @@ import { writtenOffIn } from "./overpayment-carry";
 type Client = SupabaseClient<Database>;
 
 const POSTED = ["approved", "released"];
-const CHUNK = 200;
+const CHUNK = 100;
 const PAGE = 1000;
 
 export interface CarriedWorker extends CarriedLedger {

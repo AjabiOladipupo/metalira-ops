@@ -1062,12 +1062,12 @@ async function describeDiscardedAdjustments(
   const names = new Map<string, string>();
   // Review L1: create_payroll_run copies only for workers employed in the period.
   const employed = new Set<string>();
-  for (let i = 0; i < workerIds.length; i += 200) {
+  for (let i = 0; i < workerIds.length; i += 100) {
     const { data, error } = await supabase
       .from("workers")
       .select("id, first_name, last_name, start_date, end_date")
       .eq("organisation_id", organisationId)
-      .in("id", workerIds.slice(i, i + 200));
+      .in("id", workerIds.slice(i, i + 100));
     if (error) fromPayrollRunDbError(error);
     for (const w of data ?? []) {
       names.set(w.id, `${w.first_name} ${w.last_name}`.trim());
@@ -1079,7 +1079,7 @@ async function describeDiscardedAdjustments(
   // Review L1: the workers' final-pay and missed-worker runs of the period (latest first), which
   // take or already paid a copied item (private.payroll_adjustments_to_off_cycle).
   const offCycle = new Map<string, DiscardedAdjustment["offCycle"]>();
-  for (let i = 0; i < workerIds.length; i += 200) {
+  for (let i = 0; i < workerIds.length; i += 100) {
     const { data, error } = await readAllById(() =>
       supabase
         .from("payroll_run_workers")
@@ -1087,7 +1087,7 @@ async function describeDiscardedAdjustments(
           "id, worker_id, payroll_runs!payroll_run_workers_run_fkey ( kind, off_cycle_reason, period_start, status, discarded_at, created_at )",
         )
         .eq("organisation_id", organisationId)
-        .in("worker_id", workerIds.slice(i, i + 200)),
+        .in("worker_id", workerIds.slice(i, i + 100)),
     );
     if (error) fromPayrollRunDbError(error);
     const latest = new Map<string, string>();
@@ -1146,7 +1146,7 @@ async function describeDiscardedAdjustments(
   // final pay).
   const allSeries = [...new Set(rows.map((r) => r.series_id))];
   const setOff = new Set<string>();
-  for (let i = 0; i < allSeries.length; i += 200) {
+  for (let i = 0; i < allSeries.length; i += 100) {
     const { data, error } = await readAllById(() =>
       supabase
         .from("payroll_adjustments")
@@ -1154,7 +1154,7 @@ async function describeDiscardedAdjustments(
           "id, set_off_series_id, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
         )
         .eq("organisation_id", organisationId)
-        .in("set_off_series_id", allSeries.slice(i, i + 200)),
+        .in("set_off_series_id", allSeries.slice(i, i + 100)),
     );
     if (error) fromPayrollRunDbError(error);
     for (const a of (data ?? []) as unknown as {
@@ -1178,7 +1178,7 @@ async function describeDiscardedAdjustments(
     ...new Set(rows.filter((r) => r.instalment_number > 1).map((r) => r.series_id)),
   ];
   const posted = new Set<string>();
-  for (let i = 0; i < seriesIds.length; i += 200) {
+  for (let i = 0; i < seriesIds.length; i += 100) {
     const { data, error } = await readAllById(() =>
       supabase
         .from("payroll_adjustments")
@@ -1186,7 +1186,7 @@ async function describeDiscardedAdjustments(
           "id, series_id, instalment_number, payroll_runs!payroll_adjustments_run_fkey ( status, period_start )",
         )
         .eq("organisation_id", organisationId)
-        .in("series_id", seriesIds.slice(i, i + 200)),
+        .in("series_id", seriesIds.slice(i, i + 100)),
     );
     if (error) fromPayrollRunDbError(error);
     for (const a of (data ?? []) as unknown as {

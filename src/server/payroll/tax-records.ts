@@ -557,8 +557,8 @@ export async function loadCompanyTaxRecords(
   const ids = current.map((d) => d.id);
   const latest = new Map<string, string>();
   const proofCount = new Map<string, number>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const chunk = ids.slice(i, i + 200);
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
     const [v, p] = await Promise.all([
       supabase
         .from("payroll_relief_verifications")
@@ -584,12 +584,12 @@ export async function loadCompanyTaxRecords(
   const waiting = current.filter((d) => latest.get(d.id) !== "verified");
   const workerIds = [...new Set(waiting.map((d) => d.worker_id))];
   const names = new Map<string, string>();
-  for (let i = 0; i < workerIds.length; i += 200) {
+  for (let i = 0; i < workerIds.length; i += 100) {
     const { data, error } = await supabase
       .from("workers")
       .select("id, first_name, last_name")
       .eq("organisation_id", organisationId)
-      .in("id", workerIds.slice(i, i + 200));
+      .in("id", workerIds.slice(i, i + 100));
     if (error) throw new Error("Could not read the workers");
     for (const w of data ?? []) names.set(w.id, `${w.first_name} ${w.last_name}`.trim());
   }
@@ -768,12 +768,12 @@ async function mapImportRows(
     });
   }
   const found = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += 100) {
     const { data: workers, error } = await ctx.supabase
       .from("workers")
       .select("id, staff_id")
       .eq("organisation_id", ctx.organisationId)
-      .in("staff_id", ids.slice(i, i + 200));
+      .in("staff_id", ids.slice(i, i + 100));
     if (error) throw new Error(`Could not read the workers (${error.code})`);
     for (const w of workers ?? []) found.set(w.staff_id, w.id);
   }
@@ -792,13 +792,13 @@ export async function previewImportOpening(
   const mapped = await mapImportRows(ctx, data);
   const existing = new Set<string>();
   const workerIds = mapped.map((m) => m.workerId);
-  for (let i = 0; i < workerIds.length; i += 200) {
+  for (let i = 0; i < workerIds.length; i += 100) {
     const { data: rows, error } = await ctx.supabase
       .from("payroll_opening_balances")
       .select("worker_id")
       .eq("organisation_id", ctx.organisationId)
       .eq("tax_year", data.taxYear)
-      .in("worker_id", workerIds.slice(i, i + 200));
+      .in("worker_id", workerIds.slice(i, i + 100));
     if (error) throw new Error(`Could not read opening balances (${error.code})`);
     for (const r of rows ?? []) existing.add(r.worker_id);
   }

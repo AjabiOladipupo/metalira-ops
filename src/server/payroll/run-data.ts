@@ -493,12 +493,12 @@ export async function loadRunDetail(
     { name: string; staffId: string; jobTitle: string | null; endDate: string | null }
   >();
   const idList = [...workerIds];
-  for (let i = 0; i < idList.length; i += 200) {
+  for (let i = 0; i < idList.length; i += 100) {
     const { data, error } = await supabase
       .from("workers")
       .select("id, first_name, last_name, staff_id, job_title, end_date")
       .eq("organisation_id", organisationId)
-      .in("id", idList.slice(i, i + 200));
+      .in("id", idList.slice(i, i + 100));
     if (error) throw new Error(`Could not read workers (${error.code})`);
     for (const w of data ?? []) {
       workerRows.set(w.id, {

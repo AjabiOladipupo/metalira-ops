@@ -40,7 +40,7 @@ export interface BankCheckResult {
   fingerprint: Record<string, { on_file: boolean; change: string | null; checked: boolean }>;
 }
 
-const CHUNK = 200;
+const CHUNK = 100;
 
 export async function checkBankDetails(
   organisationId: string,

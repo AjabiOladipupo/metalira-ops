@@ -311,20 +311,22 @@ export async function loadSupplements(
         bank_account_last4: string;
         amount_kobo: string;
       }[]
-    ).map((i) => ({
-      id: i.id,
-      supplementId: i.supplement_id,
-      payslipId: i.payslip_id,
-      workerId: i.worker_id,
-      position: i.position,
-      status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
-      bankName: i.bank_name,
-      bankCode: i.bank_code,
-      bankCodeFromName: i.bank_code_from_name,
-      accountName: i.account_name,
-      bankAccountLast4: i.bank_account_last4,
-      amountKobo: toKobo(i.amount_kobo),
-    }));
+    )
+      .sort((a, b) => a.position - b.position)
+      .map((i) => ({
+        id: i.id,
+        supplementId: i.supplement_id,
+        payslipId: i.payslip_id,
+        workerId: i.worker_id,
+        position: i.position,
+        status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
+        bankName: i.bank_name,
+        bankCode: i.bank_code,
+        bankCodeFromName: i.bank_code_from_name,
+        accountName: i.account_name,
+        bankAccountLast4: i.bank_account_last4,
+        amountKobo: toKobo(i.amount_kobo),
+      }));
   }
   let downloads: SupplementDownload[] = [];
   if (files.length > 0) {

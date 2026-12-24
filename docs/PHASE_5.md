@@ -879,7 +879,7 @@ Migration `20261213140000_payroll_run_tidy.sql`; branch `slice/pr-1-payroll-tidy
   11. Acknowledging in chunks (review L3): when a later chunk is refused, the earlier acknowledgements stand and the message says how many there were ("500 anomalies were acknowledged before this stopped. The rest weren't saved: …").
 
 ### Pay run speed (PS.1)
-Migration `20270112180000_pay_run_speed.sql`; branch `slice/pay-run-speed`. Measured first: a monthly-paid company of 50 couldn't prepare its eighth month,
+Migration `20270112145000_pay_run_speed.sql`; branch `slice/pay-run-speed`. Measured first: a monthly-paid company of 50 couldn't prepare its eighth month,
 1,000 people couldn't be saved or approved inside the 8-second limit, and above 1,000 people no bank file could be made. Everybody is paid the same as before.
 
 Seconds on one development machine, second month, everyone paid monthly; the limit for one database call is 8. Payslip PDFs not counted.
@@ -898,7 +898,7 @@ statistics, before the last changes (sources and lines cleared at once, the last
 
 - **The read** (`private.payroll_unpaid_lines`, `private.payroll_arrears_json`). Past days were looked at one by one, each with its own calls for its
   week, and every rostered day of a monthly-paid person came back every month. They are now worked out for everyone at once, still 400 days back.
-  `tests/rls/pay-run-read.test.ts` keeps the previous read (`helpers/payroll-run-inputs-before.sql`) and compares the two over random companies of 1 to 13 months.
+  `tests/rls/helpers/pay-run-read.ts` keeps the previous read (`helpers/payroll-run-inputs-before.sql`) and compares the two over random companies of 1 to 13 months.
 - **A past day a salary already paid is left out.** Only when a payslip that stands, on a posted run, pays that person's monthly salary for that very day;
   the day had a shift, no overtime, isn't a public holiday or at an office, owes no off day in its week, and took no rotation deduction; and every other day of
   that date goes too. Somebody the run would pay for nothing else keeps their days, so who is in the run doesn't change, and correction and one-off runs keep all.
@@ -906,19 +906,25 @@ statistics, before the last changes (sources and lines cleared at once, the last
   The test runs the pay engine on both reads: the same net, lines, sources, flags and explanation for everyone. Only the payslip's list of pay-rate versions may get shorter.
 - **A run waiting for approval when this went live** may hold another fingerprint of the same facts. Approving says "Return it to HR to recalculate", as for any
   change; returned and worked out again, it goes through (`tests/rls/pay-run-speed.test.ts`).
-- **The save** writes everyone's payslips, lines, sources and warnings in one statement each, all or nothing as before, with the same refusals. Who is
+- **The save** writes everyone's payslips, lines, sources and warnings in one statement each, all or nothing as before, with the same refusals (a payslip without its list of rates, or a line without its sources, which the engine never
+  sends, is now refused as the wrong shape). Who is
   signed in is checked once a statement, not once a row (`private.area_write_guard`).
+  Working a run out again finds the old lines and sources by payslip (two new indexes); it could look through the whole company's for each one.
+  About half of the time left is the rule that a day is paid once, checked for every day.
 - **Approving** finds each day, rate and leave request it locks by its own id. On tables whose statistics were behind it compared every day with every paid day, and
   passed the limit at 1,100 people.
 - **More than 1,000 rows.** The API stops a list at 1,000 without saying, whatever `.limit()` asks for. The bank file's plan, the supplementary file's and the
   payments to match on a statement now come as one document (`payout_plan_document`, `payout_supplement_plan_document`, `payout_match_candidates_document`), and every
   payroll read that can be longer is read in full with `readAllById` (`src/server/supabase/read-all.ts`): the run page, the summaries before submitting and
   approving, remittance schedules, corrections, carried deductions. A bank file that is short is still refused by the database (MLBF4).
-  What went wrong without a word before: past about 5 months, a company of 200 or more could miss somebody's carried deduction.
-- **Lists of ids go in parts** (`idParts`, `peopleAndRuns`, `readParts`). 200 people and a year's runs in one request made an address over 8,000 characters, which the local
+  What could go wrong without a word before: the earlier payslips of up to 200 people at a time were cut at 1,000 rows, so once people × posted runs (off-cycle ones too)
+  passed 1,000 in one group (200 people at 6 runs, 143 at 7, 100 at 11, 50 at 21) somebody's newest payslip could be missing. A deduction carried on it was
+  then missed, or an older balance, already settled, was **taken a second time**. Nothing caught it later. docs/OPERATIONS.md "Carried deductions: was one taken twice?" has a
+  read-only check for payslips made before this slice.
+- **Lists of ids go in parts** (`idParts`, `peopleAndRuns`, `readParts`). 200 people and a year's runs in one request made an address over 8,000 characters (39 an id, since a comma is sent as three), which the local
   gateway refuses ("URI too long"): 210 people couldn't be worked out after 6 months.
 - **Warnings.** 500 marked as checked at once were refused, since the log row passed 16 KB. `private.log_audit_long` shares a long list over several rows, with `part` and
-  `parts`; the list of ids, the person and the time are all still there. The bulk people and leave changes use it too.
+  `parts`; each row counts its own, and the ids, the person and the time are all still there. The bulk people and leave changes use it too.
 - **Rules for later changes.** (1) A read on a table with rows for each day or person: look rows up by the person or by id, with "is not distinct from" on the company, so it
   doesn't depend on statistics. (2) No row-by-row call inside `payroll_run_inputs` or `save_payroll_results`: `tests/rls/pay-run-speed.test.ts` counts them. (3) In payroll code use
   `readAllById`, never `.limit()` over 1,000 (`tests/unit/supabase/id-parts.test.ts`), and `idParts` for a list of ids. (4) Keep the lines marked "PS.1".

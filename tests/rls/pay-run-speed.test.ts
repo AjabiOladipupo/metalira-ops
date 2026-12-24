@@ -11,6 +11,8 @@
  *   recalculate, and can.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -178,7 +180,10 @@ async function company(tag: string, n: number, months: number): Promise<Company>
 }
 
 /** Released runs for the cycles before, each payslip paying a salary (and the week's sixth day), as the engine says it. */
-async function posted(c: Company, months: number, carriedLast = 0) {
+/** What each of those runs carried forward and took of a balance brought in, by how many months ago it was. */
+type Balance = Record<number, { carried?: number; taken?: number }>;
+
+async function posted(c: Company, months: number, balance: Balance = {}) {
   await db.query("select private.ensure_tax_rule_set_core($1)", [c.org]);
   await asBefore(async () => {
     for (let i = months; i >= 1; i -= 1) {
@@ -197,7 +202,7 @@ async function posted(c: Company, months: number, carriedLast = 0) {
              pension_employer_kobo, nhf_kobo, other_deductions_kobo, net_kobo, carried_forward_kobo, nsitf_kobo, itf_kobo,
              employer_cost_kobo, rule_set_id, employment_type, cycle_days, rostered_days, employed_rostered_days,
              leave_deducted_days, trace, trace_version)
-           select $1, $2, w, 10000000, 0, 0, 0, 0, 0, 10000000, $3, 0, 0, 10000000, r.rule_set_id, 'permanent', 30, 22, 22, 0,
+           select $1, $2, w, 10000000, 0, 0, 0, 0, $7::bigint, 10000000 - $7::bigint, $3, 0, 0, 10000000, r.rule_set_id, 'permanent', 30, 22, 22, 0,
              '{"trace_version": 1, "steps": []}', 1
            from unnest($4::uuid[]) w join public.payroll_runs r on r.id = $2
            returning id, worker_id
@@ -205,6 +210,9 @@ async function posted(c: Company, months: number, carriedLast = 0) {
            insert into public.payslip_lines (organisation_id, payslip_id, run_id, position, code, kind, label, amount_kobo,
              pensionable, taxable)
            select $1, id, $2, 1, 'basic', 'earning', 'Basic', 10000000, true, true from slips
+           union all
+           select $1, id, $2, 2, 'carried_deduction', 'deduction', 'Outstanding deduction from earlier pay', $7::bigint,
+             false, false from slips where $7::bigint > 0
          )
          insert into public.payslip_sources (organisation_id, payslip_id, run_id, worker_id, source_kind, source_id,
            from_date, to_date, off_day, line_positions)
@@ -214,7 +222,7 @@ async function posted(c: Company, months: number, carriedLast = 0) {
          select $1, s.id, $2, s.worker_id, 'timesheet_line', l.id, l.work_date, l.work_date, true, '{1}'::integer[]
          from slips s join public.timesheet_lines l on l.worker_id = s.worker_id
            and l.work_date between $5::date and $6::date and extract(isodow from l.work_date) = 6`,
-        [c.org, run, i === 1 ? carriedLast : 0, c.people, start, end(start)],
+        [c.org, run, balance[i]?.carried ?? 0, c.people, start, end(start), balance[i]?.taken ?? 0],
       );
       // Only now: a posted run's payslips never change.
       await db.query(
@@ -380,6 +388,20 @@ describe("the work a run takes, counted", () => {
     expect((many.out as { payslips: number }).payslips).toBe(30);
   }, 60_000);
 
+  it("taking a payslip away finds what is left on it by the payslip, whatever the statistics say", async () => {
+    const { rows } = await db.query<{ child: string; columns: string }>(
+      `select c.conrelid::regclass::text as child, (
+         select string_agg(a.attname, ',' order by k.n) from unnest(c.conkey) with ordinality k(att, n)
+         join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.att) as columns
+       from pg_constraint c
+       where c.contype = 'f' and c.confdeltype = 'c' and c.confrelid = 'public.payslips'::regclass
+         and not exists (
+           select 1 from pg_index i where i.indrelid = c.conrelid and i.indpred is null
+             and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] = c.conkey)`,
+    );
+    expect(rows).toEqual([]);
+  });
+
   it("one payslip that can't be saved saves none of them, and the run stays as it was", async () => {
     const c = await company("nothing", 3, 1);
     const runId = await prepare(c);
@@ -458,6 +480,9 @@ describe("more than 1,000 people", () => {
     expect(rows.every((r) => r.actor_id === c.hr.id)).toBe(true);
     expect(rows.flatMap((r) => r.after.anomaly_ids).sort()).toEqual(ids);
     expect(rows.some((r) => r.after.parts === 2)).toBe(true);
+    // Each row counts its own, so what Change history shows adds up to the warnings marked.
+    for (const r of rows)
+      expect((r.after as unknown as { count: number }).count).toBe(r.after.anomaly_ids.length);
     for (const r of rows) expect(JSON.stringify(r.after).length).toBeLessThan(16_384);
   }, 60_000);
 
@@ -526,7 +551,7 @@ describe("more than 1,000 people", () => {
 describe("what came before", () => {
   it("finds everybody's carried deduction after 6 months: 210 people are more rows than one page", async () => {
     const c = await company("carried", 210, 7);
-    await posted(c, 6, 123_456);
+    await posted(c, 6, { 1: { carried: 123_456 } });
     const runId = await prepare(c);
     const { data } = await admin
       .from("payslip_lines")
@@ -537,6 +562,54 @@ describe("what came before", () => {
     expect(
       new Set(data!.map((l) => (l as unknown as { amount_kobo: string }).amount_kobo)),
     ).toEqual(new Set(["123456"]));
+
+    // The owner's check (docs/OPERATIONS.md): nothing to look at, then a balance taken twice and one left behind.
+    const check = /<!-- carried-check -->\s*```sql\n([\s\S]*?)```/.exec(
+      readFileSync(join(process.cwd(), "docs/OPERATIONS.md"), "utf8"),
+    )![1]!;
+    const found = async () =>
+      (await db.query<{ staff_id: string; finding: string }>(check)).rows.filter((r) =>
+        ["SP-1", "SP-2"].includes(r.staff_id),
+      );
+    const last =
+      "(select id from public.payroll_runs where organisation_id = $1 and period_start = $2)";
+    await asBefore(() =>
+      db.query("update public.payroll_runs set status = 'approved' where id = $1", [runId]),
+    );
+    expect(await found()).toEqual([]);
+    await asBefore(async () => {
+      for (const [n, kobo] of [
+        [0, 0],
+        [1, 500_000],
+      ] as const) {
+        await db.query(
+          `update public.payslips set carried_forward_kobo = $3 where run_id = ${last} and worker_id = $4`,
+          [c.org, month(now, -1), kobo, c.people[n]],
+        );
+      }
+    });
+    expect((await found()).map((r) => [r.staff_id, r.finding]).sort()).toEqual([
+      ["SP-1", "took more than was owed"],
+      ["SP-2", "part of what was owed is missing"],
+    ]);
+  }, 120_000);
+
+  it("never takes again what month 6 settled: a balance carried in month 5 is not in month 7", async () => {
+    const c = await company("settled", 210, 7);
+    await posted(c, 6, { 2: { carried: 123_456 }, 1: { taken: 123_456 } });
+    const runId = await prepare(c);
+    const { data, error } = await admin
+      .from("payslip_lines")
+      .select("id")
+      .eq("run_id", runId)
+      .eq("code", "carried_deduction");
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
+    const { rows } = await db.query<{ n: string; carried: string }>(
+      "select count(*) as n, sum(carried_forward_kobo) as carried from public.payslips where run_id = $1",
+      [runId],
+    );
+    expect(rows[0]).toEqual({ n: "210", carried: "0" });
   }, 120_000);
 
   /** How many salaries of the run stand as paid: what makes its days covered. */

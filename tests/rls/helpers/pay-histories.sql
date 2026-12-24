@@ -1,4 +1,4 @@
--- Test data only, inside a transaction that is rolled back (tests/rls/pay-run-read.test.ts): companies with 1 to 13
+-- Test data only, inside a transaction that is rolled back (tests/rls/helpers/pay-run-read.ts): companies with 1 to 13
 -- posted months and everything that decides what a pay run reads. Late approvals, missed-worker and final-pay runs,
 -- reversed runs, people left out of pay or settled outside, rotations and deducted days, clocking in switched off,
 -- offices on their usual days or on the rota, joiners, leavers, monthly, daily and hourly pay, and changes between

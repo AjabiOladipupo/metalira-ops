@@ -26,8 +26,10 @@ describe("lists of ids", () => {
     const pairs = new Set(parts.flatMap((p) => p.people.flatMap((w) => p.runs.map((r) => w + r))));
     expect(pairs.size).toBe(1_500 * 120);
     for (const p of parts) {
-      // Two lists, each id with its comma, and room for the columns asked for.
-      expect([...p.people, ...p.runs].join(",").length + 1_500).toBeLessThan(8_000);
+      // Two lists, each comma sent as %2C, and room for the columns asked for.
+      expect(encodeURIComponent([...p.people, ...p.runs].join(",")).length + 1_500).toBeLessThan(
+        8_000,
+      );
     }
     expect(idParts([])).toEqual([]);
   });
@@ -69,6 +71,22 @@ describe("readAllById", () => {
     expect(data).toEqual(rows);
     expect(asked).toHaveLength(4);
   });
+});
+
+it("no payroll read names more than 100 ids in one request", () => {
+  const folder = join(process.cwd(), "src/server/payroll");
+  const over = readdirSync(folder)
+    .filter((f) => f.endsWith(".ts"))
+    .flatMap((f) =>
+      [
+        ...readFileSync(join(folder, f), "utf8").matchAll(
+          /const CHUNK = (\d+)|slice\([ij], [ij] \+ (\d+)\)/g,
+        ),
+      ]
+        .filter((m) => Number(m[1] ?? m[2]) > 100)
+        .map((m) => `${f}: ${m[0]}`),
+    );
+  expect(over).toEqual([]);
 });
 
 it("no payroll read asks for more than 1,000 rows at once: the API would cut it without saying", () => {

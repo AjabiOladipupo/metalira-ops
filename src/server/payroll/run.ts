@@ -747,12 +747,12 @@ async function correctedPayDates(
   const out = new Map<string, { payDate: string; taxableKobo: bigint; clawedBackKobo: bigint }>();
   if (payslipIds.length === 0) return out;
   const slips: { id: string; run_id: string }[] = [];
-  for (let i = 0; i < payslipIds.length; i += 200) {
+  for (let i = 0; i < payslipIds.length; i += 100) {
     const { data, error } = await supabase
       .from("payslips")
       .select("id, run_id")
       .eq("organisation_id", organisationId)
-      .in("id", payslipIds.slice(i, i + 200));
+      .in("id", payslipIds.slice(i, i + 100));
     if (error) throw new Error(`Could not read corrected payslips (${error.code})`);
     slips.push(...(data ?? []));
   }
@@ -767,7 +767,7 @@ async function correctedPayDates(
   const dates = new Map((runs ?? []).map((r) => [r.id, r.pay_date] as const));
   // What each corrected payslip's taxable earnings paid (money review M6: the pre-tax cap).
   const taxable = new Map<string, bigint>();
-  for (let i = 0; i < payslipIds.length; i += 200) {
+  for (let i = 0; i < payslipIds.length; i += 100) {
     const { data: lines, error: lineError } = await readAllById(() =>
       supabase
         .from("payslip_lines")
@@ -775,7 +775,7 @@ async function correctedPayDates(
         .eq("organisation_id", organisationId)
         .eq("kind", "earning")
         .eq("taxable", true)
-        .in("payslip_id", payslipIds.slice(i, i + 200)),
+        .in("payslip_id", payslipIds.slice(i, i + 100)),
     );
     if (lineError) throw new Error(`Could not read corrected lines (${lineError.code})`);
     for (const l of lines) {
@@ -836,7 +836,7 @@ async function earlierClawbacks(
     line_positions: number[] | null;
     run_id: string;
   }[] = [];
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += 100) {
     for (let from = 0; ; from += PAGE) {
       let q = supabase
         .from("payslip_sources")
@@ -844,7 +844,7 @@ async function earlierClawbacks(
         .eq("organisation_id", organisationId)
         .eq("source_kind", "adjustment")
         .eq("stands", true)
-        .in("source_id", ids.slice(i, i + 200));
+        .in("source_id", ids.slice(i, i + 100));
       if (runId) q = q.neq("run_id", runId);
       const { data, error: sourceError } = await q.order("id").range(from, from + PAGE - 1);
       if (sourceError) throw new Error(`Could not read earlier clawbacks (${sourceError.code})`);
@@ -863,14 +863,14 @@ async function earlierClawbacks(
   if (bySlip.size === 0) return clawed;
   const slipIds = [...bySlip.keys()];
   const lines: { payslip_id: string; position: number; amount_kobo: string }[] = [];
-  for (let i = 0; i < slipIds.length; i += 200) {
+  for (let i = 0; i < slipIds.length; i += 100) {
     for (let from = 0; ; from += PAGE) {
       const { data, error: lineError } = await supabase
         .from("payslip_lines")
         .select("id, payslip_id, position, amount_kobo::text")
         .eq("organisation_id", organisationId)
         .eq("code", "clawback")
-        .in("payslip_id", slipIds.slice(i, i + 200))
+        .in("payslip_id", slipIds.slice(i, i + 100))
         .order("id")
         .range(from, from + PAGE - 1);
       if (lineError) throw new Error(`Could not read earlier clawback lines (${lineError.code})`);

@@ -233,7 +233,7 @@ export async function loadStillUnpaid(
   ]);
   const net = new Map<string, bigint>();
   const workerOf = new Map<string, string>();
-  for (let i = 0; i < items.length; i += 200) {
+  for (let i = 0; i < items.length; i += 100) {
     const { data, error } = await supabase
       .from("payslips")
       .select("id, worker_id, net_kobo::text")
@@ -241,7 +241,7 @@ export async function loadStillUnpaid(
       .eq("run_id", runId)
       .in(
         "id",
-        items.slice(i, i + 200).map((x) => x.payslipId),
+        items.slice(i, i + 100).map((x) => x.payslipId),
       );
     if (error) throw new Error(`Could not read payslips (${error.code})`);
     for (const p of (data ?? []) as unknown as {
