@@ -1288,16 +1288,16 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "google.reenabled": did("turned Google sign-in back on"),
   "two_step.on": did("turned on their two-step sign-in"),
   "two_step.off": did("turned off their two-step sign-in"),
-  "two_step.reset": did("reset a manager's two-step sign-in", "user_id"),
-  "two_step.device_added": did("added a phone app to a manager's two-step sign-in", "user_id"),
+  "two_step.reset": did("reset a manager's two-step sign-in", "membership_id"),
+  "two_step.device_added": did("added a phone app to a manager's two-step sign-in", "membership_id"),
   "two_step.device_removed": did(
     "removed a phone app from a manager's two-step sign-in",
-    "user_id",
+    "membership_id",
   ),
   "metalira_support.phone_app_removed": did(
     "removed the phone app a manager had for Metalira's own portal",
   ),
-  "two_step.locked": did("locked a manager's code step after 5 wrong codes", "user_id"),
+  "two_step.locked": did("locked a manager's code step after 5 wrong codes", "membership_id"),
   "identity.password_sign_in_locked": did(
     "locked a manager's sign-in after wrong passwords",
     "failures locked_until",

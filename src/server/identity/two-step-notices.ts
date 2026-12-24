@@ -25,7 +25,7 @@ export async function notifyTwoStep(
     for (const person of data ?? []) {
       if (!person.is_person && !options.owners) continue;
       try {
-        await sendTwoStepEmail({
+        const sent = await sendTwoStepEmail({
           kind,
           to: person.email,
           toPerson: person.is_person,
@@ -34,7 +34,7 @@ export async function notifyTwoStep(
           at: options.at,
           link: person.is_person ? options.link : undefined,
         });
-        if (person.is_person) personTold = true;
+        if (person.is_person) personTold = sent.status === "sent";
       } catch (sendError) {
         console.error("identity.two_step_email_failed:", errorSummary(sendError));
       }

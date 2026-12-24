@@ -149,8 +149,12 @@ export async function emailCodeAction(
         formError: "You asked for 5 codes this hour. Try again later.",
       };
     }
+    const notSent = {
+      sent: prev?.sent ?? false,
+      formError: "The email didn't go. Try again in a minute.",
+    };
     try {
-      await sendTwoStepEmail({
+      const result = await sendTwoStepEmail({
         kind: "email_code",
         to,
         toPerson: true,
@@ -158,12 +162,10 @@ export async function emailCodeAction(
         eventId: randomUUID(),
         emailCode: code,
       });
+      if (result.status !== "sent") return notSent;
     } catch (sendError) {
       console.error("identity.two_step_email_code_failed:", errorSummary(sendError));
-      return {
-        sent: prev?.sent ?? false,
-        formError: "The email didn't go. Try again in a minute.",
-      };
+      return notSent;
     }
     return { sent: true };
   }

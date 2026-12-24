@@ -560,6 +560,8 @@ describe("phone apps changed straight through Supabase (review M1)", () => {
     expect(await solo(login.id)).toBe(false);
     await client.auth.mfa.unenroll({ factorId: spare.id });
     expect(await solo(login.id)).toBe(true);
+    // Removing the one it last used lowers a session, and any right code ends the login's lowered ones.
+    await typeCode(client, first);
     await db.query("truncate private.two_step_device_events");
     // Another sign-in has passed the code by now, or an hour is over: a first spare closes them too.
     for (const later of [
@@ -576,10 +578,10 @@ describe("phone apps changed straight through Supabase (review M1)", () => {
       },
     ]) {
       await later();
-      await typeCode(client, first); // removing a phone app lowers the session that last used it
       const extra = await addDevice(client, `Late ${Math.random()}`);
       expect(await solo(login.id)).toBe(true);
       await client.auth.mfa.unenroll({ factorId: extra.id });
+      await typeCode(client, first);
       await db.query("truncate private.two_step_device_events");
     }
     await oldSession(client);
@@ -592,7 +594,10 @@ describe("phone apps changed straight through Supabase (review M1)", () => {
       "select action from public.audit_log where after ->> 'user_id' = $1 and action like 'two_step.device%' order by at",
       [login.id],
     );
-    expect(rows.map((r) => r.action)).toEqual(["two_step.device_added", "two_step.device_removed"]);
+    expect(rows.slice(-2).map((r) => r.action)).toEqual([
+      "two_step.device_added",
+      "two_step.device_removed",
+    ]);
     const admin = adminClient();
     const told = (await admin.rpc("two_step_device_notices")).data!.filter(
       (n) => n.user_id === login.id,

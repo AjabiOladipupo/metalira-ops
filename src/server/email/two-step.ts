@@ -47,6 +47,7 @@ export async function sendTwoStepEmail(input: TwoStepEmailInput): Promise<SendEm
     to,
     subject: twoStepSubject(props),
     react: createElement(TwoStepEmail, props),
+    testInbox: true,
     tags: [{ name: "type", value: `two_step_${data.kind}` }],
     idempotencyKey: `two-step/${data.kind}/${eventId}/${createHash("sha256").update(to).digest("hex").slice(0, 16)}`,
   });

@@ -589,7 +589,7 @@ set search_path = ''
 as $$
   insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after, reason)
   select m.organisation_id, p_actor, p_action, 'memberships', m.id, null,
-    jsonb_build_object('user_id', m.user_id), p_reason
+    jsonb_build_object('user_id', m.user_id, 'membership_id', m.id), p_reason
   from public.memberships m
   where m.user_id = p_user_id and m.role not in ('worker', 'client_approver')
 $$;

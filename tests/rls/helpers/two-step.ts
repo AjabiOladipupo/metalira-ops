@@ -95,7 +95,7 @@ export async function typeCode(client: Client, device: Device, code?: string): P
     factorId: device.id,
     code: code ?? totpCode(device.secret),
   });
-  if (error) throw new Error(`Code refused: ${error.code}`);
+  if (error) throw new Error(`Code refused: ${error.code ?? `${error.status} ${error.message}`}`);
 }
 
 /** The code sent to the person's own email, typed in this session, as the page asks for it. */

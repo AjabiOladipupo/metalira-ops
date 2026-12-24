@@ -88,6 +88,14 @@ test("an owner turns it on, signs in with the code, and closing the company asks
 }) => {
   test.setTimeout(180_000);
   const owner = await createOwner("two-step-on", "Codes Co");
+  // A password of long ago: closing the company refuses one chosen in the last 14 days.
+  await sql(
+    `update auth.users set email_confirmed_at = now() - interval '40 days', raw_app_meta_data = raw_app_meta_data
+       || jsonb_build_object('password_set_at', to_char(now() - interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+     where id = $1`,
+    [owner.userId],
+  );
+  await sql("delete from private.password_changes where user_id = $1", [owner.userId]);
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   await page.goto("/app/settings/account");
@@ -150,6 +158,7 @@ test("an owner asks others: a banner, then the set-up before the app opens; and 
   await addMembership(owner.orgId, hr.userId, "hr");
 
   await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   await page.goto("/app/settings/team");
   const team = page.getByTestId("team-two-step");
   await expect(team).toContainText("turn it on for yourself first");
@@ -203,6 +212,7 @@ test("an owner asks others: a banner, then the set-up before the app opens; and 
   await addMembership(owner.orgId, other.userId, "owner");
   await sql("update public.memberships set created_at = now() where user_id = $1", [other.userId]);
   await signInViaUi(page, other.email, other.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   await page.goto("/app/settings/team");
   const amina = team.getByRole("listitem", { name: "Amina Bello" });
   await amina.getByText("Lost their phone").click();
@@ -221,6 +231,7 @@ test("the only owner without a phone: support's reset, confirmed and stopped fro
   test.setTimeout(180_000);
   const owner = await createOwner("two-step-sole", "Sole Co");
   await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   await page.goto("/app/settings/account");
   await setUp(page, owner.email, "Turn on");
   await expect(page.getByTestId("two-step-section")).toContainText("On. After", {

@@ -87,6 +87,7 @@ describe("who may use it", () => {
       "admin.support_resend_invite",
       "admin.support_resend_worker_invite",
       "admin.support_sign_out",
+      "admin.support_two_step_reset",
       "admin.support_unlock_pin",
       "admin.support_unlock_sign_in",
     ]);

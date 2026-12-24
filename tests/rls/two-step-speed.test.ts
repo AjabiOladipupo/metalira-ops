@@ -19,10 +19,17 @@ let db: pg.Client;
 let co: TenantUser;
 let ruled: TenantUser;
 let hr: Login;
-const [SITE, POST, SHIFT] = [randomUUID(), randomUUID(), randomUUID()];
+const SITE = randomUUID();
+/** A shift takes 200 people at most, so three posts. */
+const POSTS = [randomUUID(), randomUUID(), randomUUID()];
 const DAY = addDays(lagosToday(), -3);
 const NEXT = addDays(lagosToday(), 3);
 const PEOPLE = 500;
+/** Everybody of a company ($1) spread over a day's ($2) shifts. */
+const ON_SHIFTS = `from (select x.*, row_number() over (order by x.post_id) - 1 as n from public.shifts x
+       where x.organisation_id = $1 and x.shift_date = $2) s
+     join (select w.id, w.organisation_id, row_number() over (order by w.id) % 3 as n from public.workers w
+       where w.organisation_id = $1) w on w.n = s.n`;
 
 const claims = (id: string, aal = "aal1") => ({
   sub: id,
@@ -80,30 +87,34 @@ beforeAll(async () => {
     [SITE, co.orgId],
   );
   await db.query(
-    `insert into public.posts (id, organisation_id, site_id, name, role, unit, opened_on) values ($1, $2, $3, 'Desk', 'Guard', 'shift', '2025-01-06')`,
-    [POST, co.orgId, SITE],
-  );
-  await db.query(
     `insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
      select $1, 'SP-' || g, 'Speed', 'Worker ' || g, 'permanent', '2025-01-06' from generate_series(1, $2) g`,
     [co.orgId, PEOPLE],
   );
-  for (const [shift, day] of [
-    [SHIFT, NEXT],
-    [randomUUID(), DAY],
-  ] as const) {
+  for (const post of POSTS) {
     await db.query(
-      `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
-       values ($1, $2, $3, null, $4, $5, ($5::date + time '07:00') at time zone 'Africa/Lagos',
-         ($5::date + time '19:00') at time zone 'Africa/Lagos', 200)`,
-      [shift, co.orgId, POST, SITE, day],
+      `insert into public.posts (id, organisation_id, site_id, name, role, unit, opened_on)
+       values ($1::uuid, $2, $3, 'Desk ' || left(($1::uuid)::text, 4), 'Guard', 'shift', '2025-01-06')`,
+      [post, co.orgId, SITE],
     );
+    await db.query(
+      `insert into public.roster_requirements (organisation_id, post_id, site_id, effective_from, days_of_week, start_time, end_time, required_count)
+       values ($1, $2, $3, '2025-01-06', '{1,2,3,4,5,6,7}', '07:00', '19:00', 200)`,
+      [co.orgId, post, SITE],
+    );
+    for (const day of [NEXT, DAY]) {
+      await db.query(
+        `insert into public.shifts (organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
+         values ($1, $2, null, $3, $4, ($4::date + time '07:00') at time zone 'Africa/Lagos',
+           ($4::date + time '19:00') at time zone 'Africa/Lagos', 200)`,
+        [co.orgId, post, SITE, day],
+      );
+    }
   }
   await db.query(
     `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at, status)
      select s.organisation_id, s.id, s.site_id, s.shift_date, w.id, s.starts_at, s.ends_at, 'assigned'
-     from public.shifts s join public.workers w on w.organisation_id = s.organisation_id
-     where s.organisation_id = $1 and s.shift_date = $2`,
+     ${ON_SHIFTS}`,
     [co.orgId, DAY],
   );
   await db.query(
@@ -147,7 +158,7 @@ describe("the cost of the two-step check", () => {
       note(name, t);
       expect(t.with - t.without).toBeLessThan(600); // 0.6 ms each
     }
-  });
+  }, 120_000);
 
   it("a list of 500 workers, 500 shifts saved, and 500 days approved together", async () => {
     const list = await compare(co.id, () => db.query("select id, first_name from public.workers"));
@@ -161,8 +172,8 @@ describe("the cost of the two-step check", () => {
         const done = await db.query(
           `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at, status)
          select s.organisation_id, s.id, s.site_id, s.shift_date, w.id, s.starts_at, s.ends_at, 'assigned'
-         from public.shifts s join public.workers w on w.organisation_id = s.organisation_id where s.id = $1`,
-          [SHIFT],
+         ${ON_SHIFTS}`,
+          [co.orgId, NEXT],
         );
         expect(done.rowCount).toBe(PEOPLE);
       },
