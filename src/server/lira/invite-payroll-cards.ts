@@ -41,6 +41,7 @@ import {
   resendOnboardingSpec,
   type IssuedOnboardingInvite,
 } from "@/server/people/self-onboarding";
+import { readAllById } from "@/server/supabase/read-all";
 
 import type { CardConfig, CardContext, CardPlan } from "./cards";
 
@@ -556,15 +557,17 @@ interface SubmitPlan {
 
 /** Only a run HR has finished checking: Lira never fixes or acknowledges anomalies. */
 async function anomaliesRefusal(ctx: ReadCtx, runId: string): Promise<string | null> {
-  const { data, error } = await ctx.supabase
-    .from("payroll_anomalies")
-    .select("severity, acknowledged_at")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("run_id", runId);
+  const { data, error } = await readAllById(() =>
+    ctx.supabase
+      .from("payroll_anomalies")
+      .select("id, severity, acknowledged_at")
+      .eq("organisation_id", ctx.organisationId)
+      .eq("run_id", runId),
+  );
   if (error) {
     throw new MutationError("failed", "Could not read the run's problems.", {}, { cause: error });
   }
-  const all = data ?? [];
+  const all = data;
   const blocking = all.filter((a) => a.severity === "blocking").length;
   if (blocking > 0) {
     return `${blocking} ${blocking === 1 ? "problem needs" : "problems need"} fixing on the run first. Lira can't fix or check them.`;

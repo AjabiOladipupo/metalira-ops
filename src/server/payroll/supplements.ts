@@ -26,6 +26,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { PAYROLL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { readAllById } from "@/server/supabase/read-all";
 import type { Database, Json } from "@/types/db";
 
 import { BANK_FORMAT_IDS, bankFormat } from "./bank-formats";
@@ -157,7 +158,8 @@ export async function loadSupplementPlan(
   runId: string,
   withCiphertext = false,
 ): Promise<{ rows: SupplementRow[]; ciphertext: Map<string, string> }> {
-  const { data, error } = await client.rpc("payout_supplement_plan", {
+  // One document, so everybody left is in it: a list of rows stops at 1,000 (slice PS.1).
+  const { data, error } = await client.rpc("payout_supplement_plan_document", {
     p_organisation_id: organisationId,
     p_run_id: runId,
     p_with_ciphertext: withCiphertext,
@@ -284,15 +286,15 @@ export async function loadSupplements(
   }));
   let items: SupplementItem[] = [];
   if (files.length > 0) {
-    const { data: itemData, error: itemError } = await supabase
-      .from("payout_supplement_items")
-      .select(
-        "id, supplement_id, payslip_id, worker_id, position, status, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
-      )
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .order("position")
-      .limit(5000);
+    const { data: itemData, error: itemError } = await readAllById(() =>
+      supabase
+        .from("payout_supplement_items")
+        .select(
+          "id, supplement_id, payslip_id, worker_id, position, status, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId),
+    );
     if (itemError) throw new Error(`Could not read the supplementary items (${itemError.code})`);
     items = (
       (itemData ?? []) as unknown as {
@@ -309,20 +311,22 @@ export async function loadSupplements(
         bank_account_last4: string;
         amount_kobo: string;
       }[]
-    ).map((i) => ({
-      id: i.id,
-      supplementId: i.supplement_id,
-      payslipId: i.payslip_id,
-      workerId: i.worker_id,
-      position: i.position,
-      status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
-      bankName: i.bank_name,
-      bankCode: i.bank_code,
-      bankCodeFromName: i.bank_code_from_name,
-      accountName: i.account_name,
-      bankAccountLast4: i.bank_account_last4,
-      amountKobo: toKobo(i.amount_kobo),
-    }));
+    )
+      .sort((a, b) => a.position - b.position)
+      .map((i) => ({
+        id: i.id,
+        supplementId: i.supplement_id,
+        payslipId: i.payslip_id,
+        workerId: i.worker_id,
+        position: i.position,
+        status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
+        bankName: i.bank_name,
+        bankCode: i.bank_code,
+        bankCodeFromName: i.bank_code_from_name,
+        accountName: i.account_name,
+        bankAccountLast4: i.bank_account_last4,
+        amountKobo: toKobo(i.amount_kobo),
+      }));
   }
   let downloads: SupplementDownload[] = [];
   if (files.length > 0) {

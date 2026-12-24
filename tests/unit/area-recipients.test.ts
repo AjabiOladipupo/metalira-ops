@@ -52,7 +52,13 @@ function fakeClient(
       reads.push(table);
       const data = table === "memberships" ? memberships : roles;
       return {
-        select: () => ({ eq: async () => ({ data, error: null }) }),
+        select: () => ({
+          eq: () =>
+            Object.assign(Promise.resolve({ data, error: null }), {
+              // Members with a custom role of the company's own.
+              not: async () => ({ data: memberships.filter((m) => m.custom_role_id), error: null }),
+            }),
+        }),
       };
     },
   };
@@ -213,7 +219,12 @@ describe("roles that hide Leave (owner, 23 Dec 2026)", () => {
       ({
         from: (table: string) => {
           const answer = { data: tables[table], error: null };
-          const query = { select: () => query, eq: () => result, overlaps: () => answer };
+          const query = {
+            select: () => query,
+            eq: () => result,
+            overlaps: () => answer,
+            not: () => answer,
+          };
           const result = Object.assign(Promise.resolve(answer), query);
           return query;
         },

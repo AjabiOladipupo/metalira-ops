@@ -8772,10 +8772,16 @@ isOneToOne: false
               "amount_kobo": string,"basis": string,"file_id": string,"item_count": number,"made_on": string,"off_cycle": boolean,"period_end": string,"run_id": string,"staff_id": string,"target_id": string,"worker_name": string
             }[]
                            },
+"payout_match_candidates_document":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "payout_plan":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_with_ciphertext"?: boolean }; Returns: {
               "account_name": string,"acknowledged_code": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"net_kobo": string,"on_file": boolean,"payslip_id": string,"staff_id": string,"worker_id": string,"worker_name": string
             }[]
+                           },
+"payout_plan_document":
+{ Args: { "p_organisation_id": string,"p_run_id": string,"p_with_ciphertext"?: boolean }; Returns: Json
                            },
 "payout_supplement_download":
 { Args: { "p_organisation_id": string,"p_reason"?: string,"p_supplement_id": string }; Returns: string
@@ -8789,6 +8795,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_with_ciphertext"?: boolean }; Returns: {
               "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"left_out_reason": string,"net_kobo": string,"on_file": boolean,"original_item_id": string,"payslip_id": string,"ready": boolean,"staff_id": string,"worker_id": string,"worker_name": string
             }[]
+                           },
+"payout_supplement_plan_document":
+{ Args: { "p_organisation_id": string,"p_run_id": string,"p_with_ciphertext"?: boolean }; Returns: Json
                            },
 "payroll_brought_back":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json

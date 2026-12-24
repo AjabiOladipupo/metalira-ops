@@ -27,7 +27,7 @@ const recorded = { batch: false };
 vi.mock("@/server/supabase/admin", () => ({
   createAdminSupabase: () => ({
     rpc: async (name: string) =>
-      name === "payout_plan"
+      name === "payout_plan_document"
         ? { data: plan.rows, error: null }
         : name === "payroll_files_due"
           ? { data: [], error: null }
@@ -117,7 +117,7 @@ function userClient() {
     },
     rpc: async (name: string, args: unknown) => {
       userRpc(name, args);
-      if (name === "payout_plan") return { data: userPlan(), error: null };
+      if (name === "payout_plan_document") return { data: userPlan(), error: null };
       return makeResult.current;
     },
   };
@@ -244,7 +244,10 @@ describe("a bank file run logs no account number", () => {
 
     // The database gets last 4 digits only.
     // The user's own read came first (security review L1), then the record.
-    expect(userRpc.mock.calls.map(([n]) => n)).toEqual(["payout_plan", "make_payout_batch"]);
+    expect(userRpc.mock.calls.map(([n]) => n)).toEqual([
+      "payout_plan_document",
+      "make_payout_batch",
+    ]);
     const [name, args] = userRpc.mock.calls[1]!;
     expect(name).toBe("make_payout_batch");
     const sent = JSON.stringify(args);
@@ -259,7 +262,7 @@ describe("a bank file run logs no account number", () => {
     expect(error.message).toContain("Grace Edet");
     expect(error.message).toContain("doesn't match its last 4 digits");
     expect(uploads).toHaveLength(0);
-    expect(userRpc.mock.calls.map(([n]) => n)).toEqual(["payout_plan"]);
+    expect(userRpc.mock.calls.map(([n]) => n)).toEqual(["payout_plan_document"]);
     expectNoNumbers([error.message, String(error.stack)]);
   });
 

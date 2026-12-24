@@ -38,6 +38,7 @@ function builder(rows: Row[]) {
       filters.push((r) => values.includes(r[column])),
       api
     ),
+    not: (column: string) => (filters.push((r) => (r[column] ?? null) !== null), api),
     gt: (column: string, value: string) => (filters.push((r) => String(r[column]) > value), api),
     overlaps: (column: string, values: unknown[]) => (
       filters.push((r) => ((r[column] as unknown[]) ?? []).some((v) => values.includes(v))),

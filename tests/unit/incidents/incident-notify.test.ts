@@ -34,7 +34,7 @@ vi.mock("@/server/supabase/admin", () => ({
     },
     from(table: string) {
       const builder: Record<string, unknown> = {};
-      for (const name of ["select", "eq", "overlaps", "order", "limit", "in"]) {
+      for (const name of ["select", "eq", "overlaps", "order", "limit", "in", "not"]) {
         builder[name] = () => builder;
       }
       builder.maybeSingle = () =>

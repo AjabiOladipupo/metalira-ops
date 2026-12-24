@@ -30,6 +30,7 @@ import type { RunAdjustment } from "@/lib/payroll/run";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { byCreatedAt, idParts, readAllById, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { calculateRun } from "./run";
@@ -111,18 +112,21 @@ export async function loadSetOffAgreements(
   workerIds: readonly string[],
 ): Promise<SetOffAgreementView[]> {
   if (workerIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("worker_set_off_agreements")
-    .select(
-      "id, worker_id, kind, signed_on, description, file_id, created_at, series_id, amount_kobo::text",
-    )
-    .eq("organisation_id", organisationId)
-    .in("worker_id", [...workerIds])
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(`Could not read the set-off agreements (${error.code})`);
-  const ids = (data ?? []).map((a) => a.id);
+  const data = await readParts(idParts(workerIds), async (people) => {
+    const read = await readAllById(() =>
+      supabase
+        .from("worker_set_off_agreements")
+        .select(
+          "id, worker_id, kind, signed_on, description, file_id, created_at, series_id, amount_kobo::text",
+        )
+        .eq("organisation_id", organisationId)
+        .in("worker_id", people),
+    );
+    if (read.error) throw new Error(`Could not read the set-off agreements (${read.error.code})`);
+    return read.data;
+  });
   const voids = new Map<string, { reason: string; at: string }>();
-  if (ids.length > 0) {
+  for (const ids of idParts(data.map((a) => a.id))) {
     const { data: rows, error: voidError } = await supabase
       .from("worker_set_off_agreement_voids")
       .select("agreement_id, reason, created_at")
@@ -131,24 +135,26 @@ export async function loadSetOffAgreements(
     if (voidError) throw new Error(`Could not read the voided agreements (${voidError.code})`);
     for (const v of rows ?? []) voids.set(v.agreement_id, { reason: v.reason, at: v.created_at });
   }
-  return (data ?? []).flatMap((a) =>
-    SET_OFF_KINDS.includes(a.kind as SetOffKind)
-      ? [
-          {
-            id: a.id,
-            workerId: a.worker_id,
-            kind: a.kind as SetOffKind,
-            signedOn: a.signed_on,
-            description: a.description,
-            seriesId: a.series_id,
-            amountKobo: a.amount_kobo === null ? null : toKobo(a.amount_kobo),
-            hasScan: a.file_id !== null,
-            createdAt: a.created_at,
-            voided: voids.get(a.id) ?? null,
-          },
-        ]
-      : [],
-  );
+  return byCreatedAt(data)
+    .reverse()
+    .flatMap((a) =>
+      SET_OFF_KINDS.includes(a.kind as SetOffKind)
+        ? [
+            {
+              id: a.id,
+              workerId: a.worker_id,
+              kind: a.kind as SetOffKind,
+              signedOn: a.signed_on,
+              description: a.description,
+              seriesId: a.series_id,
+              amountKobo: a.amount_kobo === null ? null : toKobo(a.amount_kobo),
+              hasScan: a.file_id !== null,
+              createdAt: a.created_at,
+              voided: voids.get(a.id) ?? null,
+            },
+          ]
+        : [],
+    );
 }
 
 /** The loans and advances left to set off, per worker (their recurring deduction series). */
@@ -160,24 +166,21 @@ export async function loadSeriesLeft(
   const out = new Map<string, SeriesLeft[]>();
   if (workerIds.length === 0) return out;
   // LW.1 review (money L5): paged, so a worker with many instalments never loses rows.
-  const PAGE = 1000;
-  const data: unknown[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data: page, error } = await supabase
-      .from("payroll_adjustments")
-      .select(
-        "id, worker_id, series_id, kind, label, amount_kobo::text, instalment_number, instalment_count, created_at, set_off_series_id, set_off_instalments, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
-      )
-      .eq("organisation_id", organisationId)
-      .in("worker_id", [...workerIds])
-      .eq("kind", "deduction")
-      .or("instalment_count.gt.1,set_off_series_id.not.is.null")
-      .order("id")
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(`Could not read the recurring deductions (${error.code})`);
-    data.push(...(page ?? []));
-    if ((page ?? []).length < PAGE) break;
-  }
+  const data: unknown[] = await readParts(idParts(workerIds), async (people) => {
+    const read = await readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select(
+          "id, worker_id, series_id, kind, label, amount_kobo::text, instalment_number, instalment_count, created_at, set_off_series_id, set_off_instalments, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
+        )
+        .eq("organisation_id", organisationId)
+        .in("worker_id", people)
+        .eq("kind", "deduction")
+        .or("instalment_count.gt.1,set_off_series_id.not.is.null"),
+    );
+    if (read.error) throw new Error(`Could not read the recurring deductions (${read.error.code})`);
+    return read.data;
+  });
   const byWorker = new Map<string, SeriesRow[]>();
   for (const r of data as unknown as {
     id: string;
