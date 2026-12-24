@@ -471,7 +471,6 @@ function ActionForm({
 }
 
 function UndoForm({ thing, onDone }: { thing: ThingNow; onDone: () => void }) {
-  const say = useSay();
   const { save, error, pending } = useRecord();
   return (
     <form
@@ -502,7 +501,7 @@ function UndoForm({ thing, onDone }: { thing: ThingNow; onDone: () => void }) {
         name="reason"
         maxLength={MAX_EQUIPMENT_REASON}
         autoComplete="off"
-        hint={say("The {employee} can read this. Leave phone and ID numbers out.")}
+        hint="Managers read this. Don't name anyone else, and leave phone and ID numbers out."
       />
       <FormAlert message={error} />
       <div className="flex flex-wrap gap-2">

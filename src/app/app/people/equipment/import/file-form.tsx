@@ -96,6 +96,12 @@ export function EquipmentFileForm() {
                 ? `${count(c.people, "person is", "people are")} asked in the app to say they received what is under their name.`
                 : `${count(c.people, "person", "people")} will be asked in the app to say they received what is under their name. Nothing is confirmed for them.`}
           </p>
+          {c.values_left_out > 0 ? (
+            <p className="m-0 text-sm">
+              {count(c.values_left_out, "cost", "costs")} left out: an owner or an operations
+              manager sets what an item cost.
+            </p>
+          ) : null}
           {shown.ignored.length > 0 ? (
             <p className="m-0 text-sm text-fg-muted">
               Columns ignored: {shown.ignored.join(", ")}.

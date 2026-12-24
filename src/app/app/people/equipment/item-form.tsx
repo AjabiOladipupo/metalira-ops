@@ -25,6 +25,8 @@ export interface ItemNow {
   tag: string;
   counted: boolean;
   stopped: boolean;
+  /** Somebody confirmed it under the name it has now. */
+  asksAgain: boolean;
 }
 
 /** Adds an item, or corrects the kind, name and tag of one. After adding, the kind stays for the next. */
@@ -141,6 +143,12 @@ export function EquipmentItemForm({
           error={fields?.value}
         />
       )}
+      {item?.asksAgain ? (
+        <p className="m-0 text-sm font-medium">
+          Whoever confirmed it will be asked again if you change its kind, name or tag, even to fix
+          the spelling. They confirmed what it says now.
+        </p>
+      ) : null}
       <FormAlert message={error?.message} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" className="h-11 rounded-lg px-5" disabled={pending}>

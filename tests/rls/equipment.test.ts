@@ -152,6 +152,14 @@ async function seen(item: string, worker?: string): Promise<number> {
   return rows[0]!.n;
 }
 
+const isCounted = async (item: string) =>
+  (
+    await db.query<{ counted: boolean }>(
+      "select counted from public.equipment_items where id = $1",
+      [item],
+    )
+  ).rows[0]?.counted ?? false;
+
 type Extra = {
   to?: string;
   site?: string;
@@ -167,7 +175,8 @@ async function record(client: Client, action: string, item: string | string[], x
   const items = await Promise.all(
     ids.map(async (id) => ({
       item_id: id,
-      seen: x.seen ?? (await seen(id)),
+      // In numbers it is the person's own line that counts.
+      seen: x.seen ?? (await seen(id, (await isCounted(id)) ? x.to : undefined)),
       quantity: x.quantity ?? 1,
     })),
   );
@@ -562,7 +571,9 @@ describe("the person's answer", () => {
     expect(await code(paper(staff.hr.client, randomUUID()))).toBe("MLEQ2");
     expect(await code(paper(staff.lineManager.client))).toBe("42501");
     expect(await code(paper(staff.finance.client))).toBe("42501");
-    expect((await paper(staff.hr.client)).error).toBeNull();
+    // Whoever gave it is never the one who says they signed.
+    expect(await code(paper(staff.hr.client))).toBe("MLEQ7");
+    expect((await paper(staff.ops.client)).error).toBeNull();
     const held = (await person(owner.client, people.ngozi)).held.find((h) => h.item_id === radio);
     expect(held).toMatchObject({ answer: "received", how: "paper" });
   });
@@ -926,7 +937,15 @@ describe("the first load", () => {
     const check = await load(rows);
     expect(check.error).toBeNull();
     const checked = check.data as unknown as Loaded;
-    expect(checked.counts).toEqual({ items: 4, given: 3, placed: 1, people: 2, left_out: 5 });
+    expect(checked.counts).toMatchObject({
+      items: 4,
+      given: 3,
+      placed: 1,
+      people: 2,
+      left_out: 5,
+      // HR doesn't set what an item cost, and is told so.
+      values_left_out: 1,
+    });
     expect(checked.problems.map((p) => p.line)).toEqual([3, 7, 8, 10, 11]);
     expect(await count()).toBe(before);
     expect(await code(load(rows, true, { ...checked.counts, given: 9 }))).toBe("MLEQ4");
@@ -1008,6 +1027,7 @@ describe("never pay, costs or the store", () => {
        where n.nspname in ('public', 'private') and p.proname ~ 'equipment' order by 1`,
     );
     expect(writes.rows.map((r) => r.t)).toEqual([
+      "private.equipment_imports", // which files were saved, so one saved twice counts once
       "public.audit_log",
       "public.equipment_confirmations",
       "public.equipment_items",
@@ -1106,7 +1126,9 @@ describe("off, copies, the change log and deletion", () => {
       (r) => r.action.startsWith("equipment."),
     );
     expect(mine.map((r) => r.action)).toEqual(["equipment.given", "equipment.corrected"]);
-    expect(mine[1]!.reason).toBe("Meant for Chidi's team");
+    // The line is theirs; why may name somebody else, so it stays with the managers.
+    expect(mine[1]!.reason).toBeNull();
+    expect(JSON.stringify(audit.data)).not.toContain("Chidi's team");
     const lines = (await person(owner.client, wrong)).lines;
     expect(lines.map((l) => [l.kind, l.undone])).toEqual([
       ["corrected", false],
@@ -1200,6 +1222,346 @@ describe("off, copies, the change log and deletion", () => {
       ]);
       expect(left.rows, t).toEqual([]);
     }
+  });
+});
+
+describe("the review's findings (24 Dec 2026)", () => {
+  const app = async (client: Client) =>
+    (await client.rpc("my_equipment", { p_organisation_id: owner.orgId })).data as unknown as {
+      held: (Held & { to_answer?: Record<string, unknown>[] })[];
+      lines: Record<string, unknown>[];
+    };
+  const paper = (client: Client, movement: string) =>
+    client.rpc("equipment_signed_on_paper", {
+      p_organisation_id: owner.orgId,
+      p_movement_id: movement,
+    });
+  const heldBy = async (worker: string, item: string) =>
+    (await person(owner.client, worker)).held.find((h) => h.item_id === item);
+  const rename = (client: Client, item: string, tag: string, name?: string, kind = "Radio") =>
+    client.rpc("save_equipment_item", {
+      p_organisation_id: owner.orgId,
+      p_item_id: item,
+      p_kind_id: kinds[kind]!,
+      p_tag: tag,
+      p_name: name,
+    });
+
+  it("M1: after an undo the right hand-over keeps its real date; the line that stands still counts", async () => {
+    const radio = await addItem();
+    const [early, late] = [addDays(today, -10), addDays(today, -5)];
+    await record(staff.hr.client, "give", radio, { to: people.musa, on: early });
+    await undo(staff.hr.client, radio);
+    expect(
+      (await record(staff.hr.client, "give", radio, { to: people.chidi, on: early })).error,
+    ).toBeNull();
+    await record(staff.hr.client, "take_back", radio, { on: late });
+    expect(await code(record(staff.hr.client, "give", radio, { to: people.musa, on: early }))).toBe(
+      "MLEQ5",
+    );
+    // L9: the same for each person's own line of something in numbers.
+    const shirt = await addCounted();
+    await record(staff.hr.client, "give", shirt, { to: people.musa, quantity: 2, on: late });
+    expect(
+      await code(record(staff.hr.client, "take_back", shirt, { to: people.musa, on: early })),
+    ).toBe("MLEQ5");
+    expect(
+      (await record(staff.hr.client, "give", shirt, { to: people.chidi, on: early })).error,
+    ).toBeNull();
+  });
+
+  it("M2: a paper is never the giver's, never closes a dispute, and leaves the person their say", async () => {
+    const radio = await addItem();
+    await record(staff.lineManager.client, "give", radio, { to: people.musa });
+    const move = (await last(radio)).id;
+    expect(await code(paper(staff.lineManager.client, move))).toBe("MLEQ7");
+    // Somebody else's paper first: settled, but Musa can still say otherwise.
+    expect((await paper(staff.hr.client, move)).error).toBeNull();
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "received", how: "paper" });
+    const asked = (await app(logins.musa.client)).held.find((h) => h.item_id === radio)!;
+    expect(asked.to_answer).toEqual([expect.objectContaining({ on_paper: true })]);
+    expect((await answer(logins.musa.client, move, false, "never_got")).error).toBeNull();
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "wrong", can_paper: false });
+    expect(await code(paper(staff.hr.client, move))).toBe("MLEQ3");
+    // Even one written straight into the table stays below what the person says.
+    await expect(
+      db.query(
+        `insert into public.equipment_confirmations (organisation_id, movement_id, worker_id, answer, how, recorded_by)
+         values ($1, $2, $3, 'received', 'paper', $4)`,
+        [owner.orgId, move, people.musa, staff.hr.id],
+      ),
+    ).rejects.toMatchObject({ code: "MLEQ3" });
+    const todo = await staff.hr.client.rpc("equipment_register", {
+      p_organisation_id: owner.orgId,
+      p_view: "wrong",
+    });
+    expect(JSON.stringify(todo.data)).toContain(radio);
+    expect((await answer(logins.musa.client, move)).error).toBeNull();
+    expect((await answer(logins.musa.client, move)).error).toBeNull();
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "received", how: "app" });
+    const { rows } = await db.query(
+      "select 1 from public.equipment_confirmations where movement_id = $1",
+      [move],
+    );
+    expect(rows).toHaveLength(3);
+  });
+
+  it("M3: nobody finds or writes off what they lost themselves; found is on the person's record", async () => {
+    const boss = await member("ops_manager");
+    const worker = await addWorker(owner.orgId);
+    await link(boss, worker);
+    const [a, b, c] = [await addItem(), await addItem(), await addItem()];
+    for (const item of [a, b]) {
+      await record(owner.client, "give", item, { to: worker });
+      await record(owner.client, "lost", item, { reason: "Not in the car" });
+    }
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.manager_clock_links set status = 'unlinked', closed_at = now(), close_reason = 'unlinked' where worker_id = $1",
+      [worker],
+    );
+    await db.query("update public.memberships set worker_id = null where user_id = $1", [boss.id]);
+    await db.query("commit");
+    expect(await code(record(boss.client, "found", a))).toBe("MLEQ6");
+    expect(await code(record(boss.client, "write_off", b, { reason: "Gone" }))).toBe("MLEQ6");
+    const page = await boss.client.rpc("equipment_item", {
+      p_organisation_id: owner.orgId,
+      p_item_id: a,
+    });
+    expect((page.data as { can_record: boolean }).can_record).toBe(false);
+
+    await record(owner.client, "give", c, { to: people.musa });
+    await record(owner.client, "lost", c, { reason: "Left on a bus" });
+    // L11: his line manager opens it, though it is with nobody now, and can't mark it found.
+    const lm = await staff.lineManager.client.rpc("equipment_item", {
+      p_organisation_id: owner.orgId,
+      p_item_id: c,
+    });
+    expect(lm.error).toBeNull();
+    expect((lm.data as { can_record: boolean }).can_record).toBe(false);
+    expect(await code(record(staff.lineManager.client, "found", c))).toBe("42501");
+    await record(owner.client, "found", c);
+    expect(await last(c)).toMatchObject({ kind: "found", worker_id: people.musa, held: 0 });
+    expect(await holds(people.musa, c)).toBe(false);
+    const kindsOf = (lines: Record<string, unknown>[]) =>
+      lines.filter((l) => l.item_id === c).map((l) => l.kind);
+    expect(kindsOf((await person(owner.client, people.musa)).lines)).toEqual([
+      "found",
+      "lost",
+      "given",
+    ]);
+    expect(kindsOf((await app(logins.musa.client)).lines)).toEqual(["found", "lost", "given"]);
+    // Undone, it is lost again, by the same person.
+    await undo(owner.client, c);
+    expect(await last(c)).toMatchObject({ state: "lost", worker_id: people.musa });
+  });
+
+  it("M4: a holder changes nothing about what they hold; a new name asks whoever confirmed the old", async () => {
+    const boss = await member("ops_manager");
+    const worker = await addWorker(owner.orgId);
+    await link(boss, worker);
+    const mine = await addItem();
+    await record(owner.client, "give", mine, { to: worker });
+    expect(await code(rename(boss.client, mine, "SWAP-1"))).toBe("MLEQ6");
+    expect(
+      await code(
+        boss.client.rpc("set_equipment_value", {
+          p_organisation_id: owner.orgId,
+          p_item_id: mine,
+          p_value_kobo: 100,
+        }),
+      ),
+    ).toBe("MLEQ6");
+    // Its kind's name is part of what it is called.
+    expect(
+      await code(
+        boss.client.rpc("save_equipment_kind", {
+          p_organisation_id: owner.orgId,
+          p_kind_id: kinds.Radio!,
+          p_name: "Old radio",
+        }),
+      ),
+    ).toBe("MLEQ6");
+    const shirt = await addCounted("Own shirt");
+    await record(owner.client, "give", shirt, { to: worker });
+    expect(
+      await code(
+        boss.client.rpc("save_equipment_item", {
+          p_organisation_id: owner.orgId,
+          p_item_id: shirt,
+          p_kind_id: kinds.Uniform!,
+          p_name: "Towel",
+        }),
+      ),
+    ).toBe("MLEQ6");
+
+    const tag = `REN-${randomUUID().slice(0, 6)}`;
+    const radio = await addItem("Radio", tag);
+    await record(owner.client, "give", radio, { to: people.musa });
+    const move = (await last(radio)).id;
+    await answer(logins.musa.client, move);
+    expect((await rename(staff.hr.client, radio, `${tag}-B`, "Motorola")).error).toBeNull();
+    const after = await heldBy(people.musa, radio);
+    expect(after).toMatchObject({ confirmed_as: `Radio ${tag}`, tag: `${tag}-B` });
+    expect(after!.answer).toBeUndefined();
+    const asked = (await app(logins.musa.client)).held.find((h) => h.item_id === radio)!;
+    expect(asked.answer).toBeUndefined();
+    expect(asked.to_answer).toEqual([
+      expect.objectContaining({ confirmed_as: `Radio ${tag}`, on_paper: false }),
+    ]);
+    // Wrong under the new name stays open when it is changed again, until he says he has it.
+    await answer(logins.musa.client, move, false, "different_item");
+    await rename(staff.hr.client, radio, `${tag}-C`);
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "wrong" });
+    await answer(logins.musa.client, move);
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "received" });
+    // The whole list says the same as one person's page.
+    const all = (await list(owner.client, "people")).rows.filter(
+      (r) => r.worker_id === people.musa,
+    );
+    const page = (await person(owner.client, people.musa)).held;
+    expect(new Map(all.map((r) => [r.item_id, r.answer]))).toEqual(
+      new Map(page.map((h) => [h.item_id, h.answer])),
+    );
+  });
+
+  it("L1: an old page is refused for things in numbers too", async () => {
+    const shirt = await addCounted();
+    await record(staff.hr.client, "give", shirt, { to: people.musa, quantity: 2 });
+    const at = await seen(shirt, people.musa);
+    const back = (by: Client) => record(by, "take_back", shirt, { to: people.musa, seen: at });
+    expect((await back(staff.hr.client)).error).toBeNull();
+    expect(await code(back(staff.admin.client))).toBe("MLEQ4");
+    expect((await heldBy(people.musa, shirt))!.quantity).toBe(1);
+  });
+
+  it("L2 to L6: a file beside hand-overs, twice, changed since the check, and past 50 things", async () => {
+    const load = (rows: object[], save: boolean, expected?: Json, press: string = randomUUID()) =>
+      staff.ops.client.rpc("import_equipment", {
+        p_organisation_id: owner.orgId,
+        p_rows: rows.map((r, i) => ({ line: i + 2, ...r })) as unknown as Json,
+        p_request_id: press,
+        p_save: save,
+        p_expected: expected,
+      });
+    const countsOf = (d: unknown) => (d as { counts: Record<string, unknown> }).counts;
+
+    // L2: the same two things in numbers, locked in opposite orders by the file and by a hand-over.
+    const names = [`Dead ${(counter += 1)}`, `Lock ${(counter += 1)}`];
+    const things = [await addCounted(names[0]), await addCounted(names[1])].sort();
+    const nameOf = new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "select id, name from public.equipment_items where id = any ($1)",
+          [things],
+        )
+      ).rows.map((x) => [x.id, x.name]),
+    );
+    const { rows: ids } = await db.query<{ id: string; s: string }>(
+      "select id, staff_id as s from public.workers where id = any ($1)",
+      [[people.chidi, people.ngozi]],
+    );
+    const sid = (id: string) => ids.find((x) => x.id === id)!.s;
+    const backwards = [...things]
+      .reverse()
+      .map((id) => ({ kind: "Uniform", name: nameOf.get(id), staff_id: sid(people.chidi) }));
+    for (let i = 0; i < 12; i += 1) {
+      const [a, b] = await Promise.all([
+        load(backwards, false),
+        record(staff.hr.client, "give", things, { to: people.ngozi }),
+      ]);
+      expect([a.error, b.error]).toEqual([null, null]);
+    }
+
+    // L5: items only, saved twice with one press.
+    const press = randomUUID();
+    const plain = [{ kind: "Key", tag: `ONCE-${press}`.slice(0, 40) }];
+    const checked = countsOf((await load(plain, false, undefined, press)).data);
+    const [first, second] = [
+      await load(plain, true, checked as Json, press),
+      await load(plain, true, checked as Json, press),
+    ];
+    expect(first.error).toBeNull();
+    expect(second.data).toMatchObject({ again: true, counts: { items: 1 } });
+
+    // L4: another row is the bad one now, with the same numbers.
+    const x = randomUUID().slice(0, 8);
+    const inTheWay = await addItem("Key", `A-${x}`);
+    const pair = [
+      { kind: "Key", tag: `A-${x}` },
+      { kind: "Key", tag: `B-${x}` },
+    ];
+    const before = countsOf((await load(pair, false)).data);
+    expect(before).toMatchObject({ items: 1, left_out: 1 });
+    await rename(staff.hr.client, inTheWay, `B-${x}`, undefined, "Key");
+    expect(await code(load(pair, true, before as Json))).toBe("MLEQ4");
+
+    // L3: somebody with 49 gets one from a file and one by hand at the same moment.
+    const full = await addWorker(owner.orgId);
+    await db.query(
+      `with i as (insert into public.equipment_items (organisation_id, kind_id, counted, tag, created_by)
+         select $1, $2, false, 'G-' || $3::text || '-' || n, $4 from generate_series(1, 49) n returning id)
+       insert into public.equipment_movements (organisation_id, item_id, kind, worker_id, recorded_by, request_id)
+       select $1, i.id, 'given', $5, $4, gen_random_uuid() from i`,
+      [owner.orgId, kinds.Key, x, staff.hr.id, full],
+    );
+    const { rows: who } = await db.query<{ s: string }>(
+      "select staff_id as s from public.workers where id = $1",
+      [full],
+    );
+    const one = [{ kind: "Key", tag: `LAST-${x}`, staff_id: who[0]!.s }];
+    const ready = countsOf((await load(one, false)).data);
+    const hand = await addItem();
+    await Promise.all([
+      load(one, true, ready as Json),
+      record(staff.hr.client, "give", hand, { to: full }),
+    ]);
+    expect((await person(owner.client, full)).held).toHaveLength(50);
+  }, 60_000);
+
+  it("L7, L8: digits in a name never stop a hand-over; a tag has no characters nobody can see", async () => {
+    const diary = await addCounted("2024-2025 diary");
+    expect(
+      (await record(staff.hr.client, "give", diary, { to: people.musa, quantity: 20 })).error,
+    ).toBeNull();
+    const phone = await addItem("Phone", "356938035643809");
+    expect((await record(staff.hr.client, "give", phone, { to: people.musa })).error).toBeNull();
+    const { rows } = await db.query<{ body: string }>(
+      "select body from public.inbox_items where worker_id = $1 order by created_at desc limit 2",
+      [people.musa],
+    );
+    expect(rows[0]!.body).toMatch(/^Phone\n/);
+    expect(rows[1]!.body).toMatch(/^20 Uniform\n/);
+
+    const tag = `Z-${randomUUID().slice(0, 6)}`;
+    await addItem("Key", tag);
+    const add = (t: string) =>
+      code(
+        owner.client.rpc("save_equipment_item", {
+          p_organisation_id: owner.orgId,
+          p_kind_id: kinds.Key!,
+          p_tag: t,
+        }),
+      );
+    expect(await add(`${tag}\u200B`)).toBe("23514");
+    expect(await add(`\u202E${tag}`)).toBe("23514");
+    // Full-width letters are the same tag.
+    expect(await add(tag.replace("Z", "\uFF3A"))).toBe("MLEQ9");
+    // Names keep their accents.
+    const named = await addCounted("Ọkẹkẹ́ apron");
+    expect(JSON.stringify((await list(owner.client, "all")).rows)).toContain("Ọkẹkẹ́ apron");
+    expect(named).toBeTruthy();
+  });
+
+  it("L10: the person sees that a mistake was undone, not why", async () => {
+    const radio = await addItem();
+    await record(staff.hr.client, "give", radio, { to: people.musa });
+    await undo(staff.hr.client, radio, undefined, "Meant for Bisi Ade");
+    expect(JSON.stringify(await person(owner.client, people.musa))).toContain("Bisi Ade");
+    const own = await app(logins.musa.client);
+    expect(JSON.stringify(own)).not.toContain("Bisi Ade");
+    expect(own.lines[0]).toMatchObject({ kind: "corrected", corrects: "given" });
   });
 });
 

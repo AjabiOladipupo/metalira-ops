@@ -292,7 +292,7 @@ export const undoSchema = z.object({
   /** In numbers: whose line. */
   workerId: optionalId,
   seen: z.number().int().min(1),
-  reason: reason("Say what was wrong. The person can read this."),
+  reason: reason("Say what was wrong."),
 });
 
 export const undoEquipmentSpec: MutationSpec<typeof undoSchema, null> = {
@@ -478,7 +478,15 @@ export const equipmentFileSpec: MutationSpec<
     if (!read.ok) throw new MutationError("invalid", read.message, { file: read.message });
     const press = data.press ?? randomUUID();
     const save = data.expected !== undefined && read.rows.length > 0;
-    const none = { items: 0, given: 0, placed: 0, people: 0, left_out: 0 };
+    const none = {
+      items: 0,
+      given: 0,
+      placed: 0,
+      people: 0,
+      left_out: 0,
+      values_left_out: 0,
+      fingerprint: "0".repeat(32),
+    };
     let counts = none;
     let problems: EquipmentFileCheck["problems"] = [];
     if (read.rows.length > 0) {

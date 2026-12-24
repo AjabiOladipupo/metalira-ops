@@ -1385,14 +1385,14 @@ isOneToOne: false
                   ]
                 },"equipment_confirmations": {
                   Row: {
-                    "answer": string,"created_at": string,"document_id": string | null,"how": string,"id": string,"movement_id": string,"note": string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason": string | null
+                    "answer": string,"created_at": string,"document_id": string | null,"how": string,"id": string,"item_label": string,"movement_id": string,"note": string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "answer": string,"created_at"?: string,"document_id"?: string | null,"how": string,"id"?: string,"movement_id": string,"note"?: string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason"?: string | null
+                    "answer": string,"created_at"?: string,"document_id"?: string | null,"how": string,"id"?: string,"item_label": string,"movement_id": string,"note"?: string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason"?: string | null
                   }
                   Update: {
-                    "answer"?: string,"created_at"?: string,"document_id"?: string | null,"how"?: string,"id"?: string,"movement_id"?: string,"note"?: string | null,"organisation_id"?: string,"recorded_by"?: string,"worker_id"?: string,"wrong_reason"?: string | null
+                    "answer"?: string,"created_at"?: string,"document_id"?: string | null,"how"?: string,"id"?: string,"item_label"?: string,"movement_id"?: string,"note"?: string | null,"organisation_id"?: string,"recorded_by"?: string,"worker_id"?: string,"wrong_reason"?: string | null
                   }
                   Relationships: [
                     {

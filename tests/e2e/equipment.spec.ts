@@ -81,8 +81,14 @@ test("equipment: turned on, given, confirmed, passed on, undone, lost and not re
   await page.goto("/app/people/equipment");
   await expect(page.getByText("This part is switched off")).toBeVisible(NAV);
   await page.goto("/app/settings/app#personal-files");
-  await page.getByTestId("staff-part-equipment").click();
-  await expect(page.getByTestId("staff-parts-saved")).toHaveText("Equipment: on.", NAV);
+  // A tap before the page is ready does nothing: tap again.
+  const toggle = page.getByTestId("staff-part-equipment");
+  await expect(async () => {
+    if (!(await toggle.isChecked())) await toggle.click();
+    await expect(page.getByTestId("staff-parts-saved")).toHaveText("Equipment: on.", {
+      timeout: 4_000,
+    });
+  }).toPass({ timeout: 30_000 });
 
   // Nothing yet: the page says what to add, and adding keeps the form for the next one.
   await page.goto("/app/people/equipment");
@@ -160,6 +166,7 @@ test("equipment: turned on, given, confirmed, passed on, undone, lost and not re
   // The radio goes straight to Chidi, by mistake, and comes back.
   await page.goto("/app/people/equipment");
   await expect(page.getByTestId("equipment-list")).toContainText("Radio R-014", NAV);
+  await expect(page.getByRole("link", { name: "Radio R-014" })).toBeVisible();
   await check(page, "7-register");
   await page.getByRole("link", { name: "Radio R-014" }).click();
   const now = page.getByTestId("equipment-now");
@@ -216,6 +223,7 @@ test("equipment: turned on, given, confirmed, passed on, undone, lost and not re
   expect(ended.error).toBeNull();
   await page.goto("/app/people/equipment?list=leavers");
   await expect(page.getByTestId("equipment-list")).toContainText("not returned", NAV);
+  await expect(page.getByRole("link", { name: "Ngozi Eze" })).toBeVisible();
   await check(page, "12-not-returned");
   await page.getByRole("link", { name: "Ngozi Eze" }).click();
   await expect(held).toContainText("Radio R-014", NAV);

@@ -216,6 +216,8 @@ export const lineSchema = z.object({
         wrong_reason: optional(z.enum(WRONG_REASONS)),
         note: optional(z.string()),
         at: z.string(),
+        /** What it was called then. */
+        called: z.string(),
         document: flag,
       }),
     )
@@ -240,6 +242,10 @@ export const heldSchema = z.object({
   wrong_reason: optional(z.enum(WRONG_REASONS)),
   note: optional(z.string()),
   how: optional(z.enum(["app", "paper"])),
+  /** Somebody else gave it, and the person says nothing is wrong: this viewer may record a signed form. */
+  can_paper: flag,
+  /** What it was called when they confirmed it, when that has changed since. */
+  confirmed_as: optional(z.string()),
   can_undo: flag,
 });
 export type HeldItem = z.output<typeof heldSchema>;
@@ -275,6 +281,11 @@ export const equipmentItemSchema = z.object({
   can_keep: flag,
   can_record: flag,
   can_undo: flag,
+  /** Somebody confirmed it under the name it has now: a new name asks them again. */
+  asks_again: flag,
+  out: optional(z.number().int()),
+  people: optional(z.number().int()),
+  /** The first 200. */
   holders: z
     .array(
       z.object({
@@ -311,6 +322,9 @@ export const myEquipmentSchema = z.object({
             on: z.string(),
             by: optional(z.string()),
             said_wrong: z.boolean(),
+            /** A manager says they signed a form: settled, but theirs to say otherwise. */
+            on_paper: z.boolean(),
+            confirmed_as: optional(z.string()),
             /** This person recorded it themselves, so somebody else has to settle it. */
             mine: z.boolean(),
           }),
@@ -455,5 +469,9 @@ export const equipmentImportCountsSchema = z.object({
   placed: z.number().int(),
   people: z.number().int(),
   left_out: z.number().int(),
+  /** Costs in the file that this person's role can't set. */
+  values_left_out: z.number().int(),
+  /** Of the rows and what was wrong with which: Save has to match it. */
+  fingerprint: z.string().regex(/^[0-9a-f]{32}$/),
 });
 export type EquipmentImportCounts = z.output<typeof equipmentImportCountsSchema>;

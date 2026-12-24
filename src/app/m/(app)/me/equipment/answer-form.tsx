@@ -13,10 +13,13 @@ export function AnswerHandOver({
   movementId,
   label,
   saidWrong,
+  onPaper = false,
 }: {
   movementId: string;
   label: string;
   saidWrong: boolean;
+  /** Settled by a signed form: only "This is wrong" is left to say. */
+  onPaper?: boolean;
 }) {
   const router = useRouter();
   const [wrong, setWrong] = useState(false);
@@ -83,15 +86,17 @@ export function AnswerHandOver({
   return (
     <div className="flex flex-col gap-2 pt-1">
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          className="h-12 flex-1 rounded-lg px-5"
-          disabled={pending}
-          aria-label={`I received this: ${label}`}
-          onClick={() => send({ received: true })}
-        >
-          {pending ? "Sending…" : "I received this"}
-        </Button>
+        {onPaper ? null : (
+          <Button
+            type="button"
+            className="h-12 flex-1 rounded-lg px-5"
+            disabled={pending}
+            aria-label={`I received this: ${label}`}
+            onClick={() => send({ received: true })}
+          >
+            {pending ? "Sending…" : "I received this"}
+          </Button>
+        )}
         {saidWrong ? null : (
           <Button
             type="button"

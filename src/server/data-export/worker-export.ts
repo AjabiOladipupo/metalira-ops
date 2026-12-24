@@ -335,6 +335,10 @@ export async function writeWorkerExport(
   const ownField = (row: Record<string, unknown>, column: string): unknown =>
     column === "field_id" ? (ownFields.get(String(row[column])) ?? row[column]) : row[column];
 
+  // Slice 2.4: why a mistake was undone may name whoever it was meant for. The line stays, without it.
+  const undoWithoutReason = (row: Record<string, unknown>, column: string): unknown =>
+    column === "reason" && row.kind === "corrected" ? "Kept by the company" : row[column];
+
   const catalog = await loadCatalog(ctx.supabase);
   const workers = catalog.find((t) => t.name === "workers");
   const entries: { table: ExportTable; column: string }[] = [];
@@ -377,7 +381,12 @@ export async function writeWorkerExport(
           ? "field"
           : workerLabel(c.name),
       ),
-      cell: table.name === "person_field_values" ? ownField : cellFor(table.name),
+      cell:
+        table.name === "person_field_values"
+          ? ownField
+          : table.name === "equipment_movements"
+            ? undoWithoutReason
+            : cellFor(table.name),
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)

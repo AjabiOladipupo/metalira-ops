@@ -15,6 +15,7 @@ import {
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
 import { answerSchema, recordSchema, undoSchema } from "@/server/people/equipment";
 import { equipmentFileRows } from "@/server/people/equipment-file";
+import { csvPieces } from "@/server/data-export/csv";
 
 vi.mock("server-only", () => ({}));
 
@@ -161,6 +162,23 @@ describe("what a form may send", () => {
     expect(answer({ why: "other", note: "My BVN is 22212345678" })).toBe(false);
     expect(answer({ why: "other", note: "The charger is missing" })).toBe(true);
     expect(undoSchema.safeParse({ itemId: ID, seen: 2, reason: "" }).success).toBe(false);
+  });
+});
+
+describe("a tag that looks like a formula", () => {
+  it("is text in every copy, with accents kept", async () => {
+    const read = await equipmentFileRows(
+      file('Kind,Tag,Name\nKey,"=HYPERLINK(""x"")",Ọkẹkẹ́'),
+      TODAY,
+    );
+    if (!read.ok) throw new Error(read.message);
+    expect(read.rows[0]).toMatchObject({ tag: '=HYPERLINK("x")', name: "Ọkẹkẹ́" });
+    async function* pages() {
+      yield [{ tag: read.ok ? read.rows[0]!.tag : "", name: "Ọkẹkẹ́" }];
+    }
+    let csv = "";
+    for await (const piece of csvPieces(["tag", "name"], pages())) csv += piece;
+    expect(csv).toContain(`"'=HYPERLINK(""x"")",Ọkẹkẹ́`);
   });
 });
 

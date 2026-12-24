@@ -40,7 +40,7 @@ export async function EquipmentSection({
   if (!parts.equipment) return null;
   const file = await loadPersonEquipment(ctx.supabase, ctx.organisationId, workerId);
   if (!file) return null;
-  const waiting = file.can_record && file.held.some((h) => h.movement_id !== null);
+  const waiting = file.can_record && file.held.some((h) => h.can_paper);
   const [sites, documents] = await Promise.all([
     loadEquipmentSites(ctx.supabase, ctx.organisationId),
     // The signed form is a paper on their file, picked from those this person may open.
@@ -110,6 +110,12 @@ export async function EquipmentSection({
                     {h.note ? `. ${h.note}` : ""}
                   </p>
                 ) : null}
+                {h.confirmed_as ? (
+                  <p className="m-0 text-sm break-words">
+                    They confirmed “{h.confirmed_as}”. Its details changed since, so they are asked
+                    again.
+                  </p>
+                ) : null}
                 {file.can_record ? (
                   <>
                     <ThingActions
@@ -131,7 +137,7 @@ export async function EquipmentSection({
                       sites={sites.options}
                       today={ctx.today}
                     />
-                    {h.movement_id ? (
+                    {h.movement_id && h.can_paper ? (
                       <OnPaperForm movementId={h.movement_id} label={label} papers={papers} />
                     ) : null}
                   </>

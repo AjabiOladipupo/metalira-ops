@@ -56,7 +56,8 @@ async function Item({ params }: { params: PageProps<"/app/people/equipment/[id]"
     ) : (
       name
     );
-  const out = item.holders.reduce((sum, h) => sum + h.quantity, 0);
+  const out = item.out ?? 0;
+  const withPeople = item.people ?? 0;
   return (
     <>
       <PageHeader
@@ -65,7 +66,7 @@ async function Item({ params }: { params: PageProps<"/app/people/equipment/[id]"
         title={label}
         description={
           item.counted
-            ? `Handed out in numbers. ${out.toLocaleString("en-NG")} out, with ${item.holders.length} ${item.holders.length === 1 ? "person" : "people"}.`
+            ? `Handed out in numbers. ${out.toLocaleString("en-NG")} out, with ${withPeople.toLocaleString("en-NG")} ${withPeople === 1 ? "person" : "people"}.`
             : undefined
         }
       />
@@ -94,6 +95,16 @@ async function Item({ params }: { params: PageProps<"/app/people/equipment/[id]"
               ))}
             </ul>
           )}
+          {withPeople > item.holders.length ? (
+            <p className="m-0 text-sm">
+              The first {item.holders.length}.{" "}
+              <Link
+                href={`/app/people/equipment?list=people&q=${encodeURIComponent(item.name ?? "")}`}
+              >
+                See everyone
+              </Link>
+            </p>
+          ) : null}
           <p className="m-0 text-sm text-fg-muted">
             {item.stopped
               ? "It isn't handed out any more. What people have stays with them."
@@ -177,6 +188,7 @@ async function Item({ params }: { params: PageProps<"/app/people/equipment/[id]"
             tag: item.tag ?? "",
             counted: item.counted,
             stopped: item.stopped,
+            asksAgain: item.asks_again,
           }}
           kinds={kinds.filter((k) => !k.archived || k.id === item.kind_id)}
           value={

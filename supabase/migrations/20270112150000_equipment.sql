@@ -64,7 +64,8 @@ begin
 end;
 $$;
 
--- One tidy line of plain text without a web address.
+-- One tidy line of plain text without a web address, or characters nobody can see (two tags that look the
+-- same would be two items).
 create function private.equipment_text_ok(p_text text, p_max integer)
 returns boolean
 language sql
@@ -73,7 +74,16 @@ set search_path = ''
 as $$
   select p_text = btrim(p_text) and char_length(p_text) between 1 and p_max
     and p_text !~ '[\x01-\x1f\x7f-\x9f<>]' and p_text !~* '(://|www\.)'
+    and p_text !~ '[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\U000E0000-\U000E0FFF]'
 $$;
+
+-- How a tag or a name is compared: any case, any width, any run of spaces.
+create function private.equipment_key(p_text text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$ select lower(regexp_replace(normalize(btrim(p_text), NFKC), '\s+', ' ', 'g')) $$;
 
 create function private.equipment_history()
 returns trigger
@@ -109,7 +119,7 @@ create table public.equipment_kinds (
   constraint equipment_kinds_counted_key unique (organisation_id, id, counted)
 );
 create unique index equipment_kinds_name_key
-  on public.equipment_kinds (organisation_id, lower(name)) where status = 'active';
+  on public.equipment_kinds (organisation_id, private.equipment_key(name)) where status = 'active';
 comment on table public.equipment_kinds is
   'Kinds of equipment (slice 2.4). Written by save_equipment_kind and archive_equipment_kind. Archived, never deleted.';
 
@@ -141,9 +151,9 @@ create table public.equipment_items (
     case when counted then tag is null and name is not null else tag is not null and not stopped end
   )
 );
-create unique index equipment_items_tag_key on public.equipment_items (organisation_id, lower(tag)) where tag is not null;
+create unique index equipment_items_tag_key on public.equipment_items (organisation_id, private.equipment_key(tag)) where tag is not null;
 create unique index equipment_items_counted_name_key
-  on public.equipment_items (organisation_id, kind_id, lower(name)) where counted;
+  on public.equipment_items (organisation_id, kind_id, private.equipment_key(name)) where counted;
 create index equipment_items_kind_idx on public.equipment_items (organisation_id, kind_id);
 comment on table public.equipment_items is
   'What the company hands out (slice 2.4): one thing with a tag, or a name for things handed out in numbers. Where it is comes from the last of its equipment_movements.';
@@ -247,11 +257,12 @@ create table public.equipment_confirmations (
     constraint equipment_confirmations_note_text check (
       private.equipment_text_ok(note, 200) and not private.has_personal_number(note)
     ),
+  -- What it was called when they said so. A confirmation counts while the item is still called that.
+  item_label text not null,
   -- The signed form, a paper on the same person's file (2.1).
   document_id uuid,
   recorded_by uuid not null,
   created_at timestamptz not null default now(),
-  constraint equipment_confirmations_once unique (movement_id, answer),
   constraint equipment_confirmations_movement_fkey foreign key (organisation_id, movement_id)
     references public.equipment_movements (organisation_id, id),
   constraint equipment_confirmations_worker_fkey foreign key (organisation_id, worker_id)
@@ -266,15 +277,27 @@ create table public.equipment_confirmations (
     and (document_id is null or how = 'paper')
   )
 );
+create index equipment_confirmations_movement_idx on public.equipment_confirmations (movement_id, created_at);
 create index equipment_confirmations_worker_idx on public.equipment_confirmations (organisation_id, worker_id);
 create index equipment_confirmations_document_idx on public.equipment_confirmations (organisation_id, document_id)
   where document_id is not null;
 comment on table public.equipment_confirmations is
-  'A person''s answer to a hand-over, or that they signed on paper (slice 2.4). Insert-only. Never by whoever recorded the hand-over.';
+  'A person''s answer to a hand-over, or that they signed on paper (slice 2.4). Insert-only; private.equipment_answer says which counts. Never by whoever recorded the hand-over.';
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. The engine: one holder at a time
 -- ---------------------------------------------------------------------------------------------
+
+-- One import, so sending it twice saves it once. Kept for 2 days.
+create table private.equipment_imports (
+  request_id uuid primary key,
+  organisation_id uuid not null references public.organisations (id),
+  user_id uuid not null,
+  counts jsonb not null,
+  at timestamptz not null default now()
+);
+create index equipment_imports_org_idx on private.equipment_imports (organisation_id);
+revoke all on table private.equipment_imports from public, anon, authenticated, service_role;
 
 create function private.equipment_label(p_item public.equipment_items)
 returns text
@@ -298,6 +321,9 @@ declare
   v_last public.equipment_movements;
   v_undone public.equipment_movements;
   v_before public.equipment_movements;
+  -- The line that stands: the last one nobody took back.
+  v_stands public.equipment_movements;
+  v_whose uuid;
   v_state text;
   v_today date := private.org_today(new.organisation_id);
 begin
@@ -315,6 +341,11 @@ begin
   where m.item_id = v_item.id and (not v_item.counted or m.worker_id = new.worker_id)
   order by m.seq desc limit 1;
   v_state := coalesce(v_last.state, 'in_hand');
+  select m.* into v_stands from public.equipment_movements m
+  where m.item_id = v_item.id and m.seq = v_last.stands_seq;
+  -- Whom a line about an item with a tag is about: whoever has it, or had it when it was lost. So "found"
+  -- is on their record as "lost" is, and nobody clears their own loss.
+  v_whose := case v_state when 'with_person' then v_last.worker_id when 'lost' then v_stands.worker_id end;
 
   new.seq := 1 + coalesce((select max(m.seq) from public.equipment_movements m where m.item_id = v_item.id), 0);
   new.item_label := private.equipment_label(v_item);
@@ -327,8 +358,7 @@ begin
 
   if new.kind = 'corrected' then
     -- Takes back the line that stands, and puts back all that was true before it.
-    select m.* into v_undone from public.equipment_movements m
-    where m.item_id = v_item.id and m.seq = v_last.stands_seq;
+    v_undone := v_stands;
     if v_undone.id is null then
       raise exception 'There is nothing to undo.' using errcode = 'MLEQ2';
     end if;
@@ -358,9 +388,10 @@ begin
     if new.happened_on > v_today or new.happened_on < v_today - 7305 then
       raise exception 'Choose a date up to today, in the last 20 years.' using errcode = 'MLEQ5';
     end if;
-    if not v_item.counted and new.happened_on < v_last.happened_on then
+    -- Against the line that stands, never one taken back: the right hand-over keeps its real date.
+    if new.happened_on < v_stands.happened_on then
       raise exception '% has a later line, on %. Choose that day or later.',
-        new.item_label, to_char(v_last.happened_on, 'FMDD Mon YYYY') using errcode = 'MLEQ5';
+        new.item_label, to_char(v_stands.happened_on, 'FMDD Mon YYYY') using errcode = 'MLEQ5';
     end if;
     if v_state = 'retired' and not v_item.counted then
       raise exception '% is written off.', new.item_label using errcode = 'MLEQ3';
@@ -398,12 +429,11 @@ begin
       new.since_seq := case when new.held > 0 then v_last.since_seq end;
 
     else
-      -- Whom it is about is whoever has it, never what the writer says.
-      if new.worker_id is not null
-        and new.worker_id is distinct from (case when v_state = 'with_person' then v_last.worker_id end) then
+      -- Never what the writer says.
+      if new.worker_id is not null and new.worker_id is distinct from v_whose then
         raise exception 'It changed since you opened this page. Look again.' using errcode = 'MLEQ4';
       end if;
-      new.worker_id := case when v_state = 'with_person' then v_last.worker_id end;
+      new.worker_id := v_whose;
       case new.kind
         when 'returned' then
           if v_state not in ('with_person', 'at_site') then
@@ -476,6 +506,24 @@ as $$
     ), false)
 $$;
 
+-- What counts of the answers to one hand-over. The person's own last word: "received" while the item is still
+-- called what they confirmed, or "wrong". Only without one, a signed form. So a paper never closes what the
+-- person says is wrong, and a new name or tag asks them again. private.equipment_now says the same in line.
+create function private.equipment_answer(p_movement_id uuid, p_label text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (select c.answer from public.equipment_confirmations c
+     where c.movement_id = p_movement_id and c.how = 'app' and (c.answer = 'wrong' or c.item_label = p_label)
+     order by c.created_at desc, c.id desc limit 1),
+    (select 'received' from public.equipment_confirmations c
+     where c.movement_id = p_movement_id and c.how = 'paper' and c.item_label = p_label limit 1))
+$$;
+
 create function private.equipment_confirmations_guard()
 returns trigger
 language plpgsql
@@ -493,14 +541,18 @@ begin
     or not private.equipment_hand_over_stands(v_move) then
     raise exception 'That item isn''t with them any more.' using errcode = 'MLEQ2';
   end if;
-  if new.answer = 'wrong' and exists (
-    select 1 from public.equipment_confirmations c where c.movement_id = v_move.id and c.answer = 'received'
-  ) then
-    raise exception 'It''s confirmed already. Tell HR what is wrong.' using errcode = 'MLEQ3';
+  select private.equipment_label(i) into new.item_label from public.equipment_items i where i.id = v_move.item_id;
+  if new.recorded_by = v_move.recorded_by then
+    raise exception 'You recorded this hand-over, so somebody else has to confirm it.' using errcode = 'MLEQ7';
   end if;
-  if new.how = 'app' and new.recorded_by = v_move.recorded_by then
-    raise exception 'You recorded this hand-over, so you can''t confirm it. Ask somebody else to record it.'
-      using errcode = 'MLEQ7';
+  if new.how = 'app' and new.answer = 'wrong' and exists (
+    select 1 from public.equipment_confirmations c
+    where c.movement_id = v_move.id and c.how = 'app' and c.answer = 'received' and c.item_label = new.item_label
+  ) and private.equipment_answer(v_move.id, new.item_label) = 'received' then
+    raise exception 'You confirmed it already. Tell HR what is wrong.' using errcode = 'MLEQ3';
+  end if;
+  if new.how = 'paper' and private.equipment_answer(v_move.id, new.item_label) = 'wrong' then
+    raise exception 'They say something is wrong with it. Put that right first.' using errcode = 'MLEQ3';
   end if;
   if new.how = 'paper' and new.worker_id in (select private.identity_worker_ids_for(new.recorded_by)) then
     raise exception 'Somebody else records your own equipment.' using errcode = 'MLEQ6';
@@ -718,18 +770,22 @@ security definer
 set search_path = ''
 -- One plan can't serve both one person and the whole company.
 set plan_cache_mode = force_custom_plan
+-- Its callers join by hash; here each item's last line is one step through its own index.
+set enable_nestloop = on
+set jit = off
 as $$
 #variable_conflict use_column
 begin
   return query
   with i as materialized (
-    select x.id, x.counted, x.condition from public.equipment_items x
+    select x.id, x.counted, x.condition, concat_ws(' ', coalesce(x.name, k.name), x.tag) as label
+    from public.equipment_items x join public.equipment_kinds k on k.id = x.kind_id
     where x.organisation_id = p_organisation_id and (p_worker_ids is null or x.id in (
       select m.item_id from public.equipment_movements m
       where m.organisation_id = p_organisation_id and m.worker_id = any (p_worker_ids)))
   ),
   l as materialized (
-    select i.id, i.counted, coalesce(m.state, 'in_hand') as state, m.worker_id, m.site_id,
+    select i.id, i.counted, i.label, coalesce(m.state, 'in_hand') as state, m.worker_id, m.site_id,
       coalesce(m.condition, i.condition) as condition, coalesce(m.held, 0) as held, coalesce(m.seq, 0) as seq, m.since_seq
     from i left join lateral (
       select * from public.equipment_movements m where m.item_id = i.id order by m.seq desc limit 1
@@ -737,7 +793,7 @@ begin
     where not i.counted
     union all
     select c.* from (
-      select distinct on (m.item_id, m.worker_id) i.id, true, m.state, m.worker_id, m.site_id, m.condition,
+      select distinct on (m.item_id, m.worker_id) i.id, true, i.label, m.state, m.worker_id, m.site_id, m.condition,
         m.held, m.seq, m.since_seq
       from i join public.equipment_movements m on m.item_id = i.id
       where i.counted
@@ -751,16 +807,27 @@ begin
     case when l.state <> 'with_person' then null
       when l.counted then (
         -- Each hand-over since they last held none: the least settled answer counts.
-        select case when bool_or(a.wrong and not a.received) then 'wrong' when bool_and(a.received) then 'received' end
+        select case when bool_or(a.answer = 'wrong') then 'wrong'
+          when bool_and(a.answer is not distinct from 'received') then 'received' end
         from public.equipment_movements g
-        cross join lateral (
-          select coalesce(bool_or(c.answer = 'received'), false) as received, coalesce(bool_or(c.answer = 'wrong'), false) as wrong
-          from public.equipment_confirmations c where c.movement_id = g.id) a
-        where g.item_id = l.id and g.worker_id = l.worker_id and g.kind = 'given' and g.seq >= l.since_seq
+        -- As private.equipment_answer.
+        cross join lateral (select coalesce(
+            (select c.answer from public.equipment_confirmations c
+             where c.movement_id = g.id and c.how = 'app' and (c.answer = 'wrong' or c.item_label = l.label)
+             order by c.created_at desc, c.id desc limit 1),
+            (select 'received' from public.equipment_confirmations c
+             where c.movement_id = g.id and c.how = 'paper' and c.item_label = l.label limit 1)) as answer) a
+        -- "+ 0" keeps this on the index by item and person: by item and number, it would read everyone's
+        -- lines of the item for each of them.
+        where g.item_id = l.id and g.worker_id = l.worker_id and g.kind = 'given' and g.seq + 0 >= l.since_seq
           and not exists (select 1 from public.equipment_movements u where u.corrects_id = g.id)
       )
-      -- 'received' before 'wrong'.
-      else (select min(c.answer) from public.equipment_confirmations c where c.movement_id = s.id) end
+      else coalesce(
+            (select c.answer from public.equipment_confirmations c
+             where c.movement_id = s.id and c.how = 'app' and (c.answer = 'wrong' or c.item_label = l.label)
+             order by c.created_at desc, c.id desc limit 1),
+            (select 'received' from public.equipment_confirmations c
+             where c.movement_id = s.id and c.how = 'paper' and c.item_label = l.label limit 1)) end
   from l
   left join public.equipment_movements s on s.item_id = l.id and s.seq = l.since_seq
   where p_worker_ids is null or (l.state = 'with_person' and l.worker_id = any (p_worker_ids));
@@ -833,6 +900,34 @@ begin
 end;
 $$;
 
+-- What somebody holds, or lost, isn't theirs to rename, retag or put a value on: it would change what their
+-- own record says. p_kind_id: anything of that kind without a name of its own.
+create function private.equipment_not_with_me(p_organisation_id uuid, p_item_id uuid, p_kind_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_mine uuid[] := array(select private.my_identity_worker_ids());
+begin
+  if exists (
+    select 1 from private.equipment_now(p_organisation_id, v_mine) n
+    join public.equipment_items i on i.id = n.item_id
+    where i.id = p_item_id or (i.kind_id = p_kind_id and i.name is null)
+  ) or exists (
+    select 1 from public.equipment_items i
+    cross join lateral (
+      select m.state, m.stands_seq from public.equipment_movements m where m.item_id = i.id order by m.seq desc limit 1) l
+    join public.equipment_movements s on s.item_id = i.id and s.seq = l.stands_seq
+    where i.id = p_item_id and not i.counted and l.state = 'lost' and s.worker_id = any (v_mine)
+  ) then
+    raise exception 'Somebody else changes what is under your own name.' using errcode = 'MLEQ6';
+  end if;
+end;
+$$;
+
 -- A line manager's reach: the people who report to them now, whoever they were given it by.
 create function private.equipment_team_only(p_scope text, p_worker_id uuid)
 returns void
@@ -866,7 +961,7 @@ begin
   if exists (
     select 1 from public.equipment_kinds k
     where k.organisation_id = p_organisation_id and k.status = 'active'
-      and lower(k.name) = lower(btrim(p_name)) and k.id is distinct from p_kind_id
+      and private.equipment_key(k.name) = private.equipment_key(p_name) and k.id is distinct from p_kind_id
   ) then
     raise exception 'You already have a kind with this name.' using errcode = 'MLEQ9';
   end if;
@@ -880,6 +975,7 @@ begin
     returning id into v_id;
     return v_id;
   end if;
+  perform private.equipment_not_with_me(p_organisation_id, null, p_kind_id);
   -- One by one or in numbers is fixed: every item of the kind was added that way.
   update public.equipment_kinds k set name = btrim(p_name)
   where k.organisation_id = p_organisation_id and k.id = p_kind_id and k.status = 'active';
@@ -915,7 +1011,7 @@ begin
       raise exception 'A company keeps at most 40 kinds. Archive one first.' using errcode = 'MLEQ8';
     end if;
     if exists (select 1 from public.equipment_kinds k where k.organisation_id = p_organisation_id
-        and k.status = 'active' and lower(k.name) = lower(v_kind.name)) then
+        and k.status = 'active' and private.equipment_key(k.name) = private.equipment_key(v_kind.name)) then
       raise exception 'You already have a kind with this name.' using errcode = 'MLEQ9';
     end if;
   end if;
@@ -966,7 +1062,7 @@ begin
       raise exception 'Give it a name, such as Shirt.' using errcode = '22023';
     end if;
     if exists (select 1 from public.equipment_items i where i.organisation_id = p_organisation_id and i.counted
-        and i.kind_id = p_kind_id and lower(i.name) = lower(v_name)) then
+        and i.kind_id = p_kind_id and private.equipment_key(i.name) = private.equipment_key(v_name)) then
       raise exception 'You already have % under this kind.', v_name using errcode = 'MLEQ9';
     end if;
   else
@@ -974,7 +1070,7 @@ begin
       raise exception 'Give it a tag or a serial number.' using errcode = '22023';
     end if;
     if exists (select 1 from public.equipment_items i
-        where i.organisation_id = p_organisation_id and lower(i.tag) = lower(v_tag)) then
+        where i.organisation_id = p_organisation_id and private.equipment_key(i.tag) = private.equipment_key(v_tag)) then
       raise exception 'Something else has the tag %.', v_tag using errcode = 'MLEQ9';
     end if;
   end if;
@@ -1007,7 +1103,8 @@ as $$
   where v.value_kobo is distinct from excluded.value_kobo
 $$;
 
--- Adds an item (p_item_id null) or corrects its kind, name and tag. Its history keeps what it was called.
+-- Adds an item (p_item_id null) or corrects its kind, name and tag. Its history keeps what it was called, and
+-- whoever confirmed it under the old name is asked again.
 create function private.save_equipment_item(
   p_organisation_id uuid, p_item_id uuid, p_kind_id uuid, p_name text, p_tag text, p_condition text
 )
@@ -1032,6 +1129,7 @@ begin
   if v_item.id is null then
     raise exception 'That item wasn''t found.' using errcode = 'MLEQ2';
   end if;
+  perform private.equipment_not_with_me(p_organisation_id, v_item.id, null);
   select k.* into v_kind from public.equipment_kinds k
   where k.organisation_id = p_organisation_id and k.id = p_kind_id;
   if v_kind.id is null or (v_kind.id <> v_item.kind_id and (v_kind.status <> 'active' or v_kind.counted <> v_item.counted)) then
@@ -1044,8 +1142,9 @@ begin
   if exists (
     select 1 from public.equipment_items i
     where i.organisation_id = p_organisation_id and i.id <> v_item.id
-      and case when v_item.counted then i.counted and i.kind_id = v_kind.id and lower(i.name) = lower(v_name)
-        else lower(i.tag) = lower(v_tag) end
+      and case when v_item.counted then i.counted and i.kind_id = v_kind.id
+        and private.equipment_key(i.name) = private.equipment_key(v_name)
+        else private.equipment_key(i.tag) = private.equipment_key(v_tag) end
   ) then
     raise exception 'Something else has that %.', case when v_item.counted then 'name' else 'tag' end
       using errcode = 'MLEQ9';
@@ -1089,6 +1188,7 @@ begin
   if not exists (select 1 from public.equipment_items i where i.organisation_id = p_organisation_id and i.id = p_item_id) then
     raise exception 'That item wasn''t found.' using errcode = 'MLEQ2';
   end if;
+  perform private.equipment_not_with_me(p_organisation_id, p_item_id, null);
   perform private.write_equipment_value(p_organisation_id, p_item_id, p_value_kobo);
 end;
 $$;
@@ -1112,11 +1212,16 @@ declare
   v_item uuid;
 begin
   with g as (
-    select m.seq, m.created_at, case when m.quantity > 1 then m.quantity || ' ' else '' end
-      || case when private.has_personal_number(m.item_label) then coalesce(i.name, k.name) else m.item_label end as label
+    -- The number in front counts: "20 2024-2025 diary" reads as ten digits.
+    select case
+        when not private.has_personal_number(q.n || m.item_label) then q.n || m.item_label
+        when not private.has_personal_number(q.n || coalesce(i.name, k.name)) then q.n || coalesce(i.name, k.name)
+        when not private.has_personal_number(q.n || k.name) then q.n || k.name
+        else k.name end as label
     from public.equipment_movements m
     join public.equipment_items i on i.id = m.item_id
     join public.equipment_kinds k on k.id = i.kind_id
+    cross join lateral (select case when m.quantity > 1 then m.quantity || ' ' else '' end as n) q
     where m.request_id = p_request_id and m.worker_id = p_worker_id and m.kind = 'given'
   )
   select count(*), (select string_agg(x.label, E'\n' order by x.label) from (select label from g order by label limit 6) x)
@@ -1137,7 +1242,8 @@ $$;
 
 -- One press. p_action: give, take_back, to_site, lost, found, damaged, write_off. p_items: up to 50 of
 -- {"item_id", "seen", "quantity"}. `seen` is the number of the item's last line on the screen (0: none), and
--- has to be right for an item with a tag: the screen may be old, and somebody else may have it by now.
+-- has to be right: the screen may be old, and somebody else may have it by now. In numbers it is about this
+-- person's own lines, and giving more needs none: that is no answer to anything on the screen.
 -- p_worker_id: who gets it, or for things in numbers whose it is. Giving something that is with another
 -- person takes it back from them first, in the same step.
 create function private.record_equipment(
@@ -1233,7 +1339,7 @@ begin
     select m.* into v_last from public.equipment_movements m
     where m.item_id = v_row.id and (not v_row.counted or m.worker_id = p_worker_id)
     order by m.seq desc limit 1;
-    if not v_row.counted and v_row.seen is distinct from coalesce(v_last.seq, 0) then
+    if not (v_row.counted and p_action = 'give') and v_row.seen is distinct from coalesce(v_last.seq, 0) then
       raise exception 'It changed since you opened this page. Look again.' using errcode = 'MLEQ4';
     end if;
 
@@ -1341,6 +1447,7 @@ set search_path = ''
 as $$
 declare
   v_worker uuid;
+  v_label text;
 begin
   perform private.equipment_not_lira();
   perform private.assert_section_on(p_organisation_id, 'equipment');
@@ -1349,19 +1456,30 @@ begin
   if p_received is null then
     raise exception 'Say whether you received it.' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.equipment_movements m
-      where m.organisation_id = p_organisation_id and m.id = p_movement_id and m.worker_id = v_worker) then
+  -- The item first, so a second tap finds the first one's answer.
+  select private.equipment_label(i) into v_label from public.equipment_movements m
+  join public.equipment_items i on i.id = m.item_id
+  where m.organisation_id = p_organisation_id and m.id = p_movement_id and m.worker_id = v_worker
+  for update of i;
+  if v_label is null or not (
+    select private.equipment_hand_over_stands(m) from public.equipment_movements m where m.id = p_movement_id) then
     raise exception 'That item isn''t with you any more.' using errcode = 'MLEQ2';
+  end if;
+  if private.equipment_answer(p_movement_id, v_label) = 'wrong' and not p_received
+    or p_received and exists (
+      select 1 from public.equipment_confirmations c
+      where c.movement_id = p_movement_id and c.how = 'app' and c.answer = 'received' and c.item_label = v_label
+    ) and private.equipment_answer(p_movement_id, v_label) = 'received' then
+    return;
   end if;
   insert into public.equipment_confirmations (organisation_id, movement_id, worker_id, answer, how, wrong_reason, note, recorded_by)
   values (p_organisation_id, p_movement_id, v_worker, case when p_received then 'received' else 'wrong' end, 'app',
     case when not p_received then p_wrong_reason end, case when not p_received then nullif(btrim(p_note), '') end,
-    private.session_uid())
-  on conflict (movement_id, answer) do nothing;
+    private.session_uid());
 end;
 $$;
 
--- They signed a form. The form itself is a paper on their file (2.1), when the company keeps those here and
+-- They signed a form, and somebody other than whoever gave it says so. The form itself is a paper on their file (2.1), when the company keeps those here and
 -- the one recording it may open that paper.
 create function private.equipment_signed_on_paper(p_organisation_id uuid, p_movement_id uuid, p_document_id uuid)
 returns void
@@ -1373,8 +1491,9 @@ as $$
 declare
   v_scope text := private.equipment_writer(p_organisation_id, true);
   v_worker uuid;
+  v_item uuid;
 begin
-  select m.worker_id into v_worker from public.equipment_movements m
+  select m.worker_id, m.item_id into v_worker, v_item from public.equipment_movements m
   where m.organisation_id = p_organisation_id and m.id = p_movement_id and m.kind = 'given';
   if v_worker is null then
     raise exception 'That item isn''t with them any more.' using errcode = 'MLEQ2';
@@ -1389,8 +1508,11 @@ begin
     raise exception 'Choose a paper that is on this person''s file now.' using errcode = 'MLEQ2';
   end if;
   insert into public.equipment_confirmations (organisation_id, movement_id, worker_id, answer, how, document_id, recorded_by)
-  values (p_organisation_id, p_movement_id, v_worker, 'received', 'paper', p_document_id, private.session_uid())
-  on conflict (movement_id, answer) do nothing;
+  select p_organisation_id, p_movement_id, v_worker, 'received', 'paper', p_document_id, private.session_uid()
+  -- Pressed twice: once is enough, unless this one brings the form.
+  where p_document_id is not null
+    or private.equipment_answer(p_movement_id, (
+      select private.equipment_label(i) from public.equipment_items i where i.id = v_item)) is distinct from 'received';
 end;
 $$;
 
@@ -1400,8 +1522,8 @@ $$;
 
 -- p_rows: up to 500 of {"line", "kind", "name", "tag", "condition", "staff_id", "site", "given_on",
 -- "quantity", "value_kobo"}. Without p_save everything is done and then undone, so the check says exactly
--- what saving would do. A row with a problem is left out and named. Saving asks for the numbers the check
--- gave: a register that changed in between is checked again. It never confirms for anybody: each person who
+-- what saving would do. A row with a problem is left out and named. Saving asks for what the check gave, with a
+-- fingerprint of the rows and of what was wrong with which: a register that changed in between is checked again. It never confirms for anybody: each person who
 -- gets something is asked in the app, once.
 create function private.import_equipment(
   p_organisation_id uuid, p_rows jsonb, p_save boolean, p_expected jsonb, p_request_id uuid
@@ -1431,6 +1553,8 @@ declare
   v_problems jsonb := '[]'::jsonb;
   v_out jsonb;
   v_who uuid;
+  -- Costs in the file that this person's role can't set.
+  v_unset integer := 0;
 begin
   perform private.equipment_writer(p_organisation_id, false);
   if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) not between 1 and 500
@@ -1441,11 +1565,27 @@ begin
   v_clients := not (private.member_area_hidden(p_organisation_id, v_uid, 'clients')
     or 'clients' = any (private.company_areas_off(p_organisation_id)));
   perform pg_advisory_xact_lock(hashtextextended('equipment:' || p_organisation_id::text, 0));
-  if coalesce(p_save, false) and exists (
-    select 1 from public.equipment_movements m where m.request_id = p_request_id and m.recorded_by = v_uid
-  ) then
-    return jsonb_build_object('again', true);
+  if coalesce(p_save, false) then
+    select e.counts into v_out from private.equipment_imports e
+    where e.request_id = p_request_id and e.organisation_id = p_organisation_id and e.user_id = v_uid;
+    if v_out is not null then
+      return jsonb_build_object('counts', v_out, 'problems', '[]'::jsonb, 'again', true);
+    end if;
   end if;
+  -- The locks a hand-over takes, in its order, before anything is written: the people (for the 50 each), then
+  -- the things in numbers that are in the register already.
+  perform pg_advisory_xact_lock(hashtextextended('equipment_person:' || x.id::text, 0))
+  from (
+    select w.id from public.workers w
+    where w.organisation_id = p_organisation_id
+      and lower(w.staff_id) in (select lower(btrim(j ->> 'staff_id')) from jsonb_array_elements(p_rows) j)
+    order by w.id
+  ) x;
+  perform 1 from public.equipment_items i
+  where i.organisation_id = p_organisation_id and i.counted
+    and private.equipment_key(i.name) in (
+      select private.equipment_key(j ->> 'name') from jsonb_array_elements(p_rows) j)
+  order by i.id for update;
   begin
     for v_row in select r from jsonb_array_elements(p_rows) with ordinality x(r, o) order by o loop
       begin
@@ -1454,7 +1594,7 @@ begin
         v_item := null;
         select k.* into v_kind from public.equipment_kinds k
         where k.organisation_id = p_organisation_id and k.status = 'active'
-          and lower(k.name) = lower(btrim(v_row ->> 'kind'));
+          and private.equipment_key(k.name) = private.equipment_key(v_row ->> 'kind');
         if v_kind.id is null then
           raise exception 'No kind has this name. Add it in Settings, Equipment kinds.' using errcode = 'MLEQ2';
         end if;
@@ -1485,7 +1625,7 @@ begin
           end if;
           select i.id into v_item from public.equipment_items i
           where i.organisation_id = p_organisation_id and i.counted and i.kind_id = v_kind.id
-            and lower(i.name) = lower(btrim(v_row ->> 'name'));
+            and private.equipment_key(i.name) = private.equipment_key(v_row ->> 'name');
         elsif v_qty <> 1 then
           raise exception 'Each thing with a tag has its own row.' using errcode = '22023';
         end if;
@@ -1533,8 +1673,14 @@ begin
     from public.equipment_movements m where m.request_id = p_request_id;
     select count(*) into v_items from public.equipment_items i
     where i.organisation_id = p_organisation_id and i.created_at = now() and i.created_by = v_uid;
+    if not v_value then
+      select count(*) into v_unset from jsonb_array_elements(p_rows) j
+      where j ->> 'value_kobo' is not null
+        and not exists (select 1 from jsonb_array_elements(v_problems) x where x -> 'line' = j -> 'line');
+    end if;
     v_out := jsonb_build_object('items', v_items, 'given', v_given, 'placed', v_placed,
-      'people', cardinality(v_people), 'left_out', jsonb_array_length(v_problems));
+      'people', cardinality(v_people), 'left_out', jsonb_array_length(v_problems), 'values_left_out', v_unset,
+      'fingerprint', md5(p_rows::text || v_problems::text));
     if not coalesce(p_save, false) then
       raise exception using errcode = 'EQ000', message = 'checked';
     end if;
@@ -1544,6 +1690,9 @@ begin
     foreach v_who in array v_people loop
       perform private.equipment_notice(p_request_id, p_organisation_id, v_who);
     end loop;
+    delete from private.equipment_imports e where e.at < now() - interval '2 days';
+    insert into private.equipment_imports (request_id, organisation_id, user_id, counts)
+    values (p_request_id, p_organisation_id, v_uid, v_out);
   exception when sqlstate 'EQ000' then
     null;
   end;
@@ -1565,6 +1714,8 @@ as $$ select btrim(w.first_name || ' ' || w.last_name) from public.workers w whe
 
 -- Who holds what. p_view: all, people, sites, in_hand, unconfirmed, wrong, leavers, lost, retired. A line
 -- manager gets their own team's. The purchase value is never in it.
+-- Joined by hash: without statistics the planner expects one worker and one thing, and would pair 1,500
+-- with 10,000 row by row. By company too, so no other company's rows are read for it.
 create function private.equipment_register(
   p_organisation_id uuid, p_view text, p_kind_id uuid, p_site_id uuid, p_q text, p_limit integer, p_offset integer
 )
@@ -1574,6 +1725,8 @@ stable
 security definer
 set search_path = ''
 set plan_cache_mode = force_custom_plan
+set enable_nestloop = off
+set jit = off
 as $$
 declare
   v_scope text := private.equipment_scope(p_organisation_id);
@@ -1605,9 +1758,9 @@ begin
     select r.*, i.counted, i.name, i.tag, i.stopped, k.name as kind, w.first_name, w.last_name, w.staff_id,
       w.status = 'ended' as has_left, w.end_date
     from r
-    join public.equipment_items i on i.id = r.item_id
-    join public.equipment_kinds k on k.id = i.kind_id
-    left join public.workers w on w.id = r.worker_id
+    join public.equipment_items i on i.organisation_id = p_organisation_id and i.id = r.item_id
+    join public.equipment_kinds k on k.organisation_id = p_organisation_id and k.id = i.kind_id
+    left join public.workers w on w.organisation_id = p_organisation_id and w.id = r.worker_id
     where (p_kind_id is null or i.kind_id = p_kind_id)
       and (p_site_id is null or r.site_id = p_site_id)
       and case p_view
@@ -1660,6 +1813,8 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set enable_nestloop = off
+set jit = off
 as $$
 declare
   v_scope text := private.equipment_scope(p_organisation_id);
@@ -1679,7 +1834,7 @@ begin
       'any', exists (select 1 from public.equipment_items i where i.organisation_id = p_organisation_id))
     from private.equipment_now(p_organisation_id,
       case when v_scope = 'team' then array(select private.my_reportee_ids()) end) n
-    left join public.workers w on w.id = n.worker_id
+    left join public.workers w on w.organisation_id = p_organisation_id and w.id = n.worker_id
   );
 end;
 $$;
@@ -1691,11 +1846,13 @@ language sql
 stable
 security definer
 set search_path = ''
+set enable_nestloop = off
+set jit = off
 as $$
   select count(*) filter (where w.status = 'ended')::integer,
     count(*) filter (where n.answer = 'wrong' and w.status = 'active')::integer
   from private.equipment_now(p_organisation_id, null) n
-  join public.workers w on w.id = n.worker_id
+  join public.workers w on w.organisation_id = p_organisation_id and w.id = n.worker_id
   where n.worker_id not in (select private.identity_worker_ids_for(p_user_id))
 $$;
 
@@ -1722,6 +1879,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set jit = off
 as $$
 declare
   v_q text := nullif(lower(btrim(p_q)), '');
@@ -1751,24 +1909,27 @@ $$;
 
 -- Lines of history as every screen shows them, newest first.
 create function private.equipment_lines(
-  p_organisation_id uuid, p_item_id uuid, p_worker_id uuid, p_team uuid[], p_limit integer
+  p_organisation_id uuid, p_item_id uuid, p_worker_id uuid, p_team uuid[], p_limit integer, p_own boolean
 )
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
+set jit = off
 as $$
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
     'id', m.id, 'kind', m.kind, 'item_id', m.item_id, 'item', m.item_label, 'quantity', m.quantity,
     'worker_id', m.worker_id, 'worker', private.equipment_person_name(m.worker_id), 'site_id', m.site_id,
-    'condition', m.condition, 'happened_on', m.happened_on, 'recorded_at', m.created_at, 'reason', m.reason,
+    'condition', m.condition, 'happened_on', m.happened_on, 'recorded_at', m.created_at, 
+    -- Why a mistake was undone may name somebody else: managers read it, the person doesn't.
+    'reason', case when not (p_own and m.kind = 'corrected') then m.reason end,
     'by', (select p.full_name from public.profiles p where p.user_id = m.recorded_by),
     -- For a correction, what it took back; for a line taken back, that it was.
     'corrects', (select u.kind from public.equipment_movements u where u.id = m.corrects_id),
     'undone', exists (select 1 from public.equipment_movements c where c.corrects_id = m.id),
     'answers', (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('answer', c.answer, 'how', c.how,
-        'wrong_reason', c.wrong_reason, 'note', c.note, 'at', c.created_at, 'document', c.document_id is not null)) order by c.created_at)
+        'wrong_reason', c.wrong_reason, 'note', c.note, 'at', c.created_at, 'called', c.item_label, 'document', c.document_id is not null)) order by c.created_at)
       from public.equipment_confirmations c where c.movement_id = m.id)
   )) order by m.created_at desc, m.seq desc), '[]'::jsonb)
   from (
@@ -1788,11 +1949,13 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set jit = off
 as $$
 declare
   v_scope text := private.equipment_scope(p_organisation_id);
   v_team boolean := p_worker_id in (select private.my_reportee_ids());
   v_own boolean := p_worker_id in (select private.my_identity_worker_ids());
+  v_uid uuid := private.session_uid();
   v_worker public.workers;
 begin
   select w.* into v_worker from public.workers w where w.organisation_id = p_organisation_id and w.id = p_worker_id;
@@ -1807,6 +1970,9 @@ begin
         'item_id', n.item_id, 'kind', k.name, 'name', i.name, 'tag', i.tag, 'counted', n.counted, 'quantity', n.held,
         'condition', n.condition, 'since_on', n.since_on, 'seen', n.last_seq, 'answer', n.answer,
         'movement_id', o.id, 'wrong_reason', a.wrong_reason, 'note', a.note, 'how', r.how,
+        -- Whoever gave it never says they signed for it; and not while the person says it is wrong.
+        'can_paper', o.id is not null and o.recorded_by <> v_uid and o.answer is null,
+        'confirmed_as', o.confirmed_as,
         'can_undo', not v_own and (v_scope = 'keep' or (v_team and s.recorded_by = private.session_uid()))
       )) order by lower(k.name), lower(coalesce(i.tag, i.name)))
       from private.equipment_now(p_organisation_id, array[p_worker_id]) n
@@ -1814,17 +1980,28 @@ begin
       join public.equipment_kinds k on k.id = i.kind_id
       left join public.equipment_movements l on l.item_id = n.item_id and l.seq = n.last_seq
       left join public.equipment_movements s on s.item_id = n.item_id and s.seq = l.stands_seq
-      -- The oldest hand-over still to be confirmed; one with a tag has only one.
+      -- The hand-over still to be settled, a "wrong" one first; one with a tag has only one.
       left join lateral (
-        select g.id from public.equipment_movements g
-        where g.item_id = n.item_id and g.worker_id = p_worker_id and g.kind = 'given' and g.seq >= n.since_seq
+        select g.id, g.recorded_by, x.answer, (
+          select c.item_label from public.equipment_confirmations c
+          where c.movement_id = g.id and c.answer = 'received' and x.answer is null
+          order by c.created_at desc limit 1) as confirmed_as
+        from public.equipment_movements g
+        cross join lateral (select private.equipment_answer(g.id, private.equipment_label(i)) as answer) x
+        where g.item_id = n.item_id and g.worker_id = p_worker_id and g.kind = 'given' and g.seq + 0 >= n.since_seq
           and not exists (select 1 from public.equipment_movements u where u.corrects_id = g.id)
-          and not exists (select 1 from public.equipment_confirmations c where c.movement_id = g.id and c.answer = 'received')
-        order by g.seq limit 1) o on true
-      left join public.equipment_confirmations a on a.movement_id = o.id and a.answer = 'wrong'
-      left join public.equipment_confirmations r on r.movement_id = n.movement_id and r.answer = 'received'
+          and x.answer is distinct from 'received'
+        order by (x.answer = 'wrong') desc nulls last, g.seq limit 1) o on true
+      left join lateral (
+        select c.wrong_reason, c.note from public.equipment_confirmations c
+        where c.movement_id = o.id and o.answer = 'wrong' and c.answer = 'wrong'
+        order by c.created_at desc limit 1) a on true
+      left join lateral (
+        select c.how from public.equipment_confirmations c
+        where c.movement_id = n.movement_id and n.answer = 'received' and c.answer = 'received'
+        order by (c.how = 'app') desc limit 1) r on true
     ), '[]'::jsonb),
-    'lines', private.equipment_lines(p_organisation_id, null, p_worker_id, null, 100)
+    'lines', private.equipment_lines(p_organisation_id, null, p_worker_id, null, 100, false)
   );
 end;
 $$;
@@ -1837,6 +2014,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set jit = off
 as $$
 declare
   v_scope text := private.equipment_scope(p_organisation_id);
@@ -1847,6 +2025,10 @@ declare
   v_since public.equipment_movements;
   v_holder public.workers;
   v_can boolean;
+  v_out integer;
+  v_people integer;
+  v_confirmed integer;
+  v_holders jsonb;
 begin
   select i.* into v_item from public.equipment_items i where i.organisation_id = p_organisation_id and i.id = p_item_id;
   if not v_item.counted then
@@ -1858,10 +2040,31 @@ begin
     end if;
   end if;
   if v_item.id is null or (v_team is not null and not v_item.counted
-    and coalesce(v_last.state, 'in_hand') not in ('in_hand', 'at_site') and not coalesce(v_holder.id = any (v_team), false)) then
+    and coalesce(v_last.state, 'in_hand') not in ('in_hand', 'at_site')
+    and not coalesce(v_holder.id = any (v_team), false)
+    -- What their own team lost, too: their undo is there.
+    and not coalesce(v_last.state = 'lost' and v_stands.worker_id = any (v_team), false)) then
     raise exception 'That item wasn''t found.' using errcode = 'MLEQ2';
   end if;
-  v_can := v_holder.id is null or v_holder.id not in (select private.my_identity_worker_ids());
+  -- Not what is with them, nor what they lost.
+  v_can := coalesce(v_holder.id, case when v_last.state = 'lost' then v_stands.worker_id end)
+    not in (select private.my_identity_worker_ids());
+  v_can := coalesce(v_can, true);
+  if v_item.counted then
+    select coalesce(sum(h.held), 0), count(*), count(*) filter (where h.answer = 'received'),
+      coalesce(jsonb_agg(jsonb_build_object('worker_id', h.id, 'worker', h.name, 'staff_id', h.staff_id,
+        'quantity', h.held, 'has_left', h.has_left, 'answer', h.answer) order by h.n) filter (where h.n <= 200), '[]'::jsonb)
+    into v_out, v_people, v_confirmed, v_holders
+    from (
+      select w.id, btrim(w.first_name || ' ' || w.last_name) as name, w.staff_id, n.held, n.answer,
+        w.status = 'ended' as has_left, row_number() over (order by lower(w.last_name), lower(w.first_name), w.id) as n
+      from private.equipment_now(p_organisation_id, v_team) n
+      -- "is not distinct from" leaves only the person's own index: without statistics it would pair every
+      -- holder with everyone in the company.
+      join public.workers w on w.organisation_id is not distinct from p_organisation_id and w.id = n.worker_id
+      where n.item_id = v_item.id
+    ) h;
+  end if;
   return jsonb_strip_nulls(jsonb_build_object(
     'item_id', v_item.id, 'kind_id', v_item.kind_id,
     'kind', (select k.name from public.equipment_kinds k where k.id = v_item.kind_id),
@@ -1870,24 +2073,24 @@ begin
     'seen', coalesce(v_last.seq, 0), 'site_id', v_last.site_id, 'since_on', v_since.happened_on,
     'worker_id', v_holder.id, 'worker', btrim(v_holder.first_name || ' ' || v_holder.last_name), 'staff_id', v_holder.staff_id,
     'has_left', v_holder.status = 'ended',
-    'answer', case when v_holder.id is not null then (
-      select min(c.answer) from public.equipment_confirmations c where c.movement_id = v_since.id) end,
+    'answer', case when v_holder.id is not null then
+      private.equipment_answer(v_since.id, private.equipment_label(v_item)) end,
+    -- For the note beside the form that renames it: whoever confirmed it is asked again.
+    'asks_again', case when v_item.counted then v_confirmed > 0 else v_holder.id is not null and
+      private.equipment_answer(v_since.id, private.equipment_label(v_item)) = 'received' end,
+    -- In numbers: how many are out, with how many people, and the first 200 of them.
+    'out', v_out, 'people', v_people,
     -- Finance who is somebody's line manager records for their team only.
     'can_keep', v_scope = 'keep',
     'can_record', v_can and (v_scope = 'keep' or (private.is_line_manager_in(p_organisation_id)
+      and coalesce(v_last.state, 'in_hand') <> 'lost'
       and (v_holder.id is null or v_holder.id in (select private.my_reportee_ids())))),
     'can_undo', v_stands.id is not null
       and coalesce(v_stands.worker_id not in (select private.my_identity_worker_ids()), true)
       and (v_scope = 'keep' or (v_stands.recorded_by = private.session_uid()
         and v_stands.worker_id in (select private.my_reportee_ids()))),
-    'holders', case when v_item.counted then coalesce((
-      select jsonb_agg(jsonb_build_object('worker_id', w.id, 'worker', btrim(w.first_name || ' ' || w.last_name),
-        'staff_id', w.staff_id, 'quantity', h.held, 'has_left', w.status = 'ended', 'answer', h.answer)
-        order by lower(w.last_name), lower(w.first_name), w.id)
-      from (select * from private.equipment_now(p_organisation_id, v_team) n where n.item_id = v_item.id) h
-      join public.workers w on w.id = h.worker_id
-    ), '[]'::jsonb) end,
-    'lines', private.equipment_lines(p_organisation_id, v_item.id, null, v_team, 200)
+    'holders', v_holders,
+    'lines', private.equipment_lines(p_organisation_id, v_item.id, null, v_team, 200, false)
   ));
 end;
 $$;
@@ -1899,6 +2102,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set jit = off
 as $$
 declare
   v_scope text := private.equipment_scope(p_organisation_id);
@@ -1923,6 +2127,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set jit = off
 as $$
 declare
   v_worker uuid;
@@ -1934,22 +2139,31 @@ begin
     'held', coalesce((
       select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('item_id', n.item_id, 'kind', k.name, 'name', i.name, 'tag', i.tag,
         'quantity', n.held, 'condition', n.condition, 'since_on', n.since_on, 'answer', n.answer,
-        -- Each hand-over not yet confirmed.
+        -- Each hand-over they haven't confirmed themselves.
         'to_answer', (
           select jsonb_agg(jsonb_build_object('movement_id', g.id, 'quantity', g.quantity, 'on', g.happened_on,
             'by', (select p.full_name from public.profiles p where p.user_id = g.recorded_by),
-            'said_wrong', exists (select 1 from public.equipment_confirmations c where c.movement_id = g.id and c.answer = 'wrong'),
+            'said_wrong', x.answer is not distinct from 'wrong',
+            -- A manager says they signed a form: settled, but theirs to say otherwise.
+            'on_paper', x.answer is not distinct from 'received',
+            'confirmed_as', case when x.answer is null then (
+              select c.item_label from public.equipment_confirmations c
+              where c.movement_id = g.id and c.answer = 'received' order by c.created_at desc limit 1) end,
             'mine', g.recorded_by = v_uid) order by g.seq)
           from public.equipment_movements g
-          where g.item_id = n.item_id and g.worker_id = v_worker and g.kind = 'given' and g.seq >= n.since_seq
+          cross join lateral (select private.equipment_label(i) as label) y
+          cross join lateral (select private.equipment_answer(g.id, y.label) as answer) x
+          where g.item_id = n.item_id and g.worker_id = v_worker and g.kind = 'given' and g.seq + 0 >= n.since_seq
             and not exists (select 1 from public.equipment_movements u where u.corrects_id = g.id)
-            and not exists (select 1 from public.equipment_confirmations c where c.movement_id = g.id and c.answer = 'received'))
+            and (x.answer is distinct from 'received' or not exists (
+              select 1 from public.equipment_confirmations c
+              where c.movement_id = g.id and c.how = 'app' and c.answer = 'received' and c.item_label = y.label)))
       )) order by lower(k.name), lower(coalesce(i.tag, i.name)))
       from private.equipment_now(p_organisation_id, array[v_worker]) n
       join public.equipment_items i on i.id = n.item_id
       join public.equipment_kinds k on k.id = i.kind_id
     ), '[]'::jsonb),
-    'lines', private.equipment_lines(p_organisation_id, null, v_worker, null, 50)
+    'lines', private.equipment_lines(p_organisation_id, null, v_worker, null, 50, true)
   );
 end;
 $$;
@@ -2079,6 +2293,13 @@ begin
   end if;
 
   if 'worker_invites' = any (v_keys) then$l$);
+
+  -- Why a mistake was undone may name whoever it was meant for, so a person's copy has the line without it.
+  -- (The table's own column: src/server/data-export/worker-export.ts.)
+  perform private.patch_once('private.data_export_worker_audit(uuid, timestamptz, uuid, integer)'::regprocedure,
+    $l$         case when a.action in (select e.name from private.audit_app_events e) then null else a.reason end,$l$,
+    $l$         case when a.action in (select e.name from private.audit_app_events e)
+           or a.action = 'equipment.corrected' then null else a.reason end, -- 2.4$l$);
 
   -- The starting kinds, like the starting document types, are the app's own: the switch is the news.
   perform private.patch_once(

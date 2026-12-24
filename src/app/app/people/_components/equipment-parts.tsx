@@ -38,11 +38,11 @@ export function EquipmentHistory({
             </span>
             {l.reason ? <span className="break-words">{l.reason}</span> : null}
             {l.answers.map((a) => (
-              <span key={a.answer} className="break-words">
+              <span key={a.at} className="break-words">
                 {a.answer === "received"
                   ? a.how === "paper"
                     ? `Signed on paper${a.document ? ", form on file" : ""}, ${formatDateTime(a.at)}`
-                    : `Confirmed in the app, ${formatDateTime(a.at)}`
+                    : `Confirmed in the app${a.called === l.item ? "" : ` as “${a.called}”`}, ${formatDateTime(a.at)}`
                   : `Said it's wrong, ${formatDateTime(a.at)}: ${WRONG_REASON_SAYS[a.wrong_reason ?? "other"]}${a.note ? `. ${a.note}` : ""}`}
               </span>
             ))}
