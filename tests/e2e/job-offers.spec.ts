@@ -228,13 +228,16 @@ test("a job offer: sent, opened from the email, accepted, then signed for in the
   await expect(page.getByTestId("offer-people")).toContainText("doesn't show it is theirs", NAV);
   const db = await pgClient();
   try {
-    await db.query("set session_replication_role = replica");
+    await db.query(
+      "alter table public.onboarding_invites disable trigger onboarding_invites_guard",
+    );
     await db.query(
       `insert into public.onboarding_invites (organisation_id, email, role, job_title, on_payroll, token_hash, status, created_by, worker_id, submitted_at, decided_at, decided_by)
        values ($1, $2, 'staff', 'Baker', true, encode(extensions.gen_random_bytes(32), 'hex'), 'approved', $3, $4, now(), now(), $3)`,
       [owner.orgId, address, owner.userId, worker.data!.id],
     );
   } finally {
+    await db.query("alter table public.onboarding_invites enable always trigger onboarding_invites_guard");
     await db.end();
   }
   await page.reload();

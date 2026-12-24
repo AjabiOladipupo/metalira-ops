@@ -19,6 +19,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembership,
+  markPasswordTrusted,
   pgClient,
   type Client,
   type TenantUser,
@@ -171,15 +172,20 @@ async function joinedApp(worker: string, via: "email" | "print" = "email") {
      select $1, $2::uuid, $3, i.used_at, now() from public.worker_invites i where i.worker_id = $2::uuid`,
     [owner.orgId, worker, id],
   );
+  await markPasswordTrusted(id);
   const client = anonClient();
-  await client.auth.signInWithPassword({ email, password });
+  expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
   return client;
 }
 const join = (o: Offer, worker: string, client?: Client) =>
   asHr("join_offer", { p_offer_id: o.id, p_worker_id: worker }, client);
 
 /** Time passing: the guards hold for every writer, so a test sets one aside, in one transaction. */
-async function aside(table: "job_offers" | "letter_links", sql: string, params: unknown[]) {
+async function aside(
+  table: "job_offers" | "letter_links" | "onboarding_invites",
+  sql: string,
+  params: unknown[],
+) {
   await db.query("begin");
   try {
     await db.query(`alter table public.${table} disable trigger ${table}_guard`);
@@ -607,7 +613,7 @@ describe("a link", () => {
     expect(await without("select 1")).not.toBeNull();
     for (const sql of [
       `update public.organisations set letters_enabled = false where id = '${owner.orgId}'`,
-      `update public.organisations set people_enabled = false where id = '${owner.orgId}'`,
+      `update public.organisations set people_enabled = false, payroll_enabled = false where id = '${owner.orgId}'`,
       `update public.company_subscriptions set status = 'read_only' where organisation_id = '${owner.orgId}'`,
       `insert into private.platform_feature_kills (feature, organisation_id, killed, reason, set_by) values ('self_onboarding', '${owner.orgId}', true, 'x', gen_random_uuid())`,
       `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by) values ('${owner.orgId}', 'suspended', 'x', gen_random_uuid())`,
@@ -817,14 +823,12 @@ describe("joining", () => {
     const o = await offer();
     await answer(o);
     const w = await addWorker({ email: o.email });
-    await db.query("begin");
-    await db.query("set local session_replication_role = replica");
-    await db.query(
+    await aside(
+      "onboarding_invites",
       `insert into public.onboarding_invites (organisation_id, email, role, job_title, on_payroll, token_hash, status, created_by, worker_id, submitted_at, decided_at, decided_by)
        values ($1, $2, 'staff', 'Baker', true, encode(extensions.gen_random_bytes(32), 'hex'), 'approved', $3, $4, now(), now(), $3)`,
       [owner.orgId, o.email, staff.hr.id, w],
     );
-    await db.query("commit");
     await db.query("begin");
     await db.query("set local session_replication_role = replica");
     await db.query("update public.memberships set worker_id = $1 where user_id = $2", [
