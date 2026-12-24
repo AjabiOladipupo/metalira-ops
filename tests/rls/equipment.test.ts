@@ -582,9 +582,9 @@ describe("the person's answer", () => {
     await db.query("commit");
     expect((await login.client.from("memberships").select("id")).data).toHaveLength(1);
     expect(await code(answer(login.client, move))).toBe("MLCN2");
-    expect(
-      await code(login.client.rpc("my_equipment", { p_organisation_id: owner.orgId })),
-    ).toBe("MLCN2");
+    expect(await code(login.client.rpc("my_equipment", { p_organisation_id: owner.orgId }))).toBe(
+      "MLCN2",
+    );
   });
 });
 
@@ -626,7 +626,7 @@ describe("one's own record", () => {
     await db.query("begin");
     await db.query("set local session_replication_role = replica");
     await db.query(
-      "update public.manager_clock_links set status = 'unlinked' where worker_id = $1",
+      "update public.manager_clock_links set status = 'unlinked', closed_at = now(), close_reason = 'unlinked' where worker_id = $1",
       [worker],
     );
     await db.query("update public.memberships set worker_id = null where user_id = $1", [boss.id]);
@@ -685,10 +685,14 @@ describe("who sees and records what", () => {
       expect((await lm.from(t).select("organisation_id")).data, t).toEqual([]);
     }
     expect(
-      await code(lm.rpc("person_equipment", { p_organisation_id: owner.orgId, p_worker_id: people.chidi })),
+      await code(
+        lm.rpc("person_equipment", { p_organisation_id: owner.orgId, p_worker_id: people.chidi }),
+      ),
     ).toBe("MLEQ2");
     expect(
-      await code(lm.rpc("equipment_item", { p_organisation_id: owner.orgId, p_item_id: chidiRadio })),
+      await code(
+        lm.rpc("equipment_item", { p_organisation_id: owner.orgId, p_item_id: chidiRadio }),
+      ),
     ).toBe("MLEQ2");
     expect(await code(record(lm, "give", free, { to: people.chidi }))).toBe("42501");
     expect(await code(record(lm, "take_back", chidiRadio))).toBe("42501");
@@ -702,7 +706,13 @@ describe("who sees and records what", () => {
     // Only what they recorded themselves.
     expect(await code(undo(lm, musaRadio))).toBe("42501");
     expect(
-      await code(lm.rpc("save_equipment_item", { p_organisation_id: owner.orgId, p_kind_id: kinds.Key!, p_tag: "X" })),
+      await code(
+        lm.rpc("save_equipment_item", {
+          p_organisation_id: owner.orgId,
+          p_kind_id: kinds.Key!,
+          p_tag: "X",
+        }),
+      ),
     ).toBe("42501");
 
     for (const client of [logins.musa.client, other.client]) {
@@ -726,8 +736,9 @@ describe("who sees and records what", () => {
     expect(await code(record(owner.client, "give", radio, { to: theirs }))).toBe("MLEQ2");
     const foreign = await other.client.rpc("save_equipment_item", {
       p_organisation_id: other.orgId,
-      p_kind_id: (await other.client.from("equipment_kinds").select("id").eq("name", "Key").single())
-        .data!.id,
+      p_kind_id: (
+        await other.client.from("equipment_kinds").select("id").eq("name", "Key").single()
+      ).data!.id,
       p_tag: "K-1",
     });
     expect(foreign.error).toBeNull();
@@ -793,7 +804,8 @@ describe("who sees and records what", () => {
     for (const c of [owner, staff.superAdmin, staff.finance, staff.ops]) {
       expect(await rows(c.client)).toBe(1);
     }
-    for (const c of [staff.hr, staff.admin, staff.lineManager]) expect(await rows(c.client)).toBe(0);
+    for (const c of [staff.hr, staff.admin, staff.lineManager])
+      expect(await rows(c.client)).toBe(0);
     await record(owner.client, "give", laptop, { to: people.musa });
     for (const c of [owner.client, staff.hr.client, logins.musa.client]) {
       const all = await Promise.all([
@@ -825,18 +837,23 @@ describe("who sees and records what", () => {
     await link(user, worker);
     const radio = await addItem();
     await record(owner.client, "give", radio, { to: worker });
-    for (const t of TABLES) expect((await user.client.from(t).select("organisation_id")).data).toEqual([]);
-    expect(await code(user.client.rpc("equipment_counts", { p_organisation_id: owner.orgId }))).toBe(
-      "MLAR1",
-    );
+    for (const t of TABLES)
+      expect((await user.client.from(t).select("organisation_id")).data).toEqual([]);
+    expect(
+      await code(user.client.rpc("equipment_counts", { p_organisation_id: owner.orgId })),
+    ).toBe("MLAR1");
     expect(await code(record(user.client, "take_back", radio))).toBe("MLAR1");
     expect((await answer(user.client, (await last(radio)).id)).error).toBeNull();
   });
 
   it("never through Lira, but for what it reads", async () => {
-    const claims = await liveClaims(db, owner.id);
     await db.query("begin");
     try {
+      const claims = await liveClaims(db, {
+        sub: owner.id,
+        role: "authenticated",
+        amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }],
+      });
       await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
       await db.query(
         "select set_config('request.headers', '{\"x-metalira-lira-card\":\"1\"}', true)",
@@ -931,12 +948,12 @@ describe("the first load", () => {
   });
 
   it("isn't for a line manager or Finance, takes 500 rows, and refuses one's own row", async () => {
-    expect(await code(load([{ kind: "Key", tag: "Z" }], false, undefined, staff.lineManager.client))).toBe(
-      "42501",
-    );
-    expect(await code(load([{ kind: "Key", tag: "Z" }], false, undefined, staff.finance.client))).toBe(
-      "42501",
-    );
+    expect(
+      await code(load([{ kind: "Key", tag: "Z" }], false, undefined, staff.lineManager.client)),
+    ).toBe("42501");
+    expect(
+      await code(load([{ kind: "Key", tag: "Z" }], false, undefined, staff.finance.client)),
+    ).toBe("42501");
     const boss = await member("hr");
     const worker = await addWorker(owner.orgId);
     await link(boss, worker);
@@ -944,7 +961,12 @@ describe("the first load", () => {
       "select staff_id as s from public.workers where id = $1",
       [worker],
     );
-    const own = await load([{ kind: "Key", tag: "OWN-1", staff_id: rows[0]!.s }], false, undefined, boss.client);
+    const own = await load(
+      [{ kind: "Key", tag: "OWN-1", staff_id: rows[0]!.s }],
+      false,
+      undefined,
+      boss.client,
+    );
     expect((own.data as unknown as Loaded).problems[0]!.problem).toContain("Somebody else records");
     const many = Array.from({ length: 501 }, (_, i) => ({ kind: "Key", tag: `M-${i}` }));
     expect(await code(load(many))).toBe("MLEQ8");
@@ -976,6 +998,7 @@ describe("never pay, costs or the store", () => {
     );
     expect(rows.map((r) => r.name)).toEqual([
       "private.daily_digest_facts", // two counts for the morning email
+      "private.set_staff_part", // the starting kinds, when the part is turned on
       "public.change_history", // leaves the starting kinds out of the page
     ]);
     // And the slice itself writes to nothing but its own tables, the person's inbox and the change log.
@@ -1062,7 +1085,9 @@ describe("off, copies, the change log and deletion", () => {
       expect((await setPart(owner, true)).error).toBeNull();
     }
     expect(await holds(people.musa, radio)).toBe(true);
-    expect((await owner.client.from("equipment_kinds").select("id").eq("name", "Radio")).data).toHaveLength(1);
+    expect(
+      (await owner.client.from("equipment_kinds").select("id").eq("name", "Radio")).data,
+    ).toHaveLength(1);
   });
 
   it("a hand-over undone stays in the wrong person's copy and history, with the reason", async () => {
@@ -1077,8 +1102,8 @@ describe("off, copies, the change log and deletion", () => {
       p_worker_id: wrong,
     });
     const audit = await maker.client.rpc("data_export_worker_audit", { p_export_id: begun.data! });
-    const mine = (audit.data as unknown as { action: string; reason: string | null }[]).filter((r) =>
-      r.action.startsWith("equipment."),
+    const mine = (audit.data as unknown as { action: string; reason: string | null }[]).filter(
+      (r) => r.action.startsWith("equipment."),
     );
     expect(mine.map((r) => r.action)).toEqual(["equipment.given", "equipment.corrected"]);
     expect(mine[1]!.reason).toBe("Meant for Chidi's team");
@@ -1170,7 +1195,9 @@ describe("off, copies, the change log and deletion", () => {
     });
     expect(deleted.error).toBeNull();
     for (const t of TABLES) {
-      const left = await db.query(`select 1 from public.${t} where organisation_id = $1`, [org.orgId]);
+      const left = await db.query(`select 1 from public.${t} where organisation_id = $1`, [
+        org.orgId,
+      ]);
       expect(left.rows, t).toEqual([]);
     }
   });
@@ -1250,7 +1277,8 @@ describe("speed", () => {
         took[name] = Math.round(Math.max(...times));
       }
       console.log(`equipment ${when}: ${JSON.stringify(took)}`);
-      for (const [name, ms] of Object.entries(took)) expect(ms, `${name} ${when}`).toBeLessThan(1500);
+      for (const [name, ms] of Object.entries(took))
+        expect(ms, `${name} ${when}`).toBeLessThan(1500);
     };
     await measure("without statistics");
     for (const t of TABLES) await db.query(`analyze public.${t}`);

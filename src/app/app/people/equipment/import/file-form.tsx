@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { useSay } from "@/components/words";
 import { keepForm } from "@/lib/keep-form";
 import { equipmentFileAction, type EquipmentFileState } from "@/server/people/equipment-actions";
 
@@ -47,6 +48,7 @@ export function EquipmentFileForm() {
   // Another file means another check.
   const [changedAfter, setChangedAfter] = useState<EquipmentFileState>(null);
   const id = useId();
+  const say = useSay();
   const done = state?.ok && state.saved ? state : null;
   const check = state?.ok && !state.saved && state !== changedAfter ? state : null;
   const shown = check ?? done;
@@ -85,7 +87,7 @@ export function EquipmentFileForm() {
           <p role="status" className="m-0 text-base font-semibold">
             {done ? "Saved: " : ""}
             {count(c.items, "item", "items")} {done ? "added" : "to add"}, {c.given} with people,{" "}
-            {c.placed} at a site.
+            {say`${c.placed} at {a site}.`}
           </p>
           <p className="m-0 text-sm">
             {c.people === 0
@@ -126,7 +128,9 @@ export function EquipmentFileForm() {
           ) : null}
         </div>
       ) : null}
-      <Buttons rows={check ? check.counts.items + check.counts.given + check.counts.placed : null} />
+      <Buttons
+        rows={check ? check.counts.items + check.counts.given + check.counts.placed : null}
+      />
     </form>
   );
 }

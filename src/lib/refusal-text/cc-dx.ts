@@ -590,13 +590,13 @@ export const CC_DX: RefusalEntries = {
     "",
     "It may have just been moved or archived. Reload the page.",
   ],
-  MLEQ3: [
-    "That doesn't fit where the item is now.",
-    "",
-    "Reload the page to see who has it.",
-  ],
+  MLEQ3: ["That doesn't fit where the item is now.", "", "Reload the page to see who has it."],
   MLEQ4: ["It changed since you opened this page.", "", "Reload the page and look again."],
-  MLEQ5: ["That date doesn't fit.", "", "Choose today, or the day of the item's last line or later."],
+  MLEQ5: [
+    "That date doesn't fit.",
+    "",
+    "Choose today, or the day of the item's last line or later.",
+  ],
   MLEQ6: [
     "Somebody else records your own equipment.",
     "Another manager who keeps the register.",

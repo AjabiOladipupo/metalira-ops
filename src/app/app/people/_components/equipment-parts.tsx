@@ -1,11 +1,6 @@
 import { Status, type StatusTone } from "@/components/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import {
-  WRONG_REASON_SAYS,
-  answerLabel,
-  lineText,
-  type EquipmentLine,
-} from "@/lib/equipment";
+import { WRONG_REASON_SAYS, answerLabel, lineText, type EquipmentLine } from "@/lib/equipment";
 
 export function answerTone(answer: "received" | "wrong" | null): StatusTone {
   return answer === "received" ? "done" : answer === "wrong" ? "action" : "pending";

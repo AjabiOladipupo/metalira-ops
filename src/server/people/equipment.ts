@@ -50,7 +50,10 @@ const noNumbers = (v: string) => !hasPersonalNumber(v);
 const NUMBERS = "Leave phone, account and ID numbers out.";
 const reason = (message: string) => plain(MAX_EQUIPMENT_REASON, message).refine(noNumbers, NUMBERS);
 const optionalText = (max: number) =>
-  z.preprocess(blankToNull, plain(max, "Type something, or leave it blank.").nullable().default(null));
+  z.preprocess(
+    blankToNull,
+    plain(max, "Type something, or leave it blank.").nullable().default(null),
+  );
 
 /** Turns a refusal of the register's functions into words. The database's own sentence names the item. */
 export function fromEquipmentDbError(error: PostgrestError): never {
@@ -273,9 +276,7 @@ export const recordEquipmentSpec: MutationSpec<
       p_reason: data.reason ?? undefined,
     });
     if (error) fromEquipmentDbError(error);
-    const r = z
-      .object({ recorded: z.number(), item_id: z.uuid().nullish() })
-      .parse(done);
+    const r = z.object({ recorded: z.number(), item_id: z.uuid().nullish() }).parse(done);
     return {
       recorded: r.recorded,
       given:
@@ -341,7 +342,10 @@ export const answerSchema = z
     why: z.preprocess(blankToNull, z.enum(WRONG_REASONS).nullable().default(null)),
     note: z.preprocess(
       blankToNull,
-      plain(MAX_WRONG_NOTE, "Say what is wrong.").refine(noNumbers, NUMBERS).nullable().default(null),
+      plain(MAX_WRONG_NOTE, "Say what is wrong.")
+        .refine(noNumbers, NUMBERS)
+        .nullable()
+        .default(null),
     ),
   })
   .refine((v) => v.received || v.why !== null, { message: "Choose what is wrong.", path: ["why"] })
@@ -437,17 +441,14 @@ export const equipmentFileSchema = z.object({
     .refine((f) => f.size > 0, "Choose a file")
     .refine((f) => f.size <= 1024 * 1024, "Keep the file under 1 MB."),
   /** What the check said, sent back with Save. */
-  expected: z.preprocess(
-    (v) => {
-      if (typeof v !== "string" || v === "") return undefined;
-      try {
-        return JSON.parse(v) as unknown;
-      } catch {
-        return null;
-      }
-    },
-    equipmentImportCountsSchema.optional(),
-  ),
+  expected: z.preprocess((v) => {
+    if (typeof v !== "string" || v === "") return undefined;
+    try {
+      return JSON.parse(v) as unknown;
+    } catch {
+      return null;
+    }
+  }, equipmentImportCountsSchema.optional()),
   press: z.preprocess(blankToNull, z.uuid().nullable().default(null)),
 });
 

@@ -1154,7 +1154,6 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "equipment",
   },
-  { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
   {
     href: "/app/people/equipment/new",
     roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
@@ -1167,6 +1166,8 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "equipment",
   },
+  // After the named pages, which win the tie.
+  { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
   // Slice ID.1: make ID cards for many people, and the notice to show or print.
   {
     href: "/app/people/id-cards",

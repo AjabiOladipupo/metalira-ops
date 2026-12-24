@@ -156,7 +156,12 @@ export async function EquipmentSection({
             History · {file.lines.length}
           </summary>
           <div className="pt-1">
-            <EquipmentHistory lines={file.lines} siteNames={sites.names} about="person" most={100} />
+            <EquipmentHistory
+              lines={file.lines}
+              siteNames={sites.names}
+              about="person"
+              most={100}
+            />
           </div>
         </details>
       ) : null}

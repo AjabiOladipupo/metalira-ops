@@ -97,9 +97,7 @@ export function EquipmentItemForm({
         options={kinds
           .filter((k) => !item || k.counted === item.counted)
           .map((k) => ({ value: k.id, label: k.name }))}
-        hint={
-          counted ? "Handed out in numbers: you say how many each person gets." : undefined
-        }
+        hint={counted ? "Handed out in numbers: you say how many each person gets." : undefined}
         error={fields?.kindId}
       />
       {counted ? null : (
@@ -156,8 +154,8 @@ export function EquipmentItemForm({
       </div>
       {added ? (
         <p role="status" className="m-0 text-[15px]">
-          {added.label} added. <Link href={`/app/people/equipment/${added.id}`}>Give it out</Link>, or
-          add the next one.
+          {added.label} added. <Link href={`/app/people/equipment/${added.id}`}>Give it out</Link>,
+          or add the next one.
         </p>
       ) : null}
     </form>

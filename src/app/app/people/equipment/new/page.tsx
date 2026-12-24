@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { hasAnyPack } from "@/lib/access";
 import { EQUIPMENT_VALUE_SETTERS } from "@/lib/equipment";
+import { pageSay } from "@/server/identity/company-words";
 import { loadEquipmentKinds } from "@/server/people/equipment-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Add equipment" };
 
 /** People > Equipment > Add (slice 2.4). */
 async function AddEquipment() {
-  const ctx = await peoplePageContext();
+  const [ctx, say] = await Promise.all([peoplePageContext(), pageSay()]);
   const kinds = (await loadEquipmentKinds(ctx.supabase, ctx.organisationId)).filter(
     (k) => !k.archived,
   );
@@ -26,7 +27,9 @@ async function AddEquipment() {
         back={{ href: "/app/people/equipment", label: "Equipment" }}
         eyebrow="People"
         title="Add equipment"
-        description="Something your stores already sent to a site can be added too: the stores and their costs don't change."
+        description={say(
+          "Something your stores already sent to {a site} can be added too: the stores and their costs don't change.",
+        )}
       />
       {kinds.length === 0 ? (
         <EmptyState

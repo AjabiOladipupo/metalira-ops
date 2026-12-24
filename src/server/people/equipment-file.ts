@@ -44,7 +44,10 @@ export async function equipmentFileRows(file: ImportFile, today: string): Promis
   if (!header) return { ok: false, message: "The file has no rows." };
   const columns = equipmentColumns(header);
   if (!columns.includes("kind")) {
-    return { ok: false, message: "The file needs a Kind column, such as Laptop, Radio or Uniform." };
+    return {
+      ok: false,
+      message: "The file needs a Kind column, such as Laptop, Radio or Uniform.",
+    };
   }
   const used = columns.filter((c): c is EquipmentColumn => c !== null);
   if (new Set(used).size !== used.length) {
@@ -54,7 +57,8 @@ export async function equipmentFileRows(file: ImportFile, today: string): Promis
     .map((cells, i) => ({ cells, line: i + 1 }))
     .slice(start + 1)
     .filter((r) => r.cells.some((c) => c.trim() !== ""));
-  if (body.length === 0) return { ok: false, message: "The file has a header but nothing under it." };
+  if (body.length === 0)
+    return { ok: false, message: "The file has a header but nothing under it." };
   if (body.length > EQUIPMENT_FILE_ROWS) {
     return {
       ok: false,

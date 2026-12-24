@@ -36,6 +36,9 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/own-document-actions.ts openOwnDocumentAction": "worker app",
   "src/app/m/(app)/me/documents/file/route.ts GET": "worker app",
   "src/app/app/people/documents/file/route.ts GET": "the database checks the area",
+  // Slice 2.4: one's own answer; and a file of column names, for a role the page opens for.
+  "src/server/people/own-equipment-actions.ts answerEquipmentAction": "worker app",
+  "src/app/app/people/equipment/import/template/route.ts GET": "holds no company data",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
   "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",
   "src/server/people/id-card-actions.ts removeWorkerIdCardPictureAction": "worker app",

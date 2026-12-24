@@ -13,6 +13,8 @@ export const LABEL_TEMPLATES: readonly string[] = [
   "Issue to {a site}",
   "Return from {a site}",
   "By {site}",
+  // Equipment.
+  "At {sites}",
   // Rota and mapping.
   "Not mapped to this {site}",
   "They work only at this {site} and these projects from their next shift. Their other {site} and project assignments close.",

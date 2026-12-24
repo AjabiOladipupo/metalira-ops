@@ -41,8 +41,8 @@ async function ImportEquipment() {
           Kind is one of yours: {kinds.map((k) => k.name).join(", ") || "none yet, add them first"}.
         </li>
         <li>
-          Put a staff ID if somebody has it, or the name of the place it is kept. Leave both empty if
-          it isn&apos;t given out.
+          Put a staff ID if somebody has it, or the name of the place it is kept. Leave both empty
+          if it isn&apos;t given out.
         </li>
         <li>
           For things in numbers, such as shirts, give a name, one row for each person, and how many.

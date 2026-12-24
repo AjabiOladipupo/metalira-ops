@@ -20,6 +20,7 @@ import {
   type EquipmentView,
   type RegisterRow,
 } from "@/lib/equipment";
+import { labelInWords } from "@/lib/label-words";
 import { canAccessHref } from "@/lib/nav";
 import { pageWindow, parsePage } from "@/lib/pagination";
 import { personHref } from "@/lib/person-tabs";
@@ -172,7 +173,7 @@ async function Equipment({
             className="h-11 rounded-lg"
           >
             <Link href={hrefFor({ list: v })} aria-current={v === view ? "page" : undefined}>
-              {say(EQUIPMENT_VIEW_LABELS[v])}
+              {labelInWords(EQUIPMENT_VIEW_LABELS[v], say)}
               {countOf(v, counts) === null ? null : (
                 <span className="tabular-nums">{countOf(v, counts)!.toLocaleString("en-NG")}</span>
               )}

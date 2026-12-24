@@ -222,9 +222,14 @@ export async function loadEquipmentSites(
   supabase: Client,
   organisationId: string,
 ): Promise<EquipmentSites> {
-  const rows: { id: string; name: string; kind: string; status: string; client_id: string | null }[] =
-    [];
-  for (let after = ""; ; ) {
+  const rows: {
+    id: string;
+    name: string;
+    kind: string;
+    status: string;
+    client_id: string | null;
+  }[] = [];
+  for (let after = ""; ;) {
     let query = supabase
       .from("sites")
       .select("id, name, kind, status, client_id")

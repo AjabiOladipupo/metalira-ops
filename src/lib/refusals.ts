@@ -177,6 +177,14 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
+  MLEQ1:
+    "a line, an answer, an item, a kind and a value, none of them edited or deleted (slice 2.4)",
+  MLEQ2: "an item, a person, a place, a kind or a paper that can't be used here (slice 2.4)",
+  MLEQ3:
+    "a step that doesn't follow from where the item is, or an answer given already (slice 2.4)",
+  MLEQ4: "an item, or the register behind a checked file, that changed meanwhile (slice 2.4)",
+  MLEQ8: "the limits on things a person holds, items, kinds and rows of a file (slice 2.4)",
+  MLEQ9: "a tag or a name that is taken (slice 2.4)",
   MLSD1:
     "a paper, its file, a request for one and a type, none of them edited or deleted (slice 2.1)",
   MLSD2: "a paper or a request that is gone, moved on, or not the person's to open (slice 2.1)",

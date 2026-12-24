@@ -6107,7 +6107,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "equipment.who_has",
     description:
-      "Lists who has which company equipment (laptop, radio, key, uniform), or what people who left haven't returned. Finds by a person's name, a tag or a kind.",
+      "Lists who has which company laptop, radio or key, or what people who left haven't returned.",
     kind: "read",
     audience: "manager",
     roles: EQUIPMENT_READERS,
@@ -6120,7 +6120,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "equipment.record",
-    description: "Record that equipment was given, taken back, moved, lost, found, damaged or written off.",
+    description:
+      "Record that equipment was given, taken back, moved, lost, found, damaged or written off.",
     kind: "write",
     audience: "manager",
     ...fromSpec(recordEquipmentSpec),

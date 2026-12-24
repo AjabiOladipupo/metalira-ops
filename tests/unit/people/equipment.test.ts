@@ -41,7 +41,7 @@ describe("reading the file", () => {
       file(
         [
           "Kind,Tag,Name,Condition,Staff ID,Given on,Quantity,Value,Colour",
-          "Laptop,LT-1,HP 250,GOOD,EMP-1,05/01/2026,,\"250,000\",Blue",
+          'Laptop,LT-1,HP 250,GOOD,EMP-1,05/01/2026,,"250,000",Blue',
           "",
           "Uniform,,Polo,,EMP-2,,3,,",
           ",X-1,,,,,,,",

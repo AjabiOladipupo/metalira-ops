@@ -266,9 +266,9 @@ describe("Settings sections", () => {
     ...v.more.map((s) => s.href),
   ];
 
-  it("groups the 26 cards under four headings with the rare ones under More settings", () => {
-    expect(SETTINGS_SECTIONS).toHaveLength(26);
-    expect(new Set(SETTINGS_SECTIONS.map((s) => s.href)).size).toBe(26);
+  it("groups the 27 cards under four headings with the rare ones under More settings", () => {
+    expect(SETTINGS_SECTIONS).toHaveLength(27);
+    expect(new Set(SETTINGS_SECTIONS.map((s) => s.href)).size).toBe(27);
     const v = opens("owner");
     expect(v.groups.map((g) => g.title)).toEqual([
       "Your company",
@@ -282,6 +282,7 @@ describe("Settings sections", () => {
       "Who clocks in",
       "Certificates",
       "Document types",
+      "Equipment kinds",
       "ID cards",
       "Rotation patterns",
       "Probation",

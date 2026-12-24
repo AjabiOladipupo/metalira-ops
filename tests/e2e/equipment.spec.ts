@@ -251,7 +251,7 @@ test("equipment: a file is checked first, and a line manager has their own team'
     name: "kit.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "Kind,Tag,Name,Staff ID,Site,Quantity\nTill key,TK-1,,PF-0001,,\nLaptop,LT-1,HP 250,PF-0002,,\nUniform,,Polo shirt,PF-0001,,2\nLaptop,LT-2,,,Head office,\nLaptop,LT-1,,,,\nBoat,B-1,,,,\n",
+      "Kind,Tag,Name,Staff ID,Place,Quantity\nTill key,TK-1,,PF-0001,,\nLaptop,LT-1,HP 250,PF-0002,,\nUniform,,Polo shirt,PF-0001,,2\nLaptop,LT-2,,,Head office,\nLaptop,LT-1,,,,\nBoat,B-1,,,,\n",
     ),
   });
   await form.getByRole("button", { name: "Check the file" }).click();

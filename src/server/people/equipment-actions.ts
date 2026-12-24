@@ -129,9 +129,7 @@ export async function findEquipmentAction(
 }
 
 export type EquipmentFileState =
-  | ({ ok: true } & EquipmentFileCheck & { saved: boolean })
-  | { ok: false; message: string }
-  | null;
+  ({ ok: true } & EquipmentFileCheck & { saved: boolean }) | { ok: false; message: string } | null;
 
 /** The first press checks the file; Save sends back what the check said. */
 export async function equipmentFileAction(

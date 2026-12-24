@@ -15,6 +15,7 @@ import {
 } from "@/lib/equipment";
 import { formatNaira, koboToMajorString, toKobo } from "@/lib/money";
 import { personHref } from "@/lib/person-tabs";
+import { pageSay } from "@/server/identity/company-words";
 import {
   loadEquipmentItem,
   loadEquipmentKinds,
@@ -46,8 +47,9 @@ async function Item({ params }: { params: PageProps<"/app/people/equipment/[id]"
     item.can_keep ? loadEquipmentKinds(ctx.supabase, ctx.organisationId) : Promise.resolve([]),
     seesValue ? loadEquipmentValue(ctx.supabase, ctx.organisationId, id) : Promise.resolve(null),
   ]);
+  const say = await pageSay();
   const label = itemLabel(item);
-  const site = item.site_id ? (sites.names.get(item.site_id) ?? "a site") : null;
+  const site = item.site_id ? (sites.names.get(item.site_id) ?? say("{a site}")) : null;
   const person = (workerId: string, name: string) =>
     canSeeArea(ctx.access, "people") ? (
       <Link href={personHref(workerId, "equipment")}>{name}</Link>

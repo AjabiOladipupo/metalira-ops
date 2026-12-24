@@ -75,8 +75,8 @@ export function NotFromPay({ agreements }: { agreements: boolean }) {
       {agreements ? (
         <>
           {" "}
-          If they signed an agreement about company property, HR records it on their final-pay run in{" "}
-          <Link href="/app/payroll">Payroll</Link>, under Set-off agreements.
+          If they signed an agreement about company property, HR records it on their final-pay run
+          in <Link href="/app/payroll">Payroll</Link>, under Set-off agreements.
         </>
       ) : null}
     </p>
@@ -396,7 +396,8 @@ function ActionForm({
             recordEquipmentAction({
               action,
               items: [{ itemId: thing.itemId, seen: thing.seen, quantity: f.quantity ?? 1 }],
-              workerId: action === "give" ? (person?.id ?? "") : thing.counted ? thing.workerId : "",
+              workerId:
+                action === "give" ? (person?.id ?? "") : thing.counted ? thing.workerId : "",
               siteId: f.siteId ?? "",
               condition: f.condition ?? "",
               on: f.on ?? "",
@@ -725,11 +726,7 @@ export function GiveForm({
           className="h-11 rounded-lg"
           disabled={pending || chosen.length === 0 || warning?.full === true}
         >
-          {pending
-            ? "Saving…"
-            : chosen.length > 1
-              ? `Give ${chosen.length} things`
-              : "Give it"}
+          {pending ? "Saving…" : chosen.length > 1 ? `Give ${chosen.length} things` : "Give it"}
         </Button>
         <Button type="button" variant="ghost" className="h-11 rounded-lg" onClick={close}>
           Cancel

@@ -58,14 +58,14 @@ export const EQUIPMENT_VIEWS = [
   "retired",
 ] as const;
 export type EquipmentView = (typeof EQUIPMENT_VIEWS)[number];
-/** `say()` templates: a company may call its sites branches. */
+/** Printed through `labelInWords`: a company may call its sites branches. */
 export const EQUIPMENT_VIEW_LABELS: Record<EquipmentView, string> = {
   all: "All",
   people: "With people",
   unconfirmed: "Not confirmed",
   leavers: "Not returned",
   wrong: "Said it's wrong",
-  sites: "At {sites}",
+  sites: "At sites",
   in_hand: "Not given out",
   lost: "Lost",
   retired: "Written off",
@@ -341,7 +341,11 @@ export function itemLabel(
 }
 
 /** What happened, in a line of history. `site`: the site's name, or null when this person can't see it. */
-export function lineText(line: EquipmentLine, site: string | null, about: "item" | "person"): string {
+export function lineText(
+  line: EquipmentLine,
+  site: string | null,
+  about: "item" | "person",
+): string {
   const who = line.worker ?? "somebody";
   const many = line.quantity > 1 ? `${line.quantity} ` : "";
   const person = about === "item";
@@ -402,7 +406,7 @@ export const EQUIPMENT_COLUMNS = [
   { key: "name", header: "Name", required: false },
   { key: "condition", header: "Condition", required: false },
   { key: "staff_id", header: "Staff ID", required: false },
-  { key: "site", header: "Site", required: false },
+  { key: "site", header: "Place", required: false },
   { key: "given_on", header: "Given on", required: false },
   { key: "quantity", header: "Quantity", required: false },
   { key: "value", header: "What it cost", required: false },
@@ -418,6 +422,7 @@ const OTHER_NAMES: Record<string, EquipmentColumn> = {
   description: "name",
   staffno: "staff_id",
   staffnumber: "staff_id",
+  sitename: "site",
   office: "site",
   branch: "site",
   location: "site",
