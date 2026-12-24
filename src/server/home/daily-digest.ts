@@ -378,7 +378,15 @@ export function digestFacts(
   const letters =
     late === null || declined === null || paused === null || answered === null
       ? undefined
-      : { late, declined, paused, answered };
+      : {
+          late,
+          declined,
+          paused,
+          answered,
+          // Slice 2.2b: there only for an owner, a super admin and HR.
+          offersAnswered: num(counts, "offers_answered") ?? 0,
+          offersNoAnswer: num(counts, "offers_no_answer") ?? 0,
+        };
   // Slice 2.4: with people who left, and what somebody says is wrong.
   const left = has("equipment") ? num(counts, "equipment_leavers") : null;
   const wrong = has("equipment") ? num(counts, "equipment_wrong") : null;

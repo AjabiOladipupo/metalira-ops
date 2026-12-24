@@ -1196,6 +1196,13 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "letters",
   },
+  // Slice 2.2b: job offers. An admin or an ops manager isn't told there are any.
+  {
+    href: "/app/people/letters/offers",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "letters",
+  },
   // Slice 2.4: the equipment register. Finance reads it; a line manager has their own team's.
   {
     href: "/app/people/equipment",

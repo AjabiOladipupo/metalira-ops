@@ -342,6 +342,7 @@ describe("complete: a new audited table or event needs a rule and words", () => 
       ],
       "letter_template.": ["added", "changed", "archived", "brought_back"],
       "letter_policy.": ["sent", "stopped"],
+      "offer.": ["sent", "accepted", "declined", "withdrawn", "closed", "wrong_address", "filed"],
       "checklist.": [
         "started",
         "moved",

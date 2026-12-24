@@ -104,6 +104,11 @@ const CANCEL_LINK_PATH = /(\/bank-change\/cancel\/)[^\s/?#"'<>&]+/gi;
  */
 const REVIEW_LINK_PATH = /(\/phase-review\/accept\/)[^\s/?#"'<>&]+/gi;
 /**
+ * Slice 2.2b: a job offer's link, `/letter/<uuid>.<secret>`. With it and the address it was sent to, anyone
+ * reads the offer and can answer it.
+ */
+const OFFER_LINK_PATH = /(\/letter\/)[^\s/?#"'<>&]+/gi;
+/**
  * Slice AP.1 (security review M1): an admin portal invite, `/admin/join/<43 base64url>`. Anyone
  * holding it could make the invited address's login, so the whole path segment goes too.
  */
@@ -140,6 +145,7 @@ export function scrubPathTokens(text: string): string {
   return text
     .replace(CANCEL_LINK_PATH, `$1${FILTERED}`)
     .replace(REVIEW_LINK_PATH, `$1${FILTERED}`)
+    .replace(OFFER_LINK_PATH, `$1${FILTERED}`)
     .replace(ADMIN_JOIN_PATH, `$1${FILTERED}`)
     .replace(ID_CARD_PATH, `$1${FILTERED}`)
     .replace(CANCEL_TOKEN, FILTERED)

@@ -132,6 +132,66 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
 // Client billing email (slice 6.3; docs/PHASE_6.md decisions 19 and 20)
 // ---------------------------------------------------------------------------
 
+/** Letters that pass for one of "metalira": Cyrillic, Greek, small capitals and digits; i, l, y, 1 and | look alike. */
+const LOOKS_LIKE: Record<string, string> = {
+  а: "a",
+  ɑ: "a",
+  α: "a",
+  "4": "a",
+  "@": "a",
+  е: "e",
+  ε: "e",
+  є: "e",
+  "3": "e",
+  і: "i",
+  ı: "i",
+  ι: "i",
+  l: "i",
+  ӏ: "i",
+  ⅼ: "i",
+  ł: "i",
+  "1": "i",
+  "|": "i",
+  "!": "i",
+  м: "m",
+  μ: "m",
+  т: "t",
+  τ: "t",
+  "7": "t",
+  г: "r",
+  ř: "r",
+  y: "i",
+  у: "i",
+  ᴍ: "m",
+  ᴇ: "e",
+  ᴛ: "t",
+  ᴀ: "a",
+  ʟ: "i",
+  ɪ: "i",
+  ʀ: "r",
+};
+
+const ONE_WORD = /m+e+t+a+i{2,}r+a+/;
+const META = /^m+e+t+a+$/;
+const LIRA = /^i{2,}r+a+/;
+
+/**
+ * Whether a name says Metalira, or something that reads like it: "Meta Lira", "METAL1RA", "Metallira",
+ * "Меtаlirа". Word by word, so "Metal Iran Ltd" and "Kemet Alira" are left alone.
+ */
+export function namesMetalira(name: string | null): boolean {
+  const plain = (name ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const read = [...plain.replace(/rn/g, "m")].map((c) => LOOKS_LIKE[c] ?? c).join("");
+  const words = read
+    // Spelled out, letter by letter: "M.e.t.a.l.i.r.a".
+    .replace(/(?<![a-z])[a-z](?:[^a-z]+[a-z](?![a-z]))+/g, (m) => m.replace(/[^a-z]/g, ""))
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  return words.some(
+    (word, i) => ONE_WORD.test(word) || (META.test(word) && LIRA.test(words[i + 1] ?? "")),
+  );
+}
+
 /**
  * "Adebayo Facility Services via Metalira Ops": letters, numbers and plain punctuation only. A
  * company name that names Metalira is never used as a sender (security review M2): the email
@@ -145,7 +205,7 @@ export function clientSenderName(companyName: string | null): string {
     .trim()
     .slice(0, 64)
     .trim();
-  if (/meta\s*lira/i.test(clean.replace(/[^A-Za-z]/g, " ").replace(/\s+/g, ""))) {
+  if (namesMetalira(companyName)) {
     return "Invoice via Metalira Ops";
   }
   return clean ? `${clean} via Metalira Ops` : "Metalira Ops";

@@ -348,6 +348,9 @@ const customerSchema = z.object({
     // Slice 2.1: how many stored files and how big; left out by a database from before it.
     staff_documents: z.number().int().default(0),
     staff_document_bytes: z.number().int().default(0),
+    /** Slice 2.2b: how many job offers it emailed. Never to whom, or what they say. */
+    job_offers_7: z.number().int().default(0),
+    job_offers_30: z.number().int().default(0),
     clock_ins_7: z.number().int(),
     last_clock_in_at: nullableDate,
     last_manager_action_at: nullableDate,

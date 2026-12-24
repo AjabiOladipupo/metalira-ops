@@ -21,6 +21,7 @@ import {
   type LetterRow,
   type LetterStatus,
 } from "@/lib/letters";
+import { OFFERS_PATH } from "@/lib/offers";
 import { pageWindow, parsePage } from "@/lib/pagination";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import { loadLetterProgress, loadLetterSends, loadLetters } from "@/server/people/letters-data";
@@ -97,9 +98,14 @@ async function Letters({
         actions={
           <>
             {keeper ? (
-              <Button asChild variant="outline">
-                <Link href="/app/settings/letter-templates">Letter templates</Link>
-              </Button>
+              <>
+                <Button asChild variant="outline">
+                  <Link href={OFFERS_PATH}>Job offers</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/app/settings/letter-templates">Letter templates</Link>
+                </Button>
+              </>
             ) : null}
             <Button asChild>
               <Link href={`${PATH}/send`}>Send a letter</Link>

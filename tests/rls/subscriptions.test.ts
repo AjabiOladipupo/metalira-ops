@@ -417,6 +417,9 @@ describe("read-only", () => {
       "invoices_subscription",
       "invoices_subscription_post",
       // 2.2a: sending a letter. Reading and signing what was sent go on.
+      // 2.2b: a job offer, and another link for one.
+      "job_offers_subscription",
+      "letter_links_subscription",
       "letters_subscription",
       "lira_usage_allowance",
       "memberships_subscription",

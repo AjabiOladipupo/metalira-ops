@@ -66,6 +66,12 @@ export interface TodayFacts {
     paused: number;
     /** Signed or read since yesterday: news for the morning email only. */
     answered?: number;
+    /** Slice 2.2b, job offers: accepted and nobody joined on it yet; waiting for a new link or to be withdrawn. */
+    offersToDo?: number;
+    offersStuck?: number;
+    /** For the morning email only: answered since yesterday, and links that ended with no answer. */
+    offersAnswered?: number;
+    offersNoAnswer?: number;
   } | null;
   /** Slice 2.4: things with people who left, and ones somebody says are wrong. */
   equipment?: { leavers: number; wrong: number } | null;
@@ -108,6 +114,9 @@ export interface TodayList {
 }
 
 /** A list that couldn't be read at all: Home says so and the bell stays plain. */
+const offersOf = (l: NonNullable<TodayFacts["letters"]>): number =>
+  (l.offersToDo ?? 0) + (l.offersStuck ?? 0) + (l.offersAnswered ?? 0) + (l.offersNoAnswer ?? 0);
+
 export function failedToday(): TodayList {
   return { rows: [], unavailable: [], total: 0, failed: true };
 }
@@ -368,9 +377,9 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
   add(
     "letters",
     facts.letters,
-    (l) => l.late + l.declined + l.paused + (l.answered ?? 0) > 0,
+    (l) => l.late + l.declined + l.paused + (l.answered ?? 0) + offersOf(l) > 0,
     (l) => ({
-      figure: n(l.late + l.declined + l.paused || (l.answered ?? 0)),
+      figure: n(l.late + l.declined + l.paused + offersOf(l) || (l.answered ?? 0)),
       sentence: [
         l.declined > 0
           ? `${plural(l.declined, "person doesn't", "people don't")} agree to a letter.`
@@ -380,6 +389,16 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
           ? `${plural(l.paused, "policy", "policies")} stopped going to people who join.`
           : null,
         l.answered ? `${plural(l.answered, "letter")} signed or read since yesterday.` : null,
+        l.offersToDo ? `${plural(l.offersToDo, "accepted job offer")} to act on.` : null,
+        l.offersStuck
+          ? `${plural(l.offersStuck, "job offer needs", "job offers need")} a new link, or withdrawing.`
+          : null,
+        l.offersAnswered
+          ? `${plural(l.offersAnswered, "job offer")} answered since yesterday.`
+          : null,
+        l.offersNoAnswer
+          ? `${plural(l.offersNoAnswer, "job offer")} had no answer in 14 days.`
+          : null,
       ]
         .filter(Boolean)
         .join(" "),
@@ -390,7 +409,12 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
             ? { label: "See whose", href: "/app/people/letters?list=late" }
             : l.paused > 0
               ? { label: "Send it again", href: "/app/people/letters#groups" }
-              : { label: "See whose", href: "/app/people/letters?list=answered" },
+              : offersOf(l) > 0
+                ? {
+                    label: "See offers",
+                    href: `/app/people/letters/offers?list=${l.offersToDo ? "todo" : l.offersAnswered ? "all" : "waiting"}`,
+                  }
+                : { label: "See whose", href: "/app/people/letters?list=answered" },
     }),
   );
   add(

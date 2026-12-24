@@ -881,7 +881,7 @@ Security review of PR #219: no High, one Medium, seven Lows. Each fix is in the 
   `isMaintenancePath`): `/admin/*` (the portal, to switch it off), `/api/cron/*` (the daily jobs),
   `/api/billing/provider/webhook` (subscription payments, rule 7), every other `/api/*` route, `/auth/*` (email
   link and sign-out handlers), `/legal/*`, `/updating` itself, the marketing pages (`/`, `/for/*`), the signed-out
-  client links (`/phase-review/accept/*`), robots, sitemap and icons. A worker app request is covered (`/m`).
+  links (`/phase-review/accept/*`, and a job offer's `/letter/*`, slice 2.2b), robots, sitemap and icons. A worker app request is covered (`/m`).
 - **L7.** MLFK1 shows the database's sentence everywhere a paused feature can refuse: invoice posting and
   sending (`fromInvoiceDbError`'s plain codes), the credit note and receipt sends (`MutationError` with the
   sentence), the manager's, supervisor's and worker's Lira questions ("off" with the sentence, never "try again

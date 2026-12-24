@@ -196,6 +196,34 @@ export const LETTER_OUTLINES: readonly {
   body: string;
 }[] = [
   {
+    id: "offer",
+    name: "Job offer",
+    kind: "sign",
+    isPrivate: true,
+    contract: false,
+    body: `{{letter_date}}
+
+Dear {{full_name}},
+
+{{company_name}} offers you a job.
+
+# The job
+You would work as {{job_title}} in {{department}}. Your line manager would be {{line_manager}}. You would start on {{start_date}}.
+
+[Write where they would work, their hours and their days off]
+
+# The pay
+Your pay would be {{pay}} before tax.
+
+[Write what else they get, and what the offer depends on, such as references]
+
+# Your answer
+[Write by when you need an answer, and what happens next]
+
+{{signed_by}}
+{{company_name}}`,
+  },
+  {
     id: "contract",
     name: "Employment contract",
     kind: "sign",

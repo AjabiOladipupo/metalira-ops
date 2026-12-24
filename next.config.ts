@@ -56,6 +56,8 @@ const nextConfig: NextConfig = {
     "/app/people/letters/**": ["src/server/payroll/fonts/*.ttf"],
     "/app/my-letters/**": ["src/server/payroll/fonts/*.ttf"],
     "/m/letters/**": ["src/server/payroll/fonts/*.ttf"],
+    // Slice 2.2b: a job offer's PDF, made when its emailed link is first opened.
+    "/letter/**": ["src/server/payroll/fonts/*.ttf"],
     "/api/cron/query-reminders": ["src/server/payroll/fonts/*.ttf"],
     // Slice 9.4: Metalira's own subscription invoices.
     "/app/settings/subscription/**": ["src/server/payroll/fonts/*.ttf"],
@@ -77,6 +79,16 @@ const nextConfig: NextConfig = {
         // Slice ID.1: the public check of an ID card. The code is in the path, so it never goes
         // to another site or a search engine, and no browser or cache keeps an old answer.
         source: "/id/:path*",
+        headers: [
+          { key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
+        // Slice 2.2b: a job offer's emailed link. The secret is in the path, as above.
+        source: "/letter/:path*",
         headers: [
           { key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE },
           { key: "Referrer-Policy", value: "no-referrer" },

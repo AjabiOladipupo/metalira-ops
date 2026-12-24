@@ -49,6 +49,12 @@ const AREA_FREE: Record<string, string> = {
   "src/app/app/people/letters/[id]/file/route.ts GET": "the database checks the area",
   "src/server/people/letter-file-route.ts serveLetter": "the database checks the area",
   "src/server/lira/letter-actions.ts liraRemindLettersAction": "always refuses",
+  // Slice 2.2b: the signed-out page behind a job offer's emailed link, where the database checks the link and
+  // the address; and an offer's PDF for a manager, whose area the database checks (open_offer_file).
+  "src/app/(auth)/letter/[token]/file/route.ts POST": "signed out",
+  "src/server/people/offer-public-actions.ts openOfferAction": "signed out",
+  "src/server/people/offer-public-actions.ts answerOfferAction": "signed out",
+  "src/app/app/people/letters/offers/[id]/file/route.ts GET": "the database checks the area",
   // Slice 2.4: one's own answer; and a file of column names, for a role the page opens for.
   "src/server/people/own-equipment-actions.ts answerEquipmentAction": "worker app",
   "src/app/app/people/equipment/import/template/route.ts GET": "holds no company data",

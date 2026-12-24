@@ -6,6 +6,7 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { finishSignedLetter } from "./letter-files";
 import { emailLetterNotices } from "./letter-notices";
+import { finishOffers } from "./offer-files";
 
 const FINISH_AT_ONCE = 4;
 
@@ -28,6 +29,8 @@ export interface LettersDailyResult {
   emailed: number;
   failed: number;
   finished: number;
+  /** Slice 2.2b: accepted job offers made into a copy, or put on somebody's file. */
+  offers: number;
 }
 
 /**
@@ -66,11 +69,13 @@ export async function runLettersDaily(deadline: number): Promise<LettersDailyRes
     );
     finished += done.filter(Boolean).length;
   }
+  const offers = Date.now() < deadline ? await finishOffers(deadline) : 0;
   return {
     joiners: day.joiners,
     notices: day.notices.length,
     emailed,
     failed: day.failed,
     finished,
+    offers,
   };
 }

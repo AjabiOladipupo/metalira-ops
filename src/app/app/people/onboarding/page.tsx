@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
 import { Status, type StatusTone } from "@/components/status";
@@ -10,8 +11,11 @@ import {
   onboardingLabel,
   type OnboardingListStatus,
 } from "@/lib/self-onboarding";
+import { hasAnyPack } from "@/lib/access";
+import { LETTER_KEEPERS } from "@/lib/letters";
 import { lagosDate } from "@/lib/worker-invites";
 import { loadWorkerFormOptions } from "@/server/people/people-data";
+import { loadOfferFacts } from "@/server/people/offers-data";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadEmailsLeft, loadOnboardingInvites } from "@/server/people/self-onboarding";
 
@@ -29,8 +33,18 @@ const TONE: Record<OnboardingListStatus, StatusTone> = {
   expired: "pending",
 };
 
-async function Onboarding() {
-  const ctx = await peoplePageContext();
+async function Onboarding({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/people/onboarding">["searchParams"];
+}) {
+  const [query, ctx] = await Promise.all([searchParams, peoplePageContext()]);
+  // Slice 2.2b: from an accepted job offer, by its id: an address never goes in a page's address.
+  const offerId = z.uuid().safeParse(query.offer).data;
+  const offer =
+    offerId && hasAnyPack(ctx.access, LETTER_KEEPERS)
+      ? await loadOfferFacts(ctx.supabase, ctx.organisationId, offerId).catch(() => null)
+      : null;
   const [invites, emails, options] = await Promise.all([
     loadOnboardingInvites(ctx.supabase, ctx.organisationId),
     loadEmailsLeft(ctx.supabase, ctx.organisationId),
@@ -51,6 +65,11 @@ async function Onboarding() {
         emailsLeft={emails.left}
         emailCap={emails.cap}
         canInviteManagers={canOnboardRole(ctx.access, "hr")}
+        startWith={
+          offer?.state === "accepted"
+            ? { email: offer.email, jobTitle: offer.job_title ?? "", app: "phone", role: "staff" }
+            : undefined
+        }
       />
       <section aria-labelledby="onboarding-list" className="flex flex-col gap-2">
         <h2 id="onboarding-list" className="m-0 type-h3">
@@ -125,10 +144,10 @@ async function Onboarding() {
 }
 
 /** Self-onboarding invites (slice U.4): invite by email with one role, then review and approve. */
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/app/people/onboarding">) {
   return (
     <RouteGate href="/app/people/onboarding">
-      <Onboarding />
+      <Onboarding searchParams={searchParams} />
     </RouteGate>
   );
 }

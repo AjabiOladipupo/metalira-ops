@@ -180,6 +180,12 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
+  MLJF2: "an offer that is gone, answered, closed or not to be joined (slice 2.2b)",
+  MLJF3: "what was typed for an offer, its wording, a reason or a tick (slice 2.2b)",
+  MLJF4: "a detail an offer needs, or one a PDF can't show (slice 2.2b)",
+  MLJF7: "an address that belongs to somebody here, or has an offer waiting (slice 2.2b)",
+  MLJF9: "the limits on offers, links, copies and openings (slice 2.2b)",
+  MLJF1: "an offer is never edited, and its letter says the same (slice 2.2b)",
   MLJL1: "a list, its tasks and what happened to them, none of them edited or deleted (slice 2.3)",
   MLJL2: "a list or a task that is gone, closed or not this person's (slice 2.3)",
   MLJL3: "a list, a task on it, a date, a note or a reason that can't be used (slice 2.3)",

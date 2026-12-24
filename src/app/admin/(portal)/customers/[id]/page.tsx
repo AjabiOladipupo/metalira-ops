@@ -260,6 +260,10 @@ function CustomerView({
                   ? "None"
                   : `${c.counts.staff_documents} files, ${formatBytes(c.counts.staff_document_bytes)}`,
               ],
+              [
+                "Job offers emailed",
+                `${c.counts.job_offers_7} in 7 days, ${c.counts.job_offers_30} in 30`,
+              ],
               ["Payroll runs", counted(c.payroll_runs, PAYROLL_RUN_STATUS_LABELS)],
               ["Client invoices", counted(c.client_invoices, CLIENT_INVOICE_LABELS)],
             ]}

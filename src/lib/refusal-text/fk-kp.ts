@@ -408,6 +408,47 @@ export const FK_KP: RefusalEntries = {
     "",
     "Credit the invoice line first if it is invoiced.",
   ],
+  MLJF0: [
+    "Job offers are written, sent and closed on screen, not through Lira.",
+    "",
+    "Do it on screen, in People > Letters > Job offers.",
+  ],
+  MLJF1: [
+    "Job offers are kept as they were sent and answered: nothing is edited or deleted.",
+    "",
+    "Withdraw one that waits, or send a new one.",
+  ],
+  MLJF2: [
+    "That offer isn't there for you, or it was answered or closed already.",
+    "",
+    "Reload the page to see where it stands.",
+  ],
+  MLJF3: [
+    "Something typed for the offer, or its wording, can't be used as it is.",
+    "",
+    "Check what you typed and the letter you chose.",
+  ],
+  MLJF4: [
+    "The offer needs a detail, or has one a PDF can't show.",
+    "",
+    "Fill it in, in ordinary letters.",
+  ],
+  MLJF5: [
+    "That record isn't shown to belong to the address the offer went to.",
+    "Otherwise one person's offer could go to somebody else.",
+    "Email them their app invite, and try again once they have used it.",
+  ],
+  MLJF6: ["The offer's PDF isn't stored yet.", "", "Try again in a minute."],
+  MLJF7: [
+    "That address belongs to somebody in your company, or has an offer waiting.",
+    "",
+    "Send a letter to sign instead, or withdraw the offer that waits.",
+  ],
+  MLJF9: [
+    "That's the most job offers, links or copies for now.",
+    "",
+    "Try again later, or withdraw the offer and send a new one.",
+  ],
   MLJL0: [
     "Lira can tick or skip an ordinary task. Everything else about a checklist is done on screen.",
     "",
