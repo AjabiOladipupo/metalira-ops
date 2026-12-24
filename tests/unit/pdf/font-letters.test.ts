@@ -3,6 +3,7 @@
  * - Each font file the PDFs embed has every Yoruba, Igbo and Hausa letter with its marks as one glyph, as
  *   wide as the plain letter, with the marks above and below it, however it was typed. @react-pdf puts a
  *   mark that is a glyph of its own after the letter.
+ * - The two fonts of the screens (src/app/fonts) do the same for the letters Nigerian languages mark.
  * - Every character the letters accept (private.letter_unprintable, the one list) is in the text font, so
  *   what a person reads on screen is what the PDF prints.
  */
@@ -43,11 +44,47 @@ const DIR = path.join(process.cwd(), "src/server/payroll/fonts");
 const files = readdirSync(DIR).filter((f) => f.endsWith(".ttf"));
 const fonts = files.map((f) => [f, fontkit.openSync(path.join(DIR, f))] as const);
 
+const WEB = path.join(process.cwd(), "src/app/fonts");
+const webFonts = ["Inter.woff2", "SpaceGrotesk.woff2"];
+
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"];
 const HAUSA = [..."ƁƊƘƳɓɗƙƴ"];
 const BELOW = ["", "\u0323", "\u0329"];
 const ABOVE = ["", ..."\u0300\u0301\u0302\u0303\u0304\u0307\u0308\u030c"];
 const NAMES = "Adébáyọ̀ Ọkẹkẹ́ Ọláolúwa Ṣadé Ẹniọlá Bọ́lá Chídì Ṅkem Ụzọ Ị́fẹ́ M̀bà Ǹgọ́zí ṃ́";
+
+/** Each letter with a mark below, above or both, however typed, that isn't one whole glyph. */
+function notWhole(font: FontFile, letters: string[]): string[] {
+  const wrong: string[] = [];
+  const own = (c: string) => font.hasGlyphForCodePoint(c.codePointAt(0)!);
+  for (const letter of letters.filter(own)) {
+    const plain = font.layout(letter).glyphs[0]!;
+    for (const below of BELOW)
+      for (const above of ABOVE) {
+        if (!below && !above) continue;
+        // Czech ď, ľ and ť are drawn with a comma beside the letter, and are the font's own.
+        if (above === "\u030c" && "LTdlt".includes(letter)) continue;
+        const ways = new Set([letter + below + above, letter + above + below]);
+        for (const w of [...ways]) ways.add(w.normalize("NFC")).add(w.normalize("NFD"));
+        if (below) ways.add((letter + below).normalize("NFC") + above);
+        if (above) ways.add((letter + above).normalize("NFC") + below);
+        for (const way of ways) {
+          const { glyphs } = font.layout(way);
+          const [g] = glyphs;
+          const code = [...way].map((c) => c.codePointAt(0)!.toString(16)).join(" ");
+          if (glyphs.length !== 1 || !g || g.id === 0) wrong.push(`${way} (${code}): split`);
+          // The dotless i's mark may stand where the dot did.
+          else if (above && g.bbox.maxY <= plain.bbox.maxY - (/[ij]/.test(letter) ? 200 : 0))
+            wrong.push(`${way} (${code}): nothing above`);
+          else if (below && g.bbox.minY >= plain.bbox.minY && !/[Qgjpqyƴ]/.test(letter))
+            wrong.push(`${way} (${code}): nothing below`);
+          else if (Math.abs(g.advanceWidth - plain.advanceWidth) > font.unitsPerEm * 0.02)
+            wrong.push(`${way} (${code}): another width`);
+        }
+      }
+  }
+  return wrong;
+}
 
 describe("the font files the PDFs embed", () => {
   it("are the five of Inter and Space Grotesk", () => {
@@ -61,35 +98,7 @@ describe("the font files the PDFs embed", () => {
   });
 
   it.each(fonts)("%s draws each letter with its marks as one glyph, however typed", (_, font) => {
-    const wrong: string[] = [];
-    const own = (c: string) => font.hasGlyphForCodePoint(c.codePointAt(0)!);
-    for (const letter of [...LETTERS, ...HAUSA].filter(own)) {
-      const plain = font.layout(letter).glyphs[0]!;
-      for (const below of BELOW)
-        for (const above of ABOVE) {
-          if (!below && !above) continue;
-          // Czech ď, ľ and ť are drawn with a comma beside the letter, and are the font's own.
-          if (above === "\u030c" && "LTdlt".includes(letter)) continue;
-          const ways = new Set([letter + below + above, letter + above + below]);
-          for (const w of [...ways]) ways.add(w.normalize("NFC")).add(w.normalize("NFD"));
-          if (below) ways.add((letter + below).normalize("NFC") + above);
-          if (above) ways.add((letter + above).normalize("NFC") + below);
-          for (const way of ways) {
-            const { glyphs } = font.layout(way);
-            const [g] = glyphs;
-            const code = [...way].map((c) => c.codePointAt(0)!.toString(16)).join(" ");
-            if (glyphs.length !== 1 || !g || g.id === 0) wrong.push(`${way} (${code}): split`);
-            // The dotless i's mark may stand where the dot did.
-            else if (above && g.bbox.maxY <= plain.bbox.maxY - (/[ij]/.test(letter) ? 200 : 0))
-              wrong.push(`${way} (${code}): nothing above`);
-            else if (below && g.bbox.minY >= plain.bbox.minY && !/[Qgjpqyƴ]/.test(letter))
-              wrong.push(`${way} (${code}): nothing below`);
-            else if (Math.abs(g.advanceWidth - plain.advanceWidth) > font.unitsPerEm * 0.02)
-              wrong.push(`${way} (${code}): another width`);
-          }
-        }
-    }
-    expect(wrong).toEqual([]);
+    expect(notWhole(font, [...LETTERS, ...HAUSA])).toEqual([]);
   });
 
   it.each(fonts)("%s tells í from ì", (_, font) => {
@@ -130,6 +139,27 @@ describe("the font files the PDFs embed", () => {
     expect(lacking).toEqual([]);
     for (const c of NAMES.normalize("NFC") + HAUSA.join("") + "₦’–") expect(c).toMatch(allowed);
     for (const c of "☐😀عم文\u202e\u200b\u00ad") expect(c).not.toMatch(allowed);
+  });
+});
+
+describe("the fonts of the screens", () => {
+  it.each(webFonts)("%s draws the letters Nigerian languages mark as one glyph", (file) => {
+    const font = fontkit.openSync(path.join(WEB, file));
+    expect(notWhole(font, [..."AEIOUMNSaeioumns", ...HAUSA])).toEqual([]);
+    for (const c of NAMES.normalize("NFC") + "₦’–…•−") {
+      expect(font.hasGlyphForCodePoint(c.codePointAt(0)!), c).toBe(true);
+    }
+    for (const g of font.layout(NAMES).glyphs) expect(g.id).not.toBe(0);
+  });
+
+  it("stay small: a worker's phone downloads both, and their licences are beside them", () => {
+    const kb = (f: string) => readFileSync(path.join(WEB, f)).length / 1024;
+    expect(kb("Inter.woff2")).toBeLessThan(56);
+    expect(kb("SpaceGrotesk.woff2")).toBeLessThan(34);
+    for (const f of ["Inter-OFL.txt", "SpaceGrotesk-OFL.txt"])
+      expect(readFileSync(path.join(WEB, f), "utf8")).toContain(
+        "SIL Open Font License, Version 1.1",
+      );
   });
 });
 
