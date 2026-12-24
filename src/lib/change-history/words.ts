@@ -74,6 +74,9 @@ export type FieldType =
   | "milli"
   | "days"
   | "list"
+  | "month"
+  | "report"
+  | "number_kind"
   | RefKind;
 
 /** Every field with a name of its own. Listing it in a part or an event is what shows its value. */
@@ -381,8 +384,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   module: ["Part", "choice"],
   feature: ["Feature", "choice"],
   hold: ["Hold", "choice"],
-  report: ["Report", "choice"],
-  month: ["Month", "text"],
+  report: ["Report", "report"],
+  month: ["Month", "month"],
   people: ["People", "number"],
   clients: ["Clients", "number"],
   departments: ["Departments", "number"],
@@ -392,8 +395,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   cards: ["Cards", "number"],
   questions: ["Questions", "number"],
   changes: ["Changed", "list"],
-  fields: ["Shown", "list"],
-  field: ["Shown", "choice"],
+  field: ["Shown", "number_kind"],
   failed_attempts: ["Wrong tries", "number"],
   failures: ["Wrong tries", "number"],
   locked_until: ["Locked until", "time"],
@@ -736,7 +738,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   organisations: part(
     "the company settings",
     "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled lira_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
-    { added: "set up the company", named: "name", start: "industry business_type" },
+    { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
     "the first-day answers",
@@ -789,7 +791,7 @@ const did = (text: string, fields = ""): EventWords => ({ did: text, fields });
 export const EVENTS: Readonly<Record<string, EventWords>> = {
   // People
   "workers.personal_data": did("changed someone's personal numbers", "changes"),
-  "pii.reveal": did("looked at a personal number in full", "field fields"),
+  "pii.reveal": did("looked at a personal number in full", "field"),
   "people.exported": did("downloaded a list of people", "count"),
   "people.mapping_saved": did("changed where someone works"),
   "people.bulk_mapping_saved": did("changed where several people work", "count"),
@@ -1289,7 +1291,8 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
  * Events the app's own server code writes through public.log_audit. Any manager's session may call that
  * directly, so the words in such a row are only what that login said: who (set by the database) and when
  * are sure, the rest isn't.
- * - "own": something they did themselves, such as opening a file. Shown in full: it can only be about them.
+ * - "own": something they did themselves, such as opening a file. Shown with who it was about and its listed
+ *   counts, dates and fixed choices, never free text; its reason only for looking at a personal number.
  * - "said": anything that says something happened to someone or something else. The page shows the
  *   sentence alone, never who it was about, a value or a reason; the changed rows themselves tell those.
  * Every other event is written by database functions only, and public.log_audit refuses it

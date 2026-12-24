@@ -10,7 +10,7 @@ export function DownloadHistoryButton({ href }: { href: string }) {
   const [pending, start] = useTransition();
   const [said, setSaid] = useState("");
   return (
-    <div className="flex flex-col items-start gap-1.5 lg:items-end">
+    <div className="flex flex-col items-end gap-1.5">
       <Button
         type="button"
         variant="outline"

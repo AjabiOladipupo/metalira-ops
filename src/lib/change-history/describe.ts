@@ -1,4 +1,5 @@
 import { formatDate, todayIn } from "@/lib/dates";
+import type { PiiField } from "@/lib/mask";
 import { formatNaira } from "@/lib/money";
 import type { Say } from "@/lib/words";
 
@@ -45,6 +46,8 @@ export interface HistoryLine {
   via: string | null;
   /** What they did, after the name. */
   did: string;
+  /** The person `did` already names, and where in it: the page links it there and doesn't repeat it. */
+  person?: { workerId: string; from: number; to: number };
   /** Who or what it is about, each once. */
   about: { label: string; name: string; workerId?: string }[];
   /** "Department: Night to Day", "Phone: changed". */
@@ -150,6 +153,17 @@ const CHOICES: Readonly<Record<string, string>> = {
   oneoff: "once",
 };
 
+const REPORTS: Readonly<Record<string, string>> = {
+  service_report: "client service report",
+  accountant_pack: "accountant pack",
+};
+const NUMBERS: Readonly<Record<PiiField, string>> & Readonly<Record<string, string>> = {
+  nin: "NIN",
+  bank_account: "bank account number",
+  rsa_pin: "pension number (RSA PIN)",
+  certificate_number: "certificate number",
+};
+
 function dateTime(iso: string, zone: string): string | null {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
@@ -187,6 +201,15 @@ export function valueText(
     case "choice":
       if (typeof value !== "string" || !/^[a-z0-9_ -]{1,60}$/i.test(value)) return null;
       return CHOICES[value] ?? spaced(value);
+    // The three fixed lists a row anybody could type may show: nothing else passes.
+    case "month": {
+      const month = typeof value === "string" ? /^20\d{2}-(0[1-9]|1[0-2])$/.exec(value) : null;
+      return month ? formatDate(`${month[0]}-01`).replace(/^1 /, "") : null;
+    }
+    case "report":
+      return typeof value === "string" && Object.hasOwn(REPORTS, value) ? REPORTS[value]! : null;
+    case "number_kind":
+      return typeof value === "string" && Object.hasOwn(NUMBERS, value) ? NUMBERS[value]! : null;
     case "yes":
       return typeof value === "boolean" ? (value ? "yes" : "no") : null;
     case "date":
@@ -259,6 +282,7 @@ export function describeRow(
   // Only what the database wrote is told as fact. A manager's session may write the app's own events by
   // hand, so one about anything but that login's own act is its sentence alone, and one nobody listed says nothing.
   const said = event !== undefined && WRITTEN_BY_APP[row.action] === "said";
+  const own = event !== undefined && WRITTEN_BY_APP[row.action] === "own";
   const op = /\.(insert|update|delete)$/.exec(row.action)?.[1];
   const label = (field: string) => say(HISTORY_FIELDS[field]?.[0] ?? "Other details");
 
@@ -269,16 +293,17 @@ export function describeRow(
       about.push(workerId ? { label: say(text), name, workerId } : { label: say(text), name });
     }
   };
-  const own = ENTITY_REF[row.entity];
-  if (own && row.entityId) {
-    const name = names.get(nameKey(own[1], row.entityId));
-    put(own[0], name, own[1] === "worker" && name ? row.entityId : undefined);
+  const table = ENTITY_REF[row.entity];
+  if (table && row.entityId) {
+    const name = names.get(nameKey(table[1], row.entityId));
+    put(table[0], name, table[1] === "worker" && name ? row.entityId : undefined);
   }
-  const ownName = words?.named ? (after[words.named] ?? before[words.named]) : undefined;
+  // Not from an event anybody could type: the name would be theirs to choose.
+  const ownName = words?.named && !own ? (after[words.named] ?? before[words.named]) : undefined;
   if (
     typeof ownName === "string" &&
     ownName &&
-    !(own && row.entityId && names.has(nameKey(own[1], row.entityId)))
+    !(table && row.entityId && names.has(nameKey(table[1], row.entityId)))
   ) {
     put("Name", ownName);
   }
@@ -344,7 +369,9 @@ export function describeRow(
   // Nor who such a line is about, or its reason.
   const untold = said || (!event && !op);
   let did: string;
-  const person = about.find((a) => a.workerId)?.name;
+  const known = about.find((a) => a.workerId);
+  const person = known?.name;
+  let link: HistoryLine["person"];
   if (event) did = say(event.did);
   else if (!op) {
     did = "wrote a line the app has no words for";
@@ -388,6 +415,11 @@ export function describeRow(
             : `changed ${thing}`;
   }
 
+  if (known?.workerId && row.entity === "workers" && op === "update" && !untold) {
+    const from = "changed ".length;
+    link = { workerId: known.workerId, from, to: from + known.name.length };
+  }
+
   const who =
     row.channel === "metalira_support"
       ? "Metalira support"
@@ -402,11 +434,16 @@ export function describeRow(
     who,
     via: VIA[row.channel] ?? null,
     did,
+    ...(link ? { person: link } : {}),
     about: untold ? [] : about,
     details: said ? [] : details,
     // Support's own rows carry only its name there.
     reason:
-      !untold && typeof typed === "string" && typed.trim() && typed.trim() !== who
+      !untold &&
+      (!own || row.action === "pii.reveal") &&
+      typeof typed === "string" &&
+      typed.trim() &&
+      typed.trim() !== who
         ? typed.trim().slice(0, 1000)
         : null,
   };

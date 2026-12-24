@@ -52,6 +52,8 @@ function clock(at: string, zone: string): string {
 }
 
 function Line({ line, zone, people }: { line: HistoryLine; zone: string; people: boolean }) {
+  // Someone the sentence names isn't named again under it.
+  const about = line.about.filter((a) => !line.person || a.workerId !== line.person.workerId);
   return (
     <li
       className="grid grid-cols-1 gap-1 border-t border-line py-3.5 first:border-t-0 lg:grid-cols-[72px_minmax(0,1fr)] lg:gap-4"
@@ -62,12 +64,23 @@ function Line({ line, zone, people }: { line: HistoryLine; zone: string; people:
       </time>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="m-0 text-[15px] [overflow-wrap:anywhere]">
-          <span className="font-semibold">{line.who}</span> {line.did}
+          <span className="font-semibold">{line.who}</span>{" "}
+          {line.person && people ? (
+            <>
+              {line.did.slice(0, line.person.from)}
+              <Link href={personHref(line.person.workerId)}>
+                {line.did.slice(line.person.from, line.person.to)}
+              </Link>
+              {line.did.slice(line.person.to)}
+            </>
+          ) : (
+            line.did
+          )}
           {line.via ? <span className="text-fg-muted"> {line.via}</span> : null}
         </p>
-        {line.about.length > 0 ? (
+        {about.length > 0 ? (
           <p className="m-0 text-sm [overflow-wrap:anywhere] text-fg-muted">
-            {line.about.map((a, i) => (
+            {about.map((a, i) => (
               <span key={`${a.label}-${a.name}`}>
                 {i > 0 ? " · " : null}
                 {a.label}:{" "}
@@ -105,11 +118,14 @@ function Filters({
   person,
   managers,
   active,
+  download,
 }: {
   filters: HistoryFilters;
   person: HistoryPerson | null;
   managers: readonly HistoryManager[];
   active: number;
+  /** There is something to download. */
+  download: boolean;
 }) {
   const names = new Map<string, number>();
   for (const m of managers) names.set(m.name, (names.get(m.name) ?? 0) + 1);
@@ -124,7 +140,18 @@ function Filters({
   return (
     <FilterDisclosure
       active={active}
-      clear={active > 0 ? <Link href={HISTORY_PATH}>Clear filters</Link> : null}
+      clear={
+        <>
+          {active > 0 ? <Link href={HISTORY_PATH}>Clear filters</Link> : null}
+          {download ? (
+            <div className="ml-auto">
+              <DownloadHistoryButton
+                href={historyHref({ ...filters, before: null }, `${HISTORY_PATH}/download`)}
+              />
+            </div>
+          ) : null}
+        </>
+      }
     >
       <form
         action={HISTORY_PATH}
@@ -268,15 +295,14 @@ async function ChangeHistory({
             ? `What changed on ${person.name}'s record, who did it and when.`
             : "Who changed what, when and why. Nothing here can be edited."
         }
-        actions={
-          page && page.lines.length > 0 ? (
-            <DownloadHistoryButton
-              href={historyHref({ ...filters, before: null }, `${HISTORY_PATH}/download`)}
-            />
-          ) : null
-        }
       />
-      <Filters filters={filters} person={person} managers={managers} active={active} />
+      <Filters
+        filters={filters}
+        person={person}
+        managers={managers}
+        active={active}
+        download={page !== null && page.lines.length > 0}
+      />
       {choosing ? (
         found.length > 0 ? (
           <section aria-labelledby="which-person" className="flex flex-col gap-3">

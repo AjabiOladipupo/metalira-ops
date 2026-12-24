@@ -244,6 +244,30 @@ worker_rotation.added worker_rotation.cancelled worker_rotation.closed worker_ro
 workers.personal_data
 $events$, '\s+') as n where n <> '';
 
+-- The events the app writes through log_audit (WRITTEN_BY_APP). A copy of somebody's data keeps these, so
+-- that nothing which happened is lost, without the words in them.
+create table private.audit_app_events (
+  name text primary key check (name ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$')
+);
+alter table private.audit_app_events enable row level security;
+revoke all on table private.audit_app_events from public, anon, authenticated, service_role;
+comment on table private.audit_app_events is
+  'Slice 2.6b: events the app writes through public.log_audit, which any manager''s session may also call.';
+
+insert into private.audit_app_events (name)
+select n from regexp_split_to_table($events$
+attendance.exported bank_verification.document_opened certificate.file_opened clients.exported company.account_closed
+company.account_reopened company.logo_uploaded contract.welcome_sent cost.evidence_opened data_export.company_finished
+data_export.company_started data_export.worker_finished data_export.worker_started invoices.exported leave.exported
+payroll.payslips_exported payroll.payslips_published payroll.relief_proof_opened payroll.remittance_receipt_opened
+payroll.remittances_exported payroll.runs_exported payroll.schedule_downloaded payroll.set_off_scan_opened
+people.bank_details_checked people.employment_ended people.exported people.id_cards_downloaded people.import_committed
+people.import_row_fixed people.mapping_saved pii.reveal projects.lira_plan_run report.downloaded
+roster.apply_rotations_run roster.fill_gaps_run roster.notices_resent sites.exported subscription.cancel_requested
+subscription.cancel_undone subscription.checkout_started subscription.lira_pack_invoiced subscription.plan_chosen
+subscription.started_early subscription.trial_extended timesheets.exported worker_invites.created
+$events$, '\s+') as n where n <> '';
+
 create function private.audit_event_of_database(p_action text)
 returns boolean
 language sql
@@ -495,13 +519,15 @@ declare
   v_ruled text[];
   v_known text[];
   v_tables text[];
+  v_set_up timestamptz;
 begin
   perform private.assert_change_history(p_organisation_id);
   if p_from is null or p_to is null or p_from > p_to or p_to > (p_from + interval '12 months')::date
     or p_limit is null or p_limit not between 1 and 1001 then
     raise exception 'Choose dates up to 12 months apart.' using errcode = 'MLHI2';
   end if;
-  select o.timezone into v_zone from public.organisations o where o.id = p_organisation_id;
+  select o.timezone, o.created_at into v_zone, v_set_up
+  from public.organisations o where o.id = p_organisation_id;
   v_from := p_from::timestamp at time zone v_zone;
   v_to := (p_to + 1)::timestamp at time zone v_zone;
   if p_worker_id is not null then
@@ -537,6 +563,9 @@ begin
         )
       )
     )
+    -- What the app itself added while making the company (its first lists, its head office) is a record of
+    -- the app's own: one transaction, so one moment. Making it and its first owner stay.
+    and (coalesce(p_background, false) or l.at <> v_set_up or l.entity in ('organisations', 'memberships'))
     and (p_before_at is null or (
       l.at <= p_before_at and (l.at < p_before_at or l.id < p_before_id)
     ))
@@ -717,5 +746,48 @@ begin
     raise exception 'Expected this once in public.log_audit: %', v_line;
   end if;
   execute replace(v_def, v_line, v_line || E'\n  or private.audit_event_of_database(p_action) -- 2.6b');
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. A person's copy of their data (9.2)
+-- ---------------------------------------------------------------------------------------------
+
+-- The copy goes to the person, so a line a manager could have typed about them is no more a fact there than
+-- on the page. The rows triggers write and the database's own events stay as they are. An event of the app
+-- keeps who, when and what, without its reason or details: only looking at a personal number keeps its reason
+-- and which number. Any other event isn't the app's, and is left out. Two lines of the function in force.
+do $$
+declare
+  v_fn constant regprocedure := 'private.data_export_worker_audit(uuid, timestamptz, uuid, integer)';
+  v_def text := pg_get_functiondef(v_fn);
+  v_columns constant text := 'a.channel, a.reason,
+         a.before, a.after
+';
+  v_where constant text := '    and a.entity not in (''incidents'', ''incident_notes'', ''incident_photos'')
+';
+begin
+  if length(v_def) - length(replace(v_def, v_columns, '')) <> length(v_columns)
+    or length(v_def) - length(replace(v_def, v_where, '')) <> length(v_where) then
+    raise exception 'Expected these once in %', v_fn;
+  end if;
+  v_def := replace(v_def, v_columns, 'a.channel,
+         -- 2.6b: nothing a manager could have typed
+         case when a.action in (select e.name from private.audit_app_events e where e.name <> ''pii.reveal'')
+           then null else a.reason end,
+         case when a.action in (select e.name from private.audit_app_events e) then null else a.before end,
+         case when a.action = ''pii.reveal''
+             and a.after ->> ''field'' in (''nin'', ''bank_account'', ''rsa_pin'', ''certificate_number'')
+             then jsonb_build_object(''field'', a.after ->> ''field'')
+           when a.action in (select e.name from private.audit_app_events e) then null
+           else a.after end
+');
+  v_def := replace(v_def, v_where, v_where || '    and ( -- 2.6b
+      a.action ~ ''\.(insert|update|delete)$''
+      or a.action in (select e.name from private.audit_database_events e)
+      or a.action in (select e.name from private.audit_app_events e)
+    )
+');
+  execute v_def;
 end;
 $$;

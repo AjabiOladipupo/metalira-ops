@@ -38,6 +38,9 @@ describe("one line of the change history", () => {
     );
     expect(line.details).toEqual([]);
     expect(line.about).toEqual([{ label: "Person", name: "Musa Bello", workerId: id(2) }]);
+    // Where the sentence names them, for the page's link.
+    expect(line.did.slice(line.person!.from, line.person!.to)).toBe("Musa Bello");
+    expect(line.person!.workerId).toBe(id(2));
   });
 
   it("names a private field, never its value", () => {
@@ -132,9 +135,57 @@ describe("one line of the change history", () => {
       describeRow(row({ action: "pii.reveal", after: { field: "nin" }, reason: "Tax form" }), ctx),
     ).toMatchObject({
       about: [{ name: "Musa Bello" }],
-      details: [{ label: "Shown", text: "nin" }],
+      details: [{ label: "Shown", text: "NIN" }],
       reason: "Tax form",
     });
+  });
+
+  it("lets no free text through an event about one's own act, which anybody could type", () => {
+    const forged = {
+      name: "Musa took 50,000",
+      field: "took 50000 from the till",
+      report: "musa took money",
+      month: "Musa stole it",
+      count: "a lot",
+      note: "thief",
+    };
+    for (const action of [
+      "data_export.worker_finished",
+      "people.exported",
+      "report.downloaded",
+      "clients.exported",
+    ]) {
+      for (const entity of ["workers", "clients", "departments"]) {
+        const line = describeRow(
+          row({
+            action,
+            entity,
+            entityId: entity === "workers" ? id(2) : null,
+            after: forged,
+            reason: "Took 50,000 from the till",
+          }),
+          ctx,
+        );
+        expect(line.reason, action).toBeNull();
+        expect(JSON.stringify(line), action).not.toMatch(/50|took|stole|thief|lot/i);
+      }
+    }
+    // Looking at a personal number keeps its reason, and only a number it knows.
+    expect(describeRow(row({ action: "pii.reveal", after: forged }), ctx).details).toEqual([]);
+    expect(
+      describeRow(
+        row({
+          action: "report.downloaded",
+          entity: "clients",
+          entityId: id(5),
+          after: { report: "service_report", month: "2027-01" },
+        }),
+        ctx,
+      ).details,
+    ).toEqual([
+      { label: "Report", text: "client service report" },
+      { label: "Month", text: "Jan 2027" },
+    ]);
   });
 
   it("says nothing of an event nobody listed, whatever table and values it names", () => {

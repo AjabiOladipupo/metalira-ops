@@ -317,6 +317,11 @@ describe("complete: a new audited table or event needs a rule and words", () => 
       "Add it to private.audit_database_events in your migration, or to WRITTEN_BY_APP if the app writes it",
     ).toEqual([]);
     expect([...reserved].filter((e) => !byDatabase.includes(e))).toEqual([]);
+    const app = await db.query<{ name: string }>("select name from private.audit_app_events");
+    expect(
+      new Set(app.rows.map((r) => r.name)),
+      "WRITTEN_BY_APP and private.audit_app_events are the same list",
+    ).toEqual(new Set(Object.keys(WRITTEN_BY_APP)));
     // What the page shows in full of the app's own events is what the log files under "files".
     const files = new Set(
       rules.filter((r) => r.scope === "action" && r.kind === "files").map((r) => r.name),
@@ -635,6 +640,34 @@ describe("the page", () => {
     expect(await as("hides people", () => page({ p_worker_id: worker }), setup)).toEqual([]);
   });
 
+  it("keeps the lists the app made with the company behind the box", async () => {
+    // As sign-up makes one: everything in one transaction, so at one moment.
+    const at = "select created_at from public.organisations where id = '" + org + "'";
+    const setup = `insert into public.audit_log (organisation_id, action, entity, at) values
+      ('${org}', 'incident_kinds.insert', 'incident_kinds', (${at})),
+      ('${org}', 'memberships.insert', 'memberships', (${at})),
+      ('${org}', 'incident_kinds.insert', 'incident_kinds', (${at}) + interval '1 second')`;
+    const kinds = (rows: Row[], entity: string) => rows.filter((r) => r.entity === entity).length;
+    await as(
+      "owner",
+      async () => {
+        const plain = await page({ p_limit: 1000 });
+        const all = await page({ p_limit: 1000, p_background: true });
+        // The kinds the app really added with this company, and the one above.
+        const { rows } = await db.query<{ n: number }>(
+          `select count(*)::int as n from public.audit_log where organisation_id = $1
+             and entity = 'incident_kinds' and at = (${at})`,
+          [org],
+        );
+        expect(rows[0]!.n).toBeGreaterThan(1);
+        expect(kinds(all, "incident_kinds") - kinds(plain, "incident_kinds")).toBe(rows[0]!.n);
+        expect(kinds(plain, "incident_kinds")).toBeGreaterThan(0);
+        expect(kinds(all, "memberships")).toBe(kinds(plain, "memberships"));
+      },
+      setup,
+    );
+  });
+
   it("shows at most 12 months and 1,001 lines at a time", async () => {
     const day = (iso: string) => iso;
     expect(
@@ -705,6 +738,42 @@ describe("the page", () => {
         expect(about).toEqual(["pii.reveal", "workers.insert"]);
       },
       forge,
+    );
+  });
+
+  it("gives a person's data copy no words a manager could have typed about them", async () => {
+    const setup = `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after, reason) values
+      ('${org}', '${U.admin}', 'data_export.worker_finished', 'workers', '${worker}', null, '{"note": "Forged words"}', 'Forged words'),
+      ('${org}', '${U.admin}', 'people.employment_ended', 'workers', '${worker}', '{"x": "Forged words"}', '{"note": "Forged words"}', 'Forged words'),
+      ('${org}', '${U.admin}', 'team.note', 'workers', '${worker}', null, '{"worker_id": "${worker}"}', 'Forged words'),
+      ('${org}', '${U.admin}', 'pii.reveal', 'workers', '${worker}', null, '{"field": "nin", "note": "Forged words"}', 'Tax form'),
+      ('${org}', '${U.admin}', 'workers.update', 'workers', '${worker}', '{"job_title": "Guard"}', '{"job_title": "Lead"}', null)`;
+    await as(
+      "hr",
+      async () => {
+        const begun = await db.query<{ id: string }>(
+          "select public.begin_data_export($1, 'worker', $2)::text as id",
+          [org, worker],
+        );
+        const { rows } = await db.query<{
+          action: string;
+          before: unknown;
+          after: unknown;
+          reason: string | null;
+        }>("select action, before, after, reason from public.data_export_worker_audit($1)", [
+          begun.rows[0]!.id,
+        ]);
+        expect(JSON.stringify(rows)).not.toContain("Forged words");
+        const of = (action: string) => rows.filter((r) => r.action === action);
+        expect(of("team.note")).toEqual([]);
+        // What happened stays, without its words.
+        const blank = { before: null, after: null, reason: null };
+        expect(of("people.employment_ended")).toMatchObject([blank]);
+        expect(of("data_export.worker_finished")).toMatchObject([blank]);
+        expect(of("pii.reveal")).toMatchObject([{ after: { field: "nin" }, reason: "Tax form" }]);
+        expect(of("workers.update")).toMatchObject([{ after: { job_title: "Lead" } }]);
+      },
+      setup,
     );
   });
 

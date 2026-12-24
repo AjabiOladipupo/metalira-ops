@@ -24,7 +24,7 @@ Open [Settings > Change history](/app/settings/history). It lists what was chang
 - If your role hides a part of the app, its changes are left out.
 - Phone numbers, emails, addresses and other private details read "changed", without what they were. BVN, NIN and bank account numbers are never kept in the history.
 - A change made through Lira says "with Lira", with the name of the person who confirmed it. "Metalira support" is our team, and "The app" is a job that ran by itself.
-- Tick **Also show the app's own records** to add each clock-in, counter and copy.
+- Tick **Also show the app's own records** to add each clock-in, counter and copy, and the lists the app added when the company was made.
 
 ## Download it
 

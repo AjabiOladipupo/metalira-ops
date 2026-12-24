@@ -470,8 +470,10 @@ the database sets them: who wrote it, and when. So:
 - The 298 events that only database functions write are listed in `private.audit_database_events`, and `log_audit` now refuses them. Nobody can
   type "approved a payroll run".
 - The app writes 46 events through `log_audit` itself (`WRITTEN_BY_APP` in `words.ts`). 24 are something the login did itself, such as opening or downloading a
-  file: shown in full, since they can only be about that login. The other 22 (ending someone's employment, publishing payslips, choosing a plan and so on)
+  file: shown with who it was about and its counts and dates, never free text (looking at a personal
+  number keeps its reason). The other 22 (ending someone's employment, publishing payslips, choosing a plan and so on)
   are shown as the sentence alone: no name, value or reason, and never on a person's own history. The changed rows tell those.
+- A person's copy of their data (9.2) agrees: the app's events keep who, when and what, without reason or details, and unknown ones are left out.
 - Any other event reads "wrote a line the app has no words for", with nothing from it.
 
 **For a later slice that audits a new table** (tests fail until all of it is there):
@@ -484,7 +486,7 @@ values ('part', 'my_table', '{people}', true, 'people', false);
 and in `src/lib/change-history/words.ts`: the table in `PARTS`, each new event in `EVENTS`. An event follows its table's rule; it needs its own
 row (`scope` 'action') only when it differs. `with_hr` true instead of `admin_reads` lets an admin read it only if their custom
 role holds HR as well. A new event a database function writes also goes into `private.audit_database_events`; one the app writes through `mutate()` goes into
-`WRITTEN_BY_APP`. Until the rule exists, admins don't see the rows and owners see them as "changed".
+`WRITTEN_BY_APP` and `private.audit_app_events`. Until the rule exists, admins don't see the rows and owners see them as "changed".
 
 **Speed** on a log of 1,000,000 lines, one company, in milliseconds (slowest of three; the figures in brackets are before Postgres had
 gathered fresh statistics on it):
@@ -498,16 +500,20 @@ gathered fresh statistics on it):
 | One manager | 5 (6) | 33 (34) | 29 (30) |
 | A kind with few lines | 413 (658) | 444 (774) | 449 (672) |
 
+**What the three indexes cost when much is written**, on the same million lines (the middle of 8 runs, without them and with them): approving 500
+timesheet days (1,501 log lines) 1,968 and 1,873 ms; submitting a payroll of 1,500 people 89 and 89 ms; adding 1,000 people with pay and a site (3,000 log lines)
+5,509 and 5,492 ms. Writing 10,000 log lines and nothing else goes from 343 to 401 ms, 0.006 ms a line. All three stay.
+
 **Claude defaults under the owner's delegation (23 Dec 2026):**
 
 1. Admins fail closed: no rule, no row. Owners and super admins never lose one.
 2. Phone numbers, emails, addresses, tax numbers, notes, messages and descriptions are never shown, to owners either: the line says "changed".
-3. Counters, copies and rows an event already tells are left out until **Also show the app's own records** is ticked.
+3. Counters, copies, rows an event already tells and the lists the app adds while making a company are left out until **Also show the app's own records** is ticked.
 4. A change to one field of a person's record reads as a sentence; anything longer lists its fields.
 5. Someone whose login was never the company's is never named.
 6. No Lira read (MLHI0). No email. Nothing new in the log but the download itself, which only the download can write.
 
-**Differs from the plan:** it said "Tables: none" and two indexes. The rules are two small private lists with no grants, and a third small index
+**Differs from the plan:** it said "Tables: none" and two indexes. The rules are three small private lists with no grants, and a third small index
 finds people who left.
 
 **How to check it.** As an owner, change someone's department, then open Settings > Change history: the line reads "changed Musa's department from
