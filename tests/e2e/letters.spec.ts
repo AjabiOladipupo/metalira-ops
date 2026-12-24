@@ -21,6 +21,7 @@ import {
   uniqueSuffix,
   type TestOwner,
 } from "./helpers/auth";
+import { linkedHr } from "./helpers/linked-manager";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
@@ -307,37 +308,7 @@ test("a manager linked to their own record signs with a password, and never sees
 }, testInfo) => {
   test.setTimeout(150_000);
   const owner = await createOwner(`letters-own-${testInfo.project.name}`, `Own ${uniqueSuffix()}`);
-  const db = await pgClient();
-  const { createAccount, addMembership } = await import("./helpers/auth");
-  const hr = await createAccount("letters-hr", "Sade Bello");
-  await addMembership(owner.orgId, hr.userId, "hr");
-  let worker = "";
-  try {
-    const w = await db.query<{ id: string }>(
-      `insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
-       values ($1, 'OW-1', 'Sade', 'Bello', 'permanent', '2025-01-06') returning id`,
-      [owner.orgId],
-    );
-    worker = w.rows[0]!.id;
-    await db.query("set session_replication_role = replica");
-    await db.query(
-      `insert into public.manager_clock_links (organisation_id, worker_id, membership_id, manager_user_id, status, requested_by, expires_at)
-       select $1, $2, m.id, $3, 'pending', $4, now() + interval '7 days' from public.memberships m
-       where m.organisation_id = $1 and m.user_id = $3`,
-      [owner.orgId, worker, hr.userId, owner.userId],
-    );
-    await db.query(
-      "update public.manager_clock_links set status = 'accepted', accepted_at = now() where worker_id = $1",
-      [worker],
-    );
-    await db.query(
-      "update public.memberships set worker_id = $3 where organisation_id = $1 and user_id = $2",
-      [owner.orgId, hr.userId, worker],
-    );
-    await db.query("set session_replication_role = origin");
-  } finally {
-    await db.end();
-  }
+  const { hr, worker } = await linkedHr(owner);
   const client = anonClient();
   await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
   const org = { p_organisation_id: owner.orgId };
