@@ -176,7 +176,7 @@ test("a job offer: sent, opened from the email, accepted, then signed for in the
   await check(guest, "7-guest-accepted");
   const kept = guest.waitForEvent("download");
   await opened.getByRole("button", { name: "Download the accepted copy" }).click();
-  const facts = (await pdfPages(readFileSync(await (await kept).path()))).at(-1)!;
+  const facts = (await pdfPages(new Uint8Array(readFileSync(await (await kept).path())))).at(-1)!;
   expect(facts).toContain("Accepted from an emailed link");
   expect(facts).toContain("Nobody signed in");
   expect(facts).not.toContain("Signed electronically");
