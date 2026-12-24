@@ -10,6 +10,7 @@ import { namesMetalira, sendClientEmail, sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { OfferAnsweredEmail, offerAnsweredSubject } from "@/server/email/templates/offer-answered";
 import { OfferLinkEmail, offerLinkSubject } from "@/server/email/templates/offer-link";
+import { offerReportEmail } from "@/server/people/offer-report";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { finishAcceptedOffer } from "./offer-files";
@@ -102,6 +103,7 @@ export async function emailOfferLink(
           url: offerUrl(linkId, secret),
           expiresAt: o.expires_at,
           appUrl: emailAppUrl(),
+          reportEmail: offerReportEmail(),
         }),
         tags: [{ name: "type", value: "job_offer" }],
         idempotencyKey: `offer-link/${linkId}`,

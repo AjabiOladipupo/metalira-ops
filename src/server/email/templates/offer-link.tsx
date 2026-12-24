@@ -12,6 +12,8 @@ export type OfferLinkEmailProps = {
   url: string;
   expiresAt: string;
   appUrl: string;
+  /** Where to report a fake offer; unset, the line is left out. */
+  reportEmail?: string;
 };
 
 export function offerLinkSubject(organisationName: string): string {
@@ -30,6 +32,7 @@ export function OfferLinkEmail({
   url,
   expiresAt,
   appUrl,
+  reportEmail,
 }: OfferLinkEmailProps) {
   return (
     <EmailLayout
@@ -50,6 +53,11 @@ export function OfferLinkEmail({
         The link works until {formatDate(lagosToday(new Date(expiresAt)))}, {OFFER_LINK_DAYS} days
         from today. Don&apos;t forward it.
       </EmailText>
+      {reportEmail ? (
+        <EmailText muted>
+          Think this is fake? Don&apos;t pay anybody. Tell Metalira: {reportEmail}
+        </EmailText>
+      ) : null}
     </EmailLayout>
   );
 }
