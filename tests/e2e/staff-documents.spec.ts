@@ -159,6 +159,8 @@ test("documents: turned on, set up, added, corrected and asked for", async ({
   await check(page, "5-person-after");
   await page.goto(`/app/people/${people.Chidi}?tab=documents`);
   await expect(page.getByTestId("documents-on-file")).toContainText("ID copy", NAV);
+  // The loading screen has gone before the picture.
+  await expect(page.getByTestId("documents-on-file")).toBeVisible();
   await check(page, "6-right-person");
 
   // Musa is asked, and sends his own from his phone.

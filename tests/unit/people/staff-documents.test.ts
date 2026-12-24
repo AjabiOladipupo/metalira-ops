@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const user = { id: "22222222-2222-4222-8222-222222222222" as string | null };
 const rpc = vi.fn();
 const download = vi.fn();
+const remove = vi.fn();
+const adminRpc = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabase: async () => ({
     auth: { getUser: async () => ({ data: { user: user.id ? { id: user.id } : null } }) },
@@ -17,7 +19,14 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 vi.mock("@/server/supabase/admin", () => ({
-  createAdminSupabase: () => ({ storage: { from: () => ({ download }) } }),
+  createAdminSupabase: () => ({
+    storage: { from: () => ({ download, remove }) },
+    rpc: adminRpc,
+    // No file on record under that number.
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    }),
+  }),
 }));
 
 import { buildToday } from "@/lib/home/today";
@@ -28,7 +37,7 @@ import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-
 import { digestFacts } from "@/server/home/daily-digest";
 import { serveStaffDocument } from "@/server/people/staff-document-file";
 import { checkDocumentLink, signedDocumentLink } from "@/server/people/staff-document-links";
-import { askedMessage, correctDocumentSchema } from "@/server/people/staff-documents";
+import { addDocument, askedMessage, correctDocumentSchema } from "@/server/people/staff-documents";
 
 import { collector, unzip } from "../../helpers/unzip";
 import { fakeSupabase } from "../data-export/fake-supabase";
@@ -45,6 +54,8 @@ beforeEach(() => {
   user.id = USER;
   rpc.mockReset();
   download.mockReset();
+  remove.mockReset();
+  adminRpc.mockReset();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -161,6 +172,37 @@ describe("Home and the morning email", () => {
     const off = digestFacts(keys, {}, "2027-01-01", "/app/leave").home;
     expect(off.staffDocuments).toBeUndefined();
     expect(buildToday(off).unavailable).toEqual([]);
+  });
+});
+
+describe("adding a file", () => {
+  const data = {
+    workerId: USER,
+    typeId: DOC,
+    fileId: DOC,
+    fileExt: "pdf" as const,
+    issuedOn: undefined,
+    expiresOn: undefined,
+    replaces: undefined,
+  };
+  const ctx = { supabase: { rpc }, organisationId: ORG, userId: USER } as never;
+
+  it("deletes the upload whichever step refuses it, and keeps it when the paper is on", async () => {
+    download.mockResolvedValue({ data: new Blob(["%PDF-1.4\n%%EOF\n"]), error: null });
+    remove.mockResolvedValue({ data: [], error: null });
+    adminRpc.mockResolvedValueOnce({ data: null, error: { code: "MLSD4", message: "No." } });
+    await expect(addDocument(ctx, data as never, false)).rejects.toThrow();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(remove).toHaveBeenLastCalledWith([`${ORG}/${DOC}.pdf`]);
+
+    adminRpc.mockResolvedValue({ data: null, error: null });
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "MLSD6", message: "Full." } });
+    await expect(addDocument(ctx, data as never, false)).rejects.toThrow();
+    expect(remove).toHaveBeenCalledTimes(2);
+
+    rpc.mockResolvedValueOnce({ data: DOC, error: null });
+    expect(await addDocument(ctx, data as never, false)).toEqual({ id: DOC });
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 });
 

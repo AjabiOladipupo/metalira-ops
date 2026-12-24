@@ -97,7 +97,7 @@ Certificates and licences stay in their own section, because rotas read them. Th
 | Owner, super admin, HR | Read, add, check, correct | Read, add, check, correct |
 | Admin, ops manager | Read, add, check | Sees only that it is on file, and its expiry |
 | Line manager | Reads their own team's, if the type allows it | Nothing |
-| Finance | Nothing | Nothing |
+| Finance | Nothing, unless they are somebody's line manager: then as a line manager | Nothing |
 | The person | Reads their own and uploads what is asked for | Reads their own, unless the type is marked "HR only" |
 
 New types start as restricted. An "HR only" type tells whoever adds a file that the person can still get it in a copy of their own data. A
@@ -111,7 +111,7 @@ person" or "Wrong file" and give a reason.
 - The file closes at once to the person it was wrongly on, their line manager and everyone else.
 - "Wrong person" puts it on the right person as a new entry. The old entry stays, saying who moved it, when and why.
 - A withdrawn file is left out of the wrong person's data copy. Otherwise one worker would receive another worker's ID.
-- The record is never edited or deleted, and each step writes an audit row (record numbers and the reason, never the file's name).
+- The record is never edited or deleted, and each step writes an audit row (record numbers, never the file's name; the reason only for an ordinary type).
 
 **If a limit is ever needed.** Files are reached only through their record, each record knows its person and type, and a person's last day
 is already stored. A later slice could add a rule and one clean-up job without changing these tables. Nothing for it is built or shown now.
@@ -168,6 +168,8 @@ files. Metalira support can take a part away and give it back; only the company 
 **Who opens a file** is one rule in the database, `private.staff_document_way_in`, and the table's own policy says the same.
 - An admin or an ops manager gets a restricted paper's type, that it is on file, and its expiry, from `person_documents` and
   `staff_documents`. The table gives them no row, so dates, reasons and record numbers can't be read past the screen.
+- Rights add up. Finance, or anyone else, who is somebody's line manager reads what a line manager reads: My team > Documents.
+- Somebody who left opens nothing, even with a session still alive: the database checks their record too.
 - Only the owner, a super admin and HR change types. An admin who could make "ID copy" ordinary could then open every ID.
 - Opening goes: the database checks, writes the audit row (record numbers only) and counts it (60 an hour); the server makes a link that
   works for 60 seconds, for that login only; when the link is used the database checks again, and our own server sends the file. So **a type
@@ -175,10 +177,17 @@ files. Metalira support can take a part away and give it back; only the company 
 - The file comes as a download called `document.pdf`, with the type the server checked at upload, `nosniff` and `no-store`. A browser
   keeps no copy, but the person's Downloads folder does.
 
+**The change log** has its own rule on these rows. An owner reads all. A super admin or an admin reads none about their own record, a
+paper moved onto it included. An admin reads only rows of a type that was ordinary then and still is. A role that hides People reads none.
+For a restricted type the log says "Reason kept with the paper." and never the words. A company export follows the same rule.
+
+**A file and its paper are recorded in one step**, after every check, and the database refuses a file on record without a paper. So a refused
+one leaves only an upload, deleted at once and again by the daily sweep. Every upload started is counted.
+
 **No file name is stored.** Scans are named after people, and a file can turn out to be somebody else's.
 
 **A wrong upload** has three choices: wrong person, wrong type or dates, wrong file. The old entry opens for nobody, an owner included. A
-paper the mistake had replaced comes back. The wrong person's data copy holds neither the file, nor the record, nor the log of it.
+paper the mistake had replaced comes back, and a request it had answered is open again. No daily limit stops a correction. The wrong person's data copy holds neither the file, nor the record, nor the log of it.
 
 **The files in parts.** A company with more than 2 GB of files, or more than 50,000, sees "Files in parts" on Settings > Data and export: by
 the year each file was stored, and a year in parts of about 500 MB or 2,000 files, oldest first. New files go at the end. Limit: 30 parts an
@@ -188,7 +197,8 @@ hour, 100 a day, apart from the whole export's own limit. The records come in th
 brought back from it (decision 9).
 
 **Defaults I chose** (Claude, under the owner's delegation):
-1. "20 uploads a person a day" counts files put on one person's record. A manager may upload 300 a day; a worker 20.
+1. "20 uploads a person a day" counts uploads started for one person's record, whoever starts them. One manager may start 300 a day, so HR
+   can load a new team's papers; a worker 20.
 2. More than one current paper of a type is allowed, such as two reference letters. Whoever adds one says which it takes the place of.
 3. Four types to start with: ID copy, Signed contract and Guarantor form (restricted), Reference letter (ordinary). Nobody has to have them.
 4. "Who must have it" is everyone, some staff categories, or some departments with those under them.
@@ -196,7 +206,8 @@ brought back from it (decision 9).
 6. Papers can be added to someone who left. Only people who still work here show as missing one, or are asked.
 7. An owner's company export has every stored file. A super admin's leaves out their own papers and withdrawn files; the README says so.
 8. Asking the same person for the same paper again waits 3 days.
-9. The change log gives the reason for a correction, but not why somebody's upload was turned down: admins read the log.
+9. The change log never says why somebody's upload was turned down: admins read the log.
+10. The files in parts hold no records, and one person should download every part: a super admin's parts leave out their own papers.
 
 **Refusals:** MLSD0 to MLSD9. **Lira:** one read, `documents.missing_or_expiring`; every other entry is `agent: false` and the database
 refuses it too.

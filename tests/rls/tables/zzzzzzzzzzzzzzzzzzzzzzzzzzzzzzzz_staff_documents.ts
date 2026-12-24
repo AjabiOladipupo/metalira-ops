@@ -70,23 +70,23 @@ export const tables: TableSpec[] = [
     ...byOrg,
     seed: async ({ admin, side }) => {
       const id = randomUUID();
+      // A file is recorded only with the paper it is.
       await asOwner(
-        `insert into public.worker_document_files
-           (id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by)
-         values ($1, $2, 'pdf', 'application/pdf', $3, 1024, $4, $5)`,
-        [id, side.orgId, `${side.orgId}/${id}.pdf`, "a".repeat(64), side.id],
-      );
-      // A file is read through an entry it is on.
-      await asOwner(
-        `insert into public.worker_documents
+        `with file as (
+           insert into public.worker_document_files
+             (id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by)
+           values ($1, $2, 'pdf', 'application/pdf', $3, 1024, $4, $5) returning id)
+         insert into public.worker_documents
            (organisation_id, worker_id, document_type_id, file_id, source, status, created_by)
-         values ($1, $2, $3, $4, 'manager', 'active', $5)`,
+         select $2, $6, $7, file.id, 'manager', 'active', $5 from file`,
         [
+          id,
           side.orgId,
+          `${side.orgId}/${id}.pdf`,
+          "a".repeat(64),
+          side.id,
           await firstId(admin, "workers", side.orgId),
           await firstId(admin, "document_types", side.orgId),
-          id,
-          side.id,
         ],
       );
     },

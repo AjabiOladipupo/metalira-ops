@@ -201,7 +201,9 @@ async function DataSettings() {
               <h3 className="m-0 text-base font-semibold">Files in parts</h3>
               <p className="m-0 max-w-2xl text-sm text-fg-muted">
                 By the year each file was stored. Unzip every part into one folder to have them all.
-                Files added later go at the end, so a part you already have stays the same.
+                Files added later go at the end, so a part you already have stays the same. The same
+                person should download every part: an owner&apos;s parts hold a few files a super
+                admin&apos;s don&apos;t.
               </p>
               <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-2 p-0">
                 {parts.map((p) => (

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -38,8 +38,8 @@ import { signedDocumentLink } from "./staff-document-links";
  * - A file goes on in two steps, as certificates do. Start: the database says whether this person may
  *   add this type here, and the server gives an upload token for one exact path that names the company
  *   and a file number, never the person. Add: the server reads the file back, checks what it is from its
- *   first bytes, works out its fingerprint, records it with the secret key, and then the person's own
- *   call puts it on the record. A refused file is deleted.
+ *   first bytes and tells the database its size and fingerprint; then the person's own call records the
+ *   file and puts it on the person, together or not at all. A refused file is deleted.
  * - The file's own name is read for its ending only and never kept.
  * - Everything else is one call to a database function that checks the role, the record and the switch.
  * - Nothing here reaches Lira: the database refuses it, and every registry entry is `agent: false`.
@@ -134,15 +134,16 @@ export async function startDocumentUpload(
 ): Promise<StartedDocumentUpload> {
   const fileExt = extensionOf(data.fileName);
   if (!fileExt) throw new MutationError("invalid", "Upload a PDF, PNG or JPEG file.");
-  const allowed = await ctx.supabase.rpc("may_add_worker_document", {
+  // The database says whether, counts it, and gives the file its number.
+  const started = await ctx.supabase.rpc("start_worker_document_upload", {
     p_organisation_id: ctx.organisationId,
     p_worker_id: data.workerId,
     p_type_id: data.typeId,
+    p_file_ext: fileExt,
     p_own: own,
   });
-  if (allowed.error) fromDocumentDbError(allowed.error);
-  const fileId = randomUUID();
-  const path = `${ctx.organisationId}/${fileId}.${fileExt}`;
+  if (started.error) fromDocumentDbError(started.error);
+  const { id: fileId, path } = z.object({ id: z.uuid(), path: z.string() }).parse(started.data);
   const { data: signed, error } = await createAdminSupabase()
     .storage.from(STAFF_DOCUMENTS_BUCKET)
     .createSignedUploadUrl(path);
@@ -180,7 +181,7 @@ async function deleteRefused(path: string): Promise<void> {
   }
 }
 
-/** Step 2: check and record the file, then put it on the person's record as the person asking. */
+/** Step 2: check the file, then put it on the person's record as the person asking. */
 export async function addDocument(
   ctx: DocumentWriteContext,
   data: z.output<typeof addDocumentSchema>,
@@ -198,17 +199,16 @@ export async function addDocument(
     await deleteRefused(path);
     throw new MutationError("invalid", check.message);
   }
-  const recorded = await admin.rpc("record_worker_document_file", {
+  const checked = await admin.rpc("check_worker_document_upload", {
     p_organisation_id: ctx.organisationId,
     p_file_id: data.fileId,
     p_actor: ctx.userId,
-    p_file_ext: data.fileExt,
     p_size_bytes: bytes.length,
     p_sha256: createHash("sha256").update(bytes).digest("hex"),
   });
-  if (recorded.error) {
+  if (checked.error) {
     await deleteRefused(path);
-    fromDocumentDbError(recorded.error);
+    fromDocumentDbError(checked.error);
   }
   const { data: id, error } = await ctx.supabase.rpc("add_worker_document", {
     p_organisation_id: ctx.organisationId,
@@ -220,7 +220,11 @@ export async function addDocument(
     p_replaces: own ? undefined : (data.replaces ?? undefined),
     p_own: own,
   });
-  if (error) fromDocumentDbError(error);
+  if (error) {
+    // Nothing was recorded: the file and the paper go on together or not at all.
+    await deleteRefused(path);
+    fromDocumentDbError(error);
+  }
   return { id: id! };
 }
 

@@ -169,13 +169,6 @@ async function Documents({
         </div>
       </form>
 
-      {shown.not_named > 0 ? (
-        <p className="m-0 text-sm text-fg-muted" role="note">
-          {shown.not_named} more {shown.not_named === 1 ? "is" : "are"} restricted: an owner, a
-          super admin or HR checks {shown.not_named === 1 ? "it" : "them"}.
-        </p>
-      ) : null}
-
       {shown.rows.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="all-covered" size="empty" decorative />}

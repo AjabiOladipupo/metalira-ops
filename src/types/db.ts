@@ -7390,6 +7390,9 @@ isOneToOne: false
 "check_worker_document":
 { Args: { "p_accept": boolean,"p_document_id": string,"p_expires_on"?: string,"p_issued_on"?: string,"p_organisation_id": string,"p_reason"?: string,"p_replaces"?: string }; Returns: Json
                            },
+"check_worker_document_upload":
+{ Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: undefined
+                           },
 "choose_company_plan":
 { Args: { "p_expected_workers": number,"p_organisation_id": string,"p_plan": string }; Returns: undefined
                            },
@@ -8161,9 +8164,6 @@ isOneToOne: false
                            },
 "match_inputs":
 { Args: { "p_organisation_id": string }; Returns: Json
-                           },
-"may_add_worker_document":
-{ Args: { "p_organisation_id": string,"p_own"?: boolean,"p_type_id": string,"p_worker_id": string }; Returns: boolean
                            },
 "membership_invite_lookup":
 { Args: { "p_token": string }; Returns: {
@@ -9028,9 +9028,6 @@ isOneToOne: false
 "record_wht_credit_note":
 { Args: { "p_allocation_ids"?: (string)[],"p_amount_kobo": string,"p_client_id": string,"p_id": string,"p_invoice_id"?: string,"p_issued_on": string,"p_organisation_id": string,"p_reference": string,"p_scan_sha256"?: string,"p_scan_size_bytes"?: number,"p_scan_type"?: string }; Returns: string
                            },
-"record_worker_document_file":
-{ Args: { "p_actor": string,"p_file_ext": string,"p_file_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
-                           },
 "record_worker_lira_choice":
 { Args: { "p_kind": string,"p_notice_version": string,"p_organisation_id": string }; Returns: string
                            },
@@ -9532,6 +9529,9 @@ isOneToOne: false
                            },
 "start_subscription_period":
 { Args: { "p_anchor": string,"p_annual_end": string,"p_annual_start": string,"p_committed_workers": number,"p_cycle": string,"p_end": string,"p_expected_start": string,"p_organisation_id": string,"p_plan_code": string,"p_start": string }; Returns: boolean
+                           },
+"start_worker_document_upload":
+{ Args: { "p_file_ext": string,"p_organisation_id": string,"p_own"?: boolean,"p_type_id": string,"p_worker_id": string }; Returns: Json
                            },
 "statutory_schedule_check":
 { Args: { "p_organisation_id": string,"p_remittance_id": string }; Returns: boolean

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ManagerRole } from "@/lib/roles";
+import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 import { WORKER_CATEGORIES, type WorkerCategory } from "@/lib/people";
 
 /**
@@ -27,11 +27,11 @@ export const STAFF_DOCUMENT_KEEPERS = [
   "hr",
 ] as const satisfies readonly ManagerRole[];
 
-/** Has the Documents list on a person's page: a line manager for their own team. */
-export const STAFF_DOCUMENT_READERS = [
-  ...STAFF_DOCUMENT_MANAGERS,
-  "line_manager",
-] as const satisfies readonly ManagerRole[];
+/**
+ * May ask for a person's Documents list and open what is on it. Any manager can be somebody's line manager,
+ * Finance too, so this is every manager; the database gives each only what they may see, often nothing.
+ */
+export const STAFF_DOCUMENT_READERS = MANAGER_ROLES;
 
 export const MAX_DOCUMENT_REASON = 300;
 export const DOCUMENTS_PAGE_SIZE = 50;

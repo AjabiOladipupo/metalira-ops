@@ -51,7 +51,8 @@ The history keeps who changed it, when and why.
 ## Good to know
 
 - Nobody adds to, checks or corrects their own file. Your own papers are in **My documents** if your login is linked to your employee record.
-- The change log records each time a manager opens a file.
+- The change log records each time a manager opens a file. For a restricted paper it doesn't show why it was corrected: the history on the person's page does.
+- A line manager opens their own team's papers of the types that allow it, from [My team](/app/team).
 - Documents are kept while your company uses the app, for people who left too.
 - Keep your own copy of signed papers. Our daily backup covers records, not uploaded files. [Settings > Data and export](/app/settings/data) downloads all of them.
 - Licences and training stay in [Certificates](/app/people/certificates), because rotas read them.

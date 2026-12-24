@@ -48,10 +48,13 @@ export async function DocumentsSection({
   ctx,
   workerId,
   workerActive,
+  of,
 }: {
   ctx: PeoplePageContext;
   workerId: string;
   workerActive: boolean;
+  /** Whose they are, where the page isn't theirs (My team). */
+  of?: string;
 }) {
   if (!hasAnyPack(ctx.access, STAFF_DOCUMENT_READERS) || !canSeeArea(ctx.access, "people")) {
     return null;
@@ -99,7 +102,11 @@ export async function DocumentsSection({
   }
 
   return (
-    <Section id="documents" title="Documents" description={`${parts.join(" · ")}.`}>
+    <Section
+      id="documents"
+      title={of ? `Documents of ${of}` : "Documents"}
+      description={`${parts.join(" · ")}.`}
+    >
       {file.own ? (
         <p className="m-0 text-sm text-fg-muted">
           This is your own record: somebody else adds to it, checks it and corrects it.
