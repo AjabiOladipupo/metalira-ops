@@ -35,7 +35,7 @@ vi.mock("@/server/supabase/admin", () => ({
       state.tables.push(table);
       const filters: Filters = [];
       const builder: Record<string, unknown> = {};
-      for (const name of ["select", "order", "limit"]) builder[name] = () => builder;
+      for (const name of ["select", "order", "limit", "not"]) builder[name] = () => builder;
       for (const name of ["eq", "in", "overlaps"]) {
         builder[name] = (column: string, value: unknown) => {
           filters.push([column, value]);

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { toKobo, type Kobo } from "@/lib/money";
 import type { LeftOutReason } from "@/lib/payroll/payout";
+import { readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -129,17 +130,18 @@ export async function loadPayoutDetail(
 
   let items: PayoutItemRow[] = [];
   if (active) {
-    const { data: itemData, error: itemError } = await supabase
-      .from("payout_items")
-      .select(
-        "id, payslip_id, worker_id, position, status, left_out_reason, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
-      )
-      .eq("organisation_id", organisationId)
-      .eq("batch_id", active.id)
-      .order("position", { ascending: true })
-      .limit(5000);
+    const { data: itemData, error: itemError } = await readAllById(() =>
+      supabase
+        .from("payout_items")
+        .select(
+          "id, payslip_id, worker_id, position, status, left_out_reason, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("batch_id", active.id),
+    );
     if (itemError) throw new Error(`Could not read the bank file items (${itemError.code})`);
-    items = ((itemData ?? []) as unknown as ItemRecord[]).map((i) => ({
+    const inOrder = (itemData as unknown as ItemRecord[]).sort((a, b) => a.position - b.position);
+    items = inOrder.map((i) => ({
       id: i.id,
       payslipId: i.payslip_id,
       workerId: i.worker_id,

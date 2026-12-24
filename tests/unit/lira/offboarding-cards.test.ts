@@ -74,8 +74,11 @@ function db(workers: Row[]) {
   return {
     from() {
       const builder: Record<string, unknown> = {};
+      let rows = workers;
       for (const m of ["select", "eq", "not", "order", "limit", "in"]) builder[m] = () => builder;
-      builder.then = (resolve: (v: unknown) => unknown) => resolve({ data: workers, error: null });
+      // The next page of a read: these few rows are all on the first.
+      builder.gt = () => ((rows = []), builder);
+      builder.then = (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null });
       return builder;
     },
     rpc: async (fn: string, args: { p_date: string }) => {
@@ -512,9 +515,12 @@ describe("Final pay: prepare", () => {
         supabase: {
           from(table: string) {
             const builder: Record<string, unknown> = {};
+            let rows = t[table] ?? [];
             for (const m of ["select", "eq", "in", "order", "limit"]) builder[m] = () => builder;
+            // The next page of a read: these few rows are all on the first.
+            builder.gt = () => ((rows = []), builder);
             builder.then = (resolve: (v: unknown) => unknown) =>
-              resolve({ data: t[table] ?? [], error: null });
+              resolve({ data: rows, error: null });
             return builder;
           },
         },
@@ -582,7 +588,8 @@ describe("the final-pay card's notice warning (L2.20)", () => {
           for (const m of ["select", "eq", "not", "in", "order", "limit"]) {
             builder[m] = () => builder;
           }
-          const rows = t[table];
+          let rows = t[table];
+          builder.gt = () => ((rows = []), builder);
           builder.then = (resolve: (v: unknown) => unknown) =>
             resolve(
               rows === "error"

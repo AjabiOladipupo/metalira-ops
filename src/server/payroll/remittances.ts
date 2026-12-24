@@ -30,6 +30,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { decryptPii } from "@/server/crypto/pii";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { readAllById, type QueryById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { renderSchedule, type ScheduleWorkerRow } from "./schedules/render";
@@ -659,14 +660,17 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
       );
     }
     const kind = r.kind;
-    const slipQuery = supabase
-      .from("payslips")
-      .select(
-        `id, worker_id, tax_state, pfa_name, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, nsitf_kobo::text, itf_kobo::text${kind === "paye" ? ", trace" : ""}${kind === "pension" ? ", rsa_pin_enc, rsa_pin_snapshot" : ""}`,
-      )
-      .eq("organisation_id", organisationId)
-      .eq("run_id", r.runId);
-    const { data: slipData, error: slipError } = await slipQuery;
+    // Every payslip: a schedule that misses someone is wrong at the authority (slice PS.1).
+    const { data: slipData, error: slipError } = await readAllById(
+      () =>
+        supabase
+          .from("payslips")
+          .select(
+            `id, worker_id, tax_state, pfa_name, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, nsitf_kobo::text, itf_kobo::text${kind === "paye" ? ", trace" : ""}${kind === "pension" ? ", rsa_pin_enc, rsa_pin_snapshot" : ""}`,
+          )
+          .eq("organisation_id", organisationId)
+          .eq("run_id", r.runId) as unknown as QueryById<{ id: string }>,
+    );
     if (slipError) throw new Error(`Could not read the payslips (${slipError.code})`);
     // The remittance's payslips: those whose tax state or PFA has its normalised key.
     const slips = ((slipData ?? []) as unknown as (SlipRecord & { trace?: unknown })[]).filter(
@@ -681,12 +685,14 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
 
     const basic = new Map<string, Kobo>();
     if (kind === "nhf" && slips.length > 0) {
-      const { data: lines, error } = await supabase
-        .from("payslip_lines")
-        .select("payslip_id, amount_kobo::text")
-        .eq("organisation_id", organisationId)
-        .eq("run_id", r.runId)
-        .eq("code", "basic");
+      const { data: lines, error } = await readAllById(() =>
+        supabase
+          .from("payslip_lines")
+          .select("id, payslip_id, amount_kobo::text")
+          .eq("organisation_id", organisationId)
+          .eq("run_id", r.runId)
+          .eq("code", "basic"),
+      );
       if (error) throw new Error(`Could not read the payslip lines (${error.code})`);
       for (const l of (lines ?? []) as unknown as { payslip_id: string; amount_kobo: string }[]) {
         basic.set(l.payslip_id, (basic.get(l.payslip_id) ?? 0n) + toKobo(l.amount_kobo));
@@ -694,13 +700,13 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
     }
 
     const workers = new Map<string, WorkerRecord>();
-    if (workerIds.length > 0) {
+    for (let i = 0; i < workerIds.length; i += 100) {
       const columns = `id, staff_id, first_name, last_name${kind === "paye" ? ", tin" : ""}${kind === "pension" ? ", rsa_pin_enc" : ""}`;
       const { data: rows, error } = await supabase
         .from("workers")
         .select(columns)
         .eq("organisation_id", organisationId)
-        .in("id", workerIds);
+        .in("id", workerIds.slice(i, i + 100));
       if (error) throw new Error(`Could not read the workers (${error.code})`);
       for (const w of (rows ?? []) as unknown as WorkerRecord[]) workers.set(w.id, w);
     }

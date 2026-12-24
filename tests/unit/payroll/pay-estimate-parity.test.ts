@@ -251,7 +251,7 @@ function client(c: Company) {
     if (table === "payroll_runs" && columns.startsWith("id, kind, status, period_start")) {
       return c.history?.runs ?? [];
     }
-    if (table === "payslips" && columns.startsWith("run_id, worker_id, net_kobo")) {
+    if (table === "payslips" && columns.startsWith("id, run_id, worker_id, net_kobo")) {
       return c.history?.slips ?? [];
     }
     if (table === "payroll_runs" && columns === "id, kind, pay_date, rule_set_id") return c.runs;
@@ -279,7 +279,7 @@ function client(c: Company) {
     if (table === "payslip_lines") return c.lines;
     return [];
   };
-  const query = (rows: Row[]) => {
+  const query = (rows: Row[]): Record<string, unknown> => {
     const result = { data: rows, error: null };
     const chain: Record<string, unknown> = new Proxy(
       {},
@@ -292,6 +292,8 @@ function client(c: Company) {
           if (prop === "maybeSingle" || prop === "single") {
             return () => Promise.resolve({ data: rows[0] ?? null, error: null });
           }
+          // The next page of a read by id: these few rows are all on the first.
+          if (prop === "gt") return (column: string) => (column === "id" ? query([]) : chain);
           return () => chain;
         },
       },

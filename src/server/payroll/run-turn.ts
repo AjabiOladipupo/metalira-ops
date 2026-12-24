@@ -17,7 +17,7 @@ import { paidBySupplement, stillOutstanding } from "@/lib/payroll/supplement";
 import { payrollTeam, type PayrollTeam } from "@/lib/setup/readiness";
 import { loadRunPayoutMatches } from "@/server/business/collections/payout-matches-data";
 import { loadPayrollMembers, loadRunFinishable } from "@/server/setup/readiness";
-import { readAllPages } from "@/server/supabase/read-all";
+import { readAllById, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { openAnomalies } from "./checks";
@@ -210,14 +210,15 @@ export async function loadStillUnpaid(
   workerIds: string[];
   supplements: Awaited<ReturnType<typeof loadSupplements>> | null;
 }> {
-  const leftOut = await supabase
-    .from("payout_items")
-    .select("id, payslip_id, left_out_reason, payout_batches!inner(status)")
-    .eq("organisation_id", organisationId)
-    .eq("run_id", runId)
-    .eq("status", "left_out")
-    .eq("payout_batches.status", "active")
-    .limit(1000);
+  const leftOut = await readAllById(() =>
+    supabase
+      .from("payout_items")
+      .select("id, payslip_id, left_out_reason, payout_batches!inner(status)")
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId)
+      .eq("status", "left_out")
+      .eq("payout_batches.status", "active"),
+  );
   if (leftOut.error) throw new Error(`Could not read who was left out (${leftOut.error.code})`);
   const items = leftOut.data.map((i) => ({
     id: i.id,
@@ -232,7 +233,7 @@ export async function loadStillUnpaid(
   ]);
   const net = new Map<string, bigint>();
   const workerOf = new Map<string, string>();
-  for (let i = 0; i < items.length; i += 200) {
+  for (let i = 0; i < items.length; i += 100) {
     const { data, error } = await supabase
       .from("payslips")
       .select("id, worker_id, net_kobo::text")
@@ -240,7 +241,7 @@ export async function loadStillUnpaid(
       .eq("run_id", runId)
       .in(
         "id",
-        items.slice(i, i + 200).map((x) => x.payslipId),
+        items.slice(i, i + 100).map((x) => x.payslipId),
       );
     if (error) throw new Error(`Could not read payslips (${error.code})`);
     for (const p of (data ?? []) as unknown as {

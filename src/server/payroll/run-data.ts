@@ -7,7 +7,7 @@ import type { BroughtBackPerson, LeftOutPerson } from "@/lib/payroll/left-out";
 import type { StoredTrace } from "@/lib/payroll/trace";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isOffCycleReason, type OffCycleReason } from "@/lib/payroll/run-format";
-import { readAllPages } from "@/server/supabase/read-all";
+import { byCreatedAt, idParts, readAllById, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { loadBroughtBack, loadLeftOut, loadPaidOutside } from "./pay-exclusions";
@@ -407,57 +407,65 @@ export async function loadRunDetail(
       .eq("organisation_id", organisationId)
       .eq("id", run.ruleSetId)
       .maybeSingle(),
-    supabase
-      .from("payslips")
-      .select(
-        "id, worker_id, employment_type, tax_state, pfa_name, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, other_deductions_kobo::text, net_kobo::text, nsitf_kobo::text, itf_kobo::text, employer_cost_kobo::text, carried_forward_kobo::text",
-      )
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .limit(5000),
-    supabase
-      .from("payroll_anomalies")
-      .select("id, worker_id, code, severity, detail, acknowledged_at, acknowledged_by")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .order("created_at")
-      .limit(5000),
-    supabase
-      .from("payroll_adjustments")
-      .select(
-        "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, reason, created_by, created_at, final_pay_item_id",
-      )
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .order("created_at"),
+    // Every row of these, however many people the run pays (slice PS.1).
+    readAllById(() =>
+      supabase
+        .from("payslips")
+        .select(
+          "id, worker_id, employment_type, tax_state, pfa_name, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, other_deductions_kobo::text, net_kobo::text, nsitf_kobo::text, itf_kobo::text, employer_cost_kobo::text, carried_forward_kobo::text",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId),
+    ),
+    // A recalculation writes them all at one moment, so by id is the only order there is.
+    readAllById(() =>
+      supabase
+        .from("payroll_anomalies")
+        .select("id, worker_id, code, severity, detail, acknowledged_at, acknowledged_by")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId),
+    ),
+    readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select(
+          "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, reason, created_by, created_at, final_pay_item_id",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId),
+    ).then((read) => ({ ...read, data: byCreatedAt(read.data) })),
     supabase
       .from("payroll_run_decisions")
       .select("id, decision, reason, actor_id, created_at")
       .eq("organisation_id", organisationId)
       .eq("run_id", runId)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("payslip_lines")
-      .select("payslip_id, code, label, amount_kobo::text, position")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .in("code", [
-        "daily_pay",
-        "hourly_pay",
-        "overtime",
-        "off_day",
-        "public_holiday",
-        "arrears",
-        "leave_deduction",
-      ])
-      .order("position")
-      .limit(5000),
-    supabase
-      .from("payroll_run_workers")
-      .select("worker_id")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .limit(500),
+    readAllById(() =>
+      supabase
+        .from("payslip_lines")
+        .select("id, payslip_id, code, label, amount_kobo::text, position")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .in("code", [
+          "daily_pay",
+          "hourly_pay",
+          "overtime",
+          "off_day",
+          "public_holiday",
+          "arrears",
+          "leave_deduction",
+        ]),
+    ).then((read) => ({
+      ...read,
+      data: read.data.sort((a, b) => a.position - b.position),
+    })),
+    readAllById(() =>
+      supabase
+        .from("payroll_run_workers")
+        .select("id, worker_id")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId),
+    ),
     run.kind === "regular"
       ? loadLeftOut(supabase, organisationId, run.periodStart, run.id)
       : Promise.resolve([]),
@@ -485,12 +493,12 @@ export async function loadRunDetail(
     { name: string; staffId: string; jobTitle: string | null; endDate: string | null }
   >();
   const idList = [...workerIds];
-  for (let i = 0; i < idList.length; i += 200) {
+  for (let i = 0; i < idList.length; i += 100) {
     const { data, error } = await supabase
       .from("workers")
       .select("id, first_name, last_name, staff_id, job_title, end_date")
       .eq("organisation_id", organisationId)
-      .in("id", idList.slice(i, i + 200));
+      .in("id", idList.slice(i, i + 100));
     if (error) throw new Error(`Could not read workers (${error.code})`);
     for (const w of data ?? []) {
       workerRows.set(w.id, {
@@ -512,12 +520,12 @@ export async function loadRunDetail(
     ),
   ];
   const siteNames = new Map<string, string>();
-  if (siteIds.length > 0) {
+  for (const some of idParts(siteIds)) {
     const { data: sites } = await supabase
       .from("sites")
       .select("id, name")
       .eq("organisation_id", organisationId)
-      .in("id", siteIds);
+      .in("id", some);
     for (const site of sites ?? []) siteNames.set(site.id, site.name);
   }
   const people = await profileNames(supabase, [
@@ -720,15 +728,17 @@ async function loadCorrectable(
   const workers = new Map(payslips.map((p) => [p.workerId, p.workerName] as const));
   const out: CorrectablePayslip[] = [];
   const ids = [...workers.keys()];
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data, error: slipError } = await supabase
-      .from("payslips")
-      .select("id, worker_id, run_id, net_kobo::text")
-      .eq("organisation_id", organisationId)
-      .in("run_id", [...ends.keys()])
-      .in("worker_id", ids.slice(i, i + 200));
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error: slipError } = await readAllById(() =>
+      supabase
+        .from("payslips")
+        .select("id, worker_id, run_id, net_kobo::text")
+        .eq("organisation_id", organisationId)
+        .in("run_id", [...ends.keys()])
+        .in("worker_id", ids.slice(i, i + 100)),
+    );
     if (slipError) throw new Error(`Could not read released payslips (${slipError.code})`);
-    for (const s of data ?? []) {
+    for (const s of data) {
       out.push({
         id: s.id,
         workerId: s.worker_id,

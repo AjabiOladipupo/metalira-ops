@@ -9,6 +9,7 @@ import {
   type LotSlip,
 } from "@/lib/payroll/overpayment-window";
 import { isOffCycleReason, offCyclePaysFullPeriod } from "@/lib/payroll/run-format";
+import { peopleAndRuns, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -23,7 +24,7 @@ import type { Database } from "@/types/db";
 type Client = SupabaseClient<Database>;
 
 const PAGE = 1000;
-const CHUNK = 200;
+const CHUNK = 100;
 const POSTED = ["approved", "released"];
 
 interface RunRow {
@@ -118,27 +119,20 @@ export async function loadCarryLotSlips(
   const runById = new Map(runs.map((r) => [r.id, r] as const));
   const runIds = [...runById.keys()];
 
-  const slips: SlipRow[] = [];
-  for (let i = 0; i < workerIds.length; i += CHUNK) {
-    const chunk = workerIds.slice(i, i + CHUNK);
-    for (let j = 0; j < runIds.length; j += CHUNK) {
-      const runChunk = runIds.slice(j, j + CHUNK);
-      slips.push(
-        ...(await paged<SlipRow>(
-          (from, to) =>
-            supabase
-              .from("payslips")
-              .select("id, worker_id, run_id, carried_forward_kobo::text, trace")
-              .eq("organisation_id", organisationId)
-              .in("worker_id", chunk)
-              .in("run_id", runChunk)
-              .order("id")
-              .range(from, to),
-          "posted payslips",
-        )),
-      );
-    }
-  }
+  const slips = await readParts(peopleAndRuns(workerIds, runIds), ({ people, runs: some }) =>
+    paged<SlipRow>(
+      (from, to) =>
+        supabase
+          .from("payslips")
+          .select("id, worker_id, run_id, carried_forward_kobo::text, trace")
+          .eq("organisation_id", organisationId)
+          .in("worker_id", people)
+          .in("run_id", some)
+          .order("id")
+          .range(from, to),
+      "posted payslips",
+    ),
+  );
   if (slips.length === 0) return out;
   const slipIds = slips.map((s) => s.id);
 
