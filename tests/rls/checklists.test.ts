@@ -851,7 +851,7 @@ describe("a tick the app makes is always true", () => {
             action,
             JSON.stringify([{ item_id: item, seen: seen_, ...(quantity ? { quantity } : {}) }]),
             action === "give" || quantity ? who : null,
-            action === "lost" ? "Not found" : null,
+            ["lost", "write_off"].includes(action) ? "Gone" : null,
           ],
         );
         await be(null);
@@ -887,6 +887,10 @@ describe("a tick the app makes is always true", () => {
       expect(await state()).toBe("open");
       // Lost is with nobody, as the register has it; nothing to do with pay.
       await press("lost", radio, w);
+      expect(await state()).toBe("done");
+      await undo(radio, null);
+      expect(await state()).toBe("open");
+      await press("write_off", radio, w);
       expect(await state()).toBe("done");
 
       // Nothing to return is nothing left, and nothing to tick.
