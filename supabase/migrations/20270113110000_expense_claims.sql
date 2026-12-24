@@ -1797,6 +1797,9 @@ begin
       )',
     's.pension_employer_kobo, s.nsitf_kobo, s.itf_kobo, s.expenses_kobo -- 3.2
       )');
+  -- Two runs saving the same claim at once: the claim's own index refuses in the same words.
+  perform private.patch_once(f, 'when exclusion_violation then',
+    'when exclusion_violation or unique_violation then');
   -- The source rows carry their line for adjustments only; claims need it too.
   perform private.patch_once('private.payroll_result_sources(jsonb)'::regprocedure,
     'case when s ->> ''kind'' = ''adjustment'' then l.e - ''sources'' end',
