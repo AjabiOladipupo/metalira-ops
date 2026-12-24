@@ -127,7 +127,7 @@ export const personDocumentSchema = z.object({
   warn_days: z.number(),
   /** Whether this viewer may open the file. */
   opens: z.boolean(),
-  source: optional(z.enum(["manager", "worker", "moved"])),
+  source: optional(z.enum(["manager", "worker", "moved", "letter"])),
   created_at: optional(z.string()),
   reason: optional(z.string()),
   withdrawn_kind: optional(z.enum(WRONG_KINDS)),
@@ -221,6 +221,8 @@ export const myDocumentsSchema = z.object({
 export type MyDocuments = z.output<typeof myDocumentsSchema>;
 
 export interface DocumentTypeView {
+  /** The app's own "Signed letters" (slice 2.2a): nobody changes it or adds to it. */
+  forLetters: boolean;
   id: string;
   name: string;
   access: DocumentAccess;

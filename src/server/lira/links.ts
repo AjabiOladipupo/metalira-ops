@@ -35,6 +35,7 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "credentials.expiring": { href: "/app/people/certificates", label: "Certificates" },
   // Slice 2.1: documents missing or running out.
   "documents.missing_or_expiring": { href: "/app/people/documents", label: "Documents" },
+  "letters.unanswered": { href: "/app/people/letters", label: "Letters" },
   // L2.18: probations due for a decision.
   "probation.due": { href: "/app/people/probation", label: "Probation" },
   // L2.17: the incident log.

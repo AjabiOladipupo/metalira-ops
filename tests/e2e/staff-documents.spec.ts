@@ -24,6 +24,7 @@ import {
   supabaseReady,
   uniqueSuffix,
 } from "./helpers/auth";
+import { linkedHr } from "./helpers/linked-manager";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
@@ -294,4 +295,57 @@ test("somebody in Finance who is a line manager opens their team's papers from M
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /^Open Training note/ }).click();
   expect((await download).suggestedFilename()).toBe("document.pdf");
+});
+
+// Slice 2.2a: until then a linked manager's own papers could be neither sent nor opened from the manager app.
+test("a manager linked to their own record sends their own paper, and opens it", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const owner = await createOwner(`docs-own-${testInfo.project.name}`, `Own ${uniqueSuffix()}`);
+  const { hr, worker } = await linkedHr(owner);
+  const client = anonClient();
+  await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
+  const org = { p_organisation_id: owner.orgId };
+  const on = await client.rpc("set_staff_part", { ...org, p_part: "documents", p_enabled: true });
+  expect(on.error).toBeNull();
+  const type = await client.rpc("save_document_type", {
+    ...org,
+    p_name: "Proof of address",
+    p_needs_expiry: false,
+    p_restricted: false,
+    p_hr_only: false,
+    p_manager_reads: false,
+    p_required_of: "everyone",
+  });
+  expect(type.error).toBeNull();
+
+  await signInViaUi(page, hr.email, hr.password);
+  await expect(page).toHaveURL(/\/app/, NAV);
+  await page.goto("/app/my-documents");
+  await expect(page.getByText("Your company needs 1 document")).toBeVisible(NAV);
+  const send = page.getByTestId("document-upload").filter({ visible: true });
+  await send
+    .getByLabel("File")
+    .setInputFiles({ name: "mine.pdf", mimeType: "application/pdf", buffer: PDF });
+  await send.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByTestId("my-documents-waiting")).toContainText("Waiting for a check", NAV);
+  await check(page, "10-linked-manager");
+
+  // Somebody else accepts it, and it is on file for her.
+  const admin = adminClient();
+  const sent = await admin.from("worker_documents").select("id").eq("worker_id", worker).single();
+  expect(sent.error).toBeNull();
+  const accepted = await client.rpc("check_worker_document", {
+    ...org,
+    p_document_id: sent.data!.id,
+    p_accept: true,
+  });
+  expect(accepted.error).toBeNull();
+  await page.reload();
+  await expect(page.getByTestId("my-documents")).toContainText("Proof of address", NAV);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Open Proof of address" }).click();
+  expect((await download).suggestedFilename()).toBe("document.pdf");
+  await expect(page).toHaveURL(/\/app\/my-documents/);
 });

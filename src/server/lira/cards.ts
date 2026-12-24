@@ -66,6 +66,7 @@ import { OWNER_CARDS } from "./owner-cards";
 import { INCIDENT_CARDS } from "./incident-cards";
 import { PATROL_CARDS } from "./patrol-cards";
 import { CERTIFICATE_CARDS } from "./certificate-cards";
+import { LETTER_CARDS } from "./letter-cards";
 import { PROBATION_CARDS } from "./probation-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
@@ -772,6 +773,7 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...PATROL_CARDS,
   // Slice L2.16: renewal reminders for certificates and licences.
   ...CERTIFICATE_CARDS,
+  ...LETTER_CARDS,
   // Slice L2.18: confirm one employee after probation.
   ...PROBATION_CARDS,
   // Slice L2.17: log an incident.

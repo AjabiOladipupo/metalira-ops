@@ -20,6 +20,9 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   bank_detail_changes: "bank-detail requests; nothing worked or paid",
   certificate_files:
     "copies of a worker's certificates and licences (slice L2.16); nothing worked or paid",
+  letters: "letters sent to a person (slice 2.2a); nothing worked or paid",
+  letter_contents: "what a letter says (slice 2.2a); nothing worked or paid, and it sets no pay",
+  letter_signatures: "a person's answer to a letter (slice 2.2a); nothing worked or paid",
   worker_documents:
     "the papers on a person's file (slice 2.1): ID copies, contracts, forms; nothing worked or paid",
   worker_document_requests:
