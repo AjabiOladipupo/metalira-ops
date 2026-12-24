@@ -2160,10 +2160,22 @@ declare
   v_open constant text[] := array['save_checklist_template', 'archive_checklist_template', 'start_checklist', 'stop_checklist',
     'mark_checklist_task', 'person_checklists', 'checklists_page', 'checklist_counts', 'leaver_tasks_open', 'checklists_left',
     'checklist_settings', 'checklist_task', 'my_checklist', 'mark_my_checklist_task'];
+  -- By name: other parts of the app have checklists of their own (first steps, project tasks).
+  v_all constant text[] := array[
+    'archive_checklist_template', 'checklist_check_title', 'checklist_checks', 'checklist_counts',
+    'checklist_counts_for', 'checklist_equipment_back', 'checklist_facts', 'checklist_history', 'checklist_knows',
+    'checklist_not_own', 'checklist_settings', 'checklist_task', 'checklist_task_fits', 'checklist_template_for',
+    'checklist_templates_audit', 'checklist_templates_guard', 'checklist_text_ok', 'checklist_view',
+    'checklists_adrift', 'checklists_caller', 'checklists_companies', 'checklists_daily', 'checklists_left',
+    'checklists_not_lira', 'checklists_over', 'checklists_page', 'checklists_server_only', 'follow_checklists',
+    'hidden_final_pay_task_ids', 'leaver_tasks_open', 'local_day', 'mark_checklist_task', 'mark_my_checklist_task',
+    'move_checklist', 'my_checklist', 'person_checklists', 'save_checklist_template', 'seed_checklist_templates',
+    'sees_every_checklist', 'start_checklist', 'start_checklist_now', 'stop_checklist',
+    'worker_checklist_events_audit', 'worker_checklist_events_check', 'worker_checklists_guard', 'workers_checklists'];
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('private', 'public') and (p.proname ~ 'checklist' or p.proname in ('leaver_tasks_open', 'local_day', 'hidden_final_pay_task_ids'))
+    where n.nspname in ('private', 'public') and p.proname = any (v_all)
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', v_fn);
   end loop;

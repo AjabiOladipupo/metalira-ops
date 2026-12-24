@@ -1970,6 +1970,25 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
         ).toBe(0);
     }));
 
+  it("leaves the app's other checklists open to those who use them, and its own to nobody else", async () => {
+    const { rows } = await db.query<{ name: string; open: boolean }>(
+      `select p.oid::regprocedure::text as name, has_function_privilege('authenticated', p.oid, 'execute') as open
+       from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ 'checklist' order by 1`,
+    );
+    const open = rows.filter((r) => r.open).map((r) => r.name.replace(/\(.*/, ""));
+    for (const older of [
+      "dismiss_setup_checklist",
+      "dismiss_company_checklist",
+      "save_project_checklist_item",
+      "tick_project_checklist_item",
+    ])
+      expect(open).toContain(older);
+    expect(rows.filter((r) => !r.open).map((r) => r.name.replace(/\(.*/, ""))).toEqual([
+      "checklists_companies",
+      "checklists_daily",
+    ]);
+  });
+
   it("final pay is released with tasks open: nothing in payroll reads a checklist", () =>
     tx(async () => {
       const readers = await one<string[]>(

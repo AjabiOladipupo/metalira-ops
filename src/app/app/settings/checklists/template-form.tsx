@@ -345,6 +345,7 @@ function TaskRow({
             label="What to do"
             value={task.title}
             maxLength={120}
+            className="sm:col-span-2"
             placeholder={
               kind === "joiner" ? "For example Give a uniform" : "For example Take the keys back"
             }
@@ -381,7 +382,7 @@ function TaskRow({
         ) : null}
         {task.check === "final_pay" ? null : (
           <Field
-            label="Days from it"
+            label={kind === "joiner" ? "Days from the start date" : "Days from the last day"}
             type="number"
             inputMode="numeric"
             min={-MAX_CHECKLIST_DAYS}

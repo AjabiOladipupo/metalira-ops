@@ -148,7 +148,9 @@ function Task({ task }: { task: ChecklistTask }) {
     >
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-[15px] font-semibold break-words">{task.title}</span>
-        <Status tone={status.tone}>{status.text}</Status>
+        <Status tone={status.tone} className="whitespace-normal">
+          {status.text}
+        </Status>
         {task.note ? <span className="text-sm break-words">“{task.note}”</span> : null}
         {task.state === "open" ? (
           <span className="text-sm break-words text-fg-muted">
