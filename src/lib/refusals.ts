@@ -98,6 +98,8 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLEQ7",
   "MLFK1",
   "MLFZ2",
+  "MLJL6",
+  "MLJL8",
   "MLJS4",
   "MLLG1",
   "MLLQ6",
@@ -178,6 +180,11 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
+  MLJL1: "a list, its tasks and what happened to them, none of them edited or deleted (slice 2.3)",
+  MLJL2: "a list or a task that is gone, closed or not this person's (slice 2.3)",
+  MLJL3: "a list, a task on it, a date, a note or a reason that can't be used (slice 2.3)",
+  MLJL4: "a list or a task changed since it was looked at, or a second list of a kind (slice 2.3)",
+  MLJL5: "the limits on lists and tasks (slice 2.3)",
   MLLT1:
     "a letter, its text, its answer and its wording, none of them edited or deleted (slice 2.2a)",
   MLLT2: "a letter or wording that is gone, answered, closed or not this person's (slice 2.2a)",

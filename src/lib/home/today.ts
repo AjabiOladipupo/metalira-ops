@@ -25,6 +25,7 @@ export type TodayKey =
   | "staff_documents"
   | "letters"
   | "equipment"
+  | "checklists"
   | "payroll_due"
   | "payments_to_match"
   | "hand_payments"
@@ -68,6 +69,8 @@ export interface TodayFacts {
   } | null;
   /** Slice 2.4: things with people who left, and ones somebody says are wrong. */
   equipment?: { leavers: number; wrong: number } | null;
+  /** Slice 2.3: this person's own joiner and leaver tasks past their date, and for how many people. */
+  checklists?: { tasks: number; people: number } | null;
   payrollDue?: PayrollDueFact | null;
   /**
    * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
@@ -266,6 +269,7 @@ const TITLES: Record<TodayKey, string> = {
   staff_documents: "Documents",
   letters: "Letters",
   equipment: "Equipment",
+  checklists: "Joining and leaving",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
   hand_payments: "Payments entered by hand",
@@ -405,6 +409,16 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
         e.wrong > 0
           ? { label: "See what", href: "/app/people/equipment?list=wrong" }
           : { label: "See whose", href: "/app/people/equipment?list=leavers" },
+    }),
+  );
+  add(
+    "checklists",
+    facts.checklists,
+    (c) => c.tasks > 0,
+    (c) => ({
+      figure: n(c.tasks),
+      sentence: `${plural(c.tasks, "task")} of yours for ${plural(c.people, "person", "people")} joining or leaving ${c.tasks === 1 ? "is" : "are"} late.`,
+      action: { label: "See which", href: "/app/people/checklists?list=mine" },
     }),
   );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);

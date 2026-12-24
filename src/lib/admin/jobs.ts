@@ -19,6 +19,7 @@ export const JOB_NAMES = [
   "bank-detail-changes",
   "billing",
   "brief-alerts",
+  "checklists",
 ] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
@@ -36,4 +37,5 @@ export const JOB_LABELS: Record<JobName, string> = {
   billing: "Client receipts and payment reminders",
   "chat-files": "Chat files clean-up, each hour",
   "brief-alerts": "Morning brief alerts (every 30 minutes)",
+  checklists: "Joiner and leaver checklists",
 };

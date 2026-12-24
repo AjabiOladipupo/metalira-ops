@@ -44,6 +44,7 @@ import { payrollNotReadyOnce, unbilledOnce } from "@/server/setup/shared-reads";
 import { readAllPages } from "@/server/supabase/read-all";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 import { readStaffParts } from "@/server/identity/staff-parts";
+import { loadChecklistCounts } from "@/server/people/checklists-data";
 import { loadLetterCounts } from "@/server/people/letters-data";
 import { loadEquipmentToDo } from "@/server/people/equipment-data";
 import { loadStaffDocumentCounts } from "@/server/people/staff-documents-data";
@@ -101,6 +102,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   staff_documents: "/app/people/documents",
   letters: "/app/people/letters",
   equipment: "/app/people/equipment/new",
+  checklists: "/app/people/checklists",
   payroll_due: "/app/payroll",
   payments_to_match: "/app/collections",
   hand_payments: "/app/collections",
@@ -596,6 +598,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     staffDocuments,
     letters,
     equipment,
+    checklists,
     payrollDue,
     paymentsToMatch,
     handPayments,
@@ -627,6 +630,12 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("equipment", async () =>
       (await readStaffParts(supabase, org)).equipment
         ? loadEquipmentToDo(supabase, org)
+        : undefined,
+    ),
+    // Slice 2.3: likewise while Checklists is off.
+    read("checklists", async () =>
+      (await readStaffParts(supabase, org)).checklists
+        ? loadChecklistCounts(supabase, org)
         : undefined,
     ),
     read("payroll_due", () =>
@@ -662,6 +671,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       staffDocuments,
       letters,
       equipment,
+      checklists,
       payrollDue,
       paymentsToMatch,
       handPayments,

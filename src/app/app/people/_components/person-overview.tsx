@@ -21,6 +21,7 @@ import {
 } from "@/server/people/probation";
 import { isStaffIdCorrector, loadStaffIdCorrections } from "@/server/people/staff-id-corrections";
 
+import { ChecklistsSection } from "./checklists-section";
 import { ChangeRequestCard } from "./change-request-card";
 import { DetailsSection } from "./details-section";
 import { DetailList, Section } from "./display";
@@ -69,6 +70,17 @@ export async function PersonOverview({ ctx, worker, viewer }: PersonTabProps) {
   const pendingCorrection = corrections.some((c) => c.status === "pending");
   return (
     <>
+      {/* Slice 2.3: what is left to do as they join or leave. */}
+      <Suspense fallback={null}>
+        <ChecklistsSection
+          ctx={ctx}
+          workerId={worker.id}
+          workerActive={active}
+          startDate={worker.startDate}
+          endDate={worker.endDate}
+        />
+      </Suspense>
+
       {/* Slice 11.11: the employee fills in their own details; what is missing starts ticked. */}
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
         <DetailsSection

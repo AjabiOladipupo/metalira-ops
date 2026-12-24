@@ -105,6 +105,7 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
   "letters.unanswered": ["people"],
   // Slice 2.4: the equipment register (People > Equipment).
   "equipment.who_has": ["people"],
+  "checklists.left": ["people"],
   // L2.18: probations due for a decision (People > Probation).
   "probation.due": ["people"],
   // L2.17: incident counts by kind, severity and site (Incidents, linked from Live attendance).

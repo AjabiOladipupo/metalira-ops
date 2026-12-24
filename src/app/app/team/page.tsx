@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
+import { Button } from "@/components/ui/button";
 import { canSeeArea } from "@/lib/access";
 import { addDays } from "@/lib/dates";
 import { formatDayCount } from "@/lib/leave/days";
@@ -395,6 +396,14 @@ async function TeamPage({
         title="My team"
         headline={teamHeadline(board.rows.length)}
         description={description}
+        actions={
+          // Slice 2.3: what is left to do for people joining and leaving the team.
+          parts?.checklists ? (
+            <Button asChild variant="outline">
+              <Link href="/app/people/checklists">Joining and leaving</Link>
+            </Button>
+          ) : undefined
+        }
       />
       <div
         role="tablist"

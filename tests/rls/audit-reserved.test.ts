@@ -35,6 +35,8 @@ const RESERVED = [
   ["letter.signed", "letters"],
   ["letter_template.added", "workers"],
   ["people.note", "letters"],
+  ["checklist.ticked", "workers"],
+  ["people.note", "worker_checklist_events"],
   ["company.staff_part_changed", "organisations"],
   ["payroll.bank_file_downloaded", "payout_batches"],
   ["payroll.supplementary_file_downloaded", "payout_supplements"],

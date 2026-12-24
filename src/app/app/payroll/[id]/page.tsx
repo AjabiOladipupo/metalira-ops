@@ -90,6 +90,7 @@ import { PinStep } from "../_components/pin-step";
 import { RunFootNav, RunNav, RunTurnCard } from "../_components/run-top";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
+import { LeaverTasksNote } from "../_components/leaver-tasks-note";
 import { LeaveDaysPanel } from "../_components/leave-days-panel";
 import { BroughtBackPanel, LeftOutPanel, NothingDuePanel } from "../_components/left-out-panel";
 import { RotaOfficesPanel, RotaPayExceptionsPanel } from "../_components/rota-offices-panel";
@@ -1390,6 +1391,11 @@ async function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: bool
         {d.offCycleWorkers.map((w) => (w.staffId ? `${w.name} (${w.staffId})` : w.name)).join(", ")}
       </p>
       {run.offCycleReason === "final_pay" ? <FinalPayDue d={d} /> : null}
+      {run.offCycleReason === "final_pay" && !run.discardedAt ? (
+        <Suspense fallback={null}>
+          <LeaverTasksNote workers={d.offCycleWorkers} />
+        </Suspense>
+      ) : null}
       {run.discardedAt ? (
         <p role="status" className="m-0 text-sm" data-testid="discarded-note">
           <Status tone="partial">Discarded</Status> by{" "}

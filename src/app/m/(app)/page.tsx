@@ -5,6 +5,7 @@ import {
   CircleHelp,
   ClipboardCheck,
   Clock,
+  ListChecks,
   Mail,
   MessageCircle,
   Plane,
@@ -23,6 +24,7 @@ import { LogoMark } from "@/components/logo";
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeButton } from "@/components/theme/theme-button";
 import { APP_HOME_PATH, WORKER_INCIDENT_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
+import { myTasksLeft } from "@/lib/checklists";
 import { workerMessages } from "@/lib/messages/worker";
 import { lettersWaiting } from "@/lib/letters";
 import { initials } from "@/lib/people";
@@ -40,6 +42,7 @@ import { markBriefSeenAction } from "@/server/brief/actions";
 import { workerPageBrief } from "@/server/brief/page";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getStaffParts } from "@/server/identity/staff-parts";
+import { loadMyChecklist } from "@/server/people/checklists-data";
 import { loadMyLetters } from "@/server/people/letters-data";
 import { loadMyQueries } from "@/server/people/queries";
 
@@ -215,6 +218,10 @@ async function HomeBody() {
       </Suspense>
 
       <Suspense fallback={null}>
+        <ChecklistRow />
+      </Suspense>
+
+      <Suspense fallback={null}>
         <ChatRow />
       </Suspense>
 
@@ -284,6 +291,32 @@ async function LettersRow() {
     >
       <Mail strokeWidth={1.75} className="size-[22px] shrink-0" aria-hidden />
       <span className="flex-1">{words.text}</span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** "2 things to do before you start" (slice 2.3), until they are done. */
+async function ChecklistRow() {
+  const lookup = await lookupWorkerPageSession();
+  if (lookup.type !== "worker") return null;
+  const { organisationId } = lookup.session;
+  if (!(await getStaffParts(organisationId)).checklists) return null;
+  const tasks = await loadMyChecklist(await createServerSupabase(), organisationId).catch(
+    () => null,
+  );
+  const left = myTasksLeft(tasks ?? []);
+  if (left === 0) return null;
+  return (
+    <Link
+      href="/m/checklist"
+      data-testid="checklist-row"
+      className="flex min-h-14 items-center gap-3.5 rounded-xl border border-foreground px-4 text-base font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <ListChecks strokeWidth={1.75} className="size-[22px] shrink-0" aria-hidden />
+      <span className="flex-1">
+        {left} {left === 1 ? "thing" : "things"} to do as you join
+      </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>
   );
