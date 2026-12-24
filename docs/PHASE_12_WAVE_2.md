@@ -464,7 +464,17 @@ admins read what they read before.
 | Other people's email, brief and phone alert choices | Each person's own |
 | Suggested payment matches and saved statement layouts | Their tables are read by owner and Finance only |
 
-**For a later slice that audits a new table** (two tests fail until both are there):
+**What a manager could write by hand.** `public.log_audit` takes an event from any manager's session. Two things are always sure in such a row, because
+the database sets them: who wrote it, and when. So:
+
+- The 298 events that only database functions write are listed in `private.audit_database_events`, and `log_audit` now refuses them. Nobody can
+  type "approved a payroll run".
+- The app writes 46 events through `log_audit` itself (`WRITTEN_BY_APP` in `words.ts`). 24 are something the login did itself, such as opening or downloading a
+  file: shown in full, since they can only be about that login. The other 22 (ending someone's employment, publishing payslips, choosing a plan and so on)
+  are shown as the sentence alone: no name, value or reason, and never on a person's own history. The changed rows tell those.
+- Any other event reads "wrote a line the app has no words for", with nothing from it.
+
+**For a later slice that audits a new table** (tests fail until all of it is there):
 
 ```sql
 insert into private.audit_rules (scope, name, areas, admin_reads, kind, background)
@@ -472,7 +482,9 @@ values ('part', 'my_table', '{people}', true, 'people', false);
 ```
 
 and in `src/lib/change-history/words.ts`: the table in `PARTS`, each new event in `EVENTS`. An event follows its table's rule; it needs its own
-row (`scope` 'action') only when it differs. Until the rule exists, admins don't see the rows and owners see them as "changed".
+row (`scope` 'action') only when it differs. `with_hr` true instead of `admin_reads` lets an admin read it only if their custom
+role holds HR as well. A new event a database function writes also goes into `private.audit_database_events`; one the app writes through `mutate()` goes into
+`WRITTEN_BY_APP`. Until the rule exists, admins don't see the rows and owners see them as "changed".
 
 **Speed** on a log of 1,000,000 lines, one company, in milliseconds (slowest of three; the figures in brackets are before Postgres had
 gathered fresh statistics on it):
@@ -495,7 +507,7 @@ gathered fresh statistics on it):
 5. Someone whose login was never the company's is never named.
 6. No Lira read (MLHI0). No email. Nothing new in the log but the download itself, which only the download can write.
 
-**Differs from the plan:** it said "Tables: none" and two indexes. The rules are one small private table with no grants, and a third small index
+**Differs from the plan:** it said "Tables: none" and two indexes. The rules are two small private lists with no grants, and a third small index
 finds people who left.
 
 **How to check it.** As an owner, change someone's department, then open Settings > Change history: the line reads "changed Musa's department from

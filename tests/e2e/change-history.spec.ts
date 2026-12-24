@@ -37,7 +37,7 @@ test("an owner finds a change, opens it for one person and downloads the list; a
   const owner = await createOwner("history", `History ${uniqueSuffix()}`);
   const client = anonClient();
   await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
-  const one = async <T>(ask: PromiseLike<{ data: T | null; error: unknown }>) => {
+  const one = async <T>(ask: PromiseLike<{ data: T; error: unknown }>): Promise<NonNullable<T>> => {
     const { data, error } = await ask;
     expect(error).toBeNull();
     return data!;
