@@ -57,6 +57,11 @@ export interface NotifyOptions {
    * AlreadyNotifiedError.
    */
   payslipId?: string;
+  /**
+   * Slice 3.1: no email. For a notice one worker's tap sends to many colleagues, so it can't use up
+   * the company's email allowance for the day.
+   */
+  inAppOnly?: boolean;
 }
 
 export async function notifyWorker(
@@ -96,6 +101,7 @@ export async function notifyWorker(
   if (inserted.error) {
     throw new Error(`Could not add the inbox item (${inserted.error.code})`);
   }
+  if (options.inAppOnly) return { itemId: inserted.data.id, email: "skipped_cap" };
   return { itemId: inserted.data.id, email: await emailWorkerNotice(ids, inserted.data.id, data) };
 }
 

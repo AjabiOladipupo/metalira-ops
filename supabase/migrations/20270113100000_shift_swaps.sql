@@ -816,7 +816,9 @@ begin
     raise exception 'You have already asked for this shift.' using errcode = 'MLSH6';
   end if;
   if (select count(*) from public.shift_claims c
-      where c.organisation_id = p_organisation_id and c.worker_id = v_me and c.status in ('proposed', 'waiting')) >= 20
+      join public.shift_offers o on o.id = c.offer_id
+      where c.organisation_id = p_organisation_id and c.worker_id = v_me and c.status in ('proposed', 'waiting')
+        and o.status = 'open' and o.starts_at > now()) >= 20
     or (select count(*) from public.shift_claims c
       where c.organisation_id = p_organisation_id and c.worker_id = v_me
         and c.created_at > now() - interval '1 day') >= 40 then
@@ -1261,6 +1263,7 @@ declare
   v_claims jsonb;
   v_offers jsonb := '[]';
   v_can boolean;
+  v_check jsonb;
   v_count integer := 0;
 begin
   if private.session_uid() is null or p_organisation_id is null or not (
@@ -1292,11 +1295,21 @@ begin
     loop
       v_can := v_claim.status = 'waiting'
         and private.shift_can_decide(p_organisation_id, v_offer, v_claim.worker_id, v_claim.swap_assignment_id);
+      v_check := null;
+      if v_can then
+        begin
+          v_check := private.decide_shift_claim(p_organisation_id, v_claim.id, true, null, true);
+        exception when others then
+          if sqlstate not like 'ML%' then
+            raise;
+          end if;
+          v_check := jsonb_build_object('problem', sqlerrm, 'extra', '[]'::jsonb);
+        end;
+      end if;
       v_claims := v_claims || (private.shift_swap_claim_json(v_claim) || jsonb_build_object(
         'worker_id', v_claim.worker_id,
         'can_decide', v_can,
-        'check', case when v_can then
-          private.decide_shift_claim(p_organisation_id, v_claim.id, true, null, true) end));
+        'check', v_check));
     end loop;
     v_offers := v_offers || jsonb_build_object(
       'id', v_offer.id, 'kind', v_offer.kind,
@@ -1358,7 +1371,11 @@ begin
   select * into v_claim from public.shift_claims c
   where c.organisation_id = p_organisation_id and c.id = p_claim_id and c.offer_id = v_offer.id;
 
-  if p_event = 'offered' then
+  if p_event = 'offered' and not exists (
+    select 1 from public.shift_offers o
+    where o.from_assignment_id = v_offer.from_assignment_id and o.id <> v_offer.id
+      and o.created_at > now() - interval '1 day'
+  ) then
     -- Colleagues at the site who could take it (for a swap, anyone mapped there).
     for v_w in
       select w.id from public.workers w

@@ -392,9 +392,16 @@ describe("shift swaps and open shifts", () => {
     const x = await assign(worker.a, post.day, day(1));
     const y = await assign(worker.b, post.day, day(2));
     await publish();
-    const offer = await session.a.rpc("offer_shift", { ...org(), p_assignment_id: x, p_kind: "swap" });
+    const offer = await session.a.rpc("offer_shift", {
+      ...org(),
+      p_assignment_id: x,
+      p_kind: "swap",
+    });
     expect(offer.error).toBeNull();
-    const choices = await session.b.rpc("shift_swap_choices", { ...org(), p_offer_id: offer.data! });
+    const choices = await session.b.rpc("shift_swap_choices", {
+      ...org(),
+      p_offer_id: offer.data!,
+    });
     expect((choices.data as { assignment_id: string }[]).map((c) => c.assignment_id)).toContain(y);
     const claim = await session.b.rpc("claim_shift", {
       ...org(),
@@ -474,6 +481,32 @@ describe("shift swaps and open shifts", () => {
       [second.data],
     );
     expect(left.rows[0]!.status).toBe("not_chosen");
+  });
+
+  it("tells colleagues who could take an offer, once a day for the same shift", async () => {
+    const x = await assign(worker.a, post.day, day(6));
+    await publish();
+    const told = async () => {
+      const offer = await session.a.rpc("offer_shift", {
+        ...org(),
+        p_assignment_id: x,
+        p_kind: "give",
+      });
+      expect(offer.error).toBeNull();
+      const notice = await admin.rpc("shift_swap_notice", {
+        ...org(),
+        p_offer_id: offer.data!,
+        p_claim_id: null as unknown as string,
+        p_event: "offered",
+      });
+      expect(notice.error).toBeNull();
+      await session.a.rpc("withdraw_shift_offer", { ...org(), p_offer_id: offer.data! });
+      return (notice.data as { workers: string[] }).workers;
+    };
+    const first = await told();
+    expect(first).toContain(worker.b);
+    expect(first).not.toContain(worker.d);
+    expect(await told()).toEqual([]);
   });
 
   it("keeps the tables to the rota's editors and writes to the functions", async () => {

@@ -15,7 +15,8 @@ import { AlreadyNotifiedError, notifyWorker } from "./notify";
 
 /**
  * Shift swap notices (slice 3.1; rule 8: in-app and email only). Workers get an inbox item, and an email
- * within the worker caps. The managers who can decide have no inbox: they are emailed within the shared
+ * within the worker caps; a colleague's offer is told in the app only, since a worker's tap sends it to
+ * many people. The managers who can decide have no inbox: they are emailed within the shared
  * manager caps, and the request waits on Home and the rota either way.
  *
  * Runs after the change has committed. The database says who to tell (`shift_swap_notice`, secret key
@@ -162,6 +163,7 @@ export async function notifyShiftSwap(
     if (!parsed.success) return;
     const f = parsed.data;
     const publicationId = Object.values(publications)[0];
+    const inAppOnly = event === "offered";
     for (const workerId of f.workers) {
       const message = swapMessage(event, f, workerId);
       try {
@@ -169,7 +171,12 @@ export async function notifyShiftSwap(
           organisationId,
           workerId,
           { kind: "shift_swap", ...message, link: "/m/swaps" },
-          publicationId && event === "approved" ? { rosterPublicationId: publicationId } : {},
+          {
+            inAppOnly,
+            ...(publicationId && event === "approved"
+              ? { rosterPublicationId: publicationId }
+              : {}),
+          },
         );
       } catch (e) {
         if (e instanceof AlreadyNotifiedError) continue;

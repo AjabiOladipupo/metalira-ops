@@ -86,6 +86,17 @@ provisions on DPIAs to cite.]
   [LAWYER: confirm]. The record of who had a card is kept as employment records are [LAWYER: period].
 - **Built in:** ID.1 (docs/ID_CARDS.md).
 
+### 1.3c Shift swaps and open shifts (draft, for the lawyer to confirm)
+
+[LAWYER: confirm this entry, its lawful basis and whether the worker privacy notice must name it before a company switches it on.]
+
+- **What:** only where a company switches it on. A worker offers their own shift to give away or swap, or asks for an offered or open shift. A manager approves or declines.
+- **What others see:** colleagues mapped to the same site see the offering worker's name and that shift (date, times, post, site). In a swap, the two workers see each other's name and the one shift each puts up. Nobody sees why a person wants rid of a shift: the app asks for no reason. A manager's optional reason for declining is shown to the worker who asked (plain text, 200 characters).
+- **Lawful basis (proposed):** performance of the employment contract and legitimate interests (running the rota). Using it is optional for the worker.
+- **Data:** the requests and decisions, kept with the rota history and in the change history; included in the company's and the person's copy of their data; deleted with the company's data.
+- **Risks to workers:** pressure from colleagues or managers to give up or take shifts; a colleague learning when somebody is not working; more pay or less pay following the change.
+- **Measures:** off by default; only the person can offer their shift; the other worker must accept a swap; a manager who is not one of the two approves; same rest, leave and overlap checks as the rota; no reason asked for.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
