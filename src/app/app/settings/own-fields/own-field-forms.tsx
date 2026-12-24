@@ -56,6 +56,7 @@ function Inputs({
   state: CompanyFormState;
 }) {
   const [kind, setKind] = useState<string>(field?.kind ?? "text");
+  const [visibility, setVisibility] = useState<string>(field?.visibility ?? "open");
   const choicesId = useId();
   const errors = state?.fieldErrors;
   return (
@@ -84,7 +85,8 @@ function Inputs({
           <SelectField
             label="Who sees it"
             name="visibility"
-            defaultValue={field?.visibility ?? "open"}
+            value={visibility}
+            onChange={(e) => setVisibility(e.currentTarget.value)}
             options={[
               { value: "open", label: OWN_FIELD_VISIBILITY_LABELS.open },
               { value: "hr", label: "HR only (owner, super admin, HR)" },
@@ -123,15 +125,22 @@ function Inputs({
           </p>
         </div>
       ) : null}
-      <label className="flex min-h-11 items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="isFilter"
-          defaultChecked={field?.isFilter ?? false}
-          className="size-4"
-        />
-        Filter the People list by it (up to {OWN_FIELD_FILTER_LIMIT} fields)
-      </label>
+      {visibility === "hr" ? (
+        <p className="m-0 text-sm text-fg-muted">
+          The People list can&apos;t be filtered by an HR-only field: the answer would be in the
+          page&apos;s address.
+        </p>
+      ) : (
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="isFilter"
+            defaultChecked={field?.isFilter ?? false}
+            className="size-4"
+          />
+          Filter the People list by it (up to {OWN_FIELD_FILTER_LIMIT} fields)
+        </label>
+      )}
     </div>
   );
 }
@@ -178,13 +187,16 @@ export function OwnFieldCard({
     moveOwnFieldAction,
     null,
   );
+  const [editing, setEditing] = useState(false);
+  const editId = useId();
   return (
     <article
       aria-label={field.name}
       data-testid="own-field"
-      className="flex flex-col gap-3 rounded-xl border border-line p-4"
+      className="flex flex-col gap-2 rounded-xl border border-line px-4 py-2.5"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* One row on a desktop: what it is, then what can be done with it. Two on a phone. */}
+      <div className="flex flex-col gap-x-4 gap-y-1 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h3 className="m-0 text-base font-semibold break-words">{field.name}</h3>
           <p className="m-0 text-sm break-words text-fg-muted">
@@ -194,81 +206,85 @@ export function OwnFieldCard({
             {field.isFilter ? " · Filter" : ""}
           </p>
         </div>
-        {field.archived || (first && last) ? null : (
-          <form action={moveAction} onReset={keepForm(moveState)} className="flex gap-1">
+        <div className="-ml-3 flex shrink-0 items-center gap-1 sm:ml-0">
+          {field.archived || (first && last) ? null : (
+            <form action={moveAction} onReset={keepForm(moveState)} className="flex gap-1">
+              <input type="hidden" name="fieldId" value={field.id} />
+              <Button
+                type="submit"
+                name="direction"
+                value="up"
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                disabled={first}
+                aria-label={`Move ${field.name} up`}
+              >
+                <ArrowUp strokeWidth={1.75} aria-hidden />
+              </Button>
+              <Button
+                type="submit"
+                name="direction"
+                value="down"
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                disabled={last}
+                aria-label={`Move ${field.name} down`}
+              >
+                <ArrowDown strokeWidth={1.75} aria-hidden />
+              </Button>
+            </form>
+          )}
+          {field.archived ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 rounded-lg px-3"
+              aria-expanded={editing}
+              aria-controls={editId}
+              onClick={() => setEditing(!editing)}
+            >
+              Edit
+            </Button>
+          )}
+          <form action={archiveAction} onReset={keepForm(archiveState)}>
             <input type="hidden" name="fieldId" value={field.id} />
-            <Button
-              type="submit"
-              name="direction"
-              value="up"
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              disabled={first}
-              aria-label={`Move ${field.name} up`}
-            >
-              <ArrowUp strokeWidth={1.75} aria-hidden />
-            </Button>
-            <Button
-              type="submit"
-              name="direction"
-              value="down"
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              disabled={last}
-              aria-label={`Move ${field.name} down`}
-            >
-              <ArrowDown strokeWidth={1.75} aria-hidden />
-            </Button>
+            <input type="hidden" name="name" value={field.name} />
+            <input type="hidden" name="kind" value={field.kind} />
+            <input type="hidden" name="visibility" value={field.visibility} />
+            <input type="hidden" name="choices" value={field.choices.join("\n")} />
+            {field.isFilter ? <input type="hidden" name="isFilter" value="on" /> : null}
+            {field.archived ? null : <input type="hidden" name="archive" value="on" />}
+            <Submit variant="ghost">{field.archived ? "Bring back" : "Archive"}</Submit>
           </form>
-        )}
+        </div>
       </div>
       {moveState && !moveState.ok ? <Said state={moveState} /> : null}
-      <div className="flex flex-wrap items-start gap-3">
-        {field.archived ? null : (
-          <details className="min-w-0 grow">
-            <summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium">
-              Edit
-            </summary>
-            <form
-              action={action}
-              onReset={keepForm(state)}
-              aria-label={`Edit ${field.name}`}
-              className="flex flex-col gap-4 pt-2"
-            >
-              <input type="hidden" name="fieldId" value={field.id} />
-              <Inputs field={field} canHr={canHr} state={state?.ok ? null : state} />
-              <div className="flex flex-wrap items-center gap-3">
-                <Submit>Save</Submit>
-                <Said state={state} />
-              </div>
-            </form>
-          </details>
-        )}
-        <form
-          action={archiveAction}
-          onReset={keepForm(archiveState)}
-          className="flex flex-wrap items-center gap-3"
-        >
-          <input type="hidden" name="fieldId" value={field.id} />
-          <input type="hidden" name="name" value={field.name} />
-          <input type="hidden" name="kind" value={field.kind} />
-          <input type="hidden" name="visibility" value={field.visibility} />
-          <input type="hidden" name="choices" value={field.choices.join("\n")} />
-          {field.isFilter ? <input type="hidden" name="isFilter" value="on" /> : null}
-          {field.archived ? null : <input type="hidden" name="archive" value="on" />}
-          <Submit variant="ghost">{field.archived ? "Bring back" : "Archive"}</Submit>
-          {archiveState?.ok ? null : (
-            <FormAlert
-              message={
-                archiveState?.formError ??
-                Object.values(archiveState?.fieldErrors ?? {}).find(Boolean)
-              }
-            />
-          )}
-        </form>
-      </div>
+      {archiveState?.ok ? null : (
+        <FormAlert
+          message={
+            archiveState?.formError ?? Object.values(archiveState?.fieldErrors ?? {}).find(Boolean)
+          }
+        />
+      )}
+      {field.archived ? null : (
+        <div id={editId} hidden={!editing}>
+          <form
+            action={action}
+            onReset={keepForm(state)}
+            aria-label={`Edit ${field.name}`}
+            className="flex flex-col gap-4 pt-2 pb-1.5"
+          >
+            <input type="hidden" name="fieldId" value={field.id} />
+            <Inputs field={field} canHr={canHr} state={state?.ok ? null : state} />
+            <div className="flex flex-wrap items-center gap-3">
+              <Submit>Save</Submit>
+              <Said state={state} />
+            </div>
+          </form>
+        </div>
+      )}
     </article>
   );
 }

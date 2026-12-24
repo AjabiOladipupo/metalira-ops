@@ -412,6 +412,8 @@ describe("personal numbers", () => {
       "Salary account",
       "Bank of hours BVN",
       "NIN pin badge",
+      "Benin NIN",
+      "BeninNIN",
     ]) {
       expect((await saveField(owner.client, name)).error?.code, name).toBe("MLOF2");
     }
@@ -432,6 +434,10 @@ describe("personal numbers", () => {
       "Power bank",
       "Bank of hours",
       "Account manager",
+      "Benin",
+      "Benin office",
+      "From Benin City",
+      "Melanin",
     ]) {
       const id = await field(name);
       await field(name, { id, archived: true });
@@ -676,25 +682,49 @@ describe("who reads what", () => {
     }
   });
 
-  it("filters nobody by a field the person may not read, so a bulk change is never wider", async () => {
+  it("filters nobody by a field that isn't offered, so a bulk change is never wider", async () => {
     const pick = (user: TestUser, role: Role, own: string, value: string) =>
       runMutation(ctxOf(user, role), exportPeopleSpec, {
         selection: { kind: "filters", filters: { [`own_${own}`]: value } },
       });
     expect((await pick(staff.admin, "admin", size, "Large")).count).toBe(1);
-    await field("Welfare note", { id: note, visibility: "hr", filter: true });
-    expect((await pick(staff.hr, "hr", note, "Moving house")).count).toBe(1);
-    await expect(pick(staff.admin, "admin", note, "Moving house")).rejects.toThrow(/Nobody/);
-    await expect(pick(staff.admin, "admin", note, "none")).rejects.toThrow(/Nobody/);
-    // A shared link: the list is offered the filter only by those who may read it, and for anyone
-    // else the link shows what the list shows without it.
+    for (const value of ["Moving house", "none"]) {
+      await expect(pick(staff.admin, "admin", note, value)).rejects.toThrow(/Nobody/);
+      await expect(pick(staff.hr, "hr", note, value)).rejects.toThrow(/Nobody/);
+    }
+  });
+
+  it("offers no filter on an HR-only field to anyone, and takes it off when a field becomes one", async () => {
+    // Refused at set-up, for a new field and an old one, and by the table for every other writer.
+    const refused = await saveField(owner.client, "Welfare note", {
+      id: note,
+      visibility: "hr",
+      filter: true,
+    });
+    expect(refused.error?.code).toBe("MLOF3");
+    const fresh = await saveField(owner.client, "Hidden", { visibility: "hr", filter: true });
+    expect(fresh.error?.code).toBe("MLOF3");
+    await expect(
+      db.query("update public.person_fields set is_filter = true where id = $1", [note]),
+    ).rejects.toMatchObject({ code: "23514" });
     const list = (user: TestUser, own: Record<string, string>) =>
       loadPeopleDirectory(user.client, owner.orgId, "2026-12-23", { own });
-    const forHr = await list(staff.hr, { [note]: "Moving house" });
-    expect(forHr.filterOptions.own!.map((o) => o.label)).toEqual(["Uniform size", "Welfare note"]);
-    expect(forHr.rows.map((r) => r.id)).toEqual([bisi]);
-    for (const role of ["admin", "ops_manager"] as const) {
-      const shared = await list(staff[role], { [note]: "Moving house" });
+    const turned = await field("Shift preference", { filter: true });
+    expect((await list(staff.hr, {})).filterOptions.own!.map((o) => o.label)).toEqual([
+      "Uniform size",
+      "Shift preference",
+    ]);
+    // The form still sends the old tick: it is dropped, not refused.
+    await field("Shift preference", { id: turned, visibility: "hr", filter: true });
+    const { data: now } = await admin
+      .from("person_fields")
+      .select("is_filter")
+      .eq("id", turned)
+      .single();
+    expect(now!.is_filter).toBe(false);
+    // An address that names one does nothing, for those who may read it as for those who may not.
+    for (const role of ["hr", "admin", "ops_manager"] as const) {
+      const shared = await list(staff[role], { [note]: "Moving house", [turned]: "Nights" });
       const plain = await list(staff[role], {});
       expect(shared.filterOptions.own!.map((o) => o.label)).toEqual(["Uniform size"]);
       expect(shared.rows.map((r) => r.id)).toEqual(plain.rows.map((r) => r.id));
@@ -704,7 +734,7 @@ describe("who reads what", () => {
     const team = await loadTeamPeople(staff.line_manager.client, owner.orgId, true);
     expect(team.own!.options.map((o) => o.label)).toEqual(["Uniform size"]);
     expect(JSON.stringify(team.people)).not.toMatch(/Welfare|Prefers/);
-    await field("Welfare note", { id: note, visibility: "hr" });
+    await field("Shift preference", { id: turned, visibility: "hr", archived: true });
   });
 });
 

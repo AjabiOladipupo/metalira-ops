@@ -233,6 +233,60 @@ export function chartTree(nodes: readonly ChartNode[]): ChartTree {
   };
 }
 
+/** A drawn chart starts with at most this many people on it, whatever the company's size. */
+export const CHART_START = 60;
+
+/**
+ * The teams a drawn chart opens with: the people at the top, then the level under them while it stays
+ * readable, so two or three levels show. The rest are not drawn until somebody opens them.
+ */
+export function chartStart(tree: Pick<ChartTree, "roots" | "children">): string[] {
+  const open: string[] = [];
+  let shown = tree.roots.length;
+  const openWhileItFits = (level: readonly ChartNode[]) => {
+    for (const n of level) {
+      const team = tree.children.get(n.id)?.length ?? 0;
+      // The first team always opens: a chart of one box says nothing.
+      if (team === 0 || (open.length > 0 && shown + team > CHART_START)) continue;
+      open.push(n.id);
+      shown += team;
+    }
+  };
+  openWhileItFits(tree.roots);
+  openWhileItFits(open.flatMap((id) => tree.children.get(id) ?? []));
+  return open;
+}
+
+/** People side by side in one row of a drawn team. */
+export const CHART_ROW = 5;
+
+/**
+ * A team wider than a row, in rows under its manager. Somebody whose own team is open gets a row to
+ * themselves, so it has room underneath.
+ */
+export function chartRows<N extends { id: string }>(
+  team: readonly N[],
+  isOpen: (id: string) => boolean,
+): N[][] {
+  const rows: N[][] = [];
+  let row: N[] = [];
+  const end = () => {
+    if (row.length > 0) rows.push(row);
+    row = [];
+  };
+  for (const n of team) {
+    if (isOpen(n.id)) {
+      end();
+      rows.push([n]);
+      continue;
+    }
+    row.push(n);
+    if (row.length === CHART_ROW) end();
+  }
+  end();
+  return rows;
+}
+
 /** The ids to open so a person can be seen: everyone above them. */
 export function chartPath(tree: Pick<ChartTree, "parentOf">, id: string): string[] {
   const path: string[] = [];

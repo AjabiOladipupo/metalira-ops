@@ -2,26 +2,40 @@
 
 import { ChevronRight, Printer } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSay } from "@/components/words";
-import { chartPath, chartTree, type ChartNode, type OrgChart } from "@/lib/own-fields";
+import { chartPath, chartStart, chartTree, type ChartNode, type OrgChart } from "@/lib/own-fields";
 import { cn } from "@/lib/utils";
+
+import { ChartCanvas } from "./chart-canvas";
+import { Initials, canOpen, countOf } from "./chart-person";
 
 const MATCHES = 12;
 /** A small company opens in full; a large one with its top level open. */
 const OPEN_ALL_UNTIL = 60;
 
-function initialsOf(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean);
-  return [words[0], words.length > 1 ? words.at(-1) : undefined]
-    .map((w) => (w ? [...w][0]!.toUpperCase() : ""))
-    .join("");
-}
+export type ChartView = "chart" | "list";
 
-const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString("en-NG")} ${n === 1 ? one : many}`;
+const WIDE = "(min-width: 1024px)";
+let lastWide = false;
+
+/** Room for boxes side by side. Printing changes the width for a moment: that never changes the view. */
+function useWide(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => {
+      if (!window.matchMedia("print").matches) lastWide = window.matchMedia(WIDE).matches;
+      return lastWide;
+    },
+    () => false,
+  );
+}
 
 function Person({
   node,
@@ -36,9 +50,7 @@ function Person({
 }) {
   const say = useSay();
   const me = node.id === chart.me;
-  // A line manager opens their own people; the people above them are names only.
-  const opens =
-    node.id.startsWith("w:") && (chart.scope === "all" || (node.parent === chart.me && !me));
+  const opens = canOpen(node, chart);
   const details = [node.title, node.department].filter(Boolean).join(" · ");
   return (
     <span
@@ -49,12 +61,7 @@ function Person({
         found && "bg-surface outline-2 outline-signal print:bg-transparent print:outline-none",
       )}
     >
-      <span
-        aria-hidden
-        className="flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-xs font-semibold"
-      >
-        {initialsOf(node.name)}
-      </span>
+      <Initials name={node.name} />
       <span className="flex min-w-0 flex-col">
         <span className="text-[15px] font-semibold break-words">
           {opens ? (
@@ -74,7 +81,7 @@ function Person({
             details ||
               (node.id.startsWith("m:") && !me ? say("Manager, not on the {employee} list") : ""),
             // A line manager doesn't see everyone under the people above them, so no count there.
-            under > 0 && (chart.scope === "all" || me) ? count(under, "person", "people") : "",
+            under > 0 && (chart.scope === "all" || me) ? countOf(under, "person", "people") : "",
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -84,12 +91,29 @@ function Person({
   );
 }
 
-/** The chart as an indented list, on a phone and a desktop alike, so thousands stay readable. */
-export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: boolean }) {
+/**
+ * Who reports to whom: boxes joined by lines where there is room for them, and an indented list on a
+ * phone or when somebody picks it (kept in the address as `?view=list`).
+ */
+export function OrgChartTree({
+  chart,
+  canPlace,
+  initialView,
+}: {
+  chart: OrgChart;
+  canPlace: boolean;
+  initialView: ChartView;
+}) {
   const tree = useMemo(() => chartTree(chart.nodes), [chart.nodes]);
   const branches = useMemo(() => [...tree.children.keys()], [tree]);
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () => new Set(chart.nodes.length <= OPEN_ALL_UNTIL ? branches : tree.roots.map((n) => n.id)),
+  );
+  const wide = useWide();
+  const [picked, setPicked] = useState<ChartView>(initialView);
+  const drawn = wide && picked === "chart";
+  const [openInChart, setOpenInChart] = useState<ReadonlySet<string>>(
+    () => new Set(chartStart(tree)),
   );
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<string | null>(null);
@@ -101,21 +125,35 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
   const total = chart.nodes.filter((n) => n.id.startsWith("w:")).length;
 
   function show(id: string) {
-    setOpen(new Set([...open, ...chartPath(tree, id)]));
+    const path = chartPath(tree, id);
+    setOpen(new Set([...open, ...path]));
+    setOpenInChart(new Set([...openInChart, ...path]));
     setFound(id);
     setQuery("");
     // Once its branch is drawn.
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
-        document.getElementById(`chart-${id}`)?.scrollIntoView({ block: "center" }),
+        document
+          .getElementById(`chart-${id}`)
+          ?.scrollIntoView({ block: "center", inline: "center" }),
       ),
     );
   }
 
+  const setShown = drawn ? setOpenInChart : setOpen;
+
   function toggle(id: string) {
-    const next = new Set(open);
+    const next = new Set(drawn ? openInChart : open);
     if (!next.delete(id)) next.add(id);
-    setOpen(next);
+    setShown(next);
+  }
+
+  function pick(view: ChartView) {
+    setPicked(view);
+    const url = new URL(window.location.href);
+    if (view === "list") url.searchParams.set("view", "list");
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
   }
 
   const branch = (node: ChartNode): React.ReactNode => {
@@ -161,6 +199,28 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
     <div className="org-chart-sheet flex flex-col gap-5">
       <p className="m-0 hidden type-h2 print:block">Org chart</p>
       <div className="flex flex-wrap items-end gap-3 print:hidden">
+        <div
+          role="group"
+          aria-label="Show as"
+          className="hidden h-11 items-center gap-1 rounded-lg border border-line p-1 lg:flex"
+        >
+          {(["chart", "list"] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={picked === view}
+              onClick={() => pick(view)}
+              className={cn(
+                "h-full cursor-pointer rounded-md border-0 px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-signal",
+                picked === view
+                  ? "bg-foreground text-background"
+                  : "bg-transparent text-foreground hover:bg-surface",
+              )}
+            >
+              {view === "chart" ? "Chart" : "List"}
+            </button>
+          ))}
+        </div>
         <div className="relative min-w-0 flex-[1_1_260px]">
           <label htmlFor="chart-search" className="mb-1.5 block text-[13px] font-medium">
             Find a person
@@ -180,7 +240,7 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
           type="button"
           variant="outline"
           className="h-11 rounded-lg px-4"
-          onClick={() => setOpen(new Set(branches))}
+          onClick={() => setShown(new Set(branches))}
         >
           Open all
         </Button>
@@ -188,7 +248,7 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
           type="button"
           variant="outline"
           className="h-11 rounded-lg px-4"
-          onClick={() => setOpen(new Set())}
+          onClick={() => setShown(new Set())}
         >
           Close all
         </Button>
@@ -207,7 +267,7 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
           <p role="status" className="m-0 text-sm text-fg-muted">
             {matches.length === 0
               ? "Nobody by that name."
-              : `${count(matches.length, "person", "people")} found${matches.length > MATCHES ? `, the first ${MATCHES} below` : ""}.`}
+              : `${countOf(matches.length, "person", "people")} found${matches.length > MATCHES ? `, the first ${MATCHES} below` : ""}.`}
           </p>
           <ul className="m-0 flex list-none flex-col p-0" aria-label="Matches">
             {matches.slice(0, MATCHES).map((n) => (
@@ -228,13 +288,30 @@ export function OrgChartTree({ chart, canPlace }: { chart: OrgChart; canPlace: b
         </div>
       ) : null}
       <p className="m-0 text-sm text-fg-muted">
-        {count(total, "person", "people")}.
+        {countOf(total, "person", "people")}.
         <span className="print:hidden"> Printing shows the teams that are open.</span>
       </p>
       {tree.roots.length > 0 ? (
-        <ul aria-label="Org chart" className="m-0 flex list-none flex-col gap-1 p-0">
-          {tree.roots.map(branch)}
-        </ul>
+        drawn ? (
+          <ChartCanvas
+            chart={chart}
+            tree={tree}
+            open={openInChart}
+            found={found}
+            onToggle={toggle}
+          />
+        ) : (
+          <ul
+            aria-label="Org chart"
+            className={cn(
+              "m-0 flex list-none flex-col gap-1 p-0",
+              // Before the page knows its width, a wide screen that wants the chart isn't shown the list.
+              !wide && picked === "chart" && "lg:hidden",
+            )}
+          >
+            {tree.roots.map(branch)}
+          </ul>
+        )
       ) : null}
       {tree.unplaced.length > 0 ? (
         <section

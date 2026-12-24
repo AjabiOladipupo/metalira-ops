@@ -38,14 +38,15 @@ async function company(label: string) {
     .insert({ organisation_id: owner.orgId, name: "Operations" })
     .select("id")
     .single();
-  const add = async (first: string, title: string, manager?: string) => {
+  const add = async (name: string, title: string, manager?: string) => {
+    const [first = "", last = ""] = name.split(" ");
     const { data, error } = await admin
       .from("workers")
       .insert({
         organisation_id: owner.orgId,
         staff_id: `${first.toUpperCase()}-${suffix.slice(0, 4)}`,
         first_name: first,
-        last_name: "Bello",
+        last_name: last,
         job_title: title,
         department_id: department!.id,
         line_manager_worker_id: manager ?? null,
@@ -67,8 +68,8 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
 }, testInfo) => {
   test.setTimeout(240_000);
   const { owner, add } = await company("Own Fields Co");
-  const musa = await add("Musa", "Guard");
-  const ada = await add("Ada", "Cleaner");
+  const musa = await add("Musa Bello", "Guard");
+  const ada = await add("Ada Obi", "Cleaner");
 
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, NAV);
@@ -122,7 +123,7 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   const csv = [
     "Staff ID,Name,Uniform size,Salary",
     `${musa.staffId},Musa Bello,Large,1`,
-    `${ada.staffId},Ada Bello,small,1`,
+    `${ada.staffId},Ada Obi,small,1`,
     "NOBODY-1,No One,Small,1",
   ].join("\n");
   const upload = page.getByRole("form", { name: "Fill in from a file" });
@@ -134,7 +135,7 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   await expect(preview).toContainText("1 answer changes for 1 person", NAV);
   await expect(preview).toContainText("Ignored: Name, Salary.");
   await expect(preview).toContainText("Row 4: Nobody has this staff ID");
-  await expect(preview.getByRole("list", { name: "What changes" })).toContainText("Ada Bello");
+  await expect(preview.getByRole("list", { name: "What changes" })).toContainText("Ada Obi");
   await look(page, "3-file");
   await upload.getByRole("button", { name: "Save 1 answer" }).click();
   await expect(upload.getByText("1 answer saved for 1 person.")).toBeVisible(NAV);
@@ -152,15 +153,15 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   await filters.getByRole("button", { name: "Apply filters" }).click();
   const table = page.getByRole("table", { name: "Employees" });
   await expect(table.locator("tbody tr")).toHaveCount(1, NAV);
-  await expect(table).toContainText("Ada Bello");
+  await expect(table).toContainText("Ada Obi");
 
-  // The HR-only field as a filter, for an owner; the link is shared below.
+  // No filter on an HR-only field, and an address that names one does nothing, even for an owner.
   await page.goto("/app/settings/own-fields");
   const welfare = page.getByRole("article", { name: "Welfare note" });
-  await welfare.getByText("Edit", { exact: true }).click();
-  await welfare.getByRole("checkbox", { name: /Filter the People list/ }).check();
-  await welfare.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(welfare).toContainText("HR only · Filter", NAV);
+  await welfare.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(welfare.getByText(/can't be filtered by an HR-only field/)).toBeVisible();
+  await expect(welfare.getByRole("checkbox")).toHaveCount(0);
+  await look(page, "1-settings-edit");
   const { data: note } = await adminClient()
     .from("person_fields")
     .select("id")
@@ -169,7 +170,7 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
     .single();
   const shared = `/app/people?own_${note!.id}=Prefers+mornings`;
   await page.goto(shared);
-  await expect(table.locator("tbody tr")).toHaveCount(1, NAV);
+  await expect(table.locator("tbody tr")).toHaveCount(2, NAV);
 
   // An admin has the open field and no sign of the other.
   const boss = await createAccount("own-fields-admin");
@@ -227,43 +228,97 @@ test("an owner adds fields, fills them in one by one and from a file, and the wo
   if (testInfo.project.name === "mobile-390") await look(phone, "5-worker");
 });
 
+/** Presses Tab until something is focused, as somebody without a mouse would. */
+async function tabTo(page: Page, name: RegExp) {
+  for (let i = 0; i < 60; i += 1) {
+    await page.keyboard.press("Tab");
+    const at = page.getByRole("button", { name });
+    if (await at.evaluate((el) => el === document.activeElement).catch(() => false)) return at;
+  }
+  throw new Error(`Tab never reached ${name}`);
+}
+
 test("the org chart shows who reports to whom, finds a person, and shows a line manager only their part", async ({
   page,
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
+  const wide = page.viewportSize()!.width >= 1024;
   const { owner, admin, add } = await company("Org Chart Co");
-  const boss = await add("Ngozi", "Managing director");
-  const lead = await add("Kola", "Operations lead", boss.id);
-  await add("Musa", "Guard", lead.id);
-  await add("Ada", "Cleaner", lead.id);
-  const finance = await add("Tunde", "Accountant", boss.id);
-  await add("Bisi", "Clerk", finance.id);
-  await add("Alone", "Driver");
+  const boss = await add("Ngozi Okafor", "Managing director");
+  const lead = await add("Kola Adebayo", "Operations lead", boss.id);
+  await add("Musa Ibrahim", "Guard", lead.id);
+  await add("Ada Obi", "Cleaner", lead.id);
+  const finance = await add("Tunde Bakare", "Accountant", boss.id);
+  const clerk = await add("Bisi Lawal", "Clerk", finance.id);
+  await add("Efe Oghene", "Trainee", clerk.id);
+  await add("Hauwa Sani", "Driver");
 
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, NAV);
   await page.goto("/app/people");
   await page.getByRole("link", { name: "Org chart" }).click();
   await expect(page).toHaveURL(/\/app\/people\/org-chart$/, NAV);
-  const chart = page.getByRole("list", { name: "Org chart" });
-  await expect(chart.getByTestId("chart-person").first()).toContainText("Ngozi Bello", NAV);
-  await expect(chart).toContainText("Managing director · Operations · 5 people");
+  const chart = page.getByRole("list", { name: "Org chart", exact: true });
+  const canvas = page.getByRole("region", { name: /^Org chart, scrolls/ });
+  await expect(chart.getByTestId("chart-person").first()).toContainText("Ngozi Okafor", NAV);
+  // A phone has the list, and no choice to make; a desktop starts with the chart.
+  await expect(canvas).toHaveCount(wide ? 1 : 0);
+  await expect(page.getByRole("group", { name: "Show as" })).toBeVisible({ visible: wide });
+  await expect(chart).toContainText("Managing director");
+  await expect(chart).toContainText("6 people");
   await expect(page.getByRole("region", { name: /No line manager · 1/ })).toContainText(
-    "Alone Bello",
+    "Hauwa Sani",
   );
+  if (wide) {
+    // Three levels are drawn; what is under them isn't there until it is opened.
+    await expect(chart.getByTestId("chart-person")).toHaveCount(6);
+    await expect(chart).not.toContainText("Efe Oghene");
+  }
   await look(page, "6-org-chart");
+  if (process.env.SHOTS && wide) {
+    await page.pdf({ path: `${process.env.SHOTS}/org-chart.pdf`, preferCSSPageSize: true });
+  }
 
   await page.getByRole("button", { name: "Close all" }).click();
   await expect(chart.getByTestId("chart-person")).toHaveCount(1);
-  await page.getByLabel("Find a person").fill("musa");
-  await page.getByRole("list", { name: "Matches" }).getByRole("button", { name: /Musa/ }).click();
-  await expect(chart.getByRole("link", { name: "Musa Bello" })).toBeInViewport();
-  await expect(chart.getByRole("link", { name: "Bisi Bello" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open Tunde Bello's team" }).click();
-  await expect(chart.getByRole("link", { name: "Bisi Bello" })).toBeVisible();
-  if (process.env.SHOTS && page.viewportSize()!.width > 1000) {
-    await page.pdf({ path: `${process.env.SHOTS}/org-chart.pdf` });
+  await page.getByLabel("Find a person").fill("efe");
+  await page.getByRole("list", { name: "Matches" }).getByRole("button", { name: /Efe/ }).click();
+  await expect(chart.getByRole("link", { name: "Efe Oghene" })).toBeInViewport();
+  await expect(chart.getByTestId("chart-person").filter({ hasText: "Efe Oghene" })).toHaveClass(
+    /outline-signal/,
+  );
+  await expect(chart.getByRole("link", { name: "Musa Ibrahim" })).toHaveCount(0);
+
+  // By keyboard alone.
+  await page.getByRole("button", { name: "Close all" }).click();
+  await expect(chart.getByTestId("chart-person")).toHaveCount(1);
+  await page.getByLabel("Find a person").focus();
+  const top = await tabTo(page, /Ngozi Okafor's team/);
+  await expect(top).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Enter");
+  await expect(top).toHaveAttribute("aria-expanded", "true");
+  await expect(top).toBeFocused();
+  await tabTo(page, /Tunde Bakare's team/);
+  await page.keyboard.press("Space");
+  await expect(chart.getByRole("link", { name: "Bisi Lawal" })).toBeVisible();
+
+  if (wide) {
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await expect(page).toHaveURL(/\?view=list$/);
+    await expect(canvas).toHaveCount(0);
+    await look(page, "6-org-chart-list");
+    await page.reload();
+    await expect(chart.getByTestId("chart-person").first()).toBeVisible(NAV);
+    await expect(canvas).toHaveCount(0);
+    await page.getByRole("button", { name: "Chart", exact: true }).click();
+    await expect(page).toHaveURL(/\/org-chart$/);
+    await expect(canvas).toBeVisible();
+  } else {
+    // A link made on a desktop shows a phone the list all the same.
+    await page.goto("/app/people/org-chart?view=chart");
+    await expect(chart.getByTestId("chart-person").first()).toBeVisible(NAV);
+    await expect(canvas).toHaveCount(0);
   }
 
   const account = await createAccount("chart-line-manager");
@@ -283,13 +338,94 @@ test("the org chart shows who reports to whom, finds a person, and shows a line 
   await signInViaUi(theirs, account.email, account.password);
   await expect(theirs).toHaveURL(/\/app/, NAV);
   await theirs.goto("/app/people/org-chart");
-  const own = theirs.getByRole("list", { name: "Org chart" });
-  await expect(own).toContainText("Kola Bello (you)", NAV);
+  const own = theirs.getByRole("list", { name: "Org chart", exact: true });
+  await expect(own).toContainText("Kola Adebayo (you)", NAV);
   await expect(own.getByTestId("chart-person")).toHaveCount(4);
-  await expect(own).toContainText("Ngozi Bello");
+  // By name alone, and only their own count: they don't see everyone under the people above them.
+  const above = own.getByTestId("chart-person").first();
+  await expect(above).toContainText("Ngozi Okafor");
+  await expect(above).not.toContainText(/Managing|Operations|people/);
   await expect(own).not.toContainText("Managing director");
-  // Only their own count: they don't see everyone under the people above them.
-  await expect(own.getByTestId("chart-person").first()).toHaveText(/^NBNgozi Bello$/);
   await expect(theirs.locator("body")).not.toContainText("Tunde");
   await look(theirs, "7-line-manager");
+});
+
+const FIRST = ["Amina", "Chidi", "Funke", "Ibrahim", "Joy", "Sade", "Uche", "Yemi"];
+const LAST = [
+  "Abubakar",
+  "Balogun",
+  "Chukwu",
+  "Danjuma",
+  "Eze",
+  "Fashola",
+  "Gambo",
+  "Hassan",
+  "Idris",
+];
+
+test("a team of 40 stays inside its own area, and 2,000 people are drawn only as they are opened", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const wide = page.viewportSize()!.width >= 1024;
+  const { owner, admin, add } = await company("Wide Team Co");
+  const boss = await add("Ngozi Okafor", "Managing director");
+  const { data: leads, error } = await admin
+    .from("workers")
+    .insert(
+      Array.from({ length: 40 }, (_, i) => ({
+        organisation_id: owner.orgId,
+        staff_id: `LEAD-${i}`,
+        first_name: FIRST[i % FIRST.length]!,
+        last_name: LAST[i % LAST.length]!,
+        job_title: i % 3 ? "Site supervisor" : "Cleaning supervisor",
+        line_manager_worker_id: boss.id,
+        employment_type: "permanent" as const,
+        start_date: "2025-01-06",
+      })),
+    )
+    .select("id");
+  expect(error).toBeNull();
+  for (let from = 0; from < 1960; from += 490) {
+    const made = await admin.from("workers").insert(
+      Array.from({ length: 490 }, (_, i) => ({
+        organisation_id: owner.orgId,
+        staff_id: `P-${from + i}`,
+        first_name: FIRST[(from + i) % FIRST.length]!,
+        last_name: `${LAST[(from + i) % LAST.length]!} ${from + i}`,
+        job_title: "Guard",
+        line_manager_worker_id: leads![(from + i) % 40]!.id,
+        employment_type: "permanent" as const,
+        start_date: "2025-01-06",
+      })),
+    );
+    expect(made.error).toBeNull();
+  }
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, NAV);
+  await page.goto("/app/people/org-chart");
+  const chart = page.getByRole("list", { name: "Org chart", exact: true });
+  const boxes = chart.getByTestId("chart-person");
+  await expect(boxes.first()).toContainText("Ngozi Okafor", NAV);
+  await expect(page.getByText("2,001 people.")).toBeVisible();
+  await expect(boxes).toHaveCount(41);
+  await look(page, "8-forty");
+  if (wide) {
+    // In rows under their manager: about as wide as the page, not 40 boxes of it.
+    const width = await chart.evaluate((el) => el.scrollWidth);
+    expect(width).toBeLessThan(1300);
+  }
+  const team = chart.getByRole("button", { name: /^Open .*'s team/ }).nth(12);
+  const started = Date.now();
+  await team.click();
+  await expect(boxes).toHaveCount(41 + 49);
+  expect(Date.now() - started).toBeLessThan(3_000);
+  // What was opened is still in view, though the chart around it moved.
+  await expect(chart.getByRole("button", { name: /^Close .*'s team/ }).nth(1)).toBeInViewport();
+  await look(page, "9-forty-open");
+
+  // Somebody deep in a closed team is found, and brought into view.
+  await page.getByLabel("Find a person").fill("1959");
+  await page.getByRole("list", { name: "Matches" }).getByRole("button").first().click();
+  await expect(chart.getByRole("link", { name: /1959$/ })).toBeInViewport();
 });

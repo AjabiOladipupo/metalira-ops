@@ -31,7 +31,6 @@ async function OwnFields() {
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
         title="Your own fields"
-        description={`${active.length} of ${OWN_FIELD_LIMIT} used. Details the app doesn't have, such as uniform size or languages. Information only: pay, tax, leave and rotas never read them.`}
         actions={
           active.length > 0 ? (
             <Button asChild variant="outline" className="h-10 rounded-lg">
@@ -40,6 +39,11 @@ async function OwnFields() {
           ) : null
         }
       />
+      {/* Under the header, not in it, so Help and the button sit on the title's line. */}
+      <p className="-mt-3 mb-0 type-body-lg text-fg-muted">
+        {active.length} of {OWN_FIELD_LIMIT} used. Details the app doesn&apos;t have, such as
+        uniform size or languages. Information only: pay, tax, leave and rotas never read them.
+      </p>
       {active.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="import-people" size="empty" decorative />}

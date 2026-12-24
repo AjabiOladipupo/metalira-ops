@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   TAKEN_HEADERS,
+  CHART_START,
   chartPath,
+  chartRows,
+  chartStart,
   chartTree,
   ownFieldCell,
   ownFieldColumns,
@@ -74,6 +77,43 @@ describe("the org chart's branches", () => {
     const started = performance.now();
     expect(chartTree(nodes).under.get("p0")).toBe(1999);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("the drawn chart", () => {
+  const tree = (nodes: ChartNode[]) => chartTree(nodes);
+
+  it("opens with the top, then the next level while it stays readable", () => {
+    const small = tree([
+      node("a"),
+      node("b", "a"),
+      node("c", "a"),
+      node("d", "b"),
+      node("e", "d"),
+      node("f", "e"),
+    ]);
+    // Three levels: a, then b and c, then d. What is under d waits.
+    expect(chartStart(small)).toEqual(["a", "b"]);
+    const wide = tree([
+      node("a"),
+      ...Array.from({ length: 40 }, (_, i) => node(`m${i}`, "a")),
+      ...Array.from({ length: 400 }, (_, i) => node(`p${i}`, `m${i % 40}`)),
+    ]);
+    const open = chartStart(wide);
+    expect(open[0]).toBe("a");
+    expect(1 + 40 + (open.length - 1) * 10).toBeLessThanOrEqual(CHART_START);
+    // One very large team is still opened, or there would be nothing to see.
+    expect(
+      chartStart(tree([node("a"), ...Array.from({ length: 300 }, (_, i) => node(`x${i}`, "a"))])),
+    ).toEqual(["a"]);
+  });
+
+  it("puts a wide team in rows of 5, with a row of its own for whoever's team is open", () => {
+    const team = Array.from({ length: 12 }, (_, i) => node(`p${i}`));
+    const ids = (open: string[]) =>
+      chartRows(team, (id) => open.includes(id)).map((row) => row.map((n) => n.id).join(" "));
+    expect(ids([])).toEqual(["p0 p1 p2 p3 p4", "p5 p6 p7 p8 p9", "p10 p11"]);
+    expect(ids(["p6"])).toEqual(["p0 p1 p2 p3 p4", "p5", "p6", "p7 p8 p9 p10 p11"]);
   });
 });
 
@@ -301,6 +341,8 @@ describe("information only", () => {
       "src/app/app/people/_components/own-fields-form.tsx",
       "src/app/app/people/_components/own-fields-section.tsx",
       "src/app/app/people/import/template/route.ts",
+      "src/app/app/people/org-chart/chart-canvas.tsx",
+      "src/app/app/people/org-chart/chart-person.tsx",
       "src/app/app/people/org-chart/org-chart-tree.tsx",
       "src/app/app/people/org-chart/page.tsx",
       "src/app/app/people/own-fields/file-form.tsx",

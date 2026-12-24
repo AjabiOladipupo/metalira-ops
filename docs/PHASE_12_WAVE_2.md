@@ -389,7 +389,7 @@ import and its template; Fill in from a file (`/app/people/own-fields`); People 
 |---|---|
 | Information only | A test reads every function, view and policy in the database and fails when anything outside the slice names the tables; another does the same for the code. A pay run through the real engine is the same to the kobo with every field filled in |
 | No NIN, BVN, bank or pension number | Table checks on answers, choices and names, so the secret key is refused too: 10 or more digits in any script, with spaces or signs between them (a date with a time is fine). It stops a mistake, not somebody set on it: digits with letters between them, or split over two fields, get through. A number field takes 9 digits at most. A name with NIN, BVN, bank, pension, PIN or a look-alike is refused |
-| HR only | Neither its name nor an answer reaches an admin, an operations or line manager, Finance or the person in the app. The change log has no answer at all; for an HR-only field it says only that one was set up or filled in, never which or for whom. Its People filter is offered only to those who may read it; a shared link that uses it does nothing for anyone else. The person gets it in a copy of their own data, and set-up and the copy's maker are told so |
+| HR only | Neither its name nor an answer reaches an admin, an operations or line manager, Finance or the person in the app. The change log has no answer at all; for an HR-only field it says only that one was set up or filled in, never which or for whom. It can't filter the People list; an address that names one does nothing for anyone. The person gets it in a copy of their own data, and set-up and the copy's maker are told so |
 | Nobody fills in their own | Owners included, in a file too. HR staff don't see what is HR only about themselves; an owner may |
 | Org chart | Names, job titles and departments. Tested with 2,000 people |
 
@@ -400,7 +400,12 @@ import and its template; Fill in from a file (`/app/people/own-fields`); People 
    staff ID, names the columns it ignores, shows what changes for whom first, and an empty cell changes nothing.
 3. **An answer that can't be kept doesn't hold a new person back.** They come in without it, and the row says so. What was typed isn't stored.
 4. **An import confirmed through Lira leaves own fields out**, and the card says so before Confirm.
-5. **The chart is an indented list on a desktop too.** Boxes side by side can't be read past a few dozen people.
+5. **The chart is drawn from about 1024px**: boxes joined by lines, top down, with the first two or three levels open (at most about 60 boxes to start with).
+   More than 5 people under one manager sit in rows of 5 in a frame, so a team of 40 is as wide as the page. "Chart / List" is kept in the address
+   (`?view=list`). A phone has the list. Both are the same nested lists and buttons for a keyboard and a screen reader, closed teams aren't drawn, and printing
+   gives what is on screen: the chart on its side, made as wide as the page.
+6. **An HR-only field can't be a filter** (review N2): the answer would be in the page's address. Set-up and the table refuse it, and turning a field HR only
+   takes its filter off.
 
 **Known limits (security review, 24 Dec 2026, accepted):** an admin can tell that the company has an HR-only field and when one was filled in, and, when
 one save changes both, the two change-log rows share a time. An HR person can work out that an HR-only field has an answer about them when its kind can't

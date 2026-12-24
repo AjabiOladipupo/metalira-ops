@@ -20,7 +20,7 @@ Your own fields are information only. Pay, tax, leave and rotas never read them.
 - **Managers, and the person:** admins and operations managers see it for everyone, a line manager for their own team, and the person in the worker app.
 - **HR only:** the owner, a super admin and HR. Other managers never see the field's name or an answer. An admin can see in the history that an HR-only field was set up or filled in, but not for whom. The person doesn't see it in the app, but it is in a copy of their own data if they ask for one. Use it for anything sensitive, and leave out health or religion unless you truly need them.
 
-You can have 30 fields, and 5 of them can filter the People list. The kind is fixed once somebody has an answer, and an HR-only field with answers stays HR only. Archive a field you no longer use: what was written is kept.
+You can have 30 fields, and 5 of them can filter the People list. An HR-only field can't: the answer would be in the page's address, and so in links people share. The kind is fixed once somebody has an answer, and an HR-only field with answers stays HR only. Archive a field you no longer use: what was written is kept.
 
 Ten or more digits in a row are refused, so a NIN, BVN, bank account or pension number doesn't end up here by mistake. Those have their own protected place on the person's page. No check catches everything: don't write one with letters between the digits.
 

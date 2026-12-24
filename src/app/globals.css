@@ -271,6 +271,11 @@
     background: #ffffff;
   }
 
+  /* The drawn chart, made smaller until it is as wide as the page. */
+  .org-chart-canvas {
+    zoom: var(--chart-fit, 1);
+  }
+
   /* Checkpoint QR sheet (slice 2.2): the same treatment. */
   body:has(.checkpoint-sheet) * {
     visibility: hidden;

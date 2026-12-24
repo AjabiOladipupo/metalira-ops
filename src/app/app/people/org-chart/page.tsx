@@ -18,7 +18,12 @@ export const metadata: Metadata = { title: "Org chart" };
  * and departments only. Managers only; a line manager sees their own people and, by name, the people
  * above them (private.org_chart decides).
  */
-async function OrgChart() {
+async function OrgChart({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/people/org-chart">["searchParams"];
+}) {
+  const { view } = await searchParams;
   const ctx = await peoplePageContext();
   const chart = await loadOrgChart(ctx.supabase, ctx.organisationId);
   const people = chart.nodes.filter((n) => n.id.startsWith("w:"));
@@ -53,16 +58,20 @@ async function OrgChart() {
           help="org-chart"
         />
       ) : (
-        <OrgChartTree chart={chart} canPlace={ctx.canEdit} />
+        <OrgChartTree
+          chart={chart}
+          canPlace={ctx.canEdit}
+          initialView={view === "list" ? "list" : "chart"}
+        />
       )}
     </>
   );
 }
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/app/people/org-chart">) {
   return (
     <RouteGate href="/app/people/org-chart">
-      <OrgChart />
+      <OrgChart searchParams={searchParams} />
     </RouteGate>
   );
 }

@@ -97,7 +97,8 @@ $$;
 -- Whether a field's name asks for a number that has its own encrypted place (or a secret). Accents
 -- are dropped, letters of other scripts that look Latin are read as Latin, and N.I.N, N1N and B V N
 -- are read as the words they are, and so is one at the end of another word (staffBVN). Everyday names
--- that only share a word (pin badge, food bank, bank of hours) are let through.
+-- that only share a word (pin badge, food bank, bank of hours), and words that end in "nin" by nature
+-- (Benin, melanin), are let through. No ordinary word ends in "bvn".
 create function private.person_field_name_blocked(p_name text)
 returns boolean
 language sql
@@ -119,7 +120,7 @@ as $$
   ), false)
   from (
     select regexp_replace(n.t,
-      '(^|[^a-z])(pin[^a-z]+badges?|badge[^a-z]+pins?|(food|power|blood)[^a-z]+banks?|banks?[^a-z]+of[^a-z]+hours)(?![a-z])',
+      '(^|[^a-z])(pin[^a-z]+badges?|badge[^a-z]+pins?|(food|power|blood)[^a-z]+banks?|banks?[^a-z]+of[^a-z]+hours|benin|melanin|serotonin|melatonin|calcitonin|tannin|lignin|saponin|rennin|lenin|kalinin)(?![a-z])',
       '\1-', 'g') as t
     from (
     select f.t from (
@@ -282,7 +283,10 @@ create table public.person_fields (
   -- 'open': managers who may see the person, and the person. 'hr': owner, super admin and HR only.
   visibility text not null
     constraint person_fields_visibility check (visibility in ('open', 'hr')),
-  is_filter boolean not null default false,
+  -- Never an HR-only field: a filter puts the answer in the page's address, so in the browser's history
+  -- and in links people share.
+  is_filter boolean not null default false
+    constraint person_fields_filter check (not is_filter or visibility = 'open'),
   position integer not null default 0,
   archived_at timestamptz,
   created_by uuid not null,
@@ -644,6 +648,8 @@ declare
   v_people integer;
   v_hidden boolean;
   v_owner boolean;
+  -- Turning an open field HR only takes its filter off.
+  v_filter boolean := coalesce(p_is_filter, false);
 begin
   perform private.assert_person_field_editor(p_organisation_id, p_visibility is distinct from 'open');
   v_owner := private.has_role(p_organisation_id, array['owner']);
@@ -668,6 +674,13 @@ begin
   if p_kind is null or p_kind not in ('text', 'number', 'date', 'yes_no', 'choice')
     or p_visibility is null or p_visibility not in ('open', 'hr') then
     raise exception 'Choose a kind, and who sees it.' using errcode = 'MLOF3';
+  end if;
+  if p_visibility = 'hr' and v_filter then
+    if v_old.visibility is distinct from 'open' then
+      raise exception 'The People list can''t be filtered by an HR-only field: the answer would be in the page''s address.'
+        using errcode = 'MLOF3';
+    end if;
+    v_filter := false;
   end if;
   if p_kind = 'choice' then
     select array_agg(x.c order by x.n) into v_choices from (
@@ -711,7 +724,7 @@ begin
     if v_active >= 30 then
       raise exception 'A company can have 30 fields of its own. Archive one first.' using errcode = 'MLOF3';
     end if;
-    if coalesce(p_is_filter, false) and v_filters >= 5 then
+    if v_filter and v_filters >= 5 then
       raise exception 'Up to 5 fields can be filters. Take one off first.' using errcode = 'MLOF3';
     end if;
     if exists (
@@ -731,7 +744,7 @@ begin
     insert into public.person_fields (
       id, organisation_id, name, kind, choices, visibility, is_filter, position, created_by
     ) values (
-      v_id, p_organisation_id, v_name, p_kind, v_choices, p_visibility, coalesce(p_is_filter, false),
+      v_id, p_organisation_id, v_name, p_kind, v_choices, p_visibility, v_filter,
       coalesce((select max(f.position) from public.person_fields f
         where f.organisation_id = p_organisation_id), 0) + 1,
       private.session_uid()
@@ -739,7 +752,7 @@ begin
   else
     update public.person_fields f
     set name = v_name, kind = p_kind, choices = v_choices, visibility = p_visibility,
-      is_filter = coalesce(p_is_filter, false),
+      is_filter = v_filter,
       archived_at = case when coalesce(p_archived, false) then coalesce(f.archived_at, clock_timestamp()) end
     where f.organisation_id = p_organisation_id and f.id = p_field_id;
   end if;
@@ -757,7 +770,7 @@ begin
     case when v_hidden then jsonb_build_object(
         'visibility', p_visibility, 'archived', coalesce(p_archived, false))
       else jsonb_build_object('name', v_name, 'kind', p_kind, 'visibility', p_visibility,
-        'choices', cardinality(v_choices), 'filter', coalesce(p_is_filter, false),
+        'choices', cardinality(v_choices), 'filter', v_filter,
         'archived', coalesce(p_archived, false)) end,
     null
   );
