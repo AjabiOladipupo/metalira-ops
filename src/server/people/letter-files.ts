@@ -31,14 +31,14 @@ export type LetterCopy = "sent" | "signed";
 export const letterPath = (organisationId: string, letterId: string, which: LetterCopy) =>
   `${organisationId}/${letterId}-${which}.pdf`;
 
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+export const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-function alreadyThere(error: Error): boolean {
+export function alreadyThere(error: Error): boolean {
   const e = error as Error & { statusCode?: unknown; status?: unknown };
   return String(e.statusCode ?? e.status ?? "") === "409" || /already exists/i.test(error.message);
 }
 
-async function readBytes(admin: Admin, bucket: string, path: string): Promise<Uint8Array> {
+export async function readStored(admin: Admin, bucket: string, path: string): Promise<Uint8Array> {
   const { data, error } = await admin.storage.from(bucket).download(path);
   if (error || !data) throw new Error("A letter's file could not be read");
   return new Uint8Array(await data.arrayBuffer());
@@ -116,7 +116,7 @@ export async function ensureLetterPdf(
     .upload(path, made, { contentType: "application/pdf", upsert: false });
   if (error && !alreadyThere(error)) throw new Error("A letter's PDF could not be stored");
   // Always the stored bytes, never the ones just made: two servers may have made one each.
-  const bytes = await readBytes(admin, LETTERS_BUCKET, path);
+  const bytes = await readStored(admin, LETTERS_BUCKET, path);
   const { data, error: refused } = await admin.rpc("record_letter_pdf", {
     p_organisation_id: organisationId,
     p_letter_id: letterId,
@@ -135,7 +135,7 @@ export async function readLetterPdf(
   which: LetterCopy,
   recorded: string,
 ): Promise<Uint8Array> {
-  const bytes = await readBytes(
+  const bytes = await readStored(
     createAdminSupabase({ channel: "system" }),
     LETTERS_BUCKET,
     letterPath(organisationId, letterId, which),

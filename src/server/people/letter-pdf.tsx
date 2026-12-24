@@ -4,6 +4,7 @@ import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-p
 
 import { formatDateTime } from "@/lib/dates";
 import { checkedWithWords, PDF_FINGERPRINT, SENDER_SENT_INVITE, letterBlocks } from "@/lib/letters";
+import { LINK_ACCEPTANCE } from "@/lib/offers";
 import type { DocumentStyle } from "@/lib/pdf-theme";
 import { registerPdfFonts } from "@/server/pdf/fonts";
 import { DocFooter, DocHeader, TopStrip, resolveTheme } from "@/server/pdf/theme";
@@ -31,11 +32,11 @@ export interface LetterForPdf {
   companyName: string;
   companyAddress: string | null;
   personName: string;
-  staffId: string;
+  /** Null for somebody who isn't an employee yet (2.2b). */
+  staffId: string | null;
   signerName: string;
   signerRole: string;
-  /** The login behind the name. On the page of facts only. */
-  /** Only a letter to sign keeps it. */
+  /** The login behind the name, on the page of facts only. Only a letter to sign keeps it. */
   signerEmail: string | null;
   sentAt: string;
   logoPng: Uint8Array | null;
@@ -56,18 +57,32 @@ export interface SignatureForPdf {
   inviteBySender: boolean;
 }
 
+/** Slice 2.2b: a job offer accepted from an emailed link. Never called a signature. */
+export interface AcceptanceForPdf {
+  typedName: string;
+  statement: string;
+  at: string;
+  /** Where the link was sent, which they typed to open it. */
+  email: string;
+  linkSentAt: string;
+  pdfSha256: string;
+  bodySha256: string;
+}
+
 /** 64 characters in groups of 8, so it can be compared by eye. */
 export const fingerprintGroups = (sha: string) => sha.match(/.{1,8}/g)!.join(" ");
 
 export function LetterDocument({
   letter,
   signature,
+  acceptance = null,
 }: {
   letter: LetterForPdf;
   signature: SignatureForPdf | null;
+  acceptance?: AcceptanceForPdf | null;
 }) {
   const { s } = resolveTheme(letter.documentStyle);
-  const left = `${letter.companyName} · ${letter.name} · ${letter.personName}, ${letter.staffId}`;
+  const left = `${letter.companyName} · ${letter.name} · ${letter.personName}${letter.staffId ? `, ${letter.staffId}` : ""}`;
   const facts: [string, string, boolean?][] = signature
     ? [
         ["Signed by", `${signature.typedName}`],
@@ -97,7 +112,26 @@ export function LetterDocument({
         [`${PDF_FINGERPRINT} (SHA-256)`, fingerprintGroups(signature.pdfSha256), true],
         ["Fingerprint of its text (SHA-256)", fingerprintGroups(signature.bodySha256), true],
       ]
-    : [];
+    : acceptance
+      ? [
+          ["Accepted by", acceptance.typedName],
+          ["They ticked", `"${acceptance.statement}"`],
+          ["When", `${formatDateTime(acceptance.at)}, Lagos time`],
+          ["How", LINK_ACCEPTANCE],
+          ["The link was sent to", acceptance.email],
+          ["When it was sent", `${formatDateTime(acceptance.linkSentAt)}, Lagos time`],
+          [
+            "Sent for the company by",
+            `${letter.signerName}, ${letter.signerRole}${letter.signerEmail ? `, signed in as ${letter.signerEmail}` : ""}`,
+          ],
+          [
+            "Fingerprint of this letter's PDF, stored before they accepted (SHA-256)",
+            fingerprintGroups(acceptance.pdfSha256),
+            true,
+          ],
+          ["Fingerprint of its text (SHA-256)", fingerprintGroups(acceptance.bodySha256), true],
+        ]
+      : [];
   return (
     <Document
       title={letter.name}
@@ -148,13 +182,15 @@ export function LetterDocument({
         </View>
         <DocFooter s={s} left={left} />
       </Page>
-      {signature ? (
+      {signature || acceptance ? (
         <Page size="A4" style={s.page}>
           <TopStrip s={s} />
-          <Text style={s.heading}>Signed electronically</Text>
+          <Text style={s.heading}>
+            {signature ? "Signed electronically" : "Accepted from an emailed link"}
+          </Text>
           <Text style={g.text}>
-            {letter.personName} signed &quot;{letter.name}&quot; in Metalira Ops. The pages before
-            this one have the text they read on screen.
+            {letter.personName} {signature ? "signed" : "accepted"} &quot;{letter.name}&quot; in
+            Metalira Ops. The pages before this one have the text they read on screen.
           </Text>
           {facts.map(([label, value, mono]) => (
             <View key={label} style={g.fact} wrap={false}>
@@ -164,7 +200,7 @@ export function LetterDocument({
           ))}
           <Text style={s.note}>
             The company keeps the PDF as sent as its own file: the same text, stored before they
-            signed. They could open it, and didn&apos;t have to. Its fingerprint, worked out again,
+            {signature ? "signed" : "accepted"}. They could open it, and didn&apos;t have to. Its fingerprint, worked out again,
             is the one above while not one character of that file has changed.
           </Text>
           <DocFooter s={s} left={left} />
@@ -177,9 +213,10 @@ export function LetterDocument({
 export async function renderLetterPdf(
   letter: LetterForPdf,
   signature: SignatureForPdf | null = null,
+  acceptance: AcceptanceForPdf | null = null,
 ): Promise<Uint8Array> {
   registerPdfFonts();
   return new Uint8Array(
-    await renderToBuffer(<LetterDocument letter={letter} signature={signature} />),
+    await renderToBuffer(<LetterDocument letter={letter} signature={signature} acceptance={acceptance} />),
   );
 }
