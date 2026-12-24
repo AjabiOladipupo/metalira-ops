@@ -32,6 +32,12 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "a paper a person was asked to send (slice 2.1); nothing worked or paid",
   equipment_movements:
     "what the company gave a person and got back (slice 2.4); things, nothing worked or paid",
+  expense_receipts:
+    "a receipt photo of an expense claim (slice 3.2); money to repay, nothing worked or paid",
+  expense_claims:
+    "an expense a person asks to be repaid (slice 3.2); nothing worked or paid through the app",
+  expense_claim_decisions:
+    "the answers to an expense claim (slice 3.2); nothing worked or paid through the app",
   equipment_confirmations:
     "a person's answer that they received something (slice 2.4); nothing worked or paid",
   certificate_reminders: "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
