@@ -42,6 +42,7 @@ import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { PayOverview, runWords } from "./_components/pay-overview";
 import { latePeriodsText } from "@/lib/payroll/period-choice";
+import { readAllById } from "@/server/supabase/read-all";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
 import { RunTurnCard } from "./_components/run-top";
 import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
@@ -200,16 +201,17 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
   const offCycleWorkers: OffCycleWorkerOption[] = [];
   const earliest = offCyclePeriods.at(-1)?.value;
   if (canPrepare && earliest) {
-    const { data, error } = await ctx.supabase
-      .from("workers")
-      .select("id, first_name, last_name, staff_id, start_date, end_date")
-      .eq("organisation_id", ctx.organisationId)
-      .or(`end_date.is.null,end_date.gte.${earliest}`)
-      .order("first_name")
-      .order("last_name")
-      .limit(1000);
+    const { data, error } = await readAllById(() =>
+      ctx.supabase
+        .from("workers")
+        .select("id, first_name, last_name, staff_id, start_date, end_date")
+        .eq("organisation_id", ctx.organisationId)
+        .or(`end_date.is.null,end_date.gte.${earliest}`),
+    );
     if (error) throw new Error(`Could not read workers (${error.code})`);
-    for (const w of data ?? []) {
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    data.sort((a, b) => byName(a.first_name, b.first_name) || byName(a.last_name, b.last_name));
+    for (const w of data) {
       offCycleWorkers.push({
         id: w.id,
         name: `${w.first_name} ${w.last_name}`.trim(),

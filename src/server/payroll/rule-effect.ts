@@ -363,7 +363,7 @@ export async function loadAttendanceDays(
         "line_id",
         slice.map((l) => l.id),
       )
-      .limit(5000);
+      .limit(1000);
     if (error) throw new Error(`Could not read corrections (${error.code})`);
     // A page that may have been cut short would hide a correction: say nothing rather than guess.
     if ((data ?? []).length >= 1000) throw new Error("Too many corrections to read");

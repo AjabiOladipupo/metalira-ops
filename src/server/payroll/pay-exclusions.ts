@@ -24,7 +24,7 @@ import {
 } from "@/lib/payroll/left-out";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
-import { readAllPages } from "@/server/supabase/read-all";
+import { readAllById, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { loadPayPeriod } from "./inputs";
@@ -462,19 +462,20 @@ export async function settledReversalText(
   organisationId: string,
   runId: string,
 ): Promise<string> {
-  const slips = await supabase
-    .from("payslips")
-    .select("worker_id, workers(first_name, last_name)")
-    .eq("organisation_id", organisationId)
-    .eq("run_id", runId)
-    .limit(1000);
+  const slips = await readAllById(() =>
+    supabase
+      .from("payslips")
+      .select("id, worker_id, workers(first_name, last_name)")
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId),
+  );
   if (slips.error) throw new Error(`Could not read the run's people (${slips.error.code})`);
-  const { data, error } = await supabase
-    .from("worker_pay_settlements")
-    .select("id, worker_id, undoes")
-    .eq("organisation_id", organisationId)
-    .order("created_at", { ascending: false })
-    .limit(1000);
+  const { data, error } = await readAllById(() =>
+    supabase
+      .from("worker_pay_settlements")
+      .select("id, worker_id, undoes")
+      .eq("organisation_id", organisationId),
+  );
   if (error) throw new Error(`Could not read what was settled outside (${error.code})`);
   const undone = new Set(data.map((t) => t.undoes));
   const standing = new Set(
@@ -483,15 +484,10 @@ export async function settledReversalText(
   const names = slips.data
     .filter((s) => standing.has(s.worker_id))
     .map((s) => `${s.workers?.first_name ?? ""} ${s.workers?.last_name ?? ""}`.trim());
-  // Past 1,000 rows of either the list may be short, and it says so.
-  const more = slips.data.length === 1000 || data.length === 1000;
-  const check = more
-    ? " This list may be short: check people's pages for pay marked as settled outside too."
-    : "";
-  if (names.length === 0) return check;
+  if (names.length === 0) return "";
   const shown =
     names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
-  return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.${check}`;
+  return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.`;
 }
 
 /** Every version of "not paid through payroll" that starts on `until` or before. */

@@ -52,18 +52,21 @@ export function compareByTime(
   return d < 0n ? -1 : d > 0n ? 1 : compareKeys(a.key, b.key);
 }
 
-export type PageResult<T> = PromiseLike<{ data: T[] | null; error: { code: string } | null }>;
+export type PageResult<T, E extends { code: string } = { code: string }> = PromiseLike<{
+  data: T[] | null;
+  error: E | null;
+}>;
 
 /**
  * `page(after, limit)` must return up to `limit` rows whose key is greater than `after` (all rows
  * when `after` is null), ordered by that key ascending; `keyOf` gives a row's key. The key must be
  * unique, as `id` is.
  */
-export async function readAllPages<T>(
-  page: (after: string | null, limit: number) => PageResult<T>,
+export async function readAllPages<T, E extends { code: string } = { code: string }>(
+  page: (after: string | null, limit: number) => PageResult<T, E>,
   keyOf: (row: T) => string,
   options: { pageSize?: number; maxRows?: number } = {},
-): Promise<{ data: T[]; error: { code: string } | null }> {
+): Promise<{ data: T[]; error: E | null }> {
   const size = options.pageSize ?? API_MAX_ROWS;
   const max = options.maxRows ?? READ_ALL_MAX_ROWS;
   const rows: T[] = [];
@@ -82,4 +85,76 @@ export async function readAllPages<T>(
     }
     after = next;
   }
+}
+
+type ReadError = { code: string; message: string };
+
+/** A query builder that can be ordered and cut by `id` (every table read's is). */
+export interface QueryById<T> extends PageResult<T, ReadError> {
+  gt(column: "id", value: string): QueryById<T>;
+  order(column: "id", options: { ascending: boolean }): QueryById<T>;
+  limit(count: number): QueryById<T>;
+}
+
+/**
+ * Every row of a table read, paged by its `id` (which it must select). `query` makes the read afresh
+ * for each page, without an order or a limit; put the rows in order afterwards.
+ */
+export function readAllById<T extends { id: string }>(
+  query: () => QueryById<T>,
+  options: { pageSize?: number; maxRows?: number } = {},
+): Promise<{ data: T[]; error: ReadError | null }> {
+  return readAllPages(
+    (after, limit) => {
+      const q = after === null ? query() : query().gt("id", after);
+      return q.order("id", { ascending: true }).limit(limit);
+    },
+    (row) => row.id,
+    options,
+  );
+}
+
+/** Rows oldest first, then by id, as `order by created_at, id`. */
+export function byCreatedAt<T extends { id: string; created_at: string }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) =>
+    compareByTime({ at: a.created_at, key: a.id }, { at: b.created_at, key: b.id }),
+  );
+}
+
+/**
+ * How many ids one request names. A read's ids travel in its web address, and the gateway refuses an
+ * address over about 8,000 characters ("URI too long"): 200 ids take 7,400 of them, so 200 people and a
+ * year's runs in one request were refused (slice 14.1).
+ */
+export const IDS_A_REQUEST = 100;
+
+/** `ids` in lists short enough for one request. */
+export function idParts<T>(ids: readonly T[], size = IDS_A_REQUEST): T[][] {
+  const parts: T[][] = [];
+  for (let i = 0; i < ids.length; i += size) parts.push(ids.slice(i, i + size));
+  return parts;
+}
+
+/** What `read` finds for each part, in the parts' order, four requests at a time. */
+export async function readParts<P, R>(
+  parts: readonly P[],
+  read: (part: P) => Promise<readonly R[]>,
+): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < parts.length; i += 4) {
+    for (const rows of await Promise.all(parts.slice(i, i + 4).map(read))) {
+      for (const row of rows) out.push(row);
+    }
+  }
+  return out;
+}
+
+/** Every pairing of the people's parts with the runs' parts: the two lists share one address. */
+export function peopleAndRuns(
+  workerIds: readonly string[],
+  runIds: readonly string[],
+): { people: string[]; runs: string[] }[] {
+  return idParts(workerIds).flatMap((people) =>
+    idParts(runIds, 50).map((runs) => ({ people, runs })),
+  );
 }

@@ -716,6 +716,61 @@ end;
 $function$;
 
 -- ---------------------------------------------------------------------------------------------
+-- 2. The bank file's plan, for more than 1,000 people
+-- ---------------------------------------------------------------------------------------------
+-- The API answers at most 1,000 rows of a list, so above that the plan came back short and the file was
+-- refused (rightly: private.make_payout_batch checks it against every payslip, and still does). The same
+-- plan, by the same functions with the same checks, as one document: nobody can be left off it.
+
+create function public.payout_plan_document(
+  p_organisation_id uuid, p_run_id uuid, p_with_ciphertext boolean default false
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb)
+  from private.payout_plan(p_organisation_id, p_run_id, p_with_ciphertext) p
+$$;
+
+revoke all on function public.payout_plan_document(uuid, uuid, boolean) from public, anon;
+grant execute on function public.payout_plan_document(uuid, uuid, boolean) to authenticated, service_role;
+
+create function public.payout_supplement_plan_document(
+  p_organisation_id uuid, p_run_id uuid, p_with_ciphertext boolean default false
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb)
+  from private.payout_supplement_plan(p_organisation_id, p_run_id, p_with_ciphertext) p
+$$;
+
+revoke all on function public.payout_supplement_plan_document(uuid, uuid, boolean) from public, anon;
+grant execute on function public.payout_supplement_plan_document(uuid, uuid, boolean)
+  to authenticated, service_role;
+
+-- And the payments still to be found on a bank statement: one for each person paid.
+create function public.payout_match_candidates_document(p_organisation_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb)
+  from public.payout_match_candidates(p_organisation_id) c
+$$;
+
+revoke all on function public.payout_match_candidates_document(uuid) from public, anon;
+grant execute on function public.payout_match_candidates_document(uuid) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
 -- 3. Log entries with a long list
 -- ---------------------------------------------------------------------------------------------
 -- The activity log takes 16 KB a row: about 400 ids. Marking 500 warnings as checked (what the app sends at
@@ -1544,5 +1599,31 @@ begin
   );
 end;
 $function$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. A run's own days, looked up one by one
+-- ---------------------------------------------------------------------------------------------
+-- Approving locks each day, rate and leave request the run pays, and looks at each again. On tables whose
+-- statistics are behind (just after a month's days are written), the database matched them by company, every day
+-- with every paid day, and passed the 8-second limit at 1,100 people. Now each is found by its own id: "is not
+-- distinct from" on the company can't lead the search, and neither side is ever null, so it means "=".
+do $do$
+declare
+  f constant regprocedure := 'private.approve_payroll_run(uuid,uuid)'::regprocedure;
+begin
+  perform private.patch_once(f, 'on s.organisation_id = r.organisation_id and s.source_id = r.id',
+    'on s.organisation_id is not distinct from r.organisation_id and s.source_id = r.id -- 14.1');
+  perform private.patch_once(f, 'on s.organisation_id = l.organisation_id and s.source_id = l.id',
+    'on s.organisation_id is not distinct from l.organisation_id and s.source_id = l.id -- 14.1');
+  perform private.patch_once(f, 'on s.organisation_id = q.organisation_id and s.source_id = q.id',
+    'on s.organisation_id is not distinct from q.organisation_id and s.source_id = q.id -- 14.1');
+  perform private.patch_once(f, 'on s.source_kind = ''timesheet_line'' and l.organisation_id = s.organisation_id',
+    'on s.source_kind = ''timesheet_line'' and l.organisation_id is not distinct from s.organisation_id -- 14.1');
+  perform private.patch_once(f, 'on s.source_kind = ''leave_request'' and q.organisation_id = s.organisation_id',
+    'on s.source_kind = ''leave_request'' and q.organisation_id is not distinct from s.organisation_id -- 14.1');
+  perform private.patch_once(f, 'on s.source_kind = ''pay_rate'' and r.organisation_id = s.organisation_id',
+    'on s.source_kind = ''pay_rate'' and r.organisation_id is not distinct from s.organisation_id -- 14.1');
+end;
+$do$;
 
 drop function private.patch_once(regprocedure, text, text);

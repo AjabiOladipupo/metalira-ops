@@ -22,6 +22,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { decryptPii, encryptPiiForDb } from "@/server/crypto/pii";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -522,18 +523,20 @@ export async function loadCompanyTaxRecords(
 ): Promise<CompanyTaxRecords> {
   const [org, openings, declarations] = await Promise.all([
     itfTurnoverOn(supabase, organisationId, lagosToday()),
-    supabase
-      .from("payroll_opening_balances")
-      .select("id, worker_id, supersedes_id")
-      .eq("organisation_id", organisationId)
-      .eq("tax_year", year)
-      .limit(10000),
-    supabase
-      .from("payroll_relief_declarations")
-      .select("id, worker_id, kind, annual_amount_kobo::text, supersedes_id")
-      .eq("organisation_id", organisationId)
-      .eq("tax_year", year)
-      .limit(10000),
+    readAllById(() =>
+      supabase
+        .from("payroll_opening_balances")
+        .select("id, worker_id, supersedes_id")
+        .eq("organisation_id", organisationId)
+        .eq("tax_year", year),
+    ),
+    readAllById(() =>
+      supabase
+        .from("payroll_relief_declarations")
+        .select("id, worker_id, kind, annual_amount_kobo::text, supersedes_id")
+        .eq("organisation_id", organisationId)
+        .eq("tax_year", year),
+    ),
   ]);
   if (openings.error || declarations.error) {
     throw new Error("Could not read the payroll tax records");

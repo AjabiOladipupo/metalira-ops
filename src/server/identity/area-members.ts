@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AppArea } from "@/lib/access";
 import type { ApproverCandidate, WaitingBankApproval } from "@/lib/area-approvers";
 import type { Database } from "@/types/db";
+import { readAllById } from "@/server/supabase/read-all";
 
 /**
  * The Team page's inputs to `approvalsLeftWithoutApprover` (money review M1): the bank changes
@@ -26,10 +27,13 @@ export async function loadAreaApprovalInputs(
       .select("requested_by")
       .eq("organisation_id", organisationId)
       .eq("status", "pending"),
-    supabase
-      .from("memberships")
-      .select("user_id, custom_role_id, packs, payroll_approver_confirmed_at, worker_id")
-      .eq("organisation_id", organisationId),
+    // Every login, the workers' too: more than one page past 1,000 people (slice 14.1).
+    readAllById(() =>
+      supabase
+        .from("memberships")
+        .select("id, user_id, custom_role_id, packs, payroll_approver_confirmed_at, worker_id")
+        .eq("organisation_id", organisationId),
+    ),
     supabase.from("custom_roles").select("id, areas").eq("organisation_id", organisationId),
   ]);
   for (const r of [changes, company, members, roles]) {
@@ -72,11 +76,11 @@ export async function membersHidingArea(
   organisationId: string,
   area: AppArea,
 ): Promise<Set<string>> {
-  // Plain filters only, then narrowed here: a company has a few dozen members and 20 roles.
   const { data: rows, error } = await supabase
     .from("memberships")
     .select("user_id, custom_role_id")
-    .eq("organisation_id", organisationId);
+    .eq("organisation_id", organisationId)
+    .not("custom_role_id", "is", null);
   if (error) throw new Error(`Could not read members (${error.code})`);
   const members = (rows ?? []).filter((m) => m.custom_role_id);
   if (members.length === 0) return new Set();

@@ -10,6 +10,7 @@ import {
   type PayoutProposal,
 } from "@/lib/billing/payout-matching";
 import { toKobo, type Kobo } from "@/lib/money";
+import { byCreatedAt, readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -24,16 +25,20 @@ type Client = SupabaseClient<Database>;
 
 const isBasis = (v: string): v is PayoutBasis => (PAYOUT_BASES as readonly string[]).includes(v);
 
+type CandidateRecord =
+  Database["public"]["Functions"]["payout_match_candidates"]["Returns"][number];
+
 /** Every open candidate (owner or Finance; anyone else is refused by the function). */
 export async function loadPayoutCandidates(
   supabase: Client,
   organisationId: string,
 ): Promise<PayoutCandidate[]> {
-  const { data, error } = await supabase.rpc("payout_match_candidates", {
+  // One document, so nobody paid is missing: a list of rows stops at 1,000 (slice 14.1).
+  const { data, error } = await supabase.rpc("payout_match_candidates_document", {
     p_organisation_id: organisationId,
   });
   if (error) throw new Error(`Could not read the bank files to match (${error.code})`);
-  return (data ?? []).flatMap((c) =>
+  return ((data ?? []) as unknown as CandidateRecord[]).flatMap((c) =>
     isBasis(c.basis)
       ? [
           {
@@ -169,16 +174,18 @@ async function matchRows(
   organisationId: string,
   filter: { runId?: string; lineIds?: string[]; groupId?: string },
 ): Promise<MatchRow[]> {
-  let query = supabase
-    .from("payout_item_matches")
-    .select(MATCH_COLUMNS)
-    .eq("organisation_id", organisationId);
-  if (filter.runId) query = query.eq("run_id", filter.runId);
-  if (filter.groupId) query = query.eq("group_id", filter.groupId);
-  if (filter.lineIds) query = query.in("statement_line_id", filter.lineIds);
-  const { data, error } = await query.order("created_at").limit(5000);
+  const { data, error } = await readAllById(() => {
+    let query = supabase
+      .from("payout_item_matches")
+      .select(MATCH_COLUMNS)
+      .eq("organisation_id", organisationId);
+    if (filter.runId) query = query.eq("run_id", filter.runId);
+    if (filter.groupId) query = query.eq("group_id", filter.groupId);
+    if (filter.lineIds) query = query.in("statement_line_id", filter.lineIds);
+    return query;
+  });
   if (error) throw new Error(`Could not read the payout matches (${error.code})`);
-  return (data ?? []) as unknown as MatchRow[];
+  return byCreatedAt(data) as unknown as MatchRow[];
 }
 
 /** The standing match groups of one run (the Pay step). */

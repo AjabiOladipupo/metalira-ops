@@ -9,6 +9,7 @@ import {
   type CarriedLedger,
   type CarriedSlip,
 } from "@/lib/payroll/carried";
+import { idParts, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { writtenOffIn } from "./overpayment-carry";
@@ -238,14 +239,18 @@ async function loadNotCarried(
   }
   const rows = data ?? [];
   if (rows.length === 0) return [];
-  const { data: people, error: pe } = await supabase
-    .from("workers")
-    .select("id, first_name, last_name")
-    .eq("organisation_id", organisationId)
-    .in("id", [...new Set(rows.map((r) => r.worker_id))]);
-  if (pe) throw new Error(`Could not read workers (${pe.code})`);
+  const workerIds = [...new Set(rows.map((r) => r.worker_id))];
+  const people = await readParts(idParts(workerIds), async (some) => {
+    const { data: found, error: pe } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name")
+      .eq("organisation_id", organisationId)
+      .in("id", some);
+    if (pe) throw new Error(`Could not read workers (${pe.code})`);
+    return found ?? [];
+  });
   const names = new Map(
-    (people ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`.trim()] as const),
+    people.map((p) => [p.id, `${p.first_name} ${p.last_name}`.trim()] as const),
   );
   return rows.map((r) => ({
     workerId: r.worker_id,
