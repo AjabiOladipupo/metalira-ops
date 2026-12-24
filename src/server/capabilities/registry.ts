@@ -985,9 +985,17 @@ import {
   setCompanyChatSpec,
 } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
+import { CHECKLIST_READERS } from "@/lib/checklists";
 import { LETTER_MANAGERS } from "@/lib/letters";
-import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
+import { checklistsLeftInput, loadChecklistsLeftForLira } from "@/server/lira/reads/checklists";
 import { loadUnansweredForLira, unansweredInput } from "@/server/lira/reads/letters";
+import {
+  archiveChecklistTemplateSpec,
+  markChecklistTaskSpec,
+  saveChecklistTemplateSpec,
+  startChecklistSpec,
+  stopChecklistSpec,
+} from "@/server/people/checklists";
 import {
   archiveLetterTemplateSpec,
   paperLetterSpec,
@@ -998,8 +1006,33 @@ import {
   stopPolicySpec,
   withdrawLetterSpec,
 } from "@/server/people/letters";
+import {
+  closeOfferSpec,
+  joinOfferSpec,
+  offerLinkSpec,
+  previewOfferSpec,
+  sendOfferSpec,
+  withdrawOfferSpec,
+} from "@/server/people/offers";
 
+import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
+import { EQUIPMENT_READERS } from "@/lib/equipment";
+import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
+import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
+import {
+  answerSchema,
+  archiveEquipmentKindSpec,
+  equipmentFileSpec,
+  equipmentOnPaperSpec,
+  findEquipmentPersonSpec,
+  findEquipmentSpec,
+  recordEquipmentSpec,
+  saveEquipmentItemSpec,
+  saveEquipmentKindSpec,
+  stopEquipmentItemSpec,
+  undoEquipmentSpec,
+} from "@/server/people/equipment";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
 import {
   addDocumentSchema,
@@ -1180,12 +1213,18 @@ const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const ID_CARDS =
   "ID cards and their pictures are handled on screen by a person, never through Lira.";
+const OFFERS_NOTE =
+  "Slice 2.2b: job offers are done on screen only. Lira isn't told of them, and the database refuses it (MLJF0).";
+const CHECKLISTS_NOTE =
+  "Lira ticks or skips one ordinary task at a time, as a card, and nothing else (slice 2.3). The database refuses the rest.";
 const LETTERS_NOTE =
   "Lira never writes, sends, opens, signs, declines or withdraws a letter, and never reads what one says (slice 2.2a). The database refuses it too.";
 /** What a person's own answer names; each action has its own fields beside it. */
 const ownLetterInput = z.object({ letterId: z.uuid() });
 const STAFF_DOCUMENTS =
   "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
+const EQUIPMENT =
+  "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -2740,6 +2779,30 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/detail-links-actions", "checkDetailsBankAction"),
     agent: false,
     agentNote: DETAIL_LINKS,
+  },
+  {
+    name: "offers.open_by_link",
+    description: "Opens a job offer from its emailed link and the address it went to.",
+    kind: "read",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: at("people/offer-public-actions", "openOfferAction"),
+    agent: false,
+    agentNote: AUTH,
+  },
+  {
+    name: "offers.answer_by_link",
+    description: "Accepts or declines a job offer from its emailed link.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("people/offer-public-actions", "answerOfferAction"),
+    agent: false,
+    agentNote: AUTH,
   },
   {
     name: "people.submit_details",
@@ -6249,6 +6312,101 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote: STAFF_DOCUMENTS,
   },
+  // Slice 2.3, checklists (docs/PHASE_12_WAVE_2.md "What 2.3 built"): one read and one card for one task.
+  {
+    name: "checklists.left",
+    description:
+      "Lists what is left to do for people joining or leaving: each person's open tasks, whose they are and when they are due.",
+    kind: "read",
+    audience: "manager",
+    roles: CHECKLIST_READERS,
+    input: checklistsLeftInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadChecklistsLeftForLira(supabase, organisationId, checklistsLeftInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "checklists.mark",
+    description:
+      "Ticks one task on one person's joiner or leaver list, or says it doesn't apply and why. Not a task the app ticks itself.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(markChecklistTaskSpec),
+    changes: "one",
+    // Only Lira's card writes through this name; the direct action refuses (lira/checklist-actions).
+    action: at("lira/checklist-actions", "liraMarkChecklistTaskAction"),
+    preview: previewMarkChecklistTask,
+    agent: true,
+  },
+  {
+    name: "checklists.mark_on_screen",
+    description: "Tick a task, take a tick back, skip one or put it back, on screen.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(markChecklistTaskSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "markChecklistTaskAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.start",
+    description: "Start a joiner or leaver list for somebody by hand.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startChecklistSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "startChecklistAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.stop",
+    description: "Stop somebody's list, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopChecklistSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "stopChecklistAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.save_template",
+    description: "Write a joiner or leaver list, or change it for new lists.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveChecklistTemplateSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "saveChecklistTemplateAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "checklists.archive_template",
+    description: "Archive a joiner or leaver list, or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveChecklistTemplateSpec),
+    changes: "one",
+    action: at("people/checklist-actions", "archiveChecklistTemplateAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
+  {
+    name: "me.mark_checklist_task",
+    description: "Tick one of one's own tasks as a new starter, or take one's own tick back.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: z.object({ taskId: z.uuid() }),
+    changes: "one",
+    action: at("people/own-checklist-actions", "markOwnTaskAction"),
+    agent: false,
+    agentNote: CHECKLISTS_NOTE,
+  },
   // Slice 2.2a, letters (docs/PHASE_12_WAVE_2.md "What 2.2a built"): one read and one reminder card.
   {
     name: "letters.unanswered",
@@ -6288,6 +6446,72 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewRemindLetters,
     agent: false,
     agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "offers.preview",
+    description: "Fill a job offer in and look at it before it goes.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewOfferSpec),
+    changes: "none",
+    action: at("people/offer-actions", "previewOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.send",
+    description: "Send a job offer to somebody who doesn't work here yet, by an emailed link.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(sendOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "sendOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.new_link",
+    description: "Send a new link for a job offer that waits.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(offerLinkSpec),
+    changes: "one",
+    action: at("people/offer-actions", "newOfferLinkAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.withdraw",
+    description: "Withdraw a job offer that waits.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(withdrawOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "withdrawOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.close",
+    description: "Close an accepted job offer when they aren't joining.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "closeOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.join",
+    description: "Send an accepted job offer to the employee to sign in the app.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(joinOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "joinOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
   },
   {
     name: "letters.save_template",
@@ -6401,6 +6625,144 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-letter-actions", "declineOwnLetterAction"),
     agent: false,
     agentNote: LETTERS_NOTE,
+  },
+  // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
+  {
+    name: "equipment.who_has",
+    description:
+      "Lists who has which company laptop, radio or key, or what people who left haven't returned.",
+    kind: "read",
+    audience: "manager",
+    roles: EQUIPMENT_READERS,
+    input: equipmentInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadEquipmentForLira(supabase, organisationId, equipmentInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "equipment.record",
+    description:
+      "Record that equipment was given, taken back, moved, lost, found, damaged or written off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(recordEquipmentSpec),
+    changes: "many",
+    action: at("people/equipment-actions", "recordEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.undo",
+    description: "Undo the last line of the equipment register about an item.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(undoEquipmentSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "undoEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.signed_on_paper",
+    description: "Record that a person signed for equipment on paper.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(equipmentOnPaperSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "equipmentOnPaperAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.save_item",
+    description: "Add an item to the equipment register or correct its details.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveEquipmentItemSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "saveEquipmentItemAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.stop_item",
+    description: "Stop handing out something given in numbers, or start again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopEquipmentItemSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "stopEquipmentItemAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.save_kind",
+    description: "Add or rename a kind of equipment.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveEquipmentKindSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "saveEquipmentKindAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.archive_kind",
+    description: "Archive a kind of equipment or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveEquipmentKindSpec),
+    changes: "one",
+    action: at("people/equipment-actions", "archiveEquipmentKindAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.find_person",
+    description: "Find a person to give equipment to.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(findEquipmentPersonSpec),
+    changes: "none",
+    action: at("people/equipment-actions", "findEquipmentPersonAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.find_item",
+    description: "Find equipment nobody has now.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(findEquipmentSpec),
+    changes: "none",
+    action: at("people/equipment-actions", "findEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "equipment.import",
+    description: "Check or save a file of equipment for the first load.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(equipmentFileSpec),
+    changes: "many",
+    action: at("people/equipment-actions", "equipmentFileAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
+  },
+  {
+    name: "me.answer_equipment",
+    description: "Say one received something the company gave, or that something is wrong.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: answerSchema,
+    changes: "one",
+    action: at("people/own-equipment-actions", "answerEquipmentAction"),
+    agent: false,
+    agentNote: EQUIPMENT,
   },
   {
     name: "credentials.remind",

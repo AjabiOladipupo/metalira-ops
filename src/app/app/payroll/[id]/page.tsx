@@ -3,6 +3,7 @@ import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { CorrectionExplainer } from "@/components/correction-explainer";
 import { Illustration } from "@/components/illustration";
@@ -89,13 +90,15 @@ import { PinStep } from "../_components/pin-step";
 import { RunFootNav, RunNav, RunTurnCard } from "../_components/run-top";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
+import { LeaverTasksNote } from "../_components/leaver-tasks-note";
 import { LeaveDaysPanel } from "../_components/leave-days-panel";
-import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
+import { BroughtBackPanel, LeftOutPanel, NothingDuePanel } from "../_components/left-out-panel";
 import { RotaOfficesPanel, RotaPayExceptionsPanel } from "../_components/rota-offices-panel";
 import { usualDaysCanFix } from "@/lib/payroll/office-pay";
 import { loadRotaPayExceptions } from "@/server/payroll/rota-pay-exception";
 import { loadRotaEditors, loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
+import { StillHeld } from "../../people/_components/still-held";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
 import { isRotationAdjustmentLabel } from "@/lib/payroll/earnings";
@@ -301,7 +304,10 @@ async function EarningsStep({
   finalPayWorkers,
   staleItems,
   setOff,
+  stillHeld,
 }: StepProps & {
+  /** Slice 2.4: what the leavers still hold. A note only: it holds nothing back and takes nothing. */
+  stillHeld: React.ReactNode;
   finalPayWorkers: FinalPayWorker[] | null;
   staleItems: Set<string>;
   setOff: { agreements: SetOffAgreementItem[]; series: SetOffSeriesItem[] } | null;
@@ -406,6 +412,7 @@ async function EarningsStep({
               "Pay in lieu of untaken leave or notice is pre-filled from the annual entitlement for the months worked this leave year, less leave taken, and the basic pay on the last day; change it with a reason. None of these items counts toward pension. Redundancy pay is exempt from PAYE up to ₦50,000,000 {a worker}; only the excess is taxed.",
             )}
           </p>
+          {stillHeld}
           <AddFinalPayItemForm runId={d.run.id} workers={finalPayWorkers} />
         </div>
       ) : null}
@@ -1384,6 +1391,11 @@ async function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: bool
         {d.offCycleWorkers.map((w) => (w.staffId ? `${w.name} (${w.staffId})` : w.name)).join(", ")}
       </p>
       {run.offCycleReason === "final_pay" ? <FinalPayDue d={d} /> : null}
+      {run.offCycleReason === "final_pay" && !run.discardedAt ? (
+        <Suspense fallback={null}>
+          <LeaverTasksNote workers={d.offCycleWorkers} />
+        </Suspense>
+      ) : null}
       {run.discardedAt ? (
         <p role="status" className="m-0 text-sm" data-testid="discarded-note">
           <Status tone="partial">Discarded</Status> by{" "}
@@ -1754,6 +1766,7 @@ async function RunPage({
         draft={d.run.status === "draft" && !d.run.discardedAt}
       />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
+      <NothingDuePanel people={d.nothingDue} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
         people={d.broughtBack}
         linkPeople={opens["/app/people"]}
@@ -1786,6 +1799,17 @@ async function RunPage({
           finalPayWorkers={finalPayWorkers}
           staleItems={staleItems}
           setOff={setOff}
+          stillHeld={
+            finalPayWorkers ? (
+              <Suspense fallback={null}>
+                <StillHeld
+                  supabase={ctx.supabase}
+                  organisationId={ctx.organisationId}
+                  people={finalPayWorkers.map((w) => ({ id: w.id, name: w.name }))}
+                />
+              </Suspense>
+            ) : null
+          }
         />
       ) : null}
       {step === "anomalies" ? (

@@ -1,6 +1,6 @@
 # Phase 12 wave 2: the staff file
 
-**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) is not merged until the owner has tried signing in with it. Building starts once wave 1 is finished.** The outline is in
+**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) was to wait until the owner had tried it; on 24 Dec 2026 the owner said "Yes, release two-step sign-in without my try-out". Building starts once wave 1 is finished.** The outline is in
 [docs/PHASE_12.md](PHASE_12.md) "Wave 2". This page replaces it where the two differ.
 
 **The idea:** everything a company keeps about a person in one place: their papers, their signed contract, what still has to be done when
@@ -389,6 +389,56 @@ joins their Documents when they become an employee.
 - An offer that is never accepted belongs to nobody on the staff list. It is kept as every other staff document is, readable by the owner,
   super admin and HR.
 
+#### What 2.2b built
+
+Built 24 Dec 2026 on `slice/w2-2b-offers`, merged the same day (PR #333), migration `20270112200000_job_offers.sql`. Part of Letters, so off until a company turns Letters on.
+
+**Two differences from the plan above.** Offers have tables of their own (`job_offers`, `job_offer_contents`, `letter_links`, `job_offer_answers`): every rule of 2.2a reads the
+letter's employee, and an offer has none. And **nobody in the company ever sees the link**. HR knows the address, so with the link they could accept as the person. The server makes the link, only the
+secret key records its fingerprint, and it leaves by email alone. If email is down or the day's emails about offers are used up, the offer's page says so and HR sends a new link later.
+
+**Who:** owner, super admin and HR. Admins, operations managers, Finance and line managers aren't told that there are offers, on any screen, in Change history, in exports or in emails. HR's or a
+super admin's own offer, joined or only sent to an address of theirs, is for an owner. Lira does nothing with offers (MLJF0).
+
+**The public page** (`/letter/<link id>.<secret>`)
+- Opening it looks nothing up, so it is the same for every address, real or not. A link preview or a mail scanner learns nothing and changes nothing.
+- The person types the address it was sent to. Capitals and spaces don't matter; an address with a look-alike letter in it can't be typed as an offer's.
+- Every reason it doesn't open gives one sentence, after the same time: no such link, an old or replaced one, a wrong address, too many tries, Letters off, a company that is suspended, read-only or closed, or whose job offers Metalira support paused.
+- Five wrong addresses end that link, and HR can send a new one, five an offer. 20 tries an hour a link. A network address is counted only when it fails (300 an hour), so whoever has the link and the right address is never refused because others share their network.
+- Beside the opened letter: "Never pay anybody for a job. Metalira doesn't check this company." A company or sender name that passes for Metalira isn't used in the email.
+- They accept with their full name and a tick, or say why not. Two presses are one answer. The same link gives them their copy until its 14 days end.
+- No session; hidden from search engines; the link stays out of referrers, caches and error reports; the PDF comes by a form, never by an address.
+
+**What was accepted is fixed** as in 2.2a: text, wording version, time, who sent it, the address, the link's time, and the PDF's fingerprint. **It is never called signed.** The page, the PDF and the history say "accepted from a link sent to this address", and
+that it is weaker than signing in.
+
+**Joining.** "Invite them to fill in their details" opens the existing invite with the address and job title filled in. Then HR chooses "This is them", which is offered only for a working record with
+the offer's address and more than somebody having typed it there: they joined through an invite sent to it, set their PIN from an invite marked as emailed and the address hasn't changed since, or sign in with it. This isn't proof against HR itself, who can hold an
+invite's token. **Follow-up for 2.2a and 2.2b together:** mark a worker invite as emailed only when the server emailed it. If the record's name isn't the offer's, HR ticks that it is the same person, and the database asks for it. The very same text goes to them as a letter to sign in the app
+(the database refuses a different one). Only once they sign it does the accepted offer go on their file. If they don't agree, nothing is filed and HR may choose again.
+
+**Withdrawn while they read it:** accepting is refused, and says it was taken back, because they have passed the check. "It went to the wrong address" ends every link at once and says nothing new to whoever has one. It can be said of an answered offer too: the answer stays on record. Closing one as "not joining" leaves the link, so the person keeps their copy until its 14 days end.
+
+**The same person twice:** one waiting offer an address. An address of somebody who works or signs in here is refused, with "send them a letter to sign". A leaver's is allowed, and said. The same name is said and stops nothing.
+
+**Somebody who never joined** is kept with no end date, as every staff document is. Their offer's page has "If they ask what you hold about them": after HR ticks that they checked who is asking, a ZIP of every offer to that address, the answers, the links
+and the PDFs. It is logged. A copy of an employee's own data says when an offer to their record's address isn't in it. There is no delete button: who may delete, and when, is a question for the lawyer ([docs/RULES_NIGERIA.md](RULES_NIGERIA.md) "Job offers to people who never join"). A closed company's offers go with everything else.
+
+**A new link** takes one of the day's emails first. The link they have goes on until the new email has gone, and only sent ones count towards the five.
+
+**Metalira support** can pause job offers for a company (feature `job_offers`) and sees how many it sent in 7 and 30 days, never to whom or what they say.
+
+**Emails** have daily counts of their own: 20 links a company (8 on trial), 20 notices that somebody answered, and 40 overall for both kinds together, 25 links and 15 notices; one that fails gives its place back (`OFFER_EMAIL_PLATFORM_CAP`, server only, raises the 40 on a paid email plan). To the person: the company, who sent it and what the page asks; never the job, the pay or their name. To the sender: that somebody
+answered. The person gets no reminder. HR's morning email says once that an offer had no answer in 14 days.
+
+**Defaults I chose** (Claude, under the owner's delegation): 20 offers a day a company, as planned, and 5 on trial; the pay is typed for the letter only and sets nobody's pay; a wording with a staff ID can't be an offer; an accepted offer is closed as "not joining" with a note, never withdrawn.
+
+**Refusals:** MLJF0 to MLJF7, MLJF9.
+
+**How to check it:** turn Letters on and write a letter from the outline "Job offer". In People > Letters > Job offers send it to an address you can read. Open the link, type the address, accept, and compare the offer's page with the last page of the PDF.
+
+**Not covered:** other languages; attachments; an offer to somebody with no email address.
+
 **Tests:** the PDF signed equals the PDF shown, by fingerprint; every edit after sending refused; an admin finds no salary in the letter,
 list, change log, export or Lira; decline; a leaver; a session signed out half way; two presses make one signature; a policy to a department
 with sub-departments; a link used twice, late or by another address; no pay rate changes in any case.
@@ -443,6 +493,87 @@ ways; final pay is released with tasks open; each role; no figure leaks. **Revie
 becomes noise, so it closes itself 60 days after the start or last day and says what was left. **Needs:** 2.1 for its document tasks. The
 signature and equipment tasks are added with 2.2a and 2.4.
 
+### What 2.3 built
+
+Built 24 Dec 2026 on `slice/w2-3-checklists`, migration `20270112170000_checklists.sql`. Off until a company turns Checklists on
+(`checklists_enabled`: Settings > App and features > Personal files). Turning it on the first time adds two lists to edit.
+
+**A tick the app makes is worked out, never stored.** `private.checklist_view` reads the record each time: a signed contract (Letters), a paper of one
+type on file and in date (Documents), approved bank details, a pay rate in force, the worker app joined, the first clock-in, equipment returned, final pay released. Nobody
+can type one, the secret key and the database owner included, and it goes back by itself. The final-pay tick needs a released run that covers the last
+day, not reversed, and no final-pay run for them still open. "Equipment returned" asks the register (2.4): done while nothing is
+with them, open again when something is, and "Nothing to return" for somebody who never had anything. A thing marked lost or written off is with nobody there, so here too, and the task says that is why. A tick by hand is a line in `worker_checklist_events`: who, when and an optional note.
+Taking it back is another line.
+
+**Who sees what** (this differs from "Access" above, which said pay and bank tasks show done or not done to others). A task whose answer a reader
+may not know is left out for them everywhere: the list, the counts, "late", the emails, Change history, Lira, and the refusals ("not found").
+
+| Task | Seen by |
+|---|---|
+| Contract signed | Owner, super admin, HR |
+| Final pay released | Those who read payroll, while their role shows Payroll |
+| A restricted paper; bank details approved; pay rate set | Not line managers. Admins and ops managers already see these on the person's page |
+| Everything else | Whoever sees the list |
+
+Somebody who sees every list always sees its heading, with no task under it when HR follows them all. HR's note on a restricted paper's task stays with those who may open the paper. A line under every list says what the reader's role never sees, the same on every list. An admin reads: "HR follows contracts and final pay apart, so lists never show them to
+you, done or not." For them an empty list reads "Nothing left that you can see". Nothing on a list, in an email or in the history says why somebody left or that a probation was decided.
+
+**Who does it now** is worked out at each reading too. A task given to a manager who has left, changed role, can't see People or is the person
+themselves is HR's at once, and an owner's when there is no HR. It says whose it was. A new line manager has the line manager's tasks at once. The person's own
+tasks become HR's to chase once they are late.
+
+**Starting and following.** One trigger on the employee's record sees every route: adding, importing, joining forms, one ending, several, a failed probation.
+
+- Added with a start date ahead or in the last 30 days: a joiner list. Left: the joiner list closes and a leaver list starts.
+- An ending undone: the leaver list is cancelled and kept, and the joiner list goes on with its ticks.
+- Back later with a new start date: a new list. Contracts and clock-ins from before don't count.
+- A start date or last day moved: the dates move. No task is due before the day its list started, or before the day a date moved back made it due, so nothing is
+  late on the day it is first asked for. What was late already stays late, also when the date is moved ahead and back again. A department moved: only the line manager changes. A changed list touches new lists only.
+- The nearest department's list is used, then the staff category's, then everyone's.
+
+**It holds nothing up.** The trigger never raises and waits at most a second for a lock: an addition or an ending goes through whatever happens to the list. A fault is written down, the 05:40 job
+tries again, and the admin portal's System health counts it. No payroll, clock-in, leave or ending function reads a checklist; a test scans the database for one.
+The final-pay run shows "2 leaver tasks open" as a note.
+
+**Many at once.** Past 200 lists, or 3 seconds, in one import or bulk ending, the rest start the next morning.
+
+**The 05:40 job** (`/api/cron/checklists`, before the morning email) goes company by company, at most 100 people's lists a call. It repairs, catches up with what happened while Checklists was off, closes lists 60 days after their date, and
+sends each named manager one email for all their new tasks. The email holds counts only.
+
+**The person** sees "3 things to do as you join" on Home and `/m/checklist`: each task with the button that does it. What they sent reads "Sent. Somebody is checking it".
+A linked manager has the same under Me while there is something to do.
+
+**Copies and deletion.** The company's and the person's copies hold the lists, with Checklists on or off. A super admin's company copy leaves out their own. They go with a closed company.
+
+**Lira:** `checklists.left` (what is left, by person) and the card `checklists.mark` (tick or skip one ordinary task). The database refuses the rest (MLJL0).
+
+**Speed**, 1,500 people joining at once with 11 tasks each, in milliseconds, before and after fresh statistics, on a busy machine:
+
+| The page | Home | Lira | A line manager's page | The morning job, nothing to do |
+|---|---|---|---|---|
+| Joining: 285 and 215 | 174 and 166 | 260 and 233 | 91 and 53 | 23 and 14 |
+| Leaving, half with equipment out: 150 and 151 | 18 and 18 | 126 and 113 | 72 and 39 | 19 and 16 |
+
+Adding the 1,500 took 4.7 seconds, the first 200 lists included. Ending 200 at once took 0.8.
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. A check whose part of the app is off when a list starts becomes an ordinary task, ticked by hand. It keeps what it was about for good: in a company without Letters, "Contract signed" still shows to the owner, super admins and HR only. If the part goes off later, the task says it can't be checked and isn't counted.
+2. A task that can't apply is left out: first clock-in for somebody who doesn't clock in, pay tasks with Payroll off, an archived document type.
+3. An import follows the same date rule, so a real new starter in a file gets a list.
+4. Admins may skip a task they can see. Ops managers, line managers and named managers tick theirs and skip none.
+5. Final pay is due on the last day, as L2.14 works it out. Nobody types that date.
+6. Tasks for the person are on joiner lists only. HR can tick one for somebody without the app, and it says HR did.
+7. A list stopped by hand stays stopped; a new one can be started.
+8. Lists go on in a read-only company.
+9. Several of the document types can be on one list; every other check once.
+
+**Refusals:** MLJL0 to MLJL8.
+
+**How to check it:** turn Checklists on, add somebody starting today, and open their page: Overview, Joining and leaving. Tick a task, take it back, approve their bank details and see that tick appear.
+End their employment and see the leaving list. Open the same page as an admin: no contract and no final pay.
+
+**Not covered:** reminders to the person after the first notice; a photo or file on a task; a list for somebody moving department.
+
 ---
 
 ## 2.4 Equipment register
@@ -489,6 +620,89 @@ over is done with the thing in your hand.
 with items out; own record; a site that closes; counts; import; the materials store's stock and value unchanged to the kobo. **Reviews:**
 security; a short money check that nothing reaches pay or costs. **Risks:** companies may expect "lost" to deduct; the screen says plainly
 that it doesn't. **Needs:** nothing. Adds the "returned" tick to 2.3.
+
+### What 2.4 built
+
+Migration `20270112150000_equipment.sql`. Everything below is off until a company turns Equipment on, in Settings > App and features > Personal
+files.
+
+**One holder at a time, for any writer.** A trigger decides, not the function that calls it. It locks the item, reads its last line, refuses a step
+that doesn't follow, numbers the new line and writes where the item is after it. Item and number together are unique as well. A screen sends the last line it
+saw, so an old page is refused. Each press has a number, so pressing twice records once.
+
+**Every line is about one person or one place.** Giving a radio straight from Musa to Chidi writes two lines in one step: back from Musa, given to
+Chidi. So nobody's page or data copy shows somebody else's record.
+
+**A mistake is undone by a new line** with a reason. It puts back what was true before, and a hand-over between two people goes back as a whole. No limit
+stops it, and the right hand-over can then be recorded with its real date. Both lines stay with the wrong person too. Managers read the reason; the person sees
+only that it was undone, because the reason may name somebody else. That holds for a manager on their own record too, on every screen; a direct read of the
+table by a role that reads the register keeps the reason.
+
+**Confirming**
+
+| Case | What counts |
+|---|---|
+| Nobody has answered | "Not confirmed", on every list |
+| "I received this" | Confirmed, while the item keeps the name and tag they confirmed. A new name, tag or kind asks them again |
+| "This is wrong" | Open until they say they received it, or it is undone or taken back. A reason from a list, and a note without phone or ID numbers |
+| "Signed on paper" | Recorded by a manager who didn't give it. It never closes a "wrong", and the person can still say "wrong" after it |
+
+Whoever recorded a hand-over never confirms it, also when they are linked to that record later.
+
+**Who**
+
+| | |
+|---|---|
+| Owner, super admin, HR, admin, ops manager | Everything, except about their own record |
+| Line manager | Their own team: give, take back, lost, damaged. Undoes only what they recorded themselves |
+| Finance | Reads all of it, with what an item cost |
+| The person | Their own, in the app, while they work here |
+| Lira | One read, `equipment.who_has`: names, tags and dates |
+
+Nobody gives to themselves, takes back their own, finds or writes off what they lost, or renames what they hold. An owner included, and also after a clock-in
+link has ended.
+
+**Pay is never touched.** No function or view outside this slice reads the tables, but for two counts in the morning email. A test searches the
+database for it. "Lost" says "This takes nothing from their pay." where it is pressed. Owners and HR are pointed to Set-off agreements (LW.1).
+
+**When somebody leaves**, what they hold stays with them in the register until a manager records it as returned, lost or written off. A note shows where
+their employment is ended (one person, several people, probation) and beside the final-pay form. It stops nothing. Home and the morning email count what is still
+with people who left, and what somebody says is wrong.
+
+**The materials store is untouched.** The register has no stock and no link to it.
+
+**Screens.** People > Equipment, an item's page, Add, Import, Settings > Equipment kinds, Equipment on a person's Overview and on My team, Me > My
+equipment in the worker app, and My equipment for a linked manager.
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. Things in numbers (uniforms, ID lanyards) count what each person holds, never how many the company has. They go to people, not to sites.
+2. The signed form is a paper from the person's Documents (2.1), not a second file store. With Documents off it is recorded without a file.
+3. Seven kinds to start with: laptop, phone, radio, key, vehicle, uniform, ID lanyard. Sizes are a field of your own (2.5).
+4. A tag may be a long number, because a phone's serial has 15 digits. So a bank account number typed as a tag isn't refused.
+5. An import sends each person one notice in the app and no email. It confirms for nobody, and says before saving how many people will be asked.
+6. A person holds up to 50 things. The screen says so from 45, and before it is refused.
+7. What an item cost is set by an owner, a super admin or an ops manager. HR doesn't see it, as the plan says; costs in a file HR imports are left out, and the
+   check says how many.
+8. "Not returned" lists everyone whose employment is ended in the app, also when the last day is still ahead.
+
+**Refusals:** MLEQ0 to MLEQ9.
+
+**Speed**, 1,500 people and 5,000 items, in milliseconds: the slowest of three runs on a private copy of the
+database.
+
+| | Old statistics | Fresh statistics |
+|---|---|---|
+| The lists | 161 | 154 |
+| Counts on the page, and for Home | 132 | 107 |
+| One person's page | 34 | 37 |
+| One item, a shirt that 1,450 people hold | 55 | 40 |
+| What 200 leavers hold | 54 | 52 |
+
+**Known limits:** a manager with a second, separate worker login that was never linked can't be told apart from another person, as elsewhere in the app.
+Finance has no menu entry for the page. The checklists' "equipment returned" tick comes with 2.3.
+
+**How to check it:** turn Equipment on, add a radio, and give it to someone from their page. Confirm it from their phone. Give it to somebody else from the
+item's page, then More > "That was a mistake". End someone's employment while they hold something.
 
 ---
 
@@ -627,7 +841,8 @@ check out is kept ready. **Needs:** nothing. **Merge alone, on a quiet day.**
 
 ### What 2.6a built
 
-Built 24 Dec 2026 on `slice/w2-6a-two-step`, migration `20270112160000_two_step_sign_in.sql`. Not merged until the owner has tried it.
+Built 24 Dec 2026 on `slice/w2-6a-two-step`, migration `20270112210000_two_step_sign_in.sql`. The owner waived the
+try-out (24 Dec 2026: "Yes, release two-step sign-in without my try-out"); it merges alone once CI is green.
 
 **For a manager.** Settings > Your account > Two-step sign-in. We email them an 8-digit code first (it shows the address is theirs), then they add Metalira
 Ops to a code app on their phone (Google Authenticator, Microsoft Authenticator, Apple Passwords and 2FAS are free) and type its 6 digits. On the
@@ -692,12 +907,6 @@ asking fewer people. None carries a phone code or a link that skips the step. **
    switched two-step on.
 6. A code step that is locked ends that try only; sign-ins already open go on.
 
-**Try-out on a preview.** Previews use the live database, which doesn't have the migration. When `VERCEL_ENV` is exactly `preview` and the database says
-`my_two_step` doesn't exist, the pages ask for the code using Supabase's sign-in service alone, and say it is a try-out. Any other error opens
-nothing, and in production a missing function means sign-in as before. **Dead code after the merge: remove everything that names `tryout` or
-`TRY-OUT ONLY` in the first slice after 2.6a** (`src/lib/auth/two-step.ts`, `src/server/identity/two-step.ts`, `two-step-actions.ts`, `session.ts`, the two pages, and
-their tests).
-
 **Speed**, from `tests/rls/two-step-speed.test.ts` on a busy build machine, the middle of 3 to 5 runs. "Without" is the same transaction after the take-out file:
 
 | | Without | With |
@@ -717,7 +926,7 @@ person is emailed about the spare; codes tried straight against Supabase are hel
 code step locked, and the email says to change the password (docs/OPERATIONS.md).
 
 **How to check it.** As a manager, turn it on, sign out and in. As an owner with it on, choose "Every manager" on Settings > Team and see the banner as
-somebody else. The owner's try-out on the preview has its own steps.
+somebody else. In live: one spare login on a real phone first, then the owner (docs/OPERATIONS.md "Two-step sign-in").
 
 ## 2.6b Change history
 

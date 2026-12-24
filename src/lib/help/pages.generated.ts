@@ -189,6 +189,32 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Change history](/app/settings/history). It lists what was changed, newest first, with who did it, when, and the reason if they gave one. Nobody can edit or remove a line.\n\n## Find a change\n\n1. Type a person's name or staff ID to see only what changed about them. You can also open their page and choose **History** under **More**.\n2. Choose who made the change. People who have left keep their name in the list.\n3. Choose a kind of change, such as Leave or Clients and contracts.\n4. Set the dates. The page starts with the last 90 days and shows up to 12 months at a time.\n\n## What you see\n\n- Owners see everything. Super admins see everything except reports about themselves. Admins don't see pay, the Metalira plan or why someone left.\n- If your role hides a part of the app, its changes are left out.\n- Phone numbers, emails, addresses and other private details read \"changed\", without what they were. BVN, NIN and bank account numbers are never kept in the history.\n- A change made through Lira says \"with Lira\", with the name of the person who confirmed it. \"Metalira support\" is our team, and \"The app\" is a job that ran by itself.\n- Tick **Also show the app's own records** to add each clock-in, counter and copy, and the lists the app added when the company was made.\n\n## Download it\n\n**Download CSV** gives you the list as filtered, up to 5,000 lines, 5 times an hour. The download is itself added to the history."
   },
   {
+    "slug": "checklists",
+    "title": "Joining and leaving checklists",
+    "summary": "A list of tasks starts by itself when somebody joins or leaves. See what is left, whose it is and what is late.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 8,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/checklists",
+      "/app/settings/checklists"
+    ],
+    "updated": "2026-12-24",
+    "body": "Checklists is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. You then have two lists to edit, one for joining and one for leaving. They are suggestions, not legal advice.\n\n## When a list starts\n\n- **Joining:** when you add somebody whose start date is ahead or in the last 30 days. Loading existing staff starts nothing.\n- **Leaving:** when somebody's employment ends, however it is ended.\n- **By hand:** on the person's page, under **Joining and leaving**, select **Start a list**.\n\nIf the start date or last day changes, the dates move. A task is never due before the day its list started, so nobody added late starts out behind. If an ending was a mistake and you put the person back, the leaving list is stopped and kept, and their joining list goes on.\n\n## Who does what\n\nThe owner, super admins, admins and HR tick any task. A line manager ticks theirs for their own team, and a manager you name ticks what you gave them. Nobody ticks their own list, except the tasks meant for the new person.\n\nIf somebody leaves or changes role, their tasks go to HR, and the task says whose it was.\n\n## Tasks the app ticks itself\n\nContract signed, a document on file, bank details approved, pay rate set, first clock-in, equipment returned, final pay released and others are ticked from the record. Nobody can tick them by hand, and the tick goes away if the record changes. If one doesn't apply, say so and why.\n\n**Equipment returned** is done while nothing is with them. If something was lost or written off, the task says so. Somebody who never had anything has nothing to return.\n\nIf its part of the app is off when the list starts, somebody ticks it by hand instead.\n\n## What you may not see\n\nOnly the owner, super admins and HR see tasks about contracts, and only people who can open Payroll see final pay. Line managers don't see bank details, pay rates or restricted papers either. A line under each list says what your role never sees, done or not.\n\n## Nothing waits for a list\n\nPeople can start, clock in, be paid, leave and get their final pay with tasks still open. A list closes by itself 60 days after its date and shows what was left.\n\n## Change your lists\n\nOpen [Settings > Checklists](/app/settings/checklists). You can keep 10 lists of up to 30 tasks, for everyone, some departments or some staff categories. When more than one fits, the nearest department's is used. A change touches new lists only.\n\n## Reminders\n\nLate tasks of yours are on Home and in the morning email. A manager named on new lists gets one email that morning.\n\nIf you add or end many people at once, some lists start the next morning."
+  },
+  {
     "slug": "clients-and-contracts",
     "title": "Clients and contracts",
     "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you put on the rota.",
@@ -326,6 +352,35 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Open [Settings > Data and export](/app/settings/data).\n\n## Download everything\n\nOwners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.\n\nIf your files come to more than 2 GB, download the data without files, then each part under **Files in parts**. Unzip them all into one folder.\n\n## A person asks for their data\n\nWorkers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.\n\n## Close the account\n\nOnly an owner can close the account.\n\n1. Download the full export first.\n2. Choose **Close the account**, say why, type CLOSE and enter your password.\n\nThe page shows the date your company's data will be deleted. Until then the app keeps working and any owner can **Reopen the account**. Every owner is emailed when it closes, 14 days before the deletion and the day before.\n\nYour company may have to keep payroll, tax and invoice records for longer: check with your accountant or lawyer before you close."
+  },
+  {
+    "slug": "equipment",
+    "title": "Equipment",
+    "summary": "See who has each laptop, key, radio and uniform, give things out and take them back.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 9,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/equipment",
+      "/app/people/equipment/[id]",
+      "/app/people/equipment/new",
+      "/app/people/equipment/import",
+      "/app/settings/equipment-kinds"
+    ],
+    "updated": "2026-12-24",
+    "body": "Equipment is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add what you hand out\n\n1. Open [People > Equipment](/app/people/equipment) and select **Add equipment**.\n2. Choose the kind: laptop, key, radio, uniform. Add your own in [Settings > Equipment kinds](/app/settings/equipment-kinds).\n3. Give it a tag, such as R-014 or the serial number. No two items share one.\n\nThings like shirts and ID lanyards are handed out **in numbers**. They have a name and no tag.\n\nMany to add? [Import a file](/app/people/equipment/import). It is checked first and says how many people will be asked to confirm. Nothing is confirmed for them.\n\n## Give something\n\n1. Open the person's page and find **Equipment**.\n2. Select **Give something**, find it by tag or name, tap it, then **Give it**.\n\nThe person gets a message in the app, and an email if they have an address. Until they tap **I received this**, it says **Not confirmed**. If they signed a form instead, select **Signed on paper**.\n\n## Take it back\n\nOn the person's page, or the item's, select **Take back**, check the condition and confirm. **More** has the rest: give it to someone else, put it at a site, damaged, lost, write off.\n\n## Recorded by mistake?\n\nSelect **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history. Managers can read the reason; the person sees only that it was undone.\n\n## When someone leaves\n\nWhat they still have shows where you end their employment, on their final-pay run and under **Not returned**. It stays with them in the register until you record it as returned, lost or written off.\n\nIt never holds final pay back.\n\n## Pay is never touched\n\nMarking something lost takes nothing from anyone's pay. If a person signed an agreement about company property, HR records it on their final-pay run in [Payroll](/app/payroll), under Set-off agreements.\n\n## Good to know\n\n- Nobody gives something to themselves or takes back their own. Your own things are in **My equipment** if your login is linked to your employee record.\n- Whoever recorded a hand-over can't confirm it.\n- A line manager gives and takes back for their own team, on [My team](/app/team). Finance reads the register.\n- A person holds up to 50 things. A company keeps up to 5,000 items.\n- What an item cost is for your own reference. Owners, Finance and operations managers see it. It reaches no cost, margin or invoice, and your stores don't change."
   },
   {
     "slug": "first-payroll-run",
@@ -467,6 +522,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Workers use the worker app on their own phone. They don't need an email address.\n\n## Send invites\n\n1. Open [Worker invites](/app/people/invites). The top shows how many have signed up, been invited or not invited yet.\n2. Choose the employees to invite.\n3. Workers with an email get the invite by email. For everyone else, print a sheet of QR codes and hand it out.\n4. Each worker opens their invite, checks it is them, and sets a 6-digit PIN.\n\nAn invite lasts 7 days. A new invite for someone who already signed up resets their PIN, so use it when a worker forgets theirs.\n\n## How they sign in afterwards\n\nWith your **company code** (on [Settings > Company details](/app/settings/company)), their **staff ID** and their **PIN**.\n\n## Next\n\n[Publish a rota](/app/help/publish-a-roster) so they have shifts to clock in to."
+  },
+  {
+    "slug": "job-offers",
+    "title": "Job offers",
+    "summary": "Offer a job by email. The person accepts or declines from a link, before they work here.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 8,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/letters/offers"
+    ],
+    "updated": "2026-12-24",
+    "body": "Offers are part of Letters, which an owner or an admin turns on in [Settings > App and features](/app/settings/app). Only the owner, super admins and HR know of them.\n\n## Offer somebody a job\n\n1. Write the wording once in [Settings > Letter templates](/app/settings/letter-templates): **Sign it**, **Private**, and no staff ID. The app gives a layout, not legal wording: check with your lawyer.\n2. Open [People > Letters > Job offers](/app/people/letters/offers) and select **Send an offer**.\n3. Type their name, email address and the details the letter gives. The pay is for the letter only.\n4. Select **See it filled in**, read it, and send it.\n\nThey get an email that says your company sent a letter. It doesn't say what about. The link works for 14 days.\n\n## What they do\n\nThey open the link and type the email address it went to. They read the letter, then accept with their name or say why not. Five wrong addresses end the link: send a new one from the offer's page, up to 5 for an offer.\n\nNobody at your company sees the link. With it, somebody here could answer for them.\n\n## What an acceptance is worth\n\nIt is weaker than signing in the app: whoever reads that mailbox could have accepted. The offer's page and its PDF say so. So once they join, they sign this letter in the app.\n\n## When they accept\n\n1. Select **Invite them to fill in their details**, and approve them as usual.\n2. Open the offer again and select **This is them: send it to sign**. The app offers only a record with the same email address whose person joined through an invite sent to it, or signs in with it. If the names differ, tick that you checked.\n3. Once they sign, both copies go on their file, under **Signed letters**.\n\nNot joining after all? Close the offer and say why.\n\n## Something wrong?\n\n- **No answer:** after 14 days the offer says so. Send a new link or withdraw it. The app doesn't remind them by itself.\n- **Wrong address:** withdraw it and choose **It went to the wrong address**. Every link ends at once. If somebody else answered it already, choose the same under **Links**: their answer stays on record.\n- **The email didn't go:** a link they already have goes on working. Send a new one later.\n- **Daily limit:** 20 offers a day, and 20 emails with a link, new links included. While your company is on trial: 5 offers and 8 emails.\n\n## If they ask what you hold about them\n\nOn the offer's page, tick that you checked who is asking, then download the copy. How long to keep the offer of somebody who never joined is for your lawyer."
   },
   {
     "slug": "leave",
@@ -981,7 +1057,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/switched-off"
     ],
     "updated": "2026-12-23",
-    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
+    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents). **Letters** and **Checklists** work the same way: see [Letters and policies](/app/help/letters) and [Joining and leaving checklists](/app/help/checklists).\n\n**Equipment**, the list of who has which laptop, key or uniform, works the same way. See [Equipment](/app/help/equipment).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
   },
   {
     "slug": "team-chat",
@@ -1100,6 +1176,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Chat shows on your Home screen when your company has it on.\n\n1. Open [Chat](/m/chat).\n2. Press **New** and choose a person.\n3. Write your message and press the arrow to send it.\n\nYou can write to your team, your supervisor, your line manager and HR.\n\n## Photos, files and voice notes\n\n- **Photo or document:** press the paper clip, choose it, then press the arrow.\n- **Voice note:** press the microphone and allow it. Press **Stop**, listen, then **Send**.\n- Photos are made small to save your data. A voice note uses about 240 KB a minute.\n- Photos open when you tap them. Each file shows its size before you open it.\n\n## Answer, name and react\n\n- **Answer one message:** swipe it to the right, or press the three dots and **Reply**.\n- **React:** press the three dots, then **OK**, **Done**, **Thank you**, **Funny** or **Sorry**. Others see that it was you.\n- **Name someone in a group:** type **@** and choose the person. They get an alert even if they muted the group. You can name up to 5 people in a message.\n\n## Groups\n\nYour company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.\n\nToo many messages? Open the group, press the people sign, then **Mute this group**. You still get an alert when someone names or quotes you.\n\n## No network?\n\nYour 20 newest chats stay on your phone, so you can read them with no network. They go 3 days after you last opened Chat with a network.\n\nYou can also write. Your message says **Waiting for network** and is saved on your phone. It sends when you open the app with a network, even if you closed it before. After 7 days it stops waiting: open the chat to send it or delete it. A small photo or a voice note waits in the same way. For a document, keep the app open. If someone else signs in on your phone, a waiting message is deleted after those 7 days.\n\n## Phone alerts\n\nOpen [Me](/m/me), then **Phone alerts**, and turn them on. Your phone then tells you when someone writes, with the app closed. If you get a morning brief it tells you once a day that it is ready; you can untick that.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- Alerts come around your shifts and while you are clocked in. A message your manager marks **Urgent** can come at any time, at most 3 times a day outside your hours. It is not an emergency alarm: if someone's safety depends on it, phone.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Do you share the phone?\n\nPress **Me**, then **Sign out** when you finish. Your chats are deleted from the phone, alerts go off, and the next person can't see them. If a message hasn't been sent, the app tells you first.\n\n## Made a mistake?\n\nPress the three dots beside your message. You can edit it for 15 minutes, and remove it at any time.\n\n## Someone bothering you?\n\n- Press the three dots beside their message, then **Report**. Choose what is wrong and send the report. Owners, super admins and HR look at it. The person isn't told.\n- Taken out of a group? For 7 days you can press **Report someone in a group you were in**, under your chats. You can also report someone for 7 days after your company turns chat off.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. They also can't put you in a group they make or run. Groups you are both in already, and the ones the app makes, stay. We don't tell them, but they'll see that they can't write. You can't block an owner, HR, an operations manager or your supervisor: report the message instead.\n\n## Keep safe\n\n- People in a chat can see when you have read a message.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months. If your company closes its account or is on hold, they can be kept longer.\n- Files aren't scanned for viruses. Open only what you expected.\n- A Word or PDF file can show who made it and where its pictures were taken.\n- Don't send your BVN, NIN, bank account number, PIN or password."
   },
   {
+    "slug": "worker-checklist",
+    "title": "Your to-do list",
+    "summary": "What to do as you join, such as sending a paper or entering your bank details.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 10,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/checklist"
+    ],
+    "updated": "2026-12-24",
+    "body": "When your company asks you to do a few things as you join, **Home** says how many are left. Tap it to open the list.\n\n- Each thing has a button that does it, such as **Send it** or **Read and sign**.\n- **Sent. Somebody is checking it** means you did your part. You don't need to send it again.\n- For anything else, tap **I have done this** when you have done it. Pressed it too soon? Tap **Not done yet**.\n\nYou can work while some are still open. If something on the list isn't for you, tell HR."
+  },
+  {
     "slug": "worker-clock-in",
     "title": "Clock in and out",
     "summary": "Tap Clock at your site at the start and end of your shift.",
@@ -1138,6 +1234,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Open [Me](/m/me), then **My documents**. It shows if your company keeps documents in the app.\n\n## Send a document\n\n1. Under **Your company needs**, choose the type.\n2. Take a photo or choose a file. Lay the paper flat, in good light, with all four corners showing.\n3. Add the expiry date if there is one, then tap **Send**.\n\nIt says **Waiting for a check** until HR looks at it. If it isn't accepted, you see why and can send it again.\n\n## Open one\n\nTap **Open**. The file downloads to your phone. If others use your phone, delete it from your downloads after.\n\n## Something is wrong\n\nIf a paper isn't yours, or a date is wrong, tell HR. They can correct it."
+  },
+  {
+    "slug": "worker-equipment",
+    "title": "Your equipment",
+    "summary": "See what your company gave you, and say you received it.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 10,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/me/equipment"
+    ],
+    "updated": "2026-12-24",
+    "body": "Open [Me](/m/me), then **My equipment**. It shows if your company keeps its equipment list in the app.\n\n## Say you received it\n\nWhen someone gives you a phone, a key or a uniform, you get a message. Check what it says, then tap **I received this**.\n\n## Something is wrong\n\nTap **This is wrong** if you never got it, got a different one, or the number is wrong. Choose the reason and tap **Send**. Your managers see it and put it right.\n\n## Give it back\n\nHand it to your manager. They record it, and it leaves your list. If it stays on your list, ask them.\n\n## Lost or broken\n\nTell your manager. Nothing on this page is taken from your pay."
   },
   {
     "slug": "worker-id-card",

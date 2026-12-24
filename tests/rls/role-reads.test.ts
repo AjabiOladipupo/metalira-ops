@@ -67,6 +67,8 @@ const ALLOWED: Record<string, string> = {
   "private.platform_admin_set_plan":
     "counts manager logins for the Services plan's limit (AP.3, 9.4's check for Metalira support)",
   "private.sole_owner_clock_link_option": "the caller is the only strict owner",
+  "private.member_is_owner":
+    "only an owner may see a job offer to an address of their own (slice 2.2b)",
   "private.sole_owner_link_closure": "the strict owner's own start date, as FP.3's solo path",
   // Slice 2.6a: who may reset is read from packs; only what is about being the owner reads the kind.
   "private.two_step_reset_refusal":

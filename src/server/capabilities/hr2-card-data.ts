@@ -25,6 +25,7 @@ import {
   type CorrectionPreview,
 } from "@/server/workforce/timesheet-approval";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
+import { readAllById } from "@/server/supabase/read-all";
 
 import { loadPostedDays } from "./hr-card-data";
 
@@ -383,13 +384,14 @@ export async function loadDateEffects(
   if (dates.length === 0) return { workedDays: 0, approvedDays: 0, leaveRequests: 0 };
   const sorted = [...new Set(dates)].sort();
   const [lines, leave] = await Promise.all([
-    ctx.supabase
-      .from("timesheet_lines")
-      .select("work_date, status, worked_minutes, ot_minutes")
-      .eq("organisation_id", ctx.organisationId)
-      .in("work_date", sorted)
-      .in("status", ["pending", "disputed", "approved"])
-      .limit(5000),
+    readAllById(() =>
+      ctx.supabase
+        .from("timesheet_lines")
+        .select("id, work_date, status, worked_minutes, ot_minutes")
+        .eq("organisation_id", ctx.organisationId)
+        .in("work_date", sorted)
+        .in("status", ["pending", "disputed", "approved"]),
+    ),
     leaveCounts(ctx, { p_dates: sorted }),
   ]);
   if (lines.error || !leave) return null;
@@ -420,21 +422,23 @@ export async function loadWorkWeekEffects(
   movedWeekdays: readonly number[],
 ): Promise<WorkWeekEffects | null> {
   const [workers, lines, leave] = await Promise.all([
-    ctx.supabase
-      .from("workers")
-      .select("id, usual_work_days")
-      .eq("organisation_id", ctx.organisationId)
-      .eq("status", "active")
-      .limit(5000),
-    ctx.supabase
-      .from("timesheet_lines")
-      .select("worker_id, work_date, worked_minutes, ot_minutes, shift_assignment_id, status")
-      .eq("organisation_id", ctx.organisationId)
-      .gte("work_date", period.start)
-      .lte("work_date", period.end)
-      .is("shift_assignment_id", null)
-      .in("status", ["pending", "disputed", "approved"])
-      .limit(5000),
+    readAllById(() =>
+      ctx.supabase
+        .from("workers")
+        .select("id, usual_work_days")
+        .eq("organisation_id", ctx.organisationId)
+        .eq("status", "active"),
+    ),
+    readAllById(() =>
+      ctx.supabase
+        .from("timesheet_lines")
+        .select("id, worker_id, work_date, worked_minutes, ot_minutes, shift_assignment_id, status")
+        .eq("organisation_id", ctx.organisationId)
+        .gte("work_date", period.start)
+        .lte("work_date", period.end)
+        .is("shift_assignment_id", null)
+        .in("status", ["pending", "disputed", "approved"]),
+    ),
     leaveCounts(ctx, { p_from: period.start, p_to: period.end }),
   ]);
   if (workers.error || lines.error || !leave) return null;

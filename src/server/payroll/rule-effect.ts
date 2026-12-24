@@ -171,12 +171,12 @@ async function workerNames(
   ids: readonly string[],
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await supabase
       .from("workers")
       .select("id, first_name, last_name")
       .eq("organisation_id", organisationId)
-      .in("id", ids.slice(i, i + 200));
+      .in("id", ids.slice(i, i + 100));
     if (error) throw new Error(`Could not read workers (${error.code})`);
     for (const w of data ?? []) out.set(w.id, `${w.first_name} ${w.last_name}`.trim());
   }
@@ -363,7 +363,7 @@ export async function loadAttendanceDays(
         "line_id",
         slice.map((l) => l.id),
       )
-      .limit(5000);
+      .limit(1000);
     if (error) throw new Error(`Could not read corrections (${error.code})`);
     // A page that may have been cut short would hide a correction: say nothing rather than guess.
     if ((data ?? []).length >= 1000) throw new Error("Too many corrections to read");

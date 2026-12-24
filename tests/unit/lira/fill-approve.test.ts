@@ -965,9 +965,11 @@ function fakeDb(db: FakeDb = {}) {
     return { data: null, error: { code: "XX000", message: `unexpected ${fn}` } };
   });
   const from = (table: string) => {
-    const rows = tables[table] ?? [];
+    let rows = tables[table] ?? [];
     const chain: Record<string, unknown> = {};
     for (const m of ["select", "eq", "in", "limit", "order", "range"]) chain[m] = () => chain;
+    // The next page of a read by id: these few rows are all on the first.
+    chain.gt = () => ((rows = []), chain);
     chain.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
     chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null });
     return chain;

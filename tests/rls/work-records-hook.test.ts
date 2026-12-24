@@ -21,12 +21,19 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   certificate_files:
     "copies of a worker's certificates and licences (slice L2.16); nothing worked or paid",
   letters: "letters sent to a person (slice 2.2a); nothing worked or paid",
+  worker_checklists: "a person's joiner or leaver list (slice 2.3); nothing worked or paid",
+  worker_checklist_tasks: "the tasks on that list (slice 2.3); nothing worked or paid",
+  worker_checklist_events: "who ticked or skipped a task (slice 2.3); nothing worked or paid",
   letter_contents: "what a letter says (slice 2.2a); nothing worked or paid, and it sets no pay",
   letter_signatures: "a person's answer to a letter (slice 2.2a); nothing worked or paid",
   worker_documents:
     "the papers on a person's file (slice 2.1): ID copies, contracts, forms; nothing worked or paid",
   worker_document_requests:
     "a paper a person was asked to send (slice 2.1); nothing worked or paid",
+  equipment_movements:
+    "what the company gave a person and got back (slice 2.4); things, nothing worked or paid",
+  equipment_confirmations:
+    "a person's answer that they received something (slice 2.4); nothing worked or paid",
   certificate_reminders: "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",

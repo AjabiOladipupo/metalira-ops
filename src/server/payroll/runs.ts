@@ -31,11 +31,18 @@ import {
 } from "@/lib/payroll/discard";
 import { subscriptionReadOnly } from "@/server/billing/subscription-status";
 import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
+import {
+  nothingDueRows,
+  nothingDueSentence,
+  type NothingDuePerson,
+} from "@/lib/payroll/nothing-due";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import { byCreatedAt, idParts, readAllById, readParts } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
+import { loadNothingDue } from "./nothing-due";
 import {
   loadBroughtBack,
   loadExcludedWorkerIds,
@@ -482,13 +489,15 @@ export async function previewCreateOffCycleRun(
       "The pay date falls in the period or up to 45 days after it (any later date for a correction or one-off payment). For an older pay period, use a one-off payment.",
     );
   }
-  const { data: picked, error: workerError } = await ctx.supabase
-    .from("workers")
-    .select("id, start_date, end_date")
-    .eq("organisation_id", ctx.organisationId)
-    .in("id", data.workerIds);
-  if (workerError) fromPayrollRunDbError(workerError);
-  const rows = picked ?? [];
+  const rows = await readParts(idParts(data.workerIds), async (some) => {
+    const { data: picked, error: workerError } = await ctx.supabase
+      .from("workers")
+      .select("id, start_date, end_date")
+      .eq("organisation_id", ctx.organisationId)
+      .in("id", some);
+    if (workerError) fromPayrollRunDbError(workerError);
+    return picked ?? [];
+  });
   if (rows.length !== data.workerIds.length) {
     throw new MutationError("invalid", "Some of those workers aren't in this company.");
   }
@@ -589,13 +598,15 @@ async function reversedRunAdjustments(
   if (error) fromPayrollRunDbError(error);
   const runId = runs?.[0]?.id;
   if (!runId) return [];
-  const { data: rows, error: adjError } = await supabase
-    .from("payroll_adjustments")
-    .select(
-      "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, corrects_payslip_id, regular",
-    )
-    .eq("organisation_id", organisationId)
-    .eq("run_id", runId);
+  const { data: rows, error: adjError } = await readAllById(() =>
+    supabase
+      .from("payroll_adjustments")
+      .select(
+        "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, corrects_payslip_id, regular",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId),
+  );
   if (adjError) fromPayrollRunDbError(adjError);
   return (
     (rows ?? []) as unknown as {
@@ -627,13 +638,19 @@ async function reversedRunAdjustments(
 }
 
 interface RunPeople {
+  /** Slice PS.2: left before the cycle with nothing due, so not on the run. */
+  nothingDue: readonly NothingDuePerson[];
   leftOut: readonly LeftOutPerson[];
   broughtBack: readonly BroughtBackPerson[];
 }
 
 /** Slice 12.4: who a run leaves out and who is back on it, in a preview's sentence. */
 function peopleSentence(p: RunPeople): string {
-  return leftOutSentence(p.leftOut) + broughtBackSentence(p.broughtBack);
+  return (
+    leftOutSentence(p.leftOut) +
+    nothingDueSentence(p.nothingDue) +
+    broughtBackSentence(p.broughtBack)
+  );
 }
 
 /** And in its rows: by name with the reasons on screen, one short row each on a Lira card. */
@@ -641,11 +658,17 @@ function withPeople(
   changes: CapabilityPreview["changes"],
   p: RunPeople,
 ): Pick<CapabilityPreview, "changes" | "cardChanges"> {
-  const short = runPeopleCardRows(p.leftOut, p.broughtBack);
+  const left = nothingDueRows(p.nothingDue);
+  const short = [...runPeopleCardRows(p.leftOut, p.broughtBack), ...left];
   return short.length === 0
     ? { changes }
     : {
-        changes: [...changes, ...leftOutRows(p.leftOut), ...broughtBackRows(p.broughtBack)],
+        changes: [
+          ...changes,
+          ...leftOutRows(p.leftOut),
+          ...left,
+          ...broughtBackRows(p.broughtBack),
+        ],
         cardChanges: [...changes, ...short],
       };
 }
@@ -800,11 +823,13 @@ export async function previewSubmit(
   data: z.output<typeof runIdSchema>,
 ): Promise<CapabilityPreview> {
   const run = await draftRun(ctx.supabase, ctx.organisationId, data.runId);
-  const { data: anomalies, error } = await ctx.supabase
-    .from("payroll_anomalies")
-    .select("severity, acknowledged_at")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("run_id", run.id);
+  const { data: anomalies, error } = await readAllById(() =>
+    ctx.supabase
+      .from("payroll_anomalies")
+      .select("id, severity, acknowledged_at")
+      .eq("organisation_id", ctx.organisationId)
+      .eq("run_id", run.id),
+  );
   if (error) fromPayrollRunDbError(error);
   // Slice 12.4: the person submitting sees who is left out, and who is back, by name with why.
   const [leftOut, broughtBack] =
@@ -814,7 +839,8 @@ export async function previewSubmit(
           loadBroughtBack(ctx.supabase, ctx.organisationId, run.periodStart, run.id),
         ])
       : [[], await loadPaidOutside(ctx.supabase, ctx.organisationId, run.periodStart, run.id)];
-  const who = { leftOut, broughtBack };
+  const nothingDue = await loadNothingDue(ctx.supabase, ctx.organisationId, run.nothingDue);
+  const who = { leftOut, broughtBack, nothingDue };
   const all = anomalies ?? [];
   const blocking = all.filter((a) => a.severity === "blocking").length;
   const acked = all.filter((a) => a.acknowledged_at !== null).length;
@@ -900,11 +926,13 @@ export async function previewApprove(
   await refuseBarred(ctx, run.id, TWO_PERSON_MESSAGE);
   const [calc, anomalies] = await Promise.all([
     calculateRun(ctx.supabase, ctx.organisationId, targetOf(run)),
-    ctx.supabase
-      .from("payroll_anomalies")
-      .select("code, acknowledged_at")
-      .eq("organisation_id", ctx.organisationId)
-      .eq("run_id", run.id),
+    readAllById(() =>
+      ctx.supabase
+        .from("payroll_anomalies")
+        .select("id, code, acknowledged_at")
+        .eq("organisation_id", ctx.organisationId)
+        .eq("run_id", run.id),
+    ),
   ]);
   if (anomalies.error) fromPayrollRunDbError(anomalies.error);
   if (calc.inputsSha256 !== run.inputsSha256) {
@@ -1009,18 +1037,17 @@ export async function previewDiscardRegularRun(
       "This run was submitted before, so it isn't discarded. Recalculate it instead.",
     );
   }
-  const adjustments = await supabase
-    .from("payroll_adjustments")
-    .select(
-      "id, worker_id, kind, label, amount_kobo::text, series_id, instalment_number, instalment_count",
-    )
-    .eq("organisation_id", organisationId)
-    .eq("run_id", run.id)
-    .order("created_at")
-    .order("id")
-    .limit(2000);
+  const adjustments = await readAllById(() =>
+    supabase
+      .from("payroll_adjustments")
+      .select(
+        "id, worker_id, kind, label, amount_kobo::text, series_id, instalment_number, instalment_count, created_at",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("run_id", run.id),
+  );
   if (adjustments.error) fromPayrollRunDbError(adjustments.error);
-  const rows = (adjustments.data ?? []) as unknown as DiscardAdjustmentRecord[];
+  const rows = byCreatedAt(adjustments.data) as unknown as DiscardAdjustmentRecord[];
   const list = await describeDiscardedAdjustments(supabase, organisationId, run, rows);
   const { comesBack, addAgain, notBack } = summariseDiscard(list);
   const t = run.totals;
@@ -1054,12 +1081,12 @@ async function describeDiscardedAdjustments(
   const names = new Map<string, string>();
   // Review L1: create_payroll_run copies only for workers employed in the period.
   const employed = new Set<string>();
-  for (let i = 0; i < workerIds.length; i += 200) {
+  for (let i = 0; i < workerIds.length; i += 100) {
     const { data, error } = await supabase
       .from("workers")
       .select("id, first_name, last_name, start_date, end_date")
       .eq("organisation_id", organisationId)
-      .in("id", workerIds.slice(i, i + 200));
+      .in("id", workerIds.slice(i, i + 100));
     if (error) fromPayrollRunDbError(error);
     for (const w of data ?? []) {
       names.set(w.id, `${w.first_name} ${w.last_name}`.trim());
@@ -1071,15 +1098,16 @@ async function describeDiscardedAdjustments(
   // Review L1: the workers' final-pay and missed-worker runs of the period (latest first), which
   // take or already paid a copied item (private.payroll_adjustments_to_off_cycle).
   const offCycle = new Map<string, DiscardedAdjustment["offCycle"]>();
-  for (let i = 0; i < workerIds.length; i += 200) {
-    const { data, error } = await supabase
-      .from("payroll_run_workers")
-      .select(
-        "worker_id, payroll_runs!payroll_run_workers_run_fkey ( kind, off_cycle_reason, period_start, status, discarded_at, created_at )",
-      )
-      .eq("organisation_id", organisationId)
-      .in("worker_id", workerIds.slice(i, i + 200))
-      .limit(5000);
+  for (let i = 0; i < workerIds.length; i += 100) {
+    const { data, error } = await readAllById(() =>
+      supabase
+        .from("payroll_run_workers")
+        .select(
+          "id, worker_id, payroll_runs!payroll_run_workers_run_fkey ( kind, off_cycle_reason, period_start, status, discarded_at, created_at )",
+        )
+        .eq("organisation_id", organisationId)
+        .in("worker_id", workerIds.slice(i, i + 100)),
+    );
     if (error) fromPayrollRunDbError(error);
     const latest = new Map<string, string>();
     for (const x of (data ?? []) as unknown as {
@@ -1123,12 +1151,13 @@ async function describeDiscardedAdjustments(
   const fromReversed = new Set<string>();
   const reversedId = reversed.data?.[0]?.id;
   if (reversedId) {
-    const { data, error } = await supabase
-      .from("payroll_adjustments")
-      .select("series_id, instalment_number")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", reversedId)
-      .limit(2000);
+    const { data, error } = await readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select("id, series_id, instalment_number")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", reversedId),
+    );
     if (error) fromPayrollRunDbError(error);
     for (const a of data ?? []) fromReversed.add(`${a.series_id}:${a.instalment_number}`);
   }
@@ -1136,15 +1165,16 @@ async function describeDiscardedAdjustments(
   // final pay).
   const allSeries = [...new Set(rows.map((r) => r.series_id))];
   const setOff = new Set<string>();
-  for (let i = 0; i < allSeries.length; i += 200) {
-    const { data, error } = await supabase
-      .from("payroll_adjustments")
-      .select(
-        "set_off_series_id, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
-      )
-      .eq("organisation_id", organisationId)
-      .in("set_off_series_id", allSeries.slice(i, i + 200))
-      .limit(5000);
+  for (let i = 0; i < allSeries.length; i += 100) {
+    const { data, error } = await readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select(
+          "id, set_off_series_id, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
+        )
+        .eq("organisation_id", organisationId)
+        .in("set_off_series_id", allSeries.slice(i, i + 100)),
+    );
     if (error) fromPayrollRunDbError(error);
     for (const a of (data ?? []) as unknown as {
       set_off_series_id: string | null;
@@ -1167,15 +1197,16 @@ async function describeDiscardedAdjustments(
     ...new Set(rows.filter((r) => r.instalment_number > 1).map((r) => r.series_id)),
   ];
   const posted = new Set<string>();
-  for (let i = 0; i < seriesIds.length; i += 200) {
-    const { data, error } = await supabase
-      .from("payroll_adjustments")
-      .select(
-        "series_id, instalment_number, payroll_runs!payroll_adjustments_run_fkey ( status, period_start )",
-      )
-      .eq("organisation_id", organisationId)
-      .in("series_id", seriesIds.slice(i, i + 200))
-      .limit(5000);
+  for (let i = 0; i < seriesIds.length; i += 100) {
+    const { data, error } = await readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select(
+          "id, series_id, instalment_number, payroll_runs!payroll_adjustments_run_fkey ( status, period_start )",
+        )
+        .eq("organisation_id", organisationId)
+        .in("series_id", seriesIds.slice(i, i + 100)),
+    );
     if (error) fromPayrollRunDbError(error);
     for (const a of (data ?? []) as unknown as {
       series_id: string;

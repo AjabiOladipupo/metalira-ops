@@ -12,6 +12,11 @@ import {
   type BroughtBackPerson,
   type LeftOutPerson,
 } from "@/lib/payroll/left-out";
+import {
+  notCheckedText,
+  nothingDueHeading,
+  type NothingDuePerson,
+} from "@/lib/payroll/nothing-due";
 
 /**
  * Who a regular pay run leaves out (slice 12.4), by name with the reason, on every step, so the
@@ -65,6 +70,48 @@ export function LeftOutPanel({
         })}
       </ul>
     </section>
+  );
+}
+
+/**
+ * People who left before this cycle and are owed nothing (slice PS.2): not on the run, and named so
+ * nobody has to wonder. Closed until asked for: there is nothing to do.
+ */
+export function NothingDuePanel({
+  people,
+  linkPeople,
+}: {
+  people: readonly NothingDuePerson[];
+  linkPeople: boolean;
+}) {
+  if (people.length === 0) return null;
+  return (
+    <details data-testid="nothing-due" className="rounded-xl border border-line p-4">
+      <summary className="cursor-pointer text-sm font-semibold">
+        {nothingDueHeading(people.length)}
+      </summary>
+      <p className="mt-2 mb-0 text-sm text-fg-muted">
+        They left before this cycle. Nothing to pay on this run. Loans, days waiting for approval
+        and final pay such as untaken leave aren&apos;t checked here.
+      </p>
+      <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+        {people.map((p) => (
+          <li key={p.workerId} className="break-words">
+            {linkPeople ? (
+              <Link href={personHref(p.workerId)}>{p.name}</Link>
+            ) : (
+              <span className="font-medium">{p.name}</span>
+            )}{" "}
+            <span className="text-fg-muted">
+              ({p.staffId}){p.endDate ? `, last day ${formatDate(p.endDate)}` : ""}
+            </span>
+            {notCheckedText(p) ? (
+              <span className="font-medium">. Has {notCheckedText(p)}</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

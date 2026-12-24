@@ -45,11 +45,6 @@ export function TwoStepSection({
           </p>
         ) : null}
       </div>
-      {state.mode === "tryout" ? (
-        <p className="m-0 max-w-2xl rounded-lg border border-line bg-surface p-3 text-sm">
-          {TWO_STEP_TEXT.tryOut}
-        </p>
-      ) : null}
       {state.metaliraAdmin ? (
         <p className="m-0 max-w-2xl text-sm" data-testid="two-step-admin-note">
           {TWO_STEP_TEXT.admin}
@@ -111,7 +106,7 @@ export function TwoStepSection({
             Turning it on signs you out on your other phones and computers. Sign in there again,
             with a code.
           </p>
-          <ConfirmEmailFirst needed={state.mode === "live" && !state.emailConfirmed} email={email}>
+          <ConfirmEmailFirst needed={!state.emailConfirmed} email={email}>
             {/* Somebody else's could be there: only a Metalira admin's is used as it is. */}
             {devices.length > 0 && state.metaliraAdmin ? (
               <TurnOnForm />

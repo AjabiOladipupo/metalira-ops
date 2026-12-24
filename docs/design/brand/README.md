@@ -21,6 +21,7 @@ Ops is monochrome on purpose: black and white with grey for hierarchy, and one M
 
 ## Type
 - `display`, `h1`–`h4` and `label` are Space Grotesk (SIL OFL). Everything you read in a paragraph or table is Inter (SIL OFL).
+- The app serves both itself, from `src/app/fonts`, made by `scripts/fonts/web_fonts.py`: names such as Adébáyọ̀ Ọkẹkẹ́ have their marks on the letters, and ₦ is in the file. A new version goes through that script.
 - Use the 1.25 scale as defined; one `display` per page. Tables use `small` for meta and `body-strong` for headers.
 
 ## Logo

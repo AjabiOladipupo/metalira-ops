@@ -29,6 +29,7 @@ import {
 } from "@/server/people/offboarding";
 import { loadStandingNoticeItemWorkerIds } from "@/server/payroll/final-pay";
 import { createOffCycleRunSpec } from "@/server/payroll/runs";
+import { readAllById } from "@/server/supabase/read-all";
 
 import type { CardConfig, CardContext } from "./cards";
 import { WHO, WHO_FIELDS, key, loadIndex, selectionIds, shownWho, text } from "./onboarding-cards";
@@ -219,13 +220,15 @@ export interface Leaver {
 
 /** Employees with a last working day set, as the person reads them (RLS). */
 export async function loadLeavers(ctx: ReadCtx): Promise<Leaver[]> {
-  const { data, error } = await ctx.supabase
-    .from("workers")
-    .select("id, first_name, last_name, staff_id, start_date, end_date")
-    .eq("organisation_id", ctx.organisationId)
-    .not("end_date", "is", null)
-    .order("end_date", { ascending: false })
-    .limit(2000);
+  const { data, error } = await readAllById(() =>
+    ctx.supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id, start_date, end_date")
+      .eq("organisation_id", ctx.organisationId)
+      .not("end_date", "is", null),
+  );
+  // Latest first.
+  data.sort((a, b) => (b.end_date ?? "").localeCompare(a.end_date ?? ""));
   if (error) throw new Error(`Could not read the leavers (${error.code})`);
   return (data ?? []).flatMap((w) =>
     w.end_date
@@ -373,20 +376,20 @@ async function finalPayPin(ctx: ReadCtx, data: { workerIds: string[] }): Promise
   const endOf = new Map((rows ?? []).map((w) => [w.id, w.end_date]));
   const [{ data: rates, error: ratesError }, { data: adjustments, error: adjError }] =
     await Promise.all([
-      ctx.supabase
-        .from("pay_rates")
-        .select("id, worker_id, pay_type, effective_from, effective_to, created_at")
-        .eq("organisation_id", ctx.organisationId)
-        .in("worker_id", data.workerIds)
-        .order("id")
-        .limit(2000),
-      ctx.supabase
-        .from("payroll_adjustments")
-        .select("id, run_id, worker_id, kind, amount_kobo::text, created_at")
-        .eq("organisation_id", ctx.organisationId)
-        .in("worker_id", data.workerIds)
-        .order("id")
-        .limit(2000),
+      readAllById(() =>
+        ctx.supabase
+          .from("pay_rates")
+          .select("id, worker_id, pay_type, effective_from, effective_to, created_at")
+          .eq("organisation_id", ctx.organisationId)
+          .in("worker_id", data.workerIds),
+      ),
+      readAllById(() =>
+        ctx.supabase
+          .from("payroll_adjustments")
+          .select("id, run_id, worker_id, kind, amount_kobo::text, created_at")
+          .eq("organisation_id", ctx.organisationId)
+          .in("worker_id", data.workerIds),
+      ),
     ]);
   if (ratesError) throw new Error(`Could not read the pay rates (${ratesError.code})`);
   if (adjError) throw new Error(`Could not read the adjustments (${adjError.code})`);

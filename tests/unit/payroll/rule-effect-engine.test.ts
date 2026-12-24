@@ -237,7 +237,8 @@ function client(c: Company) {
     if (table === "shift_assignments") return c.attendance?.assignments ?? [];
     return [];
   };
-  const query = (rows: Row[]) => {
+  // `next`: what the page after these rows holds; the preview's own days (its cap is tested) never end.
+  const query = (rows: Row[], next: Row[] = []): Record<string, unknown> => {
     const result = { data: rows, error: null };
     const chain: Record<string, unknown> = new Proxy(
       {},
@@ -250,6 +251,9 @@ function client(c: Company) {
           if (prop === "maybeSingle" || prop === "single") {
             return () => Promise.resolve({ data: rows[0] ?? null, error: null });
           }
+          if (prop === "gt") {
+            return (column: string) => (column === "id" ? query(next, next) : chain);
+          }
           return () => chain;
         },
       },
@@ -260,6 +264,7 @@ function client(c: Company) {
   const rpcs: Record<string, () => unknown> = {
     report_download_allowed: () => !c.limited,
     payroll_brought_back: () => [],
+    payroll_paid_after_leaving: () => [],
     payroll_run_inputs: () => {
       if (c.inputsFail) throw new Error("boom");
       return {
@@ -307,7 +312,13 @@ function client(c: Company) {
   return {
     calls,
     supabase: {
-      from: (table: string) => ({ select: (columns: string) => query(answer(table, columns)) }),
+      from: (table: string) => ({
+        select: (columns: string) => {
+          const rows = answer(table, columns);
+          const days = table === "timesheet_lines" && columns.includes("shift_assignment_id");
+          return query(rows, days ? rows : []);
+        },
+      }),
       rpc: (name: string) => {
         const fn = rpcs[name];
         if (!fn) throw new Error(`No stand-in for ${name}`);

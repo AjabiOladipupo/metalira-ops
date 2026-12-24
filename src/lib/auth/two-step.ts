@@ -17,9 +17,8 @@ export interface TwoStepState {
   /**
    * `off`: this login is asked nothing (never switched on, not signed in, or a database without 2.6a).
    * `live`: the database's own answer.
-   * `tryout`: a preview whose database doesn't have 2.6a yet. Only the pages ask.
    */
-  mode: "off" | "live" | "tryout";
+  mode: "off" | "live";
   on: boolean;
   /** This session has passed the code, or owes none. */
   passed: boolean;
@@ -60,23 +59,11 @@ export function twoStepNext(state: TwoStepState): TwoStepNext {
 /**
  * Is a failed read of `my_two_step` the one failure that means "this database doesn't have 2.6a yet"?
  * PostgREST answers exactly this when no such function exists. Everything else (a timeout, a refusal, a
- * database error) is not, and opens nothing.
+ * database error) is not, and opens nothing. While the app is newer than the database, sign-in works as it
+ * did before.
  */
 export function functionMissing(error: { code?: string | null } | null | undefined): boolean {
   return error?.code === "PGRST202";
-}
-
-/**
- * Try-out mode: a Vercel preview, exactly, whose database has no 2.6a. In production, while the app is
- * newer than the database, sign-in works as it did before.
- *
- * TRY-OUT ONLY: remove with everything that names `tryout` in the first slice after 2.6a is merged.
- */
-export function tryOutMode(
-  vercelEnv: string | undefined,
-  error: { code?: string | null } | null | undefined,
-): boolean {
-  return vercelEnv === "preview" && functionMissing(error);
 }
 
 /** The code page, coming back to `next` after it. */
@@ -102,8 +89,6 @@ export const TWO_STEP_TEXT = {
   busy: "Too many tries at once. Wait a minute and try again.",
   failed: "We couldn't check the code just now. Try again in a minute.",
   ended: "Your sign-in has ended. Sign in again.",
-  tryOut:
-    "Try-out. This preview asks for the code; the live app doesn't yet. The live app will first email you a code, to check it is you turning it on: this preview skips that. Requiring it for others, resets, the lock after 5 wrong codes and the emails aren't part of the try-out either.",
   admin:
     "You also use this phone app for the Metalira admin portal. Turning two-step sign-in off here keeps the phone app, because the portal needs it.",
 } as const;

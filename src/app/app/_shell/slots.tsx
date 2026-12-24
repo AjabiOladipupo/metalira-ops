@@ -46,6 +46,7 @@ import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
+import { hasOwnChecklist } from "@/server/people/checklists-data";
 import { loadMyAnnouncements, pausedFeatures } from "@/server/identity/platform-notices";
 import { AnnouncementBanner } from "@/components/shell/announcement-banner";
 
@@ -84,6 +85,9 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     attendance,
     mine?.documents,
     mine?.letters,
+    mine?.equipment,
+    // Slice 2.3: only while there is something to do.
+    mine?.checklists === true && (await hasOwnChecklist(session.active.organisationId)),
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));
@@ -384,10 +388,9 @@ export function AnnouncementsSlot() {
 }
 
 async function AccessGateInner() {
-  // Slice 2.6a: a session that owes a two-step code goes to it and comes back to this very page. (TRY-OUT ONLY,
-  // the preview half: src/server/identity/session.ts.)
+  // Slice 2.6a: a session that owes a two-step code goes to it and comes back to this very page.
   const session = await getPageSession();
-  if (session && (!session.active || process.env.VERCEL_ENV === "preview") && (await codeOwed())) {
+  if (session && !session.active && (await codeOwed())) {
     return <GoToCode />;
   }
   await requireAppAccess("/app");

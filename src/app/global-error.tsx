@@ -1,22 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { Inter, Space_Grotesk } from "next/font/google";
 import * as Sentry from "@sentry/nextjs";
 
 import { Logo } from "@/components/logo";
 import { applyThemeChoice, readThemeChoice } from "@/components/theme/theme";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { fontVariables } from "./fonts";
 import "./globals.css";
-
-// Same fonts as the root layout, which this page replaces.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-space-grotesk",
-});
 
 // Replaces the root layout when it fails, so it brings its own <html>, styles, fonts and theme.
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
@@ -29,11 +21,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   }, [error]);
 
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={cn("h-full antialiased", inter.variable, spaceGrotesk.variable)}
-    >
+    <html lang="en" suppressHydrationWarning className={cn("h-full antialiased", fontVariables)}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <title>Something went wrong · Metalira Ops</title>
         <main className="flex flex-1 flex-col items-center justify-center gap-6 px-4 py-16 text-center">

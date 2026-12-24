@@ -38,6 +38,7 @@ export function ProbationPanel({
   probationNoticeDays,
   canDecide,
   self,
+  stillHeld,
 }: {
   probation: ProbationView & { decisions: DecisionView[] };
   today: string;
@@ -46,6 +47,8 @@ export function ProbationPanel({
   canDecide: boolean;
   /** The viewer's own record: someone else decides. */
   self: boolean;
+  /** Slice 2.4: what they still hold from the equipment register, before their employment ends. */
+  stillHeld?: React.ReactNode;
 }) {
   const open = probation.decision === null && probation.workerActive;
   return (
@@ -102,6 +105,7 @@ export function ProbationPanel({
               Closes their assignments on the last working day. Notice: follow their contract;
               notice presets come in a later update.
             </p>
+            {stillHeld}
             <EndProbationForm
               workerId={probation.workerId}
               today={today}

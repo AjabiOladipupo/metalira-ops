@@ -1,6 +1,6 @@
 /**
  * Slice 2.6a: what the app does about two-step sign-in around the database's own check
- * (tests/rls/two-step.test.ts). Here: which page comes next, the try-out's narrow door, the app being newer
+ * (tests/rls/two-step.test.ts). Here: which page comes next, the app being newer
  * or older than the database, how a code is checked and counted, and the password-again steps.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,6 @@ import {
   functionMissing,
   TWO_STEP_OFF,
   TWO_STEP_TEXT,
-  tryOutMode,
   twoStepNext,
 } from "@/lib/auth/two-step";
 
@@ -150,36 +149,15 @@ describe("the page that comes next", () => {
   });
 });
 
-describe("the try-out's door", () => {
-  it("opens on a preview, exactly, when the database says the function doesn't exist, and never else", () => {
-    expect(tryOutMode("preview", { code: "PGRST202" })).toBe(true);
-    for (const env of ["production", "development", "Preview", "preview ", "", undefined]) {
-      expect(tryOutMode(env, { code: "PGRST202" })).toBe(false);
-    }
-    for (const code of ["42501", "42883", "PGRST301", "PGRST000", "57014", "", undefined, null]) {
-      expect(tryOutMode("preview", { code }), String(code)).toBe(false);
-      expect(functionMissing({ code })).toBe(false);
-    }
-    expect(tryOutMode("preview", null)).toBe(false);
-  });
-
-  it("asks a login with a phone app for its code, and asks too when the phone apps can't be read", async () => {
-    vi.stubEnv("VERCEL_ENV", "preview");
-    const rpc = { my_two_step: MISSING };
-    const next = async (c: unknown) => {
-      const s = await readTwoStep(as(c));
-      return [s.mode, twoStepNext(s)];
-    };
-    expect(await next(client({ rpc, devices: ["a"] }))).toEqual(["tryout", "code"]);
-    expect(await next(client({ rpc, devices: ["a"], aal: "aal2" }))).toEqual(["tryout", "none"]);
-    expect(await next(client({ rpc, devices: [] }))).toEqual(["tryout", "none"]);
-    expect(await next(client({ rpc, devices: "error" }))).toEqual(["tryout", "code"]);
-  });
-});
-
 describe("the app and the database arriving at different times", () => {
-  it("app first: production asks nothing, whatever phone apps the login has", async () => {
-    vi.stubEnv("VERCEL_ENV", "production");
+  it("only the missing function counts as an older database", () => {
+    expect(functionMissing({ code: "PGRST202" })).toBe(true);
+    for (const code of ["42501", "42883", "PGRST301", "PGRST000", "57014", "", undefined, null]) {
+      expect(functionMissing({ code }), String(code)).toBe(false);
+    }
+  });
+
+  it("app first: nothing is asked, whatever phone apps the login has", async () => {
     const c = client({ rpc: { my_two_step: MISSING }, devices: ["admin-portal"] });
     expect(await readTwoStep(as(c))).toEqual(TWO_STEP_OFF);
     // And the password-again steps are what they were: one sign-in, on the browser's own client.
@@ -197,7 +175,6 @@ describe("the app and the database arriving at different times", () => {
   });
 
   it("database first: nobody has it on yet, so it answers off", async () => {
-    vi.stubEnv("VERCEL_ENV", "production");
     const row = { ...ROW, is_on: false, passed: true };
     const s = await readTwoStep(as(client({ rpc: { my_two_step: { data: [row] } } })));
     expect(twoStepNext(s)).toBe("none");

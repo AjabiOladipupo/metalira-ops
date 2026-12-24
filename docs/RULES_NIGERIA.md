@@ -606,6 +606,12 @@ staff check them; Metalira doesn't. Nothing below is a rule of law; no document 
   the account's (the app refuses anything else). Whether a client may treat payment into such an account as
   payment to the business is a contract matter for the company.
 
+## PAYE withheld from somebody who left (slice PS.2, open question, 24 Dec 2026; confirm with an adviser)
+
+PAYE is worked out over the year to date. Somebody who leaves part way may have had more withheld than the year's tax comes to, since they earn nothing with this employer afterwards. Payroll never
+refunds it (point 7 of the calculation rules above). Until PS.2 a warning, "More PAYE withheld than due", showed on their later payslips of ₦0; those payslips are gone, so nothing shows now.
+**Ask the tax adviser:** must the employer tell the person or the state tax office, and at what point (their last payslip, or the annual return)? The app does nothing about it until there is an answer.
+
 ## Rounding
 - Compute in kobo integers. Round once, at the final value of each line, half-up. Use `allocateKobo` when splitting so parts sum to the whole.
 
@@ -847,3 +853,21 @@ Nothing here is a rule. The app shows a short notice before a person's first pic
 1. Which lawful basis fits an optional picture a person adds of themselves, so that their workplace can recognise them?
 2. Is the notice's wording enough, and does an ordinary picture that is never used to match faces count as sensitive personal data?
 3. Is deleting it 30 days after the person leaves right? (30 days is a Claude default, not a legal period.)
+
+## Job offers to people who never join (slice 2.2b, 24 Dec 2026): questions for the lawyer
+
+Nothing here is a rule. A company emails a job offer to somebody who doesn't work there. They read it and accept or decline from the
+link, with no sign-in (docs/PHASE_12_WAVE_2.md "What 2.2b built"). The app keeps their name, email address, the offer (with the job
+and the pay), their answer and when the link was opened. Each point is open: **confirm with the lawyer**.
+1. **How long may a company keep the offer of somebody who declined, never answered, or accepted and never joined?** Today it is kept with no end
+   date, as staff documents are. The answer of 22 Dec 2026 was about former employees, not about people who never worked there.
+2. **If that person asks for it to be deleted, must the company do it, who may decide, and is there a time limit?** Today the app has no
+   button to delete one offer. Everything goes 12 months after the company closes its account (DR.1).
+3. **What may they ask to see, and within how many days?** Today HR can give them a copy of every offer sent to their address, their answers, the
+   links and the PDFs, after saying they checked who is asking.
+4. **What must they be told before they type anything, and which lawful basis fits?** Today the page says only that the company keeps the letter
+   and the answer, and to ask the company what it holds.
+5. **Is accepting from an emailed link enough to bind either side, and is anything more needed once they join?** Today the app calls it weaker than
+   signing in the app, and asks them to sign that letter in the app once they join.
+6. **May an accepted offer be taken back, and what follows if it is?** Today the app doesn't let a company withdraw one after it was accepted. It can
+   only record that the person isn't joining, and why.

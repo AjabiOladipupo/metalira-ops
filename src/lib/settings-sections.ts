@@ -162,9 +162,19 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "The papers you keep about each person, who opens each, and who must have it.",
   },
   {
+    href: "/app/settings/checklists",
+    title: "Checklists",
+    body: "What has to be done when somebody joins or leaves, who does it and by when.",
+  },
+  {
     href: "/app/settings/letter-templates",
     title: "Letter templates",
     body: "The wording of the letters and policies you send staff, with blanks the app fills in for each person.",
+  },
+  {
+    href: "/app/settings/equipment-kinds",
+    title: "Equipment kinds",
+    body: "What you hand out: laptops, keys, radios, uniforms and your own.",
   },
   {
     href: "/app/settings/id-cards",

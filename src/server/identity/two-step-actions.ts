@@ -12,7 +12,6 @@ import { SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
 import {
   cleanCode,
   cleanEmailCode,
-  functionMissing,
   isTwoStepRule,
   MAX_DEVICES,
   TWO_STEP_RULES,
@@ -245,8 +244,6 @@ async function switchOn(
   overdue: boolean,
 ): Promise<string | null> {
   const { data, error } = await supabase.rpc("two_step_turn_on");
-  // Try-out: there is nothing to switch; the phone app itself is what the preview asks for.
-  if (error && functionMissing(error)) return null;
   if (error) return said(error);
   // Past the date, whoever holds the password could be the one with the phone: the owners hear too.
   if (data === true) after(() => notifyTwoStep("on", userId, randomUUID(), { owners: overdue }));
@@ -312,21 +309,11 @@ export async function turnOffTwoStepAction(
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect(SIGN_IN_PATH);
   const userId = data.user.id;
-  const state = await readTwoStep(supabase);
   const refused = await codeRefused(supabase, prev, formData);
   if (refused) return refused;
-  if (state.mode === "tryout") {
-    // TRY-OUT ONLY: the phone apps go, except a Metalira admin's.
-    if (state.metaliraAdmin) return { formError: TWO_STEP_TEXT.admin };
-    for (const device of (await listDevices(supabase)) ?? []) {
-      const { error } = await supabase.auth.mfa.unenroll({ factorId: device.id });
-      if (error) return { formError: TWO_STEP_TEXT.failed };
-    }
-  } else {
-    const { data: done, error } = await supabase.rpc("two_step_turn_off");
-    if (error) return { formError: said(error) };
-    if (done === true) after(() => notifyTwoStep("off", userId, randomUUID()));
-  }
+  const { data: done, error } = await supabase.rpc("two_step_turn_off");
+  if (error) return { formError: said(error) };
+  if (done === true) after(() => notifyTwoStep("off", userId, randomUUID()));
   revalidatePath("/app", "layout");
   return { ok: true, message: "Two-step sign-in is off. You sign in without a code." };
 }

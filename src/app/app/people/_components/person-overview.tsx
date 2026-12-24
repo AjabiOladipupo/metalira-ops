@@ -21,14 +21,17 @@ import {
 } from "@/server/people/probation";
 import { isStaffIdCorrector, loadStaffIdCorrections } from "@/server/people/staff-id-corrections";
 
+import { ChecklistsSection } from "./checklists-section";
 import { ChangeRequestCard } from "./change-request-card";
 import { DetailsSection } from "./details-section";
 import { DetailList, Section } from "./display";
+import { EquipmentSection } from "./equipment-section";
 import { OwnFieldsSection } from "./own-fields-section";
 import type { PersonTabProps } from "./person-tab";
 import { ProbationPanel } from "./probation-panel";
 import { StaffIdCorrectionCard } from "./staff-id-correction-card";
 import { StaffIdCorrectionForm } from "./staff-id-forms";
+import { StillHeld } from "./still-held";
 
 /** Overview: what is waiting about this person, then who they are, where and with whom they work. */
 export async function PersonOverview({ ctx, worker, viewer }: PersonTabProps) {
@@ -67,6 +70,17 @@ export async function PersonOverview({ ctx, worker, viewer }: PersonTabProps) {
   const pendingCorrection = corrections.some((c) => c.status === "pending");
   return (
     <>
+      {/* Slice 2.3: what is left to do as they join or leave. */}
+      <Suspense fallback={null}>
+        <ChecklistsSection
+          ctx={ctx}
+          workerId={worker.id}
+          workerActive={active}
+          startDate={worker.startDate}
+          endDate={worker.endDate}
+        />
+      </Suspense>
+
       {/* Slice 11.11: the employee fills in their own details; what is missing starts ticked. */}
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
         <DetailsSection
@@ -97,6 +111,15 @@ export async function PersonOverview({ ctx, worker, viewer }: PersonTabProps) {
           probationNoticeDays={offboarding.days}
           canDecide={hasAnyPack(access, PROBATION_DECIDERS)}
           self={own}
+          stillHeld={
+            <Suspense fallback={null}>
+              <StillHeld
+                supabase={supabase}
+                organisationId={organisationId}
+                people={[{ id: worker.id }]}
+              />
+            </Suspense>
+          }
         />
       ) : null}
 
@@ -149,6 +172,11 @@ export async function PersonOverview({ ctx, worker, viewer }: PersonTabProps) {
           <StaffIdCorrectionForm workerId={worker.id} currentStaffId={worker.staffId} />
         ) : null}
       </Section>
+
+      {/* Slice 2.4: what the company gave them, once it keeps the register. */}
+      <Suspense fallback={null}>
+        <EquipmentSection ctx={ctx} workerId={worker.id} name={worker.name} />
+      </Suspense>
 
       {/* Slice 2.5: the company's own fields, once it has any. */}
       <Suspense fallback={null}>

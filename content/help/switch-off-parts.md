@@ -35,7 +35,9 @@ All of it stays saved, but none of it is billed or chased while the part is off.
 
 ## Personal files
 
-**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents).
+**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents). **Letters** and **Checklists** work the same way: see [Letters and policies](/app/help/letters) and [Joining and leaving checklists](/app/help/checklists).
+
+**Equipment**, the list of who has which laptop, key or uniform, works the same way. See [Equipment](/app/help/equipment).
 
 ## What goes when Projects is off
 

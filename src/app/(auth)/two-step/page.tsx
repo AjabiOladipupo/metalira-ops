@@ -7,7 +7,7 @@ import { FormAlert } from "@/components/form";
 import { ConfirmEmailFirst } from "@/app/_two-step/confirm-email-first";
 import { SetUpDevice } from "@/app/_two-step/set-up-device";
 import { SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
-import { TWO_STEP_TEXT, twoStepNext } from "@/lib/auth/two-step";
+import { twoStepNext } from "@/lib/auth/two-step";
 import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { claimsUser } from "@/server/identity/claims";
@@ -27,17 +27,6 @@ function Heading({ title, body }: { title: string; body?: string }) {
       <h1 className="m-0 type-h1">{title}</h1>
       {body ? <p className="m-0 type-body-lg text-fg-muted">{body}</p> : null}
     </div>
-  );
-}
-
-function TryOutNote() {
-  return (
-    <p
-      className="m-0 rounded-lg border border-line bg-surface p-3 text-sm"
-      data-testid="two-step-try-out"
-    >
-      {TWO_STEP_TEXT.tryOut}
-    </p>
   );
 }
 
@@ -79,7 +68,6 @@ async function TwoStep({ next }: { next: string }) {
         title="Type your code"
         body="Open the code app on your phone and type the 6 digits for Metalira Ops."
       />
-      {state.mode === "tryout" ? <TryOutNote /> : null}
       {state.lockedUntil ? (
         <FormAlert
           message={`Too many wrong codes. Codes work again at ${formatDateTime(state.lockedUntil)}.`}

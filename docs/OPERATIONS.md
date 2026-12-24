@@ -542,6 +542,15 @@ Signals go only to people whose app is open, so the caps above last longer the f
 After the password, Google or an emailed link, a manager who switched it on types a 6-digit code from an app on their phone. The check is in
 `private.session_trusted()`, which every access rule reads, so a mistake there could stop everybody. The ways out, smallest first.
 
+**The first days in live.** Nobody has it on after the release, and nobody tried it on a real phone before. So, in this order:
+
+1. One spare login (an ops manager in the pilot company, never the owner's own): turn it on in Settings > Your account on a real phone, sign out, sign in
+   with a code. This is also the first check that our emails with the 8-digit code arrive.
+2. Then the owner's own login, with a spare phone app added within the hour.
+3. Only then require it for others on Settings > Team.
+
+If step 1 goes wrong, clear that one login (1 below). Nobody else is affected.
+
 **1. One person can't get in, and nobody can help them.** First the ordinary ways: their spare; an owner on Settings > Team; Metalira support's
 reset in the admin portal (the only owner, or somebody who manages two companies; 3 days). When those 3 days start, the person and the company's
 owners are emailed. Super admins aren't, though one could have done the reset: tell them yourself if it matters. When none works, in the live project's SQL editor:
@@ -635,6 +644,57 @@ owned by the tables' owner:
 `platform_admin_actions`, `platform_admin_requests`, `platform_company_holds`, `platform_company_labels`, `platform_company_notes`,
 `platform_company_provisions`, `platform_feature_kills`, `platform_owner_invite_issues`, `platform_support_invite_links`,
 `subscription_webhook_events`, `team_invite_sends`.
+
+## Carried deductions: was one taken twice? (slice PS.1)
+
+Before PS.1 a run could miss somebody's newest payslip (docs/PHASE_5.md "Pay run speed (PS.1)"), once people × posted runs passed 1,000 in one group of up to 200 people:
+200 people at 6 runs, 143 at 7, 100 at 11, 50 at 21. A balance already settled could then be taken again, or one still owed left out. This query lists the payslips to look at.
+It only reads. **Claude never runs it on the live database without the owner's own word.** Its answer holds staff IDs and amounts: don't paste it anywhere public.
+
+<!-- carried-check -->
+
+```sql
+with slips as (
+  select o.name as company, w.staff_id, r.period_start, r.pay_date, s.carried_forward_kobo as carried_on,
+    lag(s.carried_forward_kobo, 1, 0::bigint) over (
+      partition by s.organisation_id, s.worker_id order by r.period_start, r.created_at
+    ) as owed,
+    -- What the run started from: the balance it brought in, and any part it wrote off first.
+    coalesce((
+      select sum((t -> 'inputs' ->> 'wanted_kobo')::bigint) from jsonb_array_elements(x.steps) t
+      where t ->> 'step' = 'carried_deduction' and t -> 'inputs' ->> 'wanted_kobo' ~ '^[0-9]{1,16}$'
+    ), 0) + coalesce((
+      select sum((t ->> 'value_kobo')::bigint) from jsonb_array_elements(x.steps) t
+      where t ->> 'step' = 'carry_window_passed' and t ->> 'value_kobo' ~ '^[0-9]{1,16}$'
+    ), 0) as brought,
+    coalesce((
+      select sum(l.amount_kobo) from public.payslip_lines l where l.payslip_id = s.id and l.code = 'carried_deduction'
+    ), 0) as taken
+  from public.payslips s
+  cross join lateral (
+    select case when jsonb_typeof(s.trace -> 'steps') = 'array' then s.trace -> 'steps' else '[]' end as steps
+  ) x
+  join public.payroll_runs r on r.id = s.run_id
+  join public.workers w on w.id = s.worker_id
+  join public.organisations o on o.id = s.organisation_id
+  where r.status in ('approved', 'released')
+    and (r.kind = 'regular' or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
+)
+select company, staff_id, period_start, pay_date, owed, brought, taken, carried_on,
+  case when brought > owed then 'brought in more than was owed' else 'part of what was owed is missing' end as finding
+from slips
+where brought <> owed
+order by company, staff_id, period_start;
+```
+
+No rows means nothing to look at. Amounts are in kobo. `owed` is what the person's payslip before carried forward, `brought` what this one started from (each payslip's
+explanation keeps it), `taken` what came off this pay, `carried_on` what was left for the next.
+
+- **Brought in more than was owed:** a settled balance came back. `taken` came off this payslip, and `carried_on` comes off later ones, which look right on their own: add
+  up what was taken from here on. Pay it back on the next run as an earning. Ask the accountant how to treat the repayment for tax.
+- **Part of what was owed is missing:** it is still owed, and may be deducted only within the rules in docs/RULES_NIGERIA.md (Labour Act, and 3 months for an overpayment).
+- Something to look at isn't proof: a run approved out of order can show here too.
+- Posted payslips are never edited.
 
 ## Type checking and memory
 

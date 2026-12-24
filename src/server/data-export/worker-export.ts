@@ -72,6 +72,29 @@ export const OTHER_PEOPLES_COLUMNS: ReadonlySet<string> = new Set([
   "incidents.about_worker_id",
 ]);
 
+const OFFER_COLUMNS = [
+  "letter",
+  "first_name",
+  "last_name",
+  "email",
+  "job_title",
+  "start_date",
+  "sent_at",
+  "accepted_at",
+  "typed_name",
+  "text",
+] as const;
+const offersSchema = z.object({
+  elsewhere: z.number(),
+  offers: z.array(
+    z.object(
+      Object.fromEntries(OFFER_COLUMNS.map((c) => [c, z.string().nullable()])) as Record<
+        (typeof OFFER_COLUMNS)[number],
+        z.ZodNullable<z.ZodString>
+      >,
+    ),
+  ),
+});
 const lettersBackSchema = z.array(
   z.object({ sent_at: z.string(), taken_back_at: z.string(), taken_back_by: z.string() }),
 );
@@ -88,6 +111,10 @@ export interface WorkerExportPlan {
   phoneAlerts?: string | null;
   /** Slice 2.2a: letters taken back as sent to the wrong person: that there was one, and no more. */
   lettersBack?: z.output<typeof lettersBackSchema>;
+  /** Slice 2.2b: the job offer they accepted before they joined, once they signed it in the app. */
+  offers?: z.output<typeof offersSchema>["offers"];
+  /** Offers to the address on their record that nobody has shown to be theirs. */
+  offersElsewhere?: number;
   files: (StorageObject & { source: string })[];
   /** Review fix M1: what the builder's role left out, for the README. */
   leftOut: string[];
@@ -120,30 +147,33 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         : refusal;
     }
     const exportId = begun.data;
-    const [worker, org, request, withheld, files, off, alerts, lettersBack] = await Promise.all([
-      supabase
-        .from("workers")
-        .select("first_name, last_name, staff_id")
-        .eq("organisation_id", organisationId)
-        .eq("id", data.workerId)
-        .maybeSingle(),
-      supabase.from("organisations").select("name").eq("id", organisationId).maybeSingle(),
-      supabase
-        .from("data_exports")
-        .select("request_id")
-        .eq("organisation_id", organisationId)
-        .eq("id", exportId)
-        .maybeSingle(),
-      supabase.rpc("data_export_worker_withheld", { p_export_id: exportId }),
-      supabase.rpc("data_export_worker_files", { p_export_id: exportId }),
-      loadOffTables(supabase, exportId, "worker"),
-      supabase.rpc("data_export_worker_alerts", { p_export_id: exportId }),
-      supabase.rpc("data_export_worker_letters_back", { p_export_id: exportId }),
-    ]);
+    const [worker, org, request, withheld, files, off, alerts, lettersBack, offers] =
+      await Promise.all([
+        supabase
+          .from("workers")
+          .select("first_name, last_name, staff_id")
+          .eq("organisation_id", organisationId)
+          .eq("id", data.workerId)
+          .maybeSingle(),
+        supabase.from("organisations").select("name").eq("id", organisationId).maybeSingle(),
+        supabase
+          .from("data_exports")
+          .select("request_id")
+          .eq("organisation_id", organisationId)
+          .eq("id", exportId)
+          .maybeSingle(),
+        supabase.rpc("data_export_worker_withheld", { p_export_id: exportId }),
+        supabase.rpc("data_export_worker_files", { p_export_id: exportId }),
+        loadOffTables(supabase, exportId, "worker"),
+        supabase.rpc("data_export_worker_alerts", { p_export_id: exportId }),
+        supabase.rpc("data_export_worker_letters_back", { p_export_id: exportId }),
+        supabase.rpc("data_export_worker_offers", { p_export_id: exportId }),
+      ]);
     if (worker.error || !worker.data) {
       throw new MutationError("invalid", "That employee wasn't found.", { workerId: "not found" });
     }
     if (withheld.error) throw new Error(`Could not read withheld reports (${withheld.error.code})`);
+    if (offers.error) throw new Error(`Could not read their job offer (${offers.error.code})`);
     if (lettersBack.error) {
       throw new Error(`Could not read letters taken back (${lettersBack.error.code})`);
     }
@@ -159,6 +189,8 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
       withheld: (withheld.data ?? []) as unknown as string[],
       phoneAlerts: phoneAlertsLine(alerts.data),
       lettersBack: lettersBackSchema.parse(lettersBack.data),
+      offers: offersSchema.parse(offers.data).offers,
+      offersElsewhere: offersSchema.parse(offers.data).elsewhere,
       files: (files.data ?? []).map((f) => ({
         bucket: f.bucket,
         name: f.name,
@@ -347,6 +379,10 @@ export async function writeWorkerExport(
   const ownField = (row: Record<string, unknown>, column: string): unknown =>
     column === "field_id" ? (ownFields.get(String(row[column])) ?? row[column]) : row[column];
 
+  // Slice 2.4: why a mistake was undone may name whoever it was meant for. The line stays, without it.
+  const undoWithoutReason = (row: Record<string, unknown>, column: string): unknown =>
+    column === "reason" && row.kind === "corrected" ? "Kept by the company" : row[column];
+
   const catalog = await loadCatalog(ctx.supabase);
   const workers = catalog.find((t) => t.name === "workers");
   const entries: { table: ExportTable; column: string }[] = [];
@@ -389,7 +425,12 @@ export async function writeWorkerExport(
           ? "field"
           : workerLabel(c.name),
       ),
-      cell: table.name === "person_field_values" ? ownField : cellFor(table.name),
+      cell:
+        table.name === "person_field_values"
+          ? ownField
+          : table.name === "equipment_movements"
+            ? undoWithoutReason
+            : cellFor(table.name),
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)
@@ -407,6 +448,27 @@ export async function writeWorkerExport(
   files.push(await writeLocations(ctx, zip, taken, shouldStop));
   if (plan.lettersBack && plan.lettersBack.length > 0) {
     files.push(await writeLettersBack(plan.lettersBack, zip, taken));
+  }
+  if (plan.offers && plan.offers.length > 0) {
+    const path = uniquePath(taken, "data/job-offers.csv");
+    const rows = plan.offers;
+    await zip.addEntry(
+      path,
+      csvPieces(
+        [...OFFER_COLUMNS],
+        (async function* () {
+          yield rows;
+        })(),
+      ),
+      { compress: true },
+    );
+    files.push({
+      path,
+      about: "The job offer they accepted from an emailed link before they joined",
+      rows: rows.length,
+      first: rows[0]!.sent_at,
+      last: rows.at(-1)!.sent_at,
+    });
   }
   files.push(await writeAudit(ctx, zip, taken, shouldStop));
 
@@ -474,6 +536,7 @@ export async function writeWorkerExport(
     withheldIncidents: plan.withheld.length,
     phoneAlerts: plan.phoneAlerts,
     lettersBack: plan.lettersBack?.length ?? 0,
+    offersElsewhere: plan.offersElsewhere ?? 0,
     answersRequest: plan.answersRequest,
     files,
     attachments:

@@ -18,7 +18,7 @@ export async function TwoStepTeam({
   /** Each manager's name (or address), by login. */
   names: ReadonlyMap<string, string>;
 }) {
-  // Off or a try-out: this database has no rule and no list yet.
+  // Off: this database has no rule and no list.
   const mine = await getTwoStep();
   if (mine.mode !== "live") return null;
   const supabase = await createServerSupabase();

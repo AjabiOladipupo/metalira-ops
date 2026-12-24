@@ -25,12 +25,14 @@ export const PERSON_TAB_LABELS: Record<PersonTab, string> = {
 
 /** Every section's id on the page, and the tab it is in. A new section needs a row here. */
 export const PERSON_SECTIONS = {
+  checklists: "overview",
   "ask-details": "overview",
   "change-requests": "overview",
   job: "overview",
   contact: "overview",
   probation: "overview",
   "own-fields": "overview",
+  equipment: "overview",
   "next-of-kin": "overview",
   pay: "pay",
   "paid-here": "pay",

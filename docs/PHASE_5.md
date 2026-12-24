@@ -878,6 +878,93 @@ Migration `20261213140000_payroll_run_tidy.sql`; branch `slice/pr-1-payroll-tidy
   10. The preview's "comes back" applies `create_payroll_run`'s own conditions (review L1): the worker is employed in the period, the series has no set-off on a standing run, and the item isn't moved to (or already paid by) the worker's final-pay or missed-worker run of the period; otherwise it reads "Won't come back (paid on the final pay / paid on the off-cycle run / worker left)".
   11. Acknowledging in chunks (review L3): when a later chunk is refused, the earlier acknowledgements stand and the message says how many there were ("500 anomalies were acknowledged before this stopped. The rest weren't saved: …").
 
+### Pay run speed (PS.1)
+Migration `20270112145000_pay_run_speed.sql`; branch `slice/pay-run-speed`. Measured first: a monthly-paid company of 50 couldn't prepare its eighth month,
+1,000 people couldn't be saved or approved inside the 8-second limit, and above 1,000 people no bank file could be made. Everybody is paid the same as before.
+
+Seconds on one development machine, second month, everyone paid monthly; the limit for one database call is 8. Payslip PDFs not counted.
+
+| Step | 300 before | 300 now | 1,000 before | 1,000 now | 1,500 before | 1,500 now |
+|---|---|---|---|---|---|---|
+| Read | 6.9 | 0.3 | stopped at 8 | 0.8 | stopped at 8 | 1.6 |
+| Save | 5.3 | 0.9 | stopped at 8 | 2.9 | stopped at 8 | 5.2 |
+| Prepare, whole step | 12.5 | 1.4 | didn't finish | 4.5 | didn't finish | 8.0 |
+| Approve, whole step | 7.6 | 0.9 | didn't finish | 2.3 | didn't finish | 3.3 |
+| Bank file | 0.7 | 0.7 | 3.0 | 3.3 | refused | 5.9 |
+
+With no table statistics at all, 1,500 people: read 1.8, save 6.8, approve 3.5. 50 people over 12 months: 0.5 to prepare every month (before: 8.5 in month 7, stopped in month 8).
+**Weakest point:** a company where everybody is paid by the day saves about four times as many rows. At 1,500 such people the save took 7.4 to 7.9 seconds, and 9.3 to 10.3 with no
+statistics, before the last changes (sources and lines cleared at once, the last check by payslip); not timed again since. The save therefore has its own limit of 20 seconds.
+
+- **The read** (`private.payroll_unpaid_lines`, `private.payroll_arrears_json`). Past days were looked at one by one, each with its own calls for its
+  week, and every rostered day of a monthly-paid person came back every month. They are now worked out for everyone at once, still 400 days back.
+  `tests/rls/helpers/pay-run-read.ts` keeps the previous read (`helpers/payroll-run-inputs-before.sql`) and compares the two over random companies of 1 to 13 months.
+- **A past day a salary already paid is left out.** Only when a payslip that stands, on a posted run, pays that person's monthly salary for that very day;
+  the day had a shift, no overtime, isn't a public holiday or at an office, owes no off day in its week, and took no rotation deduction; and every other day of
+  that date goes too. Somebody the run would pay for nothing else keeps their days, so who is in the run doesn't change, and correction and one-off runs keep all.
+  A run that is reversed or discarded, a cycle left out or settled outside, a joiner's or leaver's days outside the paid part and days on a daily rate stay.
+  The test runs the pay engine on both reads: the same net, lines, sources, flags and explanation for everyone. Only the payslip's list of pay-rate versions may get shorter.
+- **A run waiting for approval when this went live** may hold another fingerprint of the same facts. Approving says "Return it to HR to recalculate", as for any
+  change; returned and worked out again, it goes through (`tests/rls/pay-run-speed.test.ts`).
+- **The save** writes everyone's payslips, lines, sources and warnings in one statement each, all or nothing as before, with the same refusals (a payslip without its list of rates, or a line without its sources, which the engine never
+  sends, is now refused as the wrong shape). Who is
+  signed in is checked once a statement, not once a row (`private.area_write_guard`).
+  Working a run out again finds the old lines and sources by payslip (two new indexes); it could look through the whole company's for each one.
+  About half of the time left is the rule that a day is paid once, checked for every day.
+- **Approving** finds each day, rate and leave request it locks by its own id. On tables whose statistics were behind it compared every day with every paid day, and
+  passed the limit at 1,100 people.
+- **More than 1,000 rows.** The API stops a list at 1,000 without saying, whatever `.limit()` asks for. The bank file's plan, the supplementary file's and the
+  payments to match on a statement now come as one document (`payout_plan_document`, `payout_supplement_plan_document`, `payout_match_candidates_document`), and every
+  payroll read that can be longer is read in full with `readAllById` (`src/server/supabase/read-all.ts`): the run page, the summaries before submitting and
+  approving, remittance schedules, corrections, carried deductions. A bank file that is short is still refused by the database (MLBF4).
+  What could go wrong without a word before: the earlier payslips of up to 200 people at a time were cut at 1,000 rows, so once people × posted runs (off-cycle ones too)
+  passed 1,000 in one group (200 people at 6 runs, 143 at 7, 100 at 11, 50 at 21) somebody's newest payslip could be missing. A deduction carried on it was
+  then missed, or an older balance, already settled, was **taken a second time**. Nothing caught it later. docs/OPERATIONS.md "Carried deductions: was one taken twice?" has a
+  read-only check for payslips made before this slice.
+- **Lists of ids go in parts** (`idParts`, `peopleAndRuns`, `readParts`). 200 people and a year's runs in one request made an address over 8,000 characters (39 an id, since a comma is sent as three), which the local
+  gateway refuses ("URI too long"): 210 people couldn't be worked out after 6 months.
+- **Warnings.** 500 marked as checked at once were refused, since the log row passed 16 KB. `private.log_audit_long` shares a long list over several rows, with `part` and
+  `parts`; each row counts its own, and the ids, the person and the time are all still there. The bulk people and leave changes use it too.
+- **Rules for later changes.** (1) A read on a table with rows for each day or person: look rows up by the person or by id, with "is not distinct from" on the company, so it
+  doesn't depend on statistics. (2) No row-by-row call inside `payroll_run_inputs` or `save_payroll_results`: `tests/rls/pay-run-speed.test.ts` counts them. (3) In payroll code use
+  `readAllById`, never `.limit()` over 1,000 (`tests/unit/supabase/id-parts.test.ts`), and `idParts` for a list of ids. (4) Keep the lines marked "PS.1".
+- **Payslip PDFs cut off after a release: nothing is lost, no change made.** They are made after the release answers, 8 at a time. If that is cut off, the run says "Your turn: make 40 payslip
+  PDFs" to the owner and Finance, and "Finish publishing" makes only the missing ones. Workers see the payslip itself in the app either way. One gap: if the PDFs are all made but some
+  "your payslip is ready" notices aren't, only an owner opening Payslips sees it (Finance reads no inboxes).
+- **Lists still cut at 1,000 rows elsewhere** (none decides pay, a bank file or a tax return; the others were fixed in PS.2): clients on Lira's invoice cards, workers on Lira's app
+  invite card, statement credits waiting for a decision, contract documents, headcount, projects and tasks, patrols, rotation badges and lists, crew punches of the last day, incidents, query counts,
+  people at each site, the morning email's managers, and Metalira's own subscription job past 1,000 companies.
+
+### Leavers with nothing due (PS.2)
+Migration `20270112190000_leavers_nothing_due.sql`; branch `slice/pay-run-leavers`. For about a year after a monthly-paid person left, every run made them a payslip of ₦0 with 2 or 3
+warnings: their rostered days are never recorded as paid, because the salary covers them, so the run kept finding them.
+
+- **Off the run.** The run works everybody out as before, and only then leaves off somebody who left before the cycle began and for whom nothing at all came out (`src/lib/payroll/nothing-due.ts`):
+  no line, item, balance brought in or carried on, late leave, or anything else to look at. Their last cycle always stays, and anybody with anything due stays. Only the monthly
+  run does this: any other run's people were chosen.
+- **Said by name.** "Left, nothing due: 3 people", with names and last days, on the run page (closed until opened) and in the previews before preparing, recalculating, submitting and approving. Kept on
+  the run (`payroll_runs.nothing_due`). The database checks the list again when the run is saved: nobody employed in the cycle, with a payslip or an item on the run, or whose last payslip carried a
+  balance on (MLPR6).
+- **Warnings that no longer keep somebody on:** pension, bank and opening balance details, a change in net pay, unverified rent, no known roster, and "More PAYE withheld than due". The
+  last grows only because months pass after they left. Payroll never refunds it, on a payslip of ₦0 or otherwise.
+  Tax still to take from somebody ("PAYE not withheld") does keep them on. **Ask the tax adviser** whether to tell the person or the tax office about it (docs/RULES_NIGERIA.md).
+- **Metalira's subscription.** A payslip of ₦0 of somebody not employed in the month no longer counts them as active in it. Clocking in, a timesheet day, a payslip that pays something, or being
+  employed with a payslip count as before. No live company has such a payslip, so no past month needs correcting.
+- **Paid past their last day.** When somebody's standing salary runs past their last day (the ending was recorded after the cycle was paid), the monthly run warns "Paid to 19 Nov 2026, last day
+  30 Oct 2026" until a person marks it. Every leaver of the company is looked at: somebody the run would leave off stays on it with a payslip of ₦0, and somebody it doesn't read at all gets the warning
+  alone. Nothing is taken by itself: an overpayment comes off wages only through Correct a released payslip, within 3 months. Only the mark, on a posted run, ends the warning. A correction of those payslips
+  doesn't, since it may be for something else or for part of it; the warning says how much was already corrected. It comes back if the last day or the paid period changes (`private.paid_after_leaving`, used
+  by the run and checked again by the save).
+- **What "nothing due" doesn't cover** is said on the page: loans, days waiting for approval and final pay such as untaken leave. Anybody with a recurring item still running (less what a final pay set off) or a day waiting is marked there.
+- **Who may approve.** Whoever recorded the opening balance, relief or rent of somebody left off still counts as having changed the run, since that can be what took them off. A day, leave or tax record
+  of theirs that changes while the run is being approved refuses the approval, as for anybody on it.
+- **Everybody left before the cycle:** the draft can't be submitted, and says "Nobody is due anything. Discard this draft."
+- **PAYE.** Without the later payslips of ₦0, a leaver's last item is taxed the same to the kobo whether it is paid before or after the next monthly run (test).
+- **Log entries** now share out a long list in what was there before too, so a draft with more than about 54 items can be discarded (`private.audit_parts`).
+- **Lists past 1,000 people.** Read whole now, not cut at 1,000: the names Lira's timesheet cards and query drafts look through (a second person of the same name could go unseen), the counts on the
+  holiday and working-week cards, the final-pay card's leavers, rates and items, usual-days exceptions on a run, and the days behind a credit note's lines.
+- Tests: `tests/rls/leavers-nothing-due.test.ts`, `tests/unit/payroll/nothing-due.test.ts`.
+
 ### Check on the live site
 On ops.metaliratech.com: HR, Finance and the owner on a laptop as three different people, a worker on a phone at `/m`. Set up the six workers of the golden fixture (pay rates, Lagos tax state, PFAs, rents) with a full 20 Sep–19 Oct of approved days, and leave one of them without bank details.
 1. **5.0, 5.9a** As HR, open Settings > Payroll rules: NTA 2025 v2 is in force with the PAYE bands, the adviser's figures and "Confirm with a tax adviser before the first live payroll." "Add a version" previews the figures that change.

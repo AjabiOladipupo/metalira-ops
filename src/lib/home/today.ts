@@ -24,6 +24,8 @@ export type TodayKey =
   | "certificates"
   | "staff_documents"
   | "letters"
+  | "equipment"
+  | "checklists"
   | "payroll_due"
   | "payments_to_match"
   | "hand_payments"
@@ -64,7 +66,17 @@ export interface TodayFacts {
     paused: number;
     /** Signed or read since yesterday: news for the morning email only. */
     answered?: number;
+    /** Slice 2.2b, job offers: accepted and nobody joined on it yet; waiting for a new link or to be withdrawn. */
+    offersToDo?: number;
+    offersStuck?: number;
+    /** For the morning email only: answered since yesterday, and links that ended with no answer. */
+    offersAnswered?: number;
+    offersNoAnswer?: number;
   } | null;
+  /** Slice 2.4: things with people who left, and ones somebody says are wrong. */
+  equipment?: { leavers: number; wrong: number } | null;
+  /** Slice 2.3: this person's own joiner and leaver tasks past their date, and for how many people. */
+  checklists?: { tasks: number; people: number } | null;
   payrollDue?: PayrollDueFact | null;
   /**
    * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
@@ -102,6 +114,9 @@ export interface TodayList {
 }
 
 /** A list that couldn't be read at all: Home says so and the bell stays plain. */
+const offersOf = (l: NonNullable<TodayFacts["letters"]>): number =>
+  (l.offersToDo ?? 0) + (l.offersStuck ?? 0) + (l.offersAnswered ?? 0) + (l.offersNoAnswer ?? 0);
+
 export function failedToday(): TodayList {
   return { rows: [], unavailable: [], total: 0, failed: true };
 }
@@ -262,6 +277,8 @@ const TITLES: Record<TodayKey, string> = {
   certificates: "Certificates",
   staff_documents: "Documents",
   letters: "Letters",
+  equipment: "Equipment",
+  checklists: "Joining and leaving",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
   hand_payments: "Payments entered by hand",
@@ -360,9 +377,9 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
   add(
     "letters",
     facts.letters,
-    (l) => l.late + l.declined + l.paused + (l.answered ?? 0) > 0,
+    (l) => l.late + l.declined + l.paused + (l.answered ?? 0) + offersOf(l) > 0,
     (l) => ({
-      figure: n(l.late + l.declined + l.paused || (l.answered ?? 0)),
+      figure: n(l.late + l.declined + l.paused + offersOf(l) || (l.answered ?? 0)),
       sentence: [
         l.declined > 0
           ? `${plural(l.declined, "person doesn't", "people don't")} agree to a letter.`
@@ -372,6 +389,16 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
           ? `${plural(l.paused, "policy", "policies")} stopped going to people who join.`
           : null,
         l.answered ? `${plural(l.answered, "letter")} signed or read since yesterday.` : null,
+        l.offersToDo ? `${plural(l.offersToDo, "accepted job offer")} to act on.` : null,
+        l.offersStuck
+          ? `${plural(l.offersStuck, "job offer needs", "job offers need")} a new link, or withdrawing.`
+          : null,
+        l.offersAnswered
+          ? `${plural(l.offersAnswered, "job offer")} answered since yesterday.`
+          : null,
+        l.offersNoAnswer
+          ? `${plural(l.offersNoAnswer, "job offer")} had no answer in 14 days.`
+          : null,
       ]
         .filter(Boolean)
         .join(" "),
@@ -382,7 +409,40 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
             ? { label: "See whose", href: "/app/people/letters?list=late" }
             : l.paused > 0
               ? { label: "Send it again", href: "/app/people/letters#groups" }
-              : { label: "See whose", href: "/app/people/letters?list=answered" },
+              : offersOf(l) > 0
+                ? {
+                    label: "See offers",
+                    href: `/app/people/letters/offers?list=${l.offersToDo ? "todo" : l.offersAnswered ? "all" : "waiting"}`,
+                  }
+                : { label: "See whose", href: "/app/people/letters?list=answered" },
+    }),
+  );
+  add(
+    "equipment",
+    facts.equipment,
+    (e) => e.leavers + e.wrong > 0,
+    (e) => ({
+      figure: n(e.leavers + e.wrong),
+      sentence: [
+        e.wrong > 0 ? `${plural(e.wrong, "thing")} somebody says is wrong.` : null,
+        e.leavers > 0 ? `${plural(e.leavers, "thing")} still with people who left.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      action:
+        e.wrong > 0
+          ? { label: "See what", href: "/app/people/equipment?list=wrong" }
+          : { label: "See whose", href: "/app/people/equipment?list=leavers" },
+    }),
+  );
+  add(
+    "checklists",
+    facts.checklists,
+    (c) => c.tasks > 0,
+    (c) => ({
+      figure: n(c.tasks),
+      sentence: `${plural(c.tasks, "task")} of yours for ${plural(c.people, "person", "people")} joining or leaving ${c.tasks === 1 ? "is" : "are"} late.`,
+      action: { label: "See which", href: "/app/people/checklists?list=mine" },
     }),
   );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);

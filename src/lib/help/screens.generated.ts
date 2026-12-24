@@ -103,6 +103,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "See who changed what"
   },
   {
+    "screen": "/app/people/checklists",
+    "slug": "checklists",
+    "title": "Joining and leaving checklists"
+  },
+  {
+    "screen": "/app/settings/checklists",
+    "slug": "checklists",
+    "title": "Joining and leaving checklists"
+  },
+  {
     "screen": "/app/clients",
     "slug": "clients-and-contracts",
     "title": "Clients and contracts"
@@ -168,6 +178,31 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Download your data or close the account"
   },
   {
+    "screen": "/app/people/equipment",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/people/equipment/[id]",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/people/equipment/new",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/people/equipment/import",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/settings/equipment-kinds",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
     "screen": "/app/payroll",
     "slug": "first-payroll-run",
     "title": "Run payroll for the first time"
@@ -221,6 +256,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/people/invites",
     "slug": "invite-workers",
     "title": "Get workers onto the worker app"
+  },
+  {
+    "screen": "/app/people/letters/offers",
+    "slug": "job-offers",
+    "title": "Job offers"
   },
   {
     "screen": "/app/leave",

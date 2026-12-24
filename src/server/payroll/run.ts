@@ -34,6 +34,7 @@ import {
   type OffCycleReason,
 } from "@/lib/payroll/run-format";
 import {
+  koboDetail,
   canonicalJson,
   carrySettledLater,
   carryBlockDetail,
@@ -84,10 +85,19 @@ import {
   type LeftOutPerson,
 } from "@/lib/payroll/left-out";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import {
+  byCreatedAt,
+  idParts,
+  peopleAndRuns,
+  readAllById,
+  readParts,
+} from "@/server/supabase/read-all";
+import { nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
+import { loadNothingDue, loadPaidAfterLeaving } from "./nothing-due";
 import { loadBroughtBack, loadLeftOut } from "./pay-exclusions";
 
 /**
@@ -179,6 +189,8 @@ export interface RunCalculation {
   leftOut: LeftOutPerson[];
   /** Slice 12.4: paid outside Metalira before, and paid by this run. */
   broughtBack: BroughtBackPerson[];
+  /** Slice PS.2: people who left before the cycle and are owed nothing, so not on this run. */
+  nothingDue: NothingDuePerson[];
 }
 
 interface Version {
@@ -245,17 +257,17 @@ async function runAdjustments(
   organisationId: string,
   runId: string,
 ): Promise<RunAdjustment[]> {
-  const { data, error } = await supabase
-    .from("payroll_adjustments")
-    .select(
-      "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, created_at, corrects_payslip_id, regular, set_off_agreement_id",
-    )
-    .eq("organisation_id", organisationId)
-    .eq("run_id", runId)
-    .order("created_at")
-    .order("id");
+  const { data, error } = await readAllById(() =>
+    supabase
+      .from("payroll_adjustments")
+      .select(
+        "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, created_at, corrects_payslip_id, regular, set_off_agreement_id",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId),
+  );
   if (error) throw new Error(`Could not read the run's adjustments (${error.code})`);
-  return (data ?? []).map((a) => ({
+  return byCreatedAt(data).map((a) => ({
     correctsPayslipId: a.corrects_payslip_id,
     ...(a.set_off_agreement_id !== null ? { setOff: true } : {}),
     id: a.id,
@@ -345,28 +357,33 @@ async function runHistory(
 
   const ids = [...new Set([...posted.map((r) => r.id), ...(prev ? [prev.id] : [])])];
   if (ids.length > 0 && workerIds.length > 0) {
-    for (let i = 0; i < workerIds.length; i += 200) {
-      const chunk = workerIds.slice(i, i + 200);
-      const { data, error: slipError } = await supabase
-        .from("payslips")
-        .select("run_id, worker_id, net_kobo::text, carried_forward_kobo::text")
-        .eq("organisation_id", organisationId)
-        .in("run_id", ids)
-        .in("worker_id", chunk);
+    // Every one of them: 200 people over 6 months are more than one page (slice PS.1).
+    const slips = await readParts(peopleAndRuns(workerIds, ids), async ({ people, runs }) => {
+      const { data, error: slipError } = await readAllById(
+        () =>
+          supabase
+            .from("payslips")
+            .select("id, run_id, worker_id, net_kobo::text, carried_forward_kobo::text")
+            .eq("organisation_id", organisationId)
+            .in("run_id", runs)
+            .in("worker_id", people),
+        { maxRows: 200_000 },
+      );
       if (slipError) throw new Error(`Could not read earlier payslips (${slipError.code})`);
-      for (const s of data ?? []) {
-        const slip = {
-          netKobo: toKobo(s.net_kobo),
-          carriedForwardKobo: toKobo(s.carried_forward_kobo),
-        };
-        if (prev && s.run_id === prev.id) prevSlips.set(s.worker_id, slip);
-        if (postedIds.has(s.run_id)) history.paidAny.add(s.worker_id);
-        const rank = order.get(s.run_id);
-        if (rank === undefined) continue;
-        if (rank < (ranks.get(s.worker_id) ?? Infinity)) {
-          ranks.set(s.worker_id, rank);
-          history.latestPosted.set(s.worker_id, slip);
-        }
+      return data;
+    });
+    for (const s of slips) {
+      const slip = {
+        netKobo: toKobo(s.net_kobo),
+        carriedForwardKobo: toKobo(s.carried_forward_kobo),
+      };
+      if (prev && s.run_id === prev.id) prevSlips.set(s.worker_id, slip);
+      if (postedIds.has(s.run_id)) history.paidAny.add(s.worker_id);
+      const rank = order.get(s.run_id);
+      if (rank === undefined) continue;
+      if (rank < (ranks.get(s.worker_id) ?? Infinity)) {
+        ranks.set(s.worker_id, rank);
+        history.latestPosted.set(s.worker_id, slip);
       }
     }
   }
@@ -378,13 +395,16 @@ async function runHistory(
       posted: POSTED.has(prev.status),
       slips: prevSlips,
     };
-    const { data: series, error: seriesError } = await supabase
-      .from("payroll_adjustments")
-      .select("series_id, worker_id, instalment_number, instalment_count")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", prev.id);
+    const previousRunId = prev.id;
+    const { data: series, error: seriesError } = await readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select("id, series_id, worker_id, instalment_number, instalment_count")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", previousRunId),
+    );
     if (seriesError) throw new Error(`Could not read earlier adjustments (${seriesError.code})`);
-    history.previousSeries = (series ?? []).map((x) => ({
+    history.previousSeries = series.map((x) => ({
       seriesId: x.series_id,
       workerId: x.worker_id,
       instalmentNumber: x.instalment_number,
@@ -401,13 +421,15 @@ async function carriedSeries(
   runId: string | null,
 ): Promise<Set<string>> {
   if (!runId) return new Set();
-  const { data, error } = await supabase
-    .from("payroll_adjustments")
-    .select("series_id")
-    .eq("organisation_id", organisationId)
-    .eq("run_id", runId);
+  const { data, error } = await readAllById(() =>
+    supabase
+      .from("payroll_adjustments")
+      .select("id, series_id")
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId),
+  );
   if (error) throw new Error(`Could not read the run's adjustments (${error.code})`);
-  return new Set((data ?? []).map((x) => x.series_id));
+  return new Set(data.map((x) => x.series_id));
 }
 
 /** Pending and disputed timesheet days in the period, by site ("5 timesheets still block"). */
@@ -420,18 +442,26 @@ async function openDaysBySite(
   notPaidHere: ReadonlySet<string> = new Set(),
 ): Promise<OpenDaysAtSite[]> {
   if (workerIds !== null && workerIds.length === 0) return [];
-  let query = supabase
-    .from("timesheet_lines")
-    .select("site_id, exceptions, worker_id")
-    .eq("organisation_id", organisationId)
-    .gte("work_date", period.start)
-    .lte("work_date", period.end)
-    .in("status", ["pending", "disputed"]);
-  if (workerIds !== null) query = query.in("worker_id", [...workerIds]);
-  const { data, error } = await query.limit(20000);
-  if (error) throw new Error(`Could not read open timesheet days (${error.code})`);
+  const parts = workerIds === null ? [null] : idParts(workerIds);
+  const data = await readParts(parts, async (people) => {
+    const read = await readAllById(
+      () => {
+        const query = supabase
+          .from("timesheet_lines")
+          .select("id, site_id, exceptions, worker_id")
+          .eq("organisation_id", organisationId)
+          .gte("work_date", period.start)
+          .lte("work_date", period.end)
+          .in("status", ["pending", "disputed"]);
+        return people === null ? query : query.in("worker_id", people);
+      },
+      { maxRows: 200_000 },
+    );
+    if (read.error) throw new Error(`Could not read open timesheet days (${read.error.code})`);
+    return read.data;
+  });
   const bySite = new Map<string, { days: number; reasons: Set<string> }>();
-  for (const l of data ?? []) {
+  for (const l of data) {
     if (l.worker_id !== null && notPaidHere.has(l.worker_id)) continue;
     const key = l.site_id ?? "";
     const entry = bySite.get(key) ?? { days: 0, reasons: new Set<string>() };
@@ -551,14 +581,15 @@ async function paidOffCycle(
   );
   if (full.length === 0) return [];
   const posted = new Map(full.map((r) => [r.id, POSTED.has(r.status)] as const));
-  const { data: rows, error: workerError } = await supabase
-    .from("payroll_run_workers")
-    .select("worker_id, run_id")
-    .eq("organisation_id", organisationId)
-    .in("run_id", [...posted.keys()])
-    .limit(5000);
+  const { data: rows, error: workerError } = await readAllById(() =>
+    supabase
+      .from("payroll_run_workers")
+      .select("id, worker_id, run_id")
+      .eq("organisation_id", organisationId)
+      .in("run_id", [...posted.keys()]),
+  );
   if (workerError) throw new Error(`Could not read off-cycle workers (${workerError.code})`);
-  return (rows ?? [])
+  return rows
     .map((r) => ({ workerId: r.worker_id, runId: r.run_id, posted: posted.get(r.run_id) === true }))
     .sort((a, b) => (a.workerId + a.runId).localeCompare(b.workerId + b.runId));
 }
@@ -573,21 +604,25 @@ async function paidElsewhere(
   workerIds: readonly string[],
   runId: string | null,
 ): Promise<Set<string>> {
-  const out = new Set<string>();
-  for (let i = 0; i < workerIds.length; i += 200) {
-    let query = supabase
-      .from("payslip_sources")
-      .select("source_id")
-      .eq("organisation_id", organisationId)
-      .eq("stands", true)
-      .eq("source_kind", "timesheet_line")
-      .in("worker_id", workerIds.slice(i, i + 200));
-    if (runId) query = query.neq("run_id", runId);
-    const { data, error } = await query.limit(20000);
+  // Every paid day: one missed would be paid again.
+  const paid = await readParts(idParts(workerIds), async (people) => {
+    const { data, error } = await readAllById(
+      () => {
+        const query = supabase
+          .from("payslip_sources")
+          .select("id, source_id")
+          .eq("organisation_id", organisationId)
+          .eq("stands", true)
+          .eq("source_kind", "timesheet_line")
+          .in("worker_id", people);
+        return runId ? query.neq("run_id", runId) : query;
+      },
+      { maxRows: 500_000 },
+    );
     if (error) throw new Error(`Could not read paid days (${error.code})`);
-    for (const r of data ?? []) out.add(r.source_id);
-  }
-  return out;
+    return data;
+  });
+  return new Set(paid.map((r) => r.source_id));
 }
 
 /**
@@ -636,67 +671,53 @@ async function yearPayslips(
   const exemptRuns = new Set(
     runs.filter((r) => r.rule_set_id !== null && exemptSets.has(r.rule_set_id)).map((r) => r.id),
   );
-  const PAGE = 1000;
-  for (let i = 0; i < workerIds.length; i += 200) {
-    const slips: {
-      id: string;
-      run_id: string;
-      worker_id: string;
-      gross_kobo: string;
-      paye_kobo: string;
-      pension_employee_kobo: string;
-      nhf_kobo: string;
-      employment_type: string;
-    }[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error: slipError } = await supabase
-        .from("payslips")
-        .select(
-          "id, run_id, worker_id, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, nhf_kobo::text, employment_type",
-        )
-        .eq("organisation_id", organisationId)
-        .in("run_id", [...payDates.keys()])
-        .in("worker_id", workerIds.slice(i, i + 200))
-        .order("id")
-        .range(from, from + PAGE - 1);
-      if (slipError) throw new Error(`Could not read the year's payslips (${slipError.code})`);
-      slips.push(...((data ?? []) as unknown as typeof slips));
-      if ((data ?? []).length < PAGE) break;
-    }
-    const ids = slips.map((sl) => sl.id);
-    const taxable = new Map<string, bigint>();
-    for (let j = 0; j < ids.length; j += 200) {
-      for (let from = 0; ; from += PAGE) {
-        const { data: lines, error: lineError } = await supabase
-          .from("payslip_lines")
-          .select("id, payslip_id, amount_kobo::text")
+  const slips = await readParts(
+    peopleAndRuns(workerIds, [...payDates.keys()]),
+    async ({ people, runs: some }) => {
+      const { data, error: slipError } = await readAllById(() =>
+        supabase
+          .from("payslips")
+          .select(
+            "id, run_id, worker_id, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, nhf_kobo::text, employment_type",
+          )
           .eq("organisation_id", organisationId)
-          .eq("kind", "earning")
-          .eq("taxable", true)
-          .in("payslip_id", ids.slice(j, j + 200))
-          .order("id")
-          .range(from, from + PAGE - 1);
-        if (lineError) throw new Error(`Could not read the year's lines (${lineError.code})`);
-        for (const l of lines ?? []) {
-          taxable.set(l.payslip_id, (taxable.get(l.payslip_id) ?? 0n) + toKobo(l.amount_kobo));
-        }
-        if ((lines ?? []).length < PAGE) break;
-      }
-    }
-    for (const sl of slips) {
-      const list = out.get(sl.worker_id) ?? [];
-      list.push({
-        payslipId: sl.id,
-        payDate: payDates.get(sl.run_id) ?? payDate,
-        grossKobo: toKobo(sl.gross_kobo),
-        chargeableKobo:
-          (taxable.get(sl.id) ?? 0n) - toKobo(sl.pension_employee_kobo) - toKobo(sl.nhf_kobo),
-        payeKobo: toKobo(sl.paye_kobo),
-        // A daily worker's payslip under a rule set that exempted them (money review H1).
-        exempt: sl.employment_type === "daily" && exemptRuns.has(sl.run_id),
-      });
-      out.set(sl.worker_id, list);
-    }
+          .in("run_id", some)
+          .in("worker_id", people),
+      );
+      if (slipError) throw new Error(`Could not read the year's payslips (${slipError.code})`);
+      return data;
+    },
+  );
+  const lines = await readParts(idParts(slips.map((sl) => sl.id)), async (ids) => {
+    const { data, error: lineError } = await readAllById(() =>
+      supabase
+        .from("payslip_lines")
+        .select("id, payslip_id, amount_kobo::text")
+        .eq("organisation_id", organisationId)
+        .eq("kind", "earning")
+        .eq("taxable", true)
+        .in("payslip_id", ids),
+    );
+    if (lineError) throw new Error(`Could not read the year's lines (${lineError.code})`);
+    return data;
+  });
+  const taxable = new Map<string, bigint>();
+  for (const l of lines) {
+    taxable.set(l.payslip_id, (taxable.get(l.payslip_id) ?? 0n) + toKobo(l.amount_kobo));
+  }
+  for (const sl of slips) {
+    const list = out.get(sl.worker_id) ?? [];
+    list.push({
+      payslipId: sl.id,
+      payDate: payDates.get(sl.run_id) ?? payDate,
+      grossKobo: toKobo(sl.gross_kobo),
+      chargeableKobo:
+        (taxable.get(sl.id) ?? 0n) - toKobo(sl.pension_employee_kobo) - toKobo(sl.nhf_kobo),
+      payeKobo: toKobo(sl.paye_kobo),
+      // A daily worker's payslip under a rule set that exempted them (money review H1).
+      exempt: sl.employment_type === "daily" && exemptRuns.has(sl.run_id),
+    });
+    out.set(sl.worker_id, list);
   }
   for (const list of out.values()) list.sort((x, y) => x.payslipId.localeCompare(y.payslipId));
   return out;
@@ -730,13 +751,17 @@ async function correctedPayDates(
 ): Promise<Map<string, { payDate: string; taxableKobo: bigint; clawedBackKobo: bigint }>> {
   const out = new Map<string, { payDate: string; taxableKobo: bigint; clawedBackKobo: bigint }>();
   if (payslipIds.length === 0) return out;
-  const { data: slips, error } = await supabase
-    .from("payslips")
-    .select("id, run_id")
-    .eq("organisation_id", organisationId)
-    .in("id", [...payslipIds]);
-  if (error) throw new Error(`Could not read corrected payslips (${error.code})`);
-  const runIds = [...new Set((slips ?? []).map((x) => x.run_id))];
+  const slips: { id: string; run_id: string }[] = [];
+  for (let i = 0; i < payslipIds.length; i += 100) {
+    const { data, error } = await supabase
+      .from("payslips")
+      .select("id, run_id")
+      .eq("organisation_id", organisationId)
+      .in("id", payslipIds.slice(i, i + 100));
+    if (error) throw new Error(`Could not read corrected payslips (${error.code})`);
+    slips.push(...(data ?? []));
+  }
+  const runIds = [...new Set(slips.map((x) => x.run_id))];
   if (runIds.length === 0) return out;
   const { data: runs, error: runError } = await supabase
     .from("payroll_runs")
@@ -746,24 +771,27 @@ async function correctedPayDates(
   if (runError) throw new Error(`Could not read corrected runs (${runError.code})`);
   const dates = new Map((runs ?? []).map((r) => [r.id, r.pay_date] as const));
   // What each corrected payslip's taxable earnings paid (money review M6: the pre-tax cap).
-  const { data: lines, error: lineError } = await supabase
-    .from("payslip_lines")
-    .select("payslip_id, amount_kobo::text")
-    .eq("organisation_id", organisationId)
-    .eq("kind", "earning")
-    .eq("taxable", true)
-    .in("payslip_id", [...payslipIds])
-    .limit(20000);
-  if (lineError) throw new Error(`Could not read corrected lines (${lineError.code})`);
   const taxable = new Map<string, bigint>();
-  for (const l of (lines ?? []) as unknown as { payslip_id: string; amount_kobo: string }[]) {
-    taxable.set(l.payslip_id, (taxable.get(l.payslip_id) ?? 0n) + toKobo(l.amount_kobo));
+  for (let i = 0; i < payslipIds.length; i += 100) {
+    const { data: lines, error: lineError } = await readAllById(() =>
+      supabase
+        .from("payslip_lines")
+        .select("id, payslip_id, amount_kobo::text")
+        .eq("organisation_id", organisationId)
+        .eq("kind", "earning")
+        .eq("taxable", true)
+        .in("payslip_id", payslipIds.slice(i, i + 100)),
+    );
+    if (lineError) throw new Error(`Could not read corrected lines (${lineError.code})`);
+    for (const l of lines) {
+      taxable.set(l.payslip_id, (taxable.get(l.payslip_id) ?? 0n) + toKobo(l.amount_kobo));
+    }
   }
   // Slice 5.10 (L3): what earlier corrections of the same payslips already clawed back before
   // tax on other runs whose payslips stand (the sources free up when a run is reversed), as
   // save_payroll_results counts it.
   const clawed = await earlierClawbacks(supabase, organisationId, payslipIds, runId);
-  for (const x of slips ?? []) {
+  for (const x of slips) {
     const d = dates.get(x.run_id);
     if (d) {
       out.set(x.id, {
@@ -790,20 +818,20 @@ async function earlierClawbacks(
   // Paged, so nothing is cut at the API's row cap (money review round 2, L-E).
   const PAGE = 1000;
   const correcting = new Map<string, string>();
-  for (let from = 0; ; from += PAGE) {
-    const { data: earlier, error } = await supabase
-      .from("payroll_adjustments")
-      .select("id, corrects_payslip_id")
-      .eq("organisation_id", organisationId)
-      .eq("kind", "deduction")
-      .in("corrects_payslip_id", [...payslipIds])
-      .order("id")
-      .range(from, from + PAGE - 1);
+  const corrections = await readParts(idParts(payslipIds), async (some) => {
+    const { data, error } = await readAllById(() =>
+      supabase
+        .from("payroll_adjustments")
+        .select("id, corrects_payslip_id")
+        .eq("organisation_id", organisationId)
+        .eq("kind", "deduction")
+        .in("corrects_payslip_id", some),
+    );
     if (error) throw new Error(`Could not read earlier corrections (${error.code})`);
-    for (const a of earlier ?? []) {
-      if (a.corrects_payslip_id) correcting.set(a.id, a.corrects_payslip_id);
-    }
-    if ((earlier ?? []).length < PAGE) break;
+    return data;
+  });
+  for (const a of corrections) {
+    if (a.corrects_payslip_id) correcting.set(a.id, a.corrects_payslip_id);
   }
   if (correcting.size === 0) return clawed;
   const ids = [...correcting.keys()];
@@ -813,7 +841,7 @@ async function earlierClawbacks(
     line_positions: number[] | null;
     run_id: string;
   }[] = [];
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += 100) {
     for (let from = 0; ; from += PAGE) {
       let q = supabase
         .from("payslip_sources")
@@ -821,7 +849,7 @@ async function earlierClawbacks(
         .eq("organisation_id", organisationId)
         .eq("source_kind", "adjustment")
         .eq("stands", true)
-        .in("source_id", ids.slice(i, i + 200));
+        .in("source_id", ids.slice(i, i + 100));
       if (runId) q = q.neq("run_id", runId);
       const { data, error: sourceError } = await q.order("id").range(from, from + PAGE - 1);
       if (sourceError) throw new Error(`Could not read earlier clawbacks (${sourceError.code})`);
@@ -840,14 +868,14 @@ async function earlierClawbacks(
   if (bySlip.size === 0) return clawed;
   const slipIds = [...bySlip.keys()];
   const lines: { payslip_id: string; position: number; amount_kobo: string }[] = [];
-  for (let i = 0; i < slipIds.length; i += 200) {
+  for (let i = 0; i < slipIds.length; i += 100) {
     for (let from = 0; ; from += PAGE) {
       const { data, error: lineError } = await supabase
         .from("payslip_lines")
         .select("id, payslip_id, position, amount_kobo::text")
         .eq("organisation_id", organisationId)
         .eq("code", "clawback")
-        .in("payslip_id", slipIds.slice(i, i + 200))
+        .in("payslip_id", slipIds.slice(i, i + 100))
         .order("id")
         .range(from, from + PAGE - 1);
       if (lineError) throw new Error(`Could not read earlier clawback lines (${lineError.code})`);
@@ -917,27 +945,26 @@ async function laterCarrying(
     offCycleReason: r.off_cycle_reason,
   }));
   if (list.length === 0) return new Map();
-  const slips: { runId: string; workerId: string }[] = [];
   // Paged (money review L4): one row per payslip, so no row is dropped past a page's end.
-  const PAGE = 1000;
-  for (let i = 0; i < workerIds.length; i += 200) {
-    for (let from = 0; ; from += PAGE) {
-      const { data, error: slipError } = await supabase
-        .from("payslips")
-        .select("id, run_id, worker_id")
-        .eq("organisation_id", organisationId)
-        .in(
-          "run_id",
-          list.map((r) => r.id),
-        )
-        .in("worker_id", workerIds.slice(i, i + 200))
-        .order("id")
-        .range(from, from + PAGE - 1);
+  const read = await readParts(
+    peopleAndRuns(
+      workerIds,
+      list.map((r) => r.id),
+    ),
+    async ({ people, runs: some }) => {
+      const { data, error: slipError } = await readAllById(() =>
+        supabase
+          .from("payslips")
+          .select("id, run_id, worker_id")
+          .eq("organisation_id", organisationId)
+          .in("run_id", some)
+          .in("worker_id", people),
+      );
       if (slipError) throw new Error(`Could not read later payslips (${slipError.code})`);
-      for (const x of data ?? []) slips.push({ runId: x.run_id, workerId: x.worker_id });
-      if ((data ?? []).length < PAGE) break;
-    }
-  }
+      return data;
+    },
+  );
+  const slips = read.map((x) => ({ runId: x.run_id, workerId: x.worker_id }));
   return carrySettledLater(periodStart, list, slips);
 }
 
@@ -1338,6 +1365,13 @@ export async function calculateRun(
     return out;
   };
 
+  // Slice PS.2: anybody of the company who left before the cycle but whose standing salary runs past their
+  // last day was paid too much. The run says so until a person marks it, also when it has no payslip for them.
+  const paidAfter =
+    offCycle || options.workerIds || whatIf
+      ? []
+      : await loadPaidAfterLeaving(supabase, organisationId, period.start, target.runId);
+
   let slips = compute(false);
   // Slice 5.9a (tax adviser, ITF Act): 5 or more employees on the pay date, or the company's
   // N50m turnover switch.
@@ -1442,6 +1476,19 @@ export async function calculateRun(
         ),
       ),
     );
+  }
+  for (const p of paidAfter) {
+    if (p.handled) continue;
+    anomalies.push({
+      workerId: p.workerId,
+      code: "paid_after_leaving",
+      severity: "warning",
+      detail: {
+        paid_to: p.paidTo,
+        last_day: p.lastDay,
+        ...(p.correctedKobo > 0n ? koboDetail(p.correctedKobo) : {}),
+      },
+    });
   }
   // An adjustment for a worker the inputs don't hold (left before the period, or not in a
   // one-worker preview's scope) blocks the run instead of stranding it (money review L-new-2).
@@ -1663,6 +1710,8 @@ export async function calculateRun(
       // Slice L2.19: present only when a worker of the run has a rotation in the cycle, so other
       // runs keep the hash they had before.
       ...(rotationDays.byWorker.size > 0 ? { rotation_days: rotationDays.raw } : {}),
+      // Slice PS.2: present only when somebody was paid past their last day.
+      ...(paidAfter.length > 0 ? { paid_after_leaving: paidAfter } : {}),
       adjustments: [...adjustments].sort((a, b) => a.id.localeCompare(b.id)),
       ...(excluded.length > 0 ? { paid_off_cycle: onOffCycle } : {}),
       // Slice 5.9a: the tax year so far (every other payslip and opening balance read), the
@@ -1714,17 +1763,40 @@ export async function calculateRun(
     }),
   );
 
-  const totals = runTotals(workers.map((w) => w.payslip));
+  // Slice PS.2: decided last, when everything about a person is known; the fingerprint above still
+  // covers them. Only on the monthly run: any other run's people were chosen.
+  const leftIds = new Set(
+    offCycle || options.workerIds
+      ? []
+      : runWorkers
+          .filter((w) =>
+            nothingDue({
+              endDate: w.endDate,
+              periodStart: period.start,
+              payslip: slips.get(w.workerId) ?? null,
+              earnings: earnings.get(w.workerId)!,
+              adjustments: adjustments.filter((a) => a.workerId === w.workerId).length,
+              carriedKobo: historyOf(w.workerId).carriedKobo,
+              leaveCorrections: corrections.parsed.byWorker.has(w.workerId),
+              warnings: anomalies.flatMap((a) => (a.workerId === w.workerId ? [a.code] : [])),
+            }),
+          )
+          .map((w) => w.workerId),
+  );
+  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId));
+  const onRunAnomalies = anomalies.filter((a) => a.workerId === null || !leftIds.has(a.workerId));
+  const totals = runTotals(onRunWorkers.map((w) => w.payslip));
   return {
     period,
     ruleSet: { id: ruleSetId, name: rules.name },
-    workers,
+    workers: onRunWorkers,
     failed,
-    anomalies,
+    anomalies: onRunAnomalies,
     totals,
     itfApplies,
     inputsSha256,
-    payload: resultsPayload(period, workers, anomalies, itfApplies),
+    payload: resultsPayload(period, onRunWorkers, onRunAnomalies, itfApplies, [...leftIds].sort()),
+    nothingDue: await loadNothingDue(supabase, organisationId, [...leftIds]),
     leftOut: people,
     broughtBack: offCycle
       ? back.filter((p) => fullPay && (p.outside || p.settled.length > 0) && onRun.has(p.workerId))

@@ -70,6 +70,7 @@ const ANOMALY_FIX: Record<string, WorkerFix> = {
   recovery_carried: "pay",
   leaver_carry_unrecoverable: "pay",
   overpayment_window_passed: "pay",
+  paid_after_leaving: "end",
   carry_settled_later: "pay",
   refund_uncollected_carry: "pay",
   recurring_not_carried: "pay",

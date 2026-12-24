@@ -10,7 +10,6 @@ import {
   functionMissing,
   TWO_STEP_OFF,
   TWO_STEP_TEXT,
-  tryOutMode,
   twoStepHref,
   twoStepNext,
   type TwoStepNext,
@@ -55,33 +54,10 @@ export async function listDevices(supabase: Client): Promise<Device[] | null> {
     .sort((a, b) => a.addedAt.localeCompare(b.addedAt));
 }
 
-/**
- * TRY-OUT ONLY (remove after the merge, src/lib/auth/two-step.ts): on a preview without 2.6a's database
- * part, a login with a phone app is asked for its code by the pages. A read that fails asks for the code,
- * so an error never opens a door.
- */
-async function tryOutState(supabase: Client): Promise<TwoStepState> {
-  const [devices, level, admin] = await Promise.all([
-    listDevices(supabase),
-    aal(supabase),
-    supabase.rpc("platform_admin_me"),
-  ]);
-  if (level === null) return TWO_STEP_OFF; // signed out
-  const on = devices === null || devices.length > 0;
-  return {
-    ...TWO_STEP_OFF,
-    mode: "tryout",
-    on,
-    passed: !on || level === "aal2",
-    metaliraAdmin: admin.data !== null,
-  };
-}
-
 /** What the signed-in login owes, read with `supabase`'s own session. */
 export async function readTwoStep(supabase: Client): Promise<TwoStepState> {
   const { data, error } = await supabase.rpc("my_two_step");
   if (error) {
-    if (tryOutMode(process.env.VERCEL_ENV, error)) return tryOutState(supabase);
     // No 2.6a in the database: sign-in works as before. Anything else opens nothing by itself: the
     // database still refuses a session that owes a code, whatever this says.
     if (!functionMissing(error))
@@ -148,8 +124,8 @@ export type CodeResult = "right" | "wrong" | "locked" | "busy" | "failed";
 /** Counts a try before the code is looked at. */
 async function mayTry(supabase: Client): Promise<"yes" | "locked" | "failed"> {
   const { data, error } = await supabase.rpc("two_step_try_code");
-  // Only a try-out has no count: anywhere else a code nobody counts isn't looked at.
-  if (error) return tryOutMode(process.env.VERCEL_ENV, error) ? "yes" : "failed";
+  // A code nobody counts isn't looked at.
+  if (error) return "failed";
   return data === true ? "yes" : "locked";
 }
 
