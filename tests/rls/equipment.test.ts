@@ -1026,6 +1026,7 @@ describe("never pay, costs or the store", () => {
     expect(rows.map((r) => r.name)).toEqual([
       "private.checklist_facts", // whether a leaver still holds anything, for a tick that holds nothing up (2.3)
       "private.daily_digest_facts", // two counts for the morning email
+      "private.person_checklists", // says so when a leaver's thing is lost or written off (2.3)
       "private.set_staff_part", // the starting kinds, when the part is turned on
       "public.change_history", // leaves the starting kinds out of the page
     ]);

@@ -43,6 +43,7 @@ interface Task {
   check_kind: string | null;
   state: string;
   late: boolean;
+  gone: boolean;
   due_on: string;
   who: string;
   who_name: string | null;
@@ -623,6 +624,11 @@ describe("a list starts by itself, once, and holds nothing up", () => {
       await db.query("update public.workers set start_date = $2 where id = $1", [old, day(-9)]);
       expect(await due(old)).toEqual(at(-10, -9, 0, 21));
 
+      // Ahead and back again clears nothing: what was late is late, by the same date.
+      for (const d of [20, -9])
+        await db.query("update public.workers set start_date = $2 where id = $1", [old, day(d)]);
+      expect(await due(old)).toEqual(at(-10, -9, 0, 21));
+
       // Closed six days ago by a mistaken ending: what fell due meanwhile is due today.
       const mistake = await person({ start_date: day(-5) });
       await startedAgo(mistake, 10);
@@ -955,6 +961,7 @@ describe("a tick the app makes is always true", () => {
         );
         await be(null);
       };
+      const gone = async () => (await find("lead", w, "Equipment returned"))?.gone;
       const state = async (who = "hr", of = w) =>
         (await find(who, of, "Equipment returned"))?.state;
       await press("give", radio, mistaken);
@@ -970,7 +977,7 @@ describe("a tick the app makes is always true", () => {
       await press("take_back", radio, w);
       expect(await state(), "a cap is still out").toBe("open");
       await press("take_back", cap, w, 2);
-      expect(await state()).toBe("done");
+      expect([await state(), await gone()]).toEqual(["done", false]);
       await undo(cap, w);
       expect(await state(), "the return was a mistake").toBe("open");
       await press("take_back", cap, w, 2);
@@ -978,11 +985,15 @@ describe("a tick the app makes is always true", () => {
       expect(await state()).toBe("open");
       // Lost is with nobody, as the register has it; nothing to do with pay.
       await press("lost", radio, w);
-      expect(await state()).toBe("done");
+      expect([await state(), await gone()]).toEqual(["done", true]);
+      await press("found", radio, w);
+      expect([await state(), await gone()], "found again").toEqual(["done", false]);
+      await undo(radio, null);
+      expect(await gone(), "it wasn't found").toBe(true);
       await undo(radio, null);
       expect(await state()).toBe("open");
       await press("write_off", radio, w);
-      expect(await state()).toBe("done");
+      expect([await state(), await gone()]).toEqual(["done", true]);
 
       // Nothing to return is nothing left, and nothing to tick.
       await be("lead");

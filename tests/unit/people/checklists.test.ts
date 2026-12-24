@@ -27,6 +27,7 @@ const task = (over: Partial<ChecklistTask> = {}): ChecklistTask => ({
   due_on: "2026-12-28",
   state: "open",
   late: false,
+  gone: false,
   marked_by: null,
   marked_by_person: null,
   marked_at: null,
@@ -53,6 +54,12 @@ const day = (s: string) => s.slice(0, 10);
 describe("where a task stands", () => {
   it.each([
     [{}, "pending", "Due 2026-12-28"],
+    [{ state: "done", check_kind: "equipment" }, "done", "Nothing is with them now"],
+    [
+      { state: "done", check_kind: "equipment", gone: true },
+      "done",
+      "Nothing is with them now. Lost or written off: see Equipment",
+    ],
     [{ late: true }, "action", "Late, was due 2026-12-28"],
     [
       { state: "done", marked_by: "Ada Obi", marked_at: "2026-12-24T09:00:00Z" },
@@ -139,12 +146,28 @@ describe("who a task can go to", () => {
       );
     for (const role of ["owner", "super_admin", "hr"] as const)
       expect(neverShown(accessFromRole(role)), role).toBeNull();
-    const hides = accessFromRole("custom", {
-      role: { id: "r", name: "People team" },
-      packs: ["hr"],
-      areas: APP_AREAS.filter((a) => a !== "payroll"),
-    } as unknown as Parameters<typeof accessFromRole>[1]);
-    expect(neverShown(hides)).toMatch(/hides Payroll/);
+    // Named by what the role hides, and "Nothing left" is never said of a clock-in they can't see.
+    const hiding = (pack: string, ...hidden: string[]) =>
+      accessFromRole("custom", {
+        role: { id: "r", name: "People team" },
+        packs: [pack],
+        areas: APP_AREAS.filter((a) => !hidden.includes(a)),
+      } as unknown as Parameters<typeof accessFromRole>[1]);
+    for (const [hidden, words] of [
+      [["payroll"], "Your role hides Payroll, so lists never show you final pay, done or not."],
+      [
+        ["attendance"],
+        "Your role hides Attendance, so lists never show you first clock-ins outside your own team, done or not.",
+      ],
+      [
+        ["payroll", "attendance"],
+        "Your role hides Payroll and Attendance, so lists never show you final pay and first clock-ins outside your own team, done or not.",
+      ],
+    ] as const) {
+      expect(neverShown(hiding("hr", ...hidden))).toBe(words);
+      expect(nothingLeft(hiding("hr", ...hidden))).toBe("Nothing left that you can see");
+    }
+    expect(neverShown(hiding("ops_manager", "attendance"))).toContain("first clock-ins outside");
     for (const role of ROLES)
       expect(neverShown(accessFromRole(role)) ?? "").not.toMatch(/this list|here is/i);
   });
