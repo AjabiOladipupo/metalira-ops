@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { CHECKLIST_KINDS, CHECKLIST_KIND_LABELS, MAX_CHECKLISTS } from "@/lib/checklists";
 import { departmentOptions } from "@/lib/departments";
+import { pageSay } from "@/server/identity/company-words";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import { loadChecklistSettings } from "@/server/people/checklists-data";
 import { peoplePageContext } from "@/server/people/page-context";
@@ -19,7 +20,7 @@ export const metadata: Metadata = { title: "Checklists" };
 
 /** Settings > Checklists (slice 2.3): what has to be done when somebody joins or leaves, by whom and when. */
 async function Checklists() {
-  const ctx = await peoplePageContext();
+  const [ctx, say] = await Promise.all([peoplePageContext(), pageSay()]);
   const [settings, tree, parts] = await Promise.all([
     loadChecklistSettings(ctx.supabase, ctx.organisationId),
     loadDepartments(ctx.supabase, ctx.organisationId),
@@ -92,9 +93,9 @@ async function Checklists() {
         })
       )}
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
-        When more than one fits, the nearest department&apos;s list is used, then the staff
-        category&apos;s, then everyone&apos;s. The two lists you start with are suggestions to edit,
-        not a statement of what any law asks for.
+        When more than one fits, the nearest department&apos;s list is used, then{" "}
+        {say("the {staff|adj} category's")}, then everyone&apos;s. The two lists you start with are
+        suggestions to edit, not a statement of what any law asks for.
       </p>
       <section aria-labelledby="new-list" className="flex flex-col gap-4 border-t border-line pt-6">
         <h2 id="new-list" className="m-0 scroll-mt-24 type-h3">

@@ -374,6 +374,8 @@ describe("nav by role", () => {
       `/app/people/${sample}`,
       "/app/people/export",
       "/app/people/org-chart",
+      // Slice 2.3: their team's joiner and leaver lists.
+      "/app/people/checklists",
     ]);
     for (const href of hrefs) {
       expect(canAccessHref("line_manager", href), href).toBe(open.has(href));

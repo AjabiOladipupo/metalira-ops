@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { Field, FormAlert, SelectField } from "@/components/form";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
+import { useSay } from "@/components/words";
 import {
   CHECKLIST_CHECKS,
   CHECKLIST_KINDS,
@@ -125,6 +126,7 @@ function TemplateForm({
   onDone: () => void;
 }) {
   const router = useRouter();
+  const say = useSay();
   const [appliesTo, setAppliesTo] = useState(template?.applies_to ?? "everyone");
   const [tasks, setTasks] = useState<TaskDraft[]>(() =>
     template ? draftsOf(template) : [blank()],
@@ -194,7 +196,7 @@ function TemplateForm({
           options={[
             { value: "everyone", label: "Everyone" },
             { value: "departments", label: "Some departments" },
-            { value: "categories", label: "Some staff categories" },
+            { value: "categories", label: say("Some {staff|adj} categories") },
           ]}
           className="min-w-[220px]"
         />
@@ -213,7 +215,7 @@ function TemplateForm({
       ) : null}
       {appliesTo === "categories" ? (
         <Ticks
-          legend="Staff categories"
+          legend={say("{Staff|adj} categories")}
           name="categories"
           options={WORKER_CATEGORY_OPTIONS}
           on={template?.categories ?? []}
