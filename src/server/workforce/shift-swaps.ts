@@ -125,6 +125,7 @@ export async function extraShiftCosts(
     if (org.error) return {};
     const out: Record<string, string> = {};
     for (const e of extras) {
+      if ("neutral" in e) continue;
       const rates = await supabase
         .from("pay_rates")
         .select(

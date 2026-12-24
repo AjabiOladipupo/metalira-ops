@@ -27,7 +27,7 @@ Publish the week first. Then choose a post and day under **Post an open shift**.
 
 The same rules as the rota: nobody on approved leave or on an overlapping shift, and only people mapped to that site. Nothing can be approved after the shift starts, or once someone has clocked in.
 
-It says **Costs more** before you approve when a change gives a monthly-paid person an extra shift that week, or moves a monthly-paid person's shift to someone paid by the day or hour. Owners, HR and Finance also see about how much. Pay and billing follow who actually clocks in; for monthly pay the rota's days also count, as for any rota change.
+It says **Costs more** before you approve when a change gives a monthly-paid person an extra shift that week, or moves a monthly-paid person's shift to someone paid by the day or hour. Owners, HR and Finance also see who and about how much; others see only that the change adds pay. Pay and billing follow who actually clocks in; for monthly pay the rota's days also count, as for any rota change.
 
 ## Who approves
 

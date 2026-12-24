@@ -33,12 +33,15 @@ function ExtraNote({
   extra: readonly ExtraShift[];
   costs: Record<string, string>;
 }) {
-  return extra.map((e) => (
-    <p key={`${e.w}:${e.date}`} className="m-0 flex items-start gap-2 text-sm font-medium">
-      <StatusDot tone="action" className="mt-1.5" />
-      <span>{extraLine(e, costs[`${e.w}:${e.date}`])}</span>
-    </p>
-  ));
+  return extra.map((e) => {
+    const key = "neutral" in e ? "neutral" : `${e.w}:${e.date}`;
+    return (
+      <p key={key} className="m-0 flex items-start gap-2 text-sm font-medium">
+        <StatusDot tone="action" className="mt-1.5" />
+        <span>{extraLine(e, costs[key])}</span>
+      </p>
+    );
+  });
 }
 
 function Offer({

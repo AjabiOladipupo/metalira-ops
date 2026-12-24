@@ -72,6 +72,12 @@ describe("shift swap words", () => {
     expect(extraLine({ ...paid, holiday: true }, "₦5,000")).toContain("at least ₦5,000");
   });
 
+  it("names nobody for someone who may not be told a pay type", () => {
+    expect(extraLine({ neutral: true }, undefined)).toBe(
+      "Costs more: this change adds pay that week.",
+    );
+  });
+
   it("keeps the notice and reason inputs to what the database takes", () => {
     expect(noticeHoursSchema.parse("12")).toBe(12);
     expect(noticeHoursSchema.safeParse("337").success).toBe(false);

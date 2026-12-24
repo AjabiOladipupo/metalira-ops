@@ -69,7 +69,7 @@ export type MySwaps = z.output<typeof mySwapsSchema>;
 export const swapChoicesSchema = z.array(z.object({ assignment_id: z.string(), shift }));
 export type SwapChoice = z.output<typeof swapChoicesSchema>[number];
 
-const extra = z.object({
+const namedExtra = z.object({
   /** extra_day: a day beyond the working week; paid_day: a monthly shift given to daily or hourly pay. */
   kind: z.enum(["extra_day", "paid_day"]),
   w: z.string(),
@@ -80,7 +80,11 @@ const extra = z.object({
   /** A public holiday falls there, so the amount is at least this. */
   holiday: z.boolean(),
 });
+/** For someone who may not be told who is salaried (slice 12.9): only that it costs more. */
+const neutralExtra = z.object({ neutral: z.literal(true) });
+const extra = z.union([namedExtra, neutralExtra]);
 export type ExtraShift = z.output<typeof extra>;
+export type NamedExtraShift = z.output<typeof namedExtra>;
 
 export const boardSchema = z.discriminatedUnion("enabled", [
   z.object({ enabled: z.literal(false), notice_hours: z.number() }),
@@ -111,6 +115,7 @@ export type BoardOffer = Extract<SwapBoard, { enabled: true }>["offers"][number]
 
 /** The "Costs more" line. `amount` only for someone who may see pay. */
 export function extraLine(e: ExtraShift, amount: string | undefined): string {
+  if ("neutral" in e) return "Costs more: this change adds pay that week.";
   const about = e.holiday ? "at least" : "about";
   if (e.kind === "paid_day") {
     return `Costs more: ${e.name} is paid for this day and ${e.from_name}'s salary stays the same${

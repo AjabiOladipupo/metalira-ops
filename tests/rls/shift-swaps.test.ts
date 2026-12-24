@@ -37,6 +37,7 @@ let ops: TestUser;
 let hr: TestUser;
 let finance: TestUser;
 let lead: TestUser;
+let boss: TestUser;
 let siteId: string;
 const post = {} as Record<"day" | "night", string>;
 const worker = {} as Record<"a" | "b" | "c" | "d", string>;
@@ -249,6 +250,9 @@ async function published(): Promise<{ version: number; ids: string[] }> {
   return { version: rows[0]!.version, ids: rows[0]!.snapshot.map((e) => e.a) };
 }
 
+/** What someone who may not be told a pay type reads instead of who and what. */
+const NEUTRAL = [{ neutral: true }];
+
 const decide = (by: Client, claimId: string, approve: boolean, dryRun = false) =>
   by.rpc("decide_shift_claim", {
     ...org(),
@@ -262,12 +266,14 @@ beforeAll(async () => {
   db = await pgClient();
   owner = await createTenantUser("swap-owner", "Swap Company");
   other = await createTenantUser("swap-other", "Other Company");
-  [ops, hr, finance, lead] = await Promise.all([
+  [ops, hr, finance, lead, boss] = await Promise.all([
     createTestUser("swap-ops"),
     createTestUser("swap-hr"),
     createTestUser("swap-finance"),
     createTestUser("swap-lead"),
+    createTestUser("swap-admin"),
   ]);
+  await addMember(owner.orgId, boss, "admin");
   await addMember(owner.orgId, ops, "ops_manager");
   await addMember(owner.orgId, hr, "hr");
   await addMember(owner.orgId, finance, "finance");
@@ -459,7 +465,20 @@ describe("shift swaps and open shifts", () => {
     expect(first.error).toBeNull();
     expect(second.error).toBeNull();
 
-    const board = await ops.client.rpc("shift_swap_board", org());
+    // Slice 12.9: who is on monthly pay is not for an operations manager or an admin.
+    for (const by of [ops, boss]) {
+      const seen = await by.client.rpc("shift_swap_board", org());
+      const claims = (
+        seen.data as unknown as {
+          offers: { id: string; claims: { id: string; check: { extra: unknown[] } }[] }[];
+        }
+      ).offers.find((o) => o.id === posted.data)!.claims;
+      expect(claims.find((c) => c.id === first.data)!.check.extra).toEqual(NEUTRAL);
+      expect((await decide(by.client, first.data!, true, true)).data).toMatchObject({
+        extra: NEUTRAL,
+      });
+    }
+    const board = await owner.client.rpc("shift_swap_board", org());
     expect(board.error).toBeNull();
     const shown = (
       board.data as unknown as {
@@ -621,17 +640,28 @@ describe("shift swaps and open shifts", () => {
     const offer = await offerShift("b", x, "give");
     const claim = await session.c.rpc("claim_shift", { ...org(), p_offer_id: offer });
     expect(claim.error).toBeNull();
-    const preview = await decide(ops.client, claim.data!, true, true);
+    for (const by of [ops, boss]) {
+      const neutral = await decide(by.client, claim.data!, true, true);
+      expect((neutral.data as { extra: unknown[] }).extra).toEqual(NEUTRAL);
+    }
+    const preview = await decide(owner.client, claim.data!, true, true);
     expect(preview.data).toMatchObject({
       problem: null,
       extra: [{ kind: "paid_day", w: worker.c, from_name: "Musa Bello", minutes: 720 }],
     });
+    const approved = await decide(boss.client, claim.data!, true);
+    expect((approved.data as { extra: unknown[] }).extra).toEqual(NEUTRAL);
     // The hours the two agreed to have changed: offer it again.
+    const y = await assign(worker.b, post.day, later(6));
+    await publish(week2);
+    const second = await offerShift("b", y, "give");
+    const asked = await session.c.rpc("claim_shift", { ...org(), p_offer_id: second });
+    expect(asked.error).toBeNull();
     await db.query(
       "update public.shift_offers set starts_at = starts_at - interval '1 hour' where id = $1",
-      [offer],
+      [second],
     );
-    expect((await decide(ops.client, claim.data!, true)).error?.code).toBe("MLSH3");
+    expect((await decide(ops.client, asked.data!, true)).error?.code).toBe("MLSH3");
   });
 
   it("keeps the tables to the rota's editors and writes to the functions", async () => {

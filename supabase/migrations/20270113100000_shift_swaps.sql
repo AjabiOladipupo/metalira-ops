@@ -478,7 +478,7 @@ $$;
 
 -- Makes the changes, as the signed-in manager, with the rota's own functions. Returns the new assignments and
 -- what would now cost more: [{"kind": "extra_day" | "paid_day", "w", "name", "date", "from_name", "minutes",
--- "holiday"}].
+-- "holiday"}], or [{"neutral": true}] for someone who may not be told a pay type.
 create function private.apply_shift_claim(
   p_organisation_id uuid, p_offer public.shift_offers, p_worker_id uuid, p_swap uuid
 )
@@ -582,6 +582,13 @@ begin
         'minutes', (extract(epoch from p_offer.ends_at - p_offer.starts_at) / 60)::integer,
         'holiday', private.shift_holiday_between(p_organisation_id, p_offer.shift_date, p_offer.shift_date));
     end if;
+  end if;
+
+  -- 12.9: who is salaried and who is paid by the day or hour is told only to those who may name a pay
+  -- type. Anyone else approving learns that it costs more, and nothing about whom.
+  if jsonb_array_length(v_extra) > 0
+    and not coalesce(private.may_name_pay_type(p_organisation_id), false) then
+    v_extra := jsonb_build_array(jsonb_build_object('neutral', true));
   end if;
 
   return jsonb_build_object('removed', to_jsonb(v_gone), 'added', to_jsonb(v_added), 'extra', v_extra);
@@ -1340,8 +1347,7 @@ begin
   end if;
   perform private.shift_audit(p_organisation_id, 'shift_swap.approved', 'shift_claims', p_claim_id, null,
     jsonb_build_object('worker_id', v_claim.worker_id, 'from_worker_id', v_offer.from_worker_id,
-      'offer_id', v_offer.id, 'shift_date', v_offer.shift_date, 'site_id', v_offer.site_id,
-      'extra_shift', jsonb_array_length(v_applied -> 'extra') > 0), null);
+      'offer_id', v_offer.id, 'shift_date', v_offer.shift_date, 'site_id', v_offer.site_id), null);
   return jsonb_build_object('publications', v_publications, 'extra', v_applied -> 'extra');
 end;
 $$;
