@@ -222,6 +222,16 @@ export const copyOfferSchema = z.object({
 const heldSchema = z.object({
   email: z.string(),
   company_name: z.string(),
+  /** Sent to this address, and meant for somebody else: nothing of what they said. */
+  by_mistake: z.array(
+    z.object({
+      sent_at: z.string(),
+      found_at: z.string(),
+      answer: z.string().nullable(),
+      answered_at: z.string().nullable(),
+      their_reason: z.string().nullable(),
+    }),
+  ),
   offers: z.array(
     z.object({
       id: z.uuid(),
@@ -239,7 +249,6 @@ const heldSchema = z.object({
       company_reason: z.string().nullable(),
       closed_at: z.string().nullable(),
       closed_note: z.string().nullable(),
-      wrong_address_at: z.string().nullable(),
       text: z.string(),
       has_sent_pdf: z.boolean(),
       has_accepted_pdf: z.boolean(),

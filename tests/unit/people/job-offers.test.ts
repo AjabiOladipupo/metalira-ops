@@ -228,12 +228,28 @@ describe("words", () => {
     "Metaliŗa",
     "M.e.t.a.l.i.r.a",
     "rnetalira",
+    "Metall1ra",
+    "Metallira",
+    "Metaliira",
+    "Metalyra",
+    "ᴍetalira",
+    "Meta-Lira Support",
+    "MetaliraOps",
   ])("no email calls the company or the sender %j", (name) => {
     expect(namesMetalira(name)).toBe(true);
     expect(clientSenderName(name)).toBe("Invoice via Metalira Ops");
   });
   it("an ordinary name is left alone", () => {
-    for (const name of ["Metal Works Ltd", "Amira Foods", "Coastline Guards", "Ọláolúwa Bakery"]) {
+    for (const name of [
+      "Metal Works Ltd",
+      "Metal Iran Ltd",
+      "Metal Iragbiji Works",
+      "Kemet Alira Foods",
+      "Metaira Ltd",
+      "Amira Foods",
+      "Coastline Guards",
+      "Ọláolúwa Bakery",
+    ]) {
       expect(namesMetalira(name), name).toBe(false);
     }
   });
@@ -263,5 +279,34 @@ describe("words", () => {
       expect(html.replace(/<!-- -->/g, "")).toContain(w);
     }
     expect(html).not.toMatch(/job|pay\b|accept|decline/i);
+  });
+});
+
+describe("copy of what we hold, for an address an offer went to by mistake", () => {
+  it("says so in a list of its own, with no offer and no PDF", async () => {
+    const { heldAboutAddressZip } = await import("@/server/people/offer-file-routes");
+    const pdf = vi.fn();
+    const zip = Buffer.from(
+      await heldAboutAddressZip(
+        {
+          email: "person@example.test",
+          company_name: "Palmgrove Foods",
+          by_mistake: [
+            {
+              sent_at: "2027-01-12T09:00:00Z",
+              found_at: "2027-01-13T09:00:00Z",
+              answer: "declined",
+              answered_at: "2027-01-12T10:00:00Z",
+              their_reason: null,
+            },
+          ],
+          offers: [],
+        },
+        pdf,
+      ),
+    ).toString("latin1");
+    expect(zip).toContain("sent-by-mistake.csv");
+    expect(zip).not.toContain("letters/");
+    expect(pdf).not.toHaveBeenCalled();
   });
 });

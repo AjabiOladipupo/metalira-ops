@@ -16,8 +16,8 @@ import { finishAcceptedOffer } from "./offer-files";
 import { newOfferSecret, offerUrl } from "./offer-links";
 
 /**
- * Emails about job offers (slice 2.2b), counted apart from every other kind (private.offer_emails), so
- * offers never use up what security and approval emails need.
+ * Emails about job offers (slice 2.2b), counted apart from every other kind (private.offer_emails), and from each
+ * other, so offers never use up what security and approval emails need. One that fails gives its place back.
  *
  * - To the person: the link. This is the only place a link's secret ever goes: it is made here, its
  *   fingerprint recorded, and it is forgotten. The email names the company and who sent it, and says what they
@@ -31,11 +31,13 @@ function platformCap(): number {
   return Number.isInteger(n) && n > 0 ? Math.min(n, 5000) : PLATFORM_CAP;
 }
 
-async function claim(organisationId: string): Promise<boolean> {
+async function claimAnswer(organisationId: string, offerId: string): Promise<boolean> {
   const { data, error } = await createAdminSupabase({ channel: "system" }).rpc(
     "claim_offer_email",
     {
       p_organisation_id: organisationId,
+      p_kind: "answer",
+      p_ref: offerId,
       p_platform_cap: platformCap(),
     },
   );
@@ -159,19 +161,30 @@ export async function afterOfferAnswered(
     const { data: user } = await admin.auth.admin.getUserById(sentBy);
     const to = user.user?.email;
     if (!to || !user.user?.email_confirmed_at || !z.email().safeParse(to).success) return;
-    if (!(await claim(data.organisation_id))) return;
+    if (!(await claimAnswer(data.organisation_id, data.offer_id))) return;
     const appUrl = emailAppUrl();
-    await sendEmail({
-      to,
-      subject: offerAnsweredSubject(),
-      react: createElement(OfferAnsweredEmail, {
-        organisationName: emailDisplayName(data.organisations?.name ?? null),
-        offersUrl: `${appUrl}${OFFERS_PATH}?list=all`,
-        appUrl,
-      }),
-      tags: [{ name: "type", value: "offer_answered" }],
-      idempotencyKey: `offer-answered/${data.offer_id}`,
-    });
+    let sent = false;
+    try {
+      sent =
+        (
+          await sendEmail({
+            to,
+            subject: offerAnsweredSubject(),
+            react: createElement(OfferAnsweredEmail, {
+              organisationName: emailDisplayName(data.organisations?.name ?? null),
+              offersUrl: `${appUrl}${OFFERS_PATH}?list=all`,
+              appUrl,
+            }),
+            tags: [{ name: "type", value: "offer_answered" }],
+            idempotencyKey: `offer-answered/${data.offer_id}`,
+          })
+        ).status === "sent";
+    } finally {
+      // One that didn't go uses nothing up.
+      if (!sent) {
+        await admin.rpc("release_offer_email", { p_kind: "answer", p_ref: data.offer_id });
+      }
+    }
   } catch (error) {
     console.error("offers.answered_email_failed:", errorSummary(error));
   }

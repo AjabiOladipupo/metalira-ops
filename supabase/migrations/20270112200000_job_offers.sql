@@ -164,7 +164,7 @@ create table public.letter_links (
   delivery text constraint letter_links_delivery_value check (delivery in ('sent', 'failed', 'limit', 'off')),
   opened_at timestamptz,
   failed_checks integer not null default 0 constraint letter_links_failed_checks_range check (failed_checks between 0 and 5),
-  -- Replaced by a newer one that was sent, five wrong addresses, or the offer was closed.
+  -- Replaced by a newer one that was sent, five wrong addresses, or it went to the wrong address.
   ended_at timestamptz,
   constraint letter_links_organisation_id_id_key unique (organisation_id, id),
   constraint letter_links_token_hash_key unique (token_hash),
@@ -228,13 +228,17 @@ create table private.offer_attempts (
 );
 create index offer_attempts_key_idx on private.offer_attempts (key, at);
 -- Emails about offers, counted apart from every other kind, so that offers never use up what security and
--- approval emails need. No address and no text.
+-- approval emails need: links to people ('link', by the link), and word to a sender that somebody answered ('answer', by
+-- the offer), each with its own count. One that didn't go is taken off again. No address and no text.
 create table private.offer_emails (
   id bigint generated always as identity primary key,
   organisation_id uuid not null,
-  at timestamptz not null default now()
+  kind text not null constraint offer_emails_kind check (kind in ('link', 'answer')),
+  ref uuid not null,
+  at timestamptz not null default now(),
+  constraint offer_emails_once unique (kind, ref)
 );
-create index offer_emails_org_idx on private.offer_emails (organisation_id, at);
+create index offer_emails_org_idx on private.offer_emails (organisation_id, kind, at);
 create index offer_emails_at_idx on private.offer_emails (at);
 alter table private.offer_attempts enable row level security;
 alter table private.offer_emails enable row level security;
@@ -642,7 +646,7 @@ as $$
     where s.organisation_id = p_organisation_id and s.status <> 'trialing') then 20 else 5 end
 $$;
 
--- Emails about offers a company has left today, of 15. The platform's own count is the server's to say.
+-- Emails with a link a company has left today, of 20, or of 8 on trial. The platform's own count is the server's to say.
 create function private.offer_emails_left(p_organisation_id uuid)
 returns integer
 language sql
@@ -650,8 +654,9 @@ stable
 security definer
 set search_path = ''
 as $$
-  select greatest(0, 15 - (select count(*)::integer from private.offer_emails e
-    where e.organisation_id = p_organisation_id and e.at > now() - interval '24 hours'))
+  select greatest(0, case when private.offers_a_day(p_organisation_id) = 5 then 8 else 20 end
+    - (select count(*)::integer from private.offer_emails e
+    where e.organisation_id = p_organisation_id and e.kind = 'link' and e.at > now() - interval '24 hours'))
 $$;
 
 -- The offer as it would go, filled in, and what to know before sending it. Sends nothing.
@@ -774,9 +779,11 @@ begin
     raise exception 'That offer was answered or closed already.' using errcode = 'MLJF2';
   end if;
   -- Only one whose email went counts. The other cap is on pressing the button.
-  if (select count(*) from public.letter_links k where k.offer_id = p_offer_id and k.delivery = 'sent') >= 5
-    or (select count(*) from public.letter_links k where k.offer_id = p_offer_id) >= 40 then
+  if (select count(*) from public.letter_links k where k.offer_id = p_offer_id and k.delivery = 'sent') >= 5 then
     raise exception 'This offer has had its 5 links. Withdraw it and send a new one.' using errcode = 'MLJF9';
+  end if;
+  if (select count(*) from public.letter_links k where k.offer_id = p_offer_id) >= 40 then
+    raise exception 'A new link was asked for 40 times and most didn''t go. Withdraw this offer and send a new one.' using errcode = 'MLJF9';
   end if;
   insert into public.letter_links (organisation_id, offer_id, created_by) values (p_organisation_id, p_offer_id, v_uid)
   returning id into v_link;
@@ -797,8 +804,8 @@ begin
 end;
 $$;
 
--- One email about offers, against their own daily counts: 15 a company, and the platform's.
-create function private.claim_offer_email(p_organisation_id uuid, p_platform_cap integer)
+-- One email about offers, against the daily counts of its kind: the company's (20 answers told a day), and the platform's.
+create function private.claim_offer_email(p_organisation_id uuid, p_kind text, p_ref uuid, p_platform_cap integer)
 returns boolean
 language plpgsql
 volatile
@@ -809,13 +816,29 @@ begin
   perform private.offers_server_only();
   perform pg_advisory_xact_lock(hashtextextended('offer_emails', 0));
   delete from private.offer_emails e where e.at < now() - interval '2 days';
-  if private.offer_emails_left(p_organisation_id) = 0
-    or (select count(*) from private.offer_emails e where e.at > now() - interval '24 hours')
+  if case when p_kind = 'link' then private.offer_emails_left(p_organisation_id) = 0
+      else (select count(*) from private.offer_emails e where e.organisation_id = p_organisation_id and e.kind = p_kind
+        and e.at > now() - interval '24 hours') >= 20 end
+    or (select count(*) from private.offer_emails e where e.kind = p_kind and e.at > now() - interval '24 hours')
       >= least(greatest(coalesce(p_platform_cap, 40), 1), 5000) then
     return false;
   end if;
-  insert into private.offer_emails (organisation_id) values (p_organisation_id);
-  return true;
+  insert into private.offer_emails (organisation_id, kind, ref) values (p_organisation_id, p_kind, p_ref) on conflict do nothing;
+  return found;
+end;
+$$;
+
+-- The email didn't go: it uses nothing up.
+create function private.release_offer_email(p_kind text, p_ref uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.offers_server_only();
+  delete from private.offer_emails e where e.kind = p_kind and e.ref = p_ref;
 end;
 $$;
 
@@ -840,7 +863,7 @@ begin
     or v_link.created_at < now() - interval '10 minutes' or v_offer.status <> 'sent' then
     raise exception 'That offer was answered or closed already.' using errcode = 'MLJF2';
   end if;
-  if not private.claim_offer_email(v_offer.organisation_id, p_platform_cap) then
+  if not private.claim_offer_email(v_offer.organisation_id, 'link', p_link_id, p_platform_cap) then
     update public.letter_links k set delivery = 'limit' where k.id = p_link_id;
     return null;
   end if;
@@ -869,7 +892,9 @@ begin
     return;
   end if;
   update public.letter_links k set delivery = p_delivery where k.id = p_link_id;
-  if p_delivery = 'sent' then
+  if p_delivery <> 'sent' then
+    perform private.release_offer_email('link', p_link_id);
+  else
     update public.letter_links k set ended_at = now()
     where k.offer_id = v_link.offer_id and k.id <> p_link_id and k.ended_at is null and k.created_at <= v_link.created_at;
     insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
@@ -886,7 +911,7 @@ $$;
 -- wrong address, too many tries, Letters off, a company that is paused, suspended, closed or read-only.
 --
 -- Limits: 20 tries an hour on a link. A network address (its hash) is counted only when it fails, and past 300 an hour its
--- failures change nothing at all. Many phones share one address, so whoever has the link and the right address is never
+-- failures are no longer written down. A wrong address on a link that is there always counts against that link. Many phones share one address, so whoever has the link and the right address is never
 -- refused because of the others.
 create function private.offer_by_link(p_link_id uuid, p_token_hash text, p_email text, p_address text, out link public.letter_links, out offer public.job_offers)
 language plpgsql
@@ -916,7 +941,7 @@ begin
     end if;
     insert into private.offer_attempts (key) values (v_at);
     if v_link.ended_at is null and v_link.expires_at > now()
-      and v_offer.withdrawn_kind is distinct from 'wrong_address' and v_offer.misdirected_at is null and v_offer.closed_at is null
+      and v_offer.withdrawn_kind is distinct from 'wrong_address' and v_offer.misdirected_at is null
       and not private.section_off(v_offer.organisation_id, 'letters')
       and private.company_hold(v_offer.organisation_id) is null
       and not private.feature_killed(v_offer.organisation_id, 'job_offers')
@@ -935,10 +960,9 @@ begin
     end if;
   end if;
   -- A failure.
-  if (select count(*) from private.offer_attempts a where a.key = v_from and a.at > now() - interval '1 hour') >= 300 then
-    return;
+  if (select count(*) from private.offer_attempts a where a.key = v_from and a.at > now() - interval '1 hour') < 300 then
+    insert into private.offer_attempts (key) values (v_from);
   end if;
-  insert into private.offer_attempts (key) values (v_from);
   if v_link.id is not null then
     update public.letter_links k set failed_checks = k.failed_checks + 1, ended_at = case when k.failed_checks >= 4 then now() end
     where k.id = v_link.id;
@@ -1087,6 +1111,35 @@ $$;
 -- 5. After sending
 -- ---------------------------------------------------------------------------------------------
 
+-- What ties a record to an address, beyond somebody having typed it there: they joined through an invite sent to it; or set
+-- their PIN from an invite marked as emailed, and the record's address hasn't changed since; or it is their own
+-- confirmed login. It is not proof against HR itself, who can hold an invite's token (2.2a has the same limit).
+create function private.offer_worker_proven(p_organisation_id uuid, p_worker_id uuid, p_email text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+      select 1 from public.onboarding_invites i
+      where i.organisation_id = p_organisation_id and i.worker_id = p_worker_id and i.email = p_email and i.status = 'approved')
+    or exists (
+      select 1 from public.memberships m join auth.users u on u.id = m.user_id
+      where m.organisation_id = p_organisation_id and m.worker_id = p_worker_id and m.role <> 'worker'
+        and lower(u.email) = p_email and u.email_confirmed_at is not null)
+    or exists (
+      select 1 from public.workers w
+      join public.worker_credentials k on k.worker_id = w.id
+      join public.worker_invites i on i.worker_id = w.id and i.used_at = k.pin_set_at and i.sent_via = 'email'
+      where w.organisation_id = p_organisation_id and w.id = p_worker_id and lower(btrim(w.email)) = p_email
+        and not exists (
+          select 1 from public.audit_log a
+          where a.organisation_id = p_organisation_id and a.entity = 'workers' and a.entity_id = w.id and a.at >= i.created_at
+            and a.action = 'workers.update'
+            and lower(btrim(coalesce(a.before ->> 'email', ''))) is distinct from lower(btrim(coalesce(a.after ->> 'email', '')))))
+$$;
+
 -- An offer that is somebody's own: the one they joined on, or any to an address of theirs, of their sign-in or of a record
 -- they are linked to. For an owner alone, as people's own letters are.
 create function private.own_offer_ids_for(p_user_id uuid)
@@ -1106,6 +1159,8 @@ as $$
   select o.id from public.job_offers o
   join public.workers w on w.organisation_id = o.organisation_id and lower(btrim(w.email)) = o.email
   where w.id in (select private.identity_worker_ids_for(p_user_id))
+    -- Typed by somebody else on their record, it would only hide the candidate's offer from them.
+    and private.offer_worker_proven(o.organisation_id, w.id, o.email)
 $$;
 create function private.my_own_offer_ids()
 returns setof uuid
@@ -1191,37 +1246,7 @@ begin
     raise exception 'Only an accepted offer that nobody has joined on can be closed.' using errcode = 'MLJF2';
   end if;
   update public.job_offers o set closed_at = now(), closed_by = v_uid, closed_note = v_note where o.id = v_row.id;
-  update public.letter_links k set ended_at = now() where k.offer_id = v_row.id and k.ended_at is null;
 end;
-$$;
-
--- What ties a record to an address, beyond somebody having typed it there: they joined through an invite sent to it; or set
--- their PIN from an invite marked as emailed, and the record's address hasn't changed since; or it is their own
--- confirmed login. It is not proof against HR itself, who can hold an invite's token (2.2a has the same limit).
-create function private.offer_worker_proven(p_organisation_id uuid, p_worker_id uuid, p_email text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select exists (
-      select 1 from public.onboarding_invites i
-      where i.organisation_id = p_organisation_id and i.worker_id = p_worker_id and i.email = p_email and i.status = 'approved')
-    or exists (
-      select 1 from public.memberships m join auth.users u on u.id = m.user_id
-      where m.organisation_id = p_organisation_id and m.worker_id = p_worker_id and m.role <> 'worker'
-        and lower(u.email) = p_email and u.email_confirmed_at is not null)
-    or exists (
-      select 1 from public.workers w
-      join public.worker_credentials k on k.worker_id = w.id
-      join public.worker_invites i on i.worker_id = w.id and i.used_at = k.pin_set_at and i.sent_via = 'email'
-      where w.organisation_id = p_organisation_id and w.id = p_worker_id and lower(btrim(w.email)) = p_email
-        and not exists (
-          select 1 from public.audit_log a
-          where a.organisation_id = p_organisation_id and a.entity = 'workers' and a.entity_id = w.id and a.at >= i.created_at
-            and a.action = 'workers.update'
-            and lower(btrim(coalesce(a.before ->> 'email', ''))) is distinct from lower(btrim(coalesce(a.after ->> 'email', '')))))
 $$;
 
 -- The working records an accepted offer may belong to: those with its address, and whether that is proven.
@@ -1302,7 +1327,8 @@ begin
   values (v_id, p_organisation_id, p_worker_id, v_content.body, v_content.body_sha256, v_content.company_name, v_content.company_address,
     v_content.logo_path, v_content.person_name, v_worker.staff_id);
   insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
-  values (p_organisation_id, v_uid, 'offer.joined', 'job_offers', p_offer_id, '{}'::jsonb);
+  values (p_organisation_id, v_uid, 'offer.joined', 'job_offers', p_offer_id,
+    case when v_same then '{}'::jsonb else jsonb_build_object('names_differ', true) end);
   return v_id;
 end;
 $$;
@@ -1468,19 +1494,23 @@ begin
   end if;
   insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
   values (p_organisation_id, v_uid, 'offer.copied', 'job_offers', p_offer_id, '{}'::jsonb);
+  -- One that went there by mistake was meant for somebody else: only that, when, and the answer given.
   return (
     select jsonb_build_object('email', v_email, 'company_name', (select o.name from public.organisations o where o.id = p_organisation_id),
-      'offers', jsonb_agg(jsonb_build_object('id', o.id, 'letter', o.name, 'first_name', o.first_name, 'last_name', o.last_name,
+      'by_mistake', coalesce(jsonb_agg(jsonb_build_object('sent_at', o.sent_at, 'found_at', coalesce(o.misdirected_at, o.answered_at),
+        'answer', a.answer, 'answered_at', a.at, 'their_reason', a.reason) order by o.sent_at, o.id) filter (where x.mistake), '[]'::jsonb),
+      'offers', coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'letter', o.name, 'first_name', o.first_name, 'last_name', o.last_name,
         'job_title', o.job_title, 'start_date', o.start_date, 'sent_at', o.sent_at, 'sent_by', o.signer_name, 'status', o.status,
         'answered_at', o.answered_at, 'typed_name', a.typed_name, 'their_reason', a.reason, 'company_reason', o.reason,
-        'closed_at', o.closed_at, 'closed_note', o.closed_note, 'wrong_address_at', o.misdirected_at, 'text', c.body, 'has_sent_pdf', c.sent_pdf_sha256 is not null,
+        'closed_at', o.closed_at, 'closed_note', o.closed_note, 'text', c.body, 'has_sent_pdf', c.sent_pdf_sha256 is not null,
         'has_accepted_pdf', c.signed_pdf_sha256 is not null,
         'links', (select coalesce(jsonb_agg(jsonb_build_object('sent_at', k.created_at, 'expires_at', k.expires_at, 'opened_at', k.opened_at,
           'wrong_addresses', k.failed_checks) order by k.created_at), '[]'::jsonb) from public.letter_links k where k.offer_id = o.id))
-        order by o.sent_at, o.id))
+        order by o.sent_at, o.id) filter (where not x.mistake), '[]'::jsonb))
     from public.job_offers o
     join public.job_offer_contents c on c.offer_id = o.id
     left join public.job_offer_answers a on a.offer_id = o.id
+    cross join lateral (select o.misdirected_at is not null or o.withdrawn_kind is not distinct from 'wrong_address' as mistake) x
     where o.organisation_id = p_organisation_id and o.email = v_email
   );
 end;
@@ -1687,8 +1717,7 @@ begin
   from public.job_offers o cross join (values ('sent'), ('signed')) x(which)
   where o.organisation_id = p_organisation_id
     and ((select private.has_role(p_organisation_id, array['owner']))
-      or o.id not in (select l.offer_id from public.letters l where l.offer_id is not null
-        and l.worker_id in (select private.my_identity_worker_ids())))$l$);
+      or o.id not in (select private.my_own_offer_ids()))$l$);
   perform private.patch_once('private.data_export_worker_files(uuid)'::regprocedure,
     $l$    select 'staff-letters', private.letter_pdf_path(v_org, c.letter_id, x.which), x.size_bytes, 'letter', null -- 2.2a$l$,
     $l$    select 'staff-letters', private.letter_pdf_path(v_org, c.offer_id, x.which), x.size_bytes, 'letter', null -- 2.2b
@@ -1704,11 +1733,10 @@ begin
           'job_offer_answers') then -- 2.2a, 2.2b$l$);
   perform private.patch_once('private.data_export_rows(uuid, text, text, text, uuid, integer, integer)'::regprocedure,
     $l$      -- 2.2a: in a person's copy, never a letter that was about somebody else; in a super admin's company$l$,
-    $l$      -- 2.2b: in a super admin's company copy, never the offer they themselves joined on.
+    $l$      -- 2.2b: in a super admin's company copy, never an offer of their own.
       when p_table in ('job_offers', 'job_offer_contents', 'job_offer_answers') then
         case when private.has_role(v_export.organisation_id, array['owner']) then ''
-          else format('and t.%I not in (select l.offer_id from public.letters l where l.offer_id is not null
-            and l.worker_id in (select private.my_identity_worker_ids()))', case p_table when 'job_offers' then 'id' else 'offer_id' end) end
+          else format('and t.%I not in (select private.my_own_offer_ids())', case p_table when 'job_offers' then 'id' else 'offer_id' end) end
       -- 2.2a: in a person's copy, never a letter that was about somebody else; in a super admin's company$l$);
 end;
 $patch$;
@@ -1751,8 +1779,10 @@ returns jsonb language sql stable set search_path = '' as $$ select private.data
 
 create function public.arm_offer_link(p_link_id uuid, p_token_hash text, p_platform_cap integer)
 returns jsonb language sql set search_path = '' as $$ select private.arm_offer_link(p_link_id, p_token_hash, p_platform_cap) $$;
-create function public.claim_offer_email(p_organisation_id uuid, p_platform_cap integer)
-returns boolean language sql set search_path = '' as $$ select private.claim_offer_email(p_organisation_id, p_platform_cap) $$;
+create function public.claim_offer_email(p_organisation_id uuid, p_kind text, p_ref uuid, p_platform_cap integer)
+returns boolean language sql set search_path = '' as $$ select private.claim_offer_email(p_organisation_id, p_kind, p_ref, p_platform_cap) $$;
+create function public.release_offer_email(p_kind text, p_ref uuid)
+returns void language sql set search_path = '' as $$ select private.release_offer_email(p_kind, p_ref) $$;
 create function public.record_offer_delivery(p_link_id uuid, p_delivery text)
 returns void language sql set search_path = '' as $$ select private.record_offer_delivery(p_link_id, p_delivery) $$;
 create function public.open_offer(p_link_id uuid, p_token_hash text, p_email text, p_address text)
@@ -1778,7 +1808,7 @@ declare
   v_fn record;
   v_open constant text[] := array['offer_preview', 'send_offer', 'ask_offer_link', 'withdraw_offer', 'close_offer', 'join_offer', 'offers_list',
     'offer_facts', 'open_offer_file', 'offer_person_copy', 'offer_counts', 'data_export_worker_offers', 'my_own_offer_ids'];
-  v_server constant text[] := array['arm_offer_link', 'claim_offer_email', 'record_offer_delivery', 'open_offer', 'answer_offer', 'record_offer_pdf',
+  v_server constant text[] := array['arm_offer_link', 'claim_offer_email', 'release_offer_email', 'record_offer_delivery', 'open_offer', 'answer_offer', 'record_offer_pdf',
     'offers_to_finish', 'file_accepted_offer'];
   v_inner constant text[] := array['offers_not_lira', 'job_offers_guard', 'job_offer_contents_guard', 'letter_links_guard', 'job_offer_answers_guard',
     'job_offer_answers_check', 'letter_contents_offer_check', 'job_offers_audit', 'offers_caller', 'offer_address', 'offer_details', 'offer_version',

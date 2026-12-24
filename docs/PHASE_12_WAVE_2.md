@@ -417,7 +417,7 @@ the offer's address and more than somebody having typed it there: they joined th
 invite's token. **Follow-up for 2.2a and 2.2b together:** mark a worker invite as emailed only when the server emailed it. If the record's name isn't the offer's, HR ticks that it is the same person, and the database asks for it. The very same text goes to them as a letter to sign in the app
 (the database refuses a different one). Only once they sign it does the accepted offer go on their file. If they don't agree, nothing is filed and HR may choose again.
 
-**Withdrawn while they read it:** accepting is refused, and says it was taken back, because they have passed the check. "It went to the wrong address" ends every link at once and says nothing new to whoever has one. It can be said of an answered offer too: the answer stays on record. Closing one as "not joining" ends its links as well.
+**Withdrawn while they read it:** accepting is refused, and says it was taken back, because they have passed the check. "It went to the wrong address" ends every link at once and says nothing new to whoever has one. It can be said of an answered offer too: the answer stays on record. Closing one as "not joining" leaves the link, so the person keeps their copy until its 14 days end.
 
 **The same person twice:** one waiting offer an address. An address of somebody who works or signs in here is refused, with "send them a letter to sign". A leaver's is allowed, and said. The same name is said and stops nothing.
 
@@ -428,7 +428,7 @@ and the PDFs. It is logged. A copy of an employee's own data says when an offer 
 
 **Metalira support** can pause job offers for a company (feature `job_offers`) and sees how many it sent in 7 and 30 days, never to whom or what they say.
 
-**Emails** have a daily count of their own: 15 a company and 40 overall (`OFFER_EMAIL_PLATFORM_CAP`, server only, raises the second on a paid email plan). To the person: the company, who sent it and what the page asks; never the job, the pay or their name. To the sender: that somebody
+**Emails** have daily counts of their own: 20 links a company (8 on trial), 20 notices that somebody answered, and 40 of each kind overall; one that fails gives its place back (`OFFER_EMAIL_PLATFORM_CAP`, server only, raises the second on a paid email plan). To the person: the company, who sent it and what the page asks; never the job, the pay or their name. To the sender: that somebody
 answered. The person gets no reminder. HR's morning email says once that an offer had no answer in 14 days.
 
 **Defaults I chose** (Claude, under the owner's delegation): 20 offers a day a company, as planned, and 5 on trial; the pay is typed for the letter only and sets nobody's pay; a wording with a staff ID can't be an offer; an accepted offer is closed as "not joining" with a note, never withdrawn.

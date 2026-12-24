@@ -42,8 +42,8 @@ Not joining after all? Close the offer and say why.
 
 - **No answer:** after 14 days the offer says so. Send a new link or withdraw it. The app doesn't remind them by itself.
 - **Wrong address:** withdraw it and choose **It went to the wrong address**. Every link ends at once. If somebody else answered it already, choose the same under **Links**: their answer stays on record.
-- **The email didn't go:** offers have their own daily limit of 15 emails. A link they already have goes on working. Send a new one later.
-- **Daily limit:** 20 offers a day, or 5 while your company is on trial.
+- **The email didn't go:** a link they already have goes on working. Send a new one later.
+- **Daily limit:** 20 offers a day, and 20 emails with a link, new links included. While your company is on trial: 5 offers and 8 emails.
 
 ## If they ask what you hold about them
 

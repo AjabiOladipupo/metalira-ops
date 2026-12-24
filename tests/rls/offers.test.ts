@@ -615,7 +615,7 @@ describe("a link", () => {
     const capped = await another(o, null, 1);
     expect(capped.armed).toBe(false);
     await db.query(
-      "insert into private.offer_emails (organisation_id) select $1 from generate_series(1, 15)",
+      "insert into private.offer_emails (organisation_id, kind, ref) select $1, 'link', gen_random_uuid() from generate_series(1, 20)",
       [owner.orgId],
     );
     expect((await another(o, null)).armed).toBe(false);
@@ -666,13 +666,19 @@ describe("a link", () => {
       [`ip:${shared}`],
     );
     expect(await open(o, o.email, { address: shared })).toMatchObject({ status: "sent" });
-    // Past the limit a failure changes nothing, on a link either.
+    // Past the limit a failure isn't written down again.
     expect(await open(o, "guess@example.test", { address: shared })).toBeNull();
     expect(await failures()).toBe(300);
-    const { rows } = await db.query("select failed_checks from public.letter_links where id = $1", [
-      o.link,
-    ]);
-    expect(rows[0].failed_checks).toBe(0);
+    // N1: but on a link that is there it always counts, so filling up an address buys no more guesses.
+    for (let i = 0; i < 4; i += 1)
+      expect(await open(o, `guess-${i}@example.test`, { address: shared })).toBeNull();
+    expect(await failures()).toBe(300);
+    const { rows } = await db.query(
+      "select failed_checks, ended_at is not null as ended from public.letter_links where id = $1",
+      [o.link],
+    );
+    expect(rows[0]).toEqual({ failed_checks: 5, ended: true });
+    expect(await open(o)).toBeNull();
   });
 
   it("20 tries an hour on one link, right ones too; tries on links that aren't there leave no trace of them", async () => {
@@ -813,7 +819,7 @@ describe("answering", () => {
     expect(await answer(w)).toBeNull();
   });
 
-  it("L1: answered by a stranger: every link ends, the answer stays, and it can't be joined; closing ends links too", async () => {
+  it("L1: answered by a stranger: every link ends, the answer stays, and it can't be joined; closing one leaves the person their copy", async () => {
     for (const said of ["accepted", "declined"]) {
       const o = await offer();
       await answer(o, { p_answer: said, p_reason: said === "declined" ? "Not me" : null });
@@ -843,8 +849,14 @@ describe("answering", () => {
     }
     const c = await offer();
     await answer(c);
-    await asHr("close_offer", { p_offer_id: c.id, p_note: "Not joining" });
-    expect(await open(c)).toBeNull();
+    // N5: "not joining" leaves the person their copy.
+    expect(
+      (await asHr("close_offer", { p_offer_id: c.id, p_note: "Not joining" })).error,
+    ).toBeNull();
+    expect(await open(c)).toMatchObject({
+      status: "accepted",
+      body: expect.stringContaining(FIGURE),
+    });
   });
 
   it("what was accepted is fixed for every writer, and can't be withdrawn", async () => {
@@ -957,6 +969,12 @@ describe("joining", () => {
       "The offer names Adébáyọ̀ Ọkẹkẹ́, and this record is Musa Bello. Tick that they are the same person.",
     );
     expect((await join(o, w, undefined, true)).error).toBeNull();
+    // N8: the tick is on record, without the names.
+    const { rows } = await db.query(
+      "select after from public.audit_log where action = 'offer.joined' and entity_id = $1",
+      [o.id],
+    );
+    expect(rows).toEqual([{ after: { names_differ: true } }]);
   });
 
   it("L5: an offer to an address of one's own, before anybody joined it, is for an owner alone", async () => {
@@ -979,6 +997,16 @@ describe("joining", () => {
       [w],
     );
     const own = [byLogin.id, byRecord.id];
+    const seen = async () =>
+      (await made.client.from("job_offers").select("id").in("id", own)).data!.map((x) => x.id);
+    // N4: an address somebody typed on their record hides nothing from them.
+    expect(await seen()).toEqual([byRecord.id]);
+    await aside(
+      "onboarding_invites",
+      `insert into public.onboarding_invites (organisation_id, email, role, job_title, on_payroll, token_hash, status, created_by, worker_id, submitted_at, decided_at, decided_by)
+       values ($1, $2, 'staff', 'Baker', true, $3, 'approved', $4, $5, now(), now(), $4)`,
+      [owner.orgId, byRecord.email, sha(randomUUID()), staff.hr.id, w],
+    );
     expect((await made.client.from("job_offers").select("id").in("id", own)).data).toEqual([]);
     expect(
       (await made.client.from("job_offer_answers").select("id").in("offer_id", own)).data,
@@ -1000,6 +1028,53 @@ describe("joining", () => {
       }
     }
     expect((await owner.client.from("job_offers").select("id").in("id", own)).data).toHaveLength(2);
+  });
+
+  it("N3: a super admin's company export leaves out an offer to their own address that nobody tied", async () => {
+    const o = await offer();
+    await answer(o);
+    const others = await offer();
+    await makePdf(others);
+    const was = (
+      await db.query<{ email: string }>("select email from auth.users where id = $1", [
+        staff.superAdmin.id,
+      ])
+    ).rows[0]!.email;
+    await db.query("update auth.users set email = $2 where id = $1", [
+      staff.superAdmin.id,
+      o.email,
+    ]);
+    try {
+      for (const [who, has] of [
+        [staff.superAdmin.client, false],
+        [owner.client, true],
+      ] as const) {
+        const begun = await who.rpc("begin_data_export", {
+          p_organisation_id: owner.orgId,
+          p_kind: "company",
+          p_with_files: true,
+        } as never);
+        expect(begun.error).toBeNull();
+        const files = await who.rpc("data_export_storage_objects", {
+          p_export_id: begun.data!,
+        } as never);
+        expect(files.error).toBeNull();
+        const names = (files.data as unknown as { name: string }[]).map((f) => f.name).join();
+        expect(names.includes(o.id)).toBe(has);
+        expect(names).toContain(others.id);
+        for (const table of ["job_offers", "job_offer_contents", "job_offer_answers"]) {
+          const rows = await who.rpc("data_export_rows", {
+            p_export_id: begun.data!,
+            p_kind: "company",
+            p_table: table,
+          } as never);
+          expect(rows.error, table).toBeNull();
+          expect(JSON.stringify(rows.data).includes(o.id), table).toBe(has);
+        }
+      }
+    } finally {
+      await db.query("update auth.users set email = $2 where id = $1", [staff.superAdmin.id, was]);
+    }
   });
 
   it("an address changed on the record after they joined proves nothing", async () => {
@@ -1143,23 +1218,87 @@ describe("somebody who never joined", () => {
     expect(log.rowCount).toBe(1);
   });
 
-  it("offers have their own count of emails, a company's and the platform's", async () => {
+  it("N2: an offer that went there by mistake is only said to have: no name, wording or PDF of somebody else's", async () => {
+    const answered = await offer();
+    await answer(answered, { p_answer: "declined", p_reason: "I am not this person" });
+    const waiting = await offer({ email: answered.email });
+    for (const x of [answered, waiting])
+      expect(
+        (
+          await asHr("withdraw_offer", {
+            p_offer_id: x.id,
+            p_reason: "Typed wrongly",
+            p_wrong_address: true,
+          })
+        ).error,
+      ).toBeNull();
+    const { data } = await asHr("offer_person_copy", { p_offer_id: answered.id, p_checked: true });
+    expect(data).toMatchObject({
+      email: answered.email,
+      offers: [],
+      by_mistake: [
+        { answer: "declined", their_reason: "I am not this person" },
+        { answer: null, answered_at: null, their_reason: null },
+      ],
+    });
+    expect(JSON.stringify(data)).not.toMatch(
+      new RegExp(`${FIGURE}|Adébáyọ̀|Ọkẹkẹ́|Baker|${answered.id}|${waiting.id}|Typed wrongly`),
+    );
+  });
+
+  it("N6: links and answers told are counted apart, a company's and the platform's; one that fails gives its place back", async () => {
     await db.query("delete from private.offer_emails");
-    const claim = async (cap: number) =>
+    const claim = async (
+      cap: number,
+      kind = "link",
+      ref: string = randomUUID(),
+      org = owner.orgId,
+    ) =>
       (
         await admin.rpc("claim_offer_email", {
-          p_organisation_id: owner.orgId,
+          p_organisation_id: org,
+          p_kind: kind,
+          p_ref: ref,
           p_platform_cap: cap,
         })
       ).data;
-    expect(await claim(2)).toBe(true);
+    const fill = (kind: string, n: number) =>
+      db.query(
+        "insert into private.offer_emails (organisation_id, kind, ref) select $1, $2, gen_random_uuid() from generate_series(1, $3::integer)",
+        [owner.orgId, kind, n],
+      );
+    const one = randomUUID();
+    expect(await claim(2, "link", one)).toBe(true);
     expect(await claim(2)).toBe(true);
     expect(await claim(2)).toBe(false);
-    await db.query(
-      "insert into private.offer_emails (organisation_id) select $1 from generate_series(1, 13)",
-      [owner.orgId],
-    );
+    expect(await claim(2, "answer")).toBe(true);
+    await admin.rpc("release_offer_email", { p_kind: "link", p_ref: one });
+    expect(await claim(2)).toBe(true);
+    await fill("link", 18);
     expect(await claim(5000)).toBe(false);
+    // Nobody misses that somebody answered because the links are used up.
+    await fill("answer", 18);
+    expect(await claim(5000, "answer")).toBe(true);
+    expect(await claim(5000, "answer")).toBe(false);
+    // On trial, 8.
+    for (let i = 0; i < 8; i += 1)
+      expect(await claim(5000, "link", randomUUID(), other.orgId)).toBe(true);
+    expect(await claim(5000, "link", randomUUID(), other.orgId)).toBe(false);
+    // A link whose email failed uses nothing up.
+    await db.query("delete from private.offer_emails");
+    const o = await offer();
+    const link = (await asHr("ask_offer_link", { p_offer_id: o.id })).data as string;
+    await admin.rpc("arm_offer_link", {
+      p_link_id: link,
+      p_token_hash: sha(link),
+      p_platform_cap: CAP,
+    });
+    const left = async () =>
+      (await db.query<{ n: number }>("select private.offer_emails_left($1) as n", [owner.orgId]))
+        .rows[0]!.n;
+    expect(await left()).toBe(18);
+    await admin.rpc("record_offer_delivery", { p_link_id: link, p_delivery: "failed" });
+    expect(await left()).toBe(19);
     expect(
       (
         await db.query("select 1 from public.manager_emails where organisation_id = $1", [
@@ -1167,14 +1306,28 @@ describe("somebody who never joined", () => {
         ])
       ).rowCount,
     ).toBe(0);
-    expect(
-      (
-        await staff.hr.client.rpc("claim_offer_email", {
-          p_organisation_id: owner.orgId,
-          p_platform_cap: 9,
-        })
-      ).error?.code,
-    ).toBe("42501");
+    for (const refused of [
+      staff.hr.client.rpc("claim_offer_email", {
+        p_organisation_id: owner.orgId,
+        p_kind: "link",
+        p_ref: randomUUID(),
+        p_platform_cap: 9,
+      }),
+      staff.hr.client.rpc("release_offer_email", { p_kind: "link", p_ref: link }),
+    ])
+      expect((await refused).error?.code).toBe("42501");
+  });
+
+  it("N8: 40 presses say so, not that 5 links went", async () => {
+    const o = await offer();
+    await db.query(
+      "insert into public.letter_links (organisation_id, offer_id, created_by) select $1, $2, $3 from generate_series(1, 39)",
+      [owner.orgId, o.id, staff.hr.id],
+    );
+    expect((await asHr("ask_offer_link", { p_offer_id: o.id })).error).toMatchObject({
+      code: "MLJF9",
+      message: expect.stringContaining("asked for 40 times"),
+    });
   });
 });
 

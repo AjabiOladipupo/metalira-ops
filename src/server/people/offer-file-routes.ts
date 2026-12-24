@@ -86,7 +86,6 @@ const HEAD = [
   "company_reason",
   "closed_at",
   "closed_note",
-  "sent_to_wrong_address_at",
   "text",
 ];
 
@@ -108,6 +107,12 @@ export async function heldAboutAddressZip(
         "- job-offers.csv: every job offer sent to this address, what it says and what was answered.",
         "- links.csv: each link sent, when it was opened, and how many wrong addresses were typed.",
         "- letters/: each offer's PDF, and the accepted copy if there is one.",
+        ...(held.by_mistake.length > 0
+          ? [
+              "- sent-by-mistake.csv: offers sent to this address that were meant for somebody else: when, and what was",
+              "  answered from here. What they said isn't included, because it is about that person.",
+            ]
+          : []),
         "",
         "It covers job offers. If this person also worked here, their record has a copy of its own.",
         "",
@@ -136,7 +141,6 @@ export async function heldAboutAddressZip(
           o.company_reason,
           o.closed_at,
           o.closed_note,
-          o.wrong_address_at,
           o.text,
         ]),
       ),
@@ -156,6 +160,19 @@ export async function heldAboutAddressZip(
     ],
     { compress: true },
   );
+  if (held.by_mistake.length > 0) {
+    await zip.addEntry(
+      "sent-by-mistake.csv",
+      [
+        CSV_BOM,
+        csvLine(["sent_at", "found_at", "answer", "answered_at", "their_reason"]),
+        ...held.by_mistake.map((o) =>
+          csvLine([o.sent_at, o.found_at, o.answer, o.answered_at, o.their_reason]),
+        ),
+      ],
+      { compress: true },
+    );
+  }
   for (const [i, o] of held.offers.entries()) {
     if (o.has_sent_pdf) {
       await zip.addEntry(`letters/${i + 1}-as-sent.pdf`, [await pdf(o.id, "sent")], {
