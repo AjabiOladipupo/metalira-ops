@@ -43,17 +43,28 @@ $do$;
 -- page and the previews name them, and checked here again as far as the database can.
 
 -- Somebody whose standing salary was paid past their last day (they left before the money went, or the ending was
--- recorded late) has been paid too much. They stay on the run, with a warning a person marks, until it is handled
--- for that last day and that paid period: marked on a posted run, or a payslip of it corrected with a deduction on
--- one. A changed last day, or more salary paid past it, brings it back.
-create function private.paid_after_leaving(p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid)
-returns table (worker_id uuid, last_day date, paid_to date, handled boolean)
+-- recorded late) has been paid too much. The run says so until a person marks the warning on a posted run, for that
+-- last day and that paid period; a changed last day, or more salary paid past it, brings it back. A correction of
+-- those payslips never handles it by itself, since it may be for something else: what was corrected is said with it.
+-- p_worker_ids null: everybody of the company. p_before: only last days before it.
+create function private.paid_after_leaving(
+  p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid, p_before date default null
+)
+returns table (worker_id uuid, last_day date, paid_to date, corrected_kobo text, handled boolean)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
   select x.id, x.end_date, x.paid_to,
+    (
+      select coalesce(sum(c.amount_kobo), 0)::text
+      from public.payroll_adjustments c
+      join public.payroll_runs r on r.organisation_id = c.organisation_id and r.id = c.run_id
+      where c.organisation_id = p_organisation_id and c.worker_id = x.id and c.kind = 'deduction'
+        and c.corrects_payslip_id = any (x.slips) and c.run_id is distinct from p_run_id
+        and r.status in ('approved', 'released') and r.kind <> 'reversal'
+    ),
     exists (
       select 1
       from public.payroll_anomalies a
@@ -62,13 +73,6 @@ as $$
         and a.acknowledged_at is not null and a.run_id is distinct from p_run_id
         and r.status in ('approved', 'released') and r.kind <> 'reversal'
         and a.detail ->> 'last_day' = x.end_date::text and a.detail ->> 'paid_to' = x.paid_to::text
-    ) or exists (
-      select 1
-      from public.payroll_adjustments c
-      join public.payroll_runs r on r.organisation_id = c.organisation_id and r.id = c.run_id
-      where c.organisation_id = p_organisation_id and c.worker_id = x.id and c.kind = 'deduction'
-        and c.corrects_payslip_id = any (x.slips) and c.run_id is distinct from p_run_id
-        and r.status in ('approved', 'released') and r.kind <> 'reversal'
     )
   from (
     select w.id, w.end_date, max(s.to_date) as paid_to, array_agg(distinct s.payslip_id) as slips
@@ -77,16 +81,17 @@ as $$
       on s.worker_id = w.id and s.organisation_id is not distinct from w.organisation_id
         and s.source_kind = 'pay_rate' and s.stands and s.to_date > w.end_date
     join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
-    where w.organisation_id = p_organisation_id and w.id = any (p_worker_ids)
+    where w.organisation_id = p_organisation_id and w.end_date is not null
+      and (p_worker_ids is null or w.id = any (p_worker_ids)) and (p_before is null or w.end_date < p_before)
       and r.status in ('approved', 'released') and r.kind <> 'reversal'
     group by w.id, w.end_date
   ) x
 $$;
 
-revoke all on function private.paid_after_leaving(uuid, uuid[], uuid) from public, anon, authenticated;
+revoke all on function private.paid_after_leaving(uuid, uuid[], uuid, date) from public, anon, authenticated;
 
--- The same, for the run being worked out, as the person working it out.
-create function private.payroll_paid_after_leaving(p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid)
+-- Everybody who left before a cycle, for its run, as the person working it out.
+create function private.payroll_paid_after_leaving(p_organisation_id uuid, p_before date, p_run_id uuid)
 returns jsonb
 language plpgsql
 stable
@@ -95,21 +100,24 @@ set search_path = ''
 as $$
 begin
   perform private.require_payroll_reader(p_organisation_id);
+  if p_before is null then
+    raise exception 'Choose the pay period.' using errcode = '22023';
+  end if;
   return (
     select coalesce(jsonb_agg(to_jsonb(x) order by x.worker_id), '[]'::jsonb)
-    from private.paid_after_leaving(p_organisation_id, p_worker_ids, p_run_id) x
+    from private.paid_after_leaving(p_organisation_id, null, p_run_id, p_before) x
   );
 end;
 $$;
 
-create function public.payroll_paid_after_leaving(p_organisation_id uuid, p_worker_ids uuid[], p_run_id uuid default null)
+create function public.payroll_paid_after_leaving(p_organisation_id uuid, p_before date, p_run_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$
-  select private.payroll_paid_after_leaving(p_organisation_id, p_worker_ids, p_run_id)
+  select private.payroll_paid_after_leaving(p_organisation_id, p_before, p_run_id)
 $$;
 
 -- Who a run left off, by name, with what this run didn't look at: a loan or other recurring item that still has
@@ -132,14 +140,17 @@ begin
         where l.organisation_id is not distinct from p_organisation_id and l.worker_id = w.id
           and l.status in ('pending', 'disputed') and l.worked_minutes + l.ot_minutes > 0
       ),
+      -- As a set-off counts it: less what a final pay already set off.
       'running_item', exists (
         select 1
-        from public.payroll_adjustments a
-        join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
-        where a.organisation_id is not distinct from p_organisation_id and a.worker_id = w.id
-          and a.instalment_count > 1 and r.status in ('approved', 'released') and r.kind <> 'reversal'
-        group by a.series_id
-        having max(a.instalment_number) < max(a.instalment_count)
+        from (
+          select distinct a.series_id
+          from public.payroll_adjustments a
+          join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+          where a.organisation_id is not distinct from p_organisation_id and a.worker_id = w.id
+            and a.instalment_count > 1 and r.status in ('approved', 'released') and r.kind <> 'reversal'
+        ) q
+        where (private.set_off_series_left(p_organisation_id, q.series_id, null) ->> 'left')::integer > 0
       )
     ) order by w.first_name, w.last_name, w.staff_id), '[]'::jsonb)
     from public.workers w
@@ -158,13 +169,13 @@ as $$
   select private.payroll_nothing_due_people(p_organisation_id, p_worker_ids)
 $$;
 
-revoke all on function private.payroll_paid_after_leaving(uuid, uuid[], uuid) from public, anon;
+revoke all on function private.payroll_paid_after_leaving(uuid, date, uuid) from public, anon;
 revoke all on function private.payroll_nothing_due_people(uuid, uuid[]) from public, anon;
-revoke all on function public.payroll_paid_after_leaving(uuid, uuid[], uuid) from public, anon;
+revoke all on function public.payroll_paid_after_leaving(uuid, date, uuid) from public, anon;
 revoke all on function public.payroll_nothing_due_people(uuid, uuid[]) from public, anon;
-grant execute on function private.payroll_paid_after_leaving(uuid, uuid[], uuid) to authenticated, service_role;
+grant execute on function private.payroll_paid_after_leaving(uuid, date, uuid) to authenticated, service_role;
 grant execute on function private.payroll_nothing_due_people(uuid, uuid[]) to authenticated, service_role;
-grant execute on function public.payroll_paid_after_leaving(uuid, uuid[], uuid) to authenticated, service_role;
+grant execute on function public.payroll_paid_after_leaving(uuid, date, uuid) to authenticated, service_role;
 grant execute on function public.payroll_nothing_due_people(uuid, uuid[]) to authenticated, service_role;
 
 alter table public.payroll_runs

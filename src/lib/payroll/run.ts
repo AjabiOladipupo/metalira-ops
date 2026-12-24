@@ -944,6 +944,11 @@ export function refundUncollectedKobo(
   return rest < carried ? rest : carried;
 }
 
+/** An amount as a warning's detail holds it. */
+export function koboDetail(k: bigint): { naira: string; kobo: number } {
+  return { naira: groupedNaira(k / 100n), kobo: Number(k % 100n) };
+}
+
 /** Whole naira in thousands groups ("1,000,000,000"), so a stored detail never holds 10 digits. */
 function groupedNaira(naira: bigint): string {
   return naira.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");

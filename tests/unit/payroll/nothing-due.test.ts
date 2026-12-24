@@ -69,6 +69,13 @@ it("the warning says what was paid, what the rules allow, and that nothing is ta
   );
   expect(said.title).toBe("Paid to 19 Nov 2026, last day 30 Oct 2026 · Musa Ade");
   expect(said.body).toContain("This run takes nothing back.");
+  expect(said.body).not.toContain("already corrected");
+  const part = describeAnomaly(
+    "paid_after_leaving",
+    { paid_to: "2026-11-19", last_day: "2026-10-30", naira: "1,000", kobo: 0 },
+    "Musa Ade",
+  );
+  expect(part.body).toContain("₦1,000.00 already corrected on these payslips.");
   expect(said.body).toContain("Correct a released payslip");
 });
 

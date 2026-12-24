@@ -503,9 +503,13 @@ export function describeAnomaly(
       };
     case "paid_after_leaving": {
       const [to, last] = [str(detail, "paid_to"), str(detail, "last_day")];
+      const naira = str(detail, "naira")?.replace(/,/g, "") ?? "";
+      const corrected = /^\d{1,15}$/.test(naira)
+        ? `${formatNaira(BigInt(naira) * 100n + BigInt(Math.trunc(num(detail, "kobo"))))} already corrected on these payslips. `
+        : "";
       return {
         title: `${to && last ? `Paid to ${formatDate(to)}, last day ${formatDate(last)}` : "Paid past their last day"} · ${name}`,
-        body: "Their salary covers days after they left. This run takes nothing back. An overpayment can come off wages only within the rules: use Correct a released payslip on a run that pays them, within 3 months; after that, recover it outside payroll. Check the last day is right, then mark this once you've decided. It comes back only if the last day or the paid period changes.",
+        body: `Their salary covers days after they left. ${corrected}This run takes nothing back. An overpayment can come off wages only within the rules: use Correct a released payslip on a run that pays them, within 3 months; after that, recover it outside payroll. Check the last day is right, then mark this once you've decided. It comes back only if the last day or the paid period changes.`,
       };
     }
     case "overpayment_window_passed": {

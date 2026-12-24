@@ -34,6 +34,7 @@ import {
   type OffCycleReason,
 } from "@/lib/payroll/run-format";
 import {
+  koboDetail,
   canonicalJson,
   carrySettledLater,
   carryBlockDetail,
@@ -1364,15 +1365,12 @@ export async function calculateRun(
     return out;
   };
 
-  // Slice PS.2: somebody who left before the cycle but whose standing salary runs past their last day was
-  // paid too much: they stay on the run, with a warning, until a person has handled it.
-  const goneBefore =
-    offCycle || options.workerIds
+  // Slice PS.2: anybody of the company who left before the cycle but whose standing salary runs past their
+  // last day was paid too much. The run says so until a person marks it, also when it has no payslip for them.
+  const paidAfter =
+    offCycle || options.workerIds || whatIf
       ? []
-      : runWorkers.flatMap((w) =>
-          w.endDate !== null && w.endDate < period.start ? [w.workerId] : [],
-        );
-  const paidAfter = await loadPaidAfterLeaving(supabase, organisationId, goneBefore, target.runId);
+      : await loadPaidAfterLeaving(supabase, organisationId, period.start, target.runId);
 
   let slips = compute(false);
   // Slice 5.9a (tax adviser, ITF Act): 5 or more employees on the pay date, or the company's
@@ -1485,7 +1483,11 @@ export async function calculateRun(
       workerId: p.workerId,
       code: "paid_after_leaving",
       severity: "warning",
-      detail: { paid_to: p.paidTo, last_day: p.lastDay },
+      detail: {
+        paid_to: p.paidTo,
+        last_day: p.lastDay,
+        ...(p.correctedKobo > 0n ? koboDetail(p.correctedKobo) : {}),
+      },
     });
   }
   // An adjustment for a worker the inputs don't hold (left before the period, or not in a

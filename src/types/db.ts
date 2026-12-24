@@ -9027,7 +9027,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
 "payroll_paid_after_leaving":
-{ Args: { "p_organisation_id": string,"p_run_id"?: string,"p_worker_ids": (string)[] }; Returns: Json
+{ Args: { "p_before": string,"p_organisation_id": string,"p_run_id"?: string }; Returns: Json
                            },
 "payroll_period":
 { Args: { "p_date": string,"p_organisation_id": string }; Returns: {

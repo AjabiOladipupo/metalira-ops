@@ -139,6 +139,31 @@ describe("a monthly run", () => {
       .eq("worker_id", c.people[3]!);
     expect(sum).toEqual([{ carried_forward_kobo: 500_000 }]);
 
+    // A loan a final pay has set off isn't running any more.
+    const running = async () =>
+      (
+        await db.query<{ p: { running_item: boolean }[] }>(
+          "select private.payroll_nothing_due_people($1, $2::uuid[]) as p",
+          [c.org, [c.people[5]]],
+        )
+      ).rows[0]!.p[0]!.running_item;
+    await db.query("begin");
+    await db.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+    expect(await running()).toBe(true);
+    await db.query("set local session_replication_role = replica");
+    await db.query("alter table public.payroll_adjustments disable trigger user");
+    await db.query(
+      `insert into public.payroll_adjustments (organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
+         series_id, instalment_number, instalment_count, reason, created_by, set_off_series_id, set_off_instalments,
+         set_off_agreement_id)
+       select organisation_id, run_id, worker_id, kind, 'Loan set off', 200000, false, false, gen_random_uuid(), 1, 1, 'Left',
+         created_by, series_id, 2, gen_random_uuid()
+       from public.payroll_adjustments where worker_id = $1`,
+      [c.people[5]],
+    );
+    expect(await running()).toBe(false);
+    await db.query("rollback");
+
     // An item puts somebody back on it. (The app adds one only for people employed in the cycle; a run may hold others.)
     await asBefore(() =>
       db.query(
@@ -191,26 +216,26 @@ describe("a monthly run", () => {
     await left(c, 1, addDays(now, -20));
     await runMutation(ctx(c, c.hr, "hr"), recalculateRunSpec, { runId: next });
     expect(await said(next)).toEqual([{ paid_to: addDays(now, -1), last_day: addDays(now, -20) }]);
-    // Corrected with a deduction on a posted run: handled too.
-    const handled = async () =>
-      (
-        await db.query<{ handled: boolean }>(
-          "select handled from private.paid_after_leaving($1, $2::uuid[], $3)",
-          [c.org, [id], next],
-        )
-      ).rows[0]!.handled;
-    expect(await handled()).toBe(false);
+    // A correction of that payslip may be for something else: it is said, and ends nothing.
     await asBefore(() =>
       db.query(
         `insert into public.payroll_adjustments (organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable,
            taxable, series_id, instalment_number, instalment_count, reason, created_by, corrects_payslip_id)
-         select $1, $2, $3, 'deduction', 'Paid too long', 100000, false, false, gen_random_uuid(), 1, 1, 'Left', $4, p.id
+         select $1, $2, $3, 'deduction', 'Uniform', 100000, false, false, gen_random_uuid(), 1, 1, 'Other', $4, p.id
          from public.payslips p join public.payroll_runs r on r.id = p.run_id
          where p.worker_id = $3 and r.period_start = $5`,
         [c.org, first, id, c.hr.id, month(now, -1)],
       ),
     );
-    expect(await handled()).toBe(true);
+    await runMutation(ctx(c, c.hr, "hr"), recalculateRunSpec, { runId: next });
+    expect(await said(next)).toEqual([
+      { paid_to: addDays(now, -1), last_day: addDays(now, -20), naira: "1,000", kobo: 0 },
+    ]);
+    // Nothing of theirs left for a run to read: the warning alone, with no payslip.
+    await asBefore(() => db.query("delete from public.timesheet_lines where worker_id = $1", [id]));
+    await runMutation(ctx(c, c.hr, "hr"), recalculateRunSpec, { runId: next });
+    expect(await said(next)).toHaveLength(1);
+    expect(await slip(next, id)).toBeNull();
   }, 120_000);
 
   it("those left off count as changed by whoever recorded their tax records, and a late day stops the approval", async () => {
