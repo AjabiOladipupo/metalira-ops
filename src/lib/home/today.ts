@@ -22,6 +22,7 @@ export type TodayKey =
   | "leave"
   | "chat_reports"
   | "certificates"
+  | "staff_documents"
   | "payroll_due"
   | "payments_to_match"
   | "hand_payments"
@@ -53,6 +54,8 @@ export interface TodayFacts {
   leave?: number | null;
   chatReports?: number | null;
   certificates?: number | null;
+  /** Slice 2.1: uploads this person may check, and papers near or past their expiry date. */
+  staffDocuments?: { waiting: number; expiring: number } | null;
   payrollDue?: PayrollDueFact | null;
   /**
    * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
@@ -248,6 +251,7 @@ const TITLES: Record<TodayKey, string> = {
   leave: "Leave",
   chat_reports: "Chat reports",
   certificates: "Certificates",
+  staff_documents: "Documents",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
   hand_payments: "Payments entered by hand",
@@ -325,6 +329,24 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
     sentence: say`${plural(c, "certificate")} uploaded by {workers} waiting for a check.`,
     action: { label: "Check certificates", href: "/app/people/certificates" },
   }));
+  add(
+    "staff_documents",
+    facts.staffDocuments,
+    (d) => d.waiting + d.expiring > 0,
+    (d) => ({
+      figure: n(d.waiting + d.expiring),
+      sentence: [
+        d.waiting > 0 ? `${plural(d.waiting, "document")} to check.` : null,
+        d.expiring > 0 ? `${plural(d.expiring, "document")} expired or expiring soon.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      action:
+        d.waiting > 0
+          ? { label: "Check documents", href: "/app/people/documents?list=waiting" }
+          : { label: "See whose", href: "/app/people/documents?list=expiring" },
+    }),
+  );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);
   add(
     "payments_to_match",

@@ -539,6 +539,41 @@ describe("modules", () => {
     expect(audit.every((r) => r.actor_id === null && r.reason !== REASON)).toBe(true);
   });
 
+  it("the staff file's parts work as Lira: taken away, then given back for the company to turn on (2.1)", async () => {
+    const t = await company("staff-part");
+    const id = t.orgId;
+    const support = (on: boolean) =>
+      as(ownerB, "select public.platform_admin_set_module($1, 'documents', $3, $2)", [
+        id,
+        REASON,
+        on,
+      ]);
+    const turnOn = () =>
+      t.client.rpc("set_staff_part", {
+        p_organisation_id: id,
+        p_part: "documents",
+        p_enabled: true,
+      });
+    // Nothing to add: it is there already, and off.
+    expect(
+      await code(ownerB, "select public.platform_admin_set_module($1, 'documents', true, $2)", [
+        id,
+        REASON,
+      ]),
+    ).toBe("MLPAM");
+    expect((await turnOn()).error).toBeNull();
+    await support(false);
+    expect(await org(id)).toMatchObject({
+      documents_enabled: false,
+      modules_locked: ["documents"],
+    });
+    expect((await turnOn()).error?.code).toBe("MLMO5");
+    await support(true);
+    expect(await org(id)).toMatchObject({ documents_enabled: false, modules_locked: [] });
+    expect((await turnOn()).error).toBeNull();
+    expect(await org(id)).toMatchObject({ documents_enabled: true, stores_enabled: true });
+  });
+
   it("Lira: removed is off and locked for the owner; added, the owner turns it on", async () => {
     const t = await company("lira");
     const id = t.orgId;

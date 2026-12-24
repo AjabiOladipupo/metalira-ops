@@ -30,6 +30,7 @@ export const PERSON_SECTIONS = {
   job: "overview",
   contact: "overview",
   probation: "overview",
+  "own-fields": "overview",
   "next-of-kin": "overview",
   pay: "pay",
   "paid-here": "pay",
@@ -40,11 +41,13 @@ export const PERSON_SECTIONS = {
   "manager-clock-in": "time",
   rotation: "time",
   leave: "time",
+  documents: "documents",
   certificates: "documents",
   "id-card": "documents",
   "hr-file": "more",
   "sign-in": "more",
   "data-request": "more",
+  history: "more",
   end: "more",
 } as const satisfies Record<string, PersonTab>;
 export type PersonSection = keyof typeof PERSON_SECTIONS;

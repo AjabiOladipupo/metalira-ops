@@ -97,7 +97,7 @@ Certificates and licences stay in their own section, because rotas read them. Th
 | Owner, super admin, HR | Read, add, check, correct | Read, add, check, correct |
 | Admin, ops manager | Read, add, check | Sees only that it is on file, and its expiry |
 | Line manager | Reads their own team's, if the type allows it | Nothing |
-| Finance | Nothing | Nothing |
+| Finance | Nothing, unless they are somebody's line manager: then as a line manager | Nothing |
 | The person | Reads their own and uploads what is asked for | Reads their own, unless the type is marked "HR only" |
 
 New types start as restricted. An "HR only" type tells whoever adds a file that the person can still get it in a copy of their own data. A
@@ -111,7 +111,7 @@ person" or "Wrong file" and give a reason.
 - The file closes at once to the person it was wrongly on, their line manager and everyone else.
 - "Wrong person" puts it on the right person as a new entry. The old entry stays, saying who moved it, when and why.
 - A withdrawn file is left out of the wrong person's data copy. Otherwise one worker would receive another worker's ID.
-- The record is never edited or deleted, and each step writes an audit row (record numbers and the reason, never the file's name).
+- The record is never edited or deleted, and each step writes an audit row (record numbers, never the file's name; the reason only for an ordinary type).
 
 **If a limit is ever needed.** Files are reached only through their record, each record knows its person and type, and a person's last day
 is already stored. A later slice could add a rule and one clean-up job without changing these tables. Nothing for it is built or shown now.
@@ -154,6 +154,71 @@ closed company.
 
 **Reviews:** security. **Risks:** ID scans are the most sensitive files the app will hold, and a NIN on a scan can't be masked as a typed
 NIN is. The controls are restricted by default, an audit row for each manager's opening, and short links. **Needs:** nothing.
+
+### What 2.1 built
+
+Migration `20270112100000_staff_documents.sql`. Everything below is off until a company turns Documents on.
+
+**The four switches (for 2.2, 2.3 and 2.4 too).** `organisations.documents_enabled`, `letters_enabled`, `checklists_enabled` and
+`equipment_enabled`, all false. One function changes them, one part at a time: `set_staff_part` (owner, super admin, admin; audited; never
+through Lira). Each also counts as off while People is off. A later slice adds a `private.section_tables` row for each of its tables, calls
+`private.assert_section_on`, and sets `ready: true` in `src/lib/staff-parts.ts`. The switch is in Settings > App and features > Personal
+files. Metalira support can take a part away and give it back; only the company turns it on. Exports carry what a switched-off part holds.
+
+**Who opens a file** is one rule in the database, `private.staff_document_way_in`, and the table's own policy says the same.
+- An admin or an ops manager gets a restricted paper's type, that it is on file, and its expiry, from `person_documents` and
+  `staff_documents`. The table gives them no row, so dates, reasons and record numbers can't be read past the screen.
+- Rights add up. Finance, or anyone else, who is somebody's line manager reads what a line manager reads: My team > Documents.
+- Somebody who left opens nothing, even with a session still alive: the database checks their record too.
+- Only the owner, a super admin and HR change types. An admin who could make "ID copy" ordinary could then open every ID.
+- Opening goes: the database checks, writes the audit row (record numbers only) and counts it (60 an hour); the server makes a link that
+  works for 60 seconds, for that login only; when the link is used the database checks again, and our own server sends the file. So **a type
+  made stricter, or a paper corrected, closes at once, links already given included.** No link to the store leaves the server.
+- The file comes as a download called `document.pdf`, with the type the server checked at upload, `nosniff` and `no-store`. A browser
+  keeps no copy, but the person's Downloads folder does.
+
+**The change log** has its own rule on these rows. An owner reads all. A super admin or an admin reads none about their own record, a
+paper moved onto it included. An admin reads only rows of a type that was ordinary then and still is. A role that hides People reads none.
+For a restricted type the log says "Reason kept with the paper." and never the words. A company export follows the same rule.
+
+**A file and its paper are recorded in one step**, after every check, and the database refuses a file on record without a paper. So a refused
+one leaves only an upload, deleted at once and again by the daily sweep. Every upload started is counted. The add takes only the stored object the server looked at, unchanged and less than
+90 minutes old, and a refused upload's check is forgotten.
+
+**No file name is stored.** Scans are named after people, and a file can turn out to be somebody else's.
+
+**A wrong upload** has three choices: wrong person, wrong type or dates, wrong file. The old entry opens for nobody, an owner included. A
+paper the mistake had replaced comes back, and a request it had answered is open again unless another current paper of the type
+answers it. No daily limit stops a correction. The wrong person's data copy holds neither the file, nor the record, nor the log of it.
+
+**The files in parts.** A company with more than 2 GB of files, or more than 50,000, sees "Files in parts" on Settings > Data and export: by
+the year each file was stored, and a year in parts of about 500 MB or 2,000 files, oldest first. New files go at the end. Limit: 30 parts an
+hour, 100 a day, apart from the whole export's own limit. The records come in the export without files.
+
+**What the switch screen says about backups:** our daily backup covers the app's records, not uploaded files, so a lost file can't be
+brought back from it (decision 9).
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. "20 uploads a person a day" counts uploads started for one person's record, whoever starts them. One manager may start 300 a day, so HR
+   can load a new team's papers; a worker 20. What managers add and what the person sends are counted apart.
+2. More than one current paper of a type is allowed, such as two reference letters. Whoever adds one says which it takes the place of.
+3. Four types to start with: ID copy, Signed contract and Guarantor form (restricted), Reference letter (ordinary). Nobody has to have them.
+4. "Who must have it" is everyone, some staff categories, or some departments with those under them.
+5. A person sends only what was asked for, or a type they must have with none in date. A request stays open until a paper is accepted.
+6. Papers can be added to someone who left. Only people who still work here show as missing one, or are asked.
+7. An owner's company export has every stored file. A super admin's leaves out their own papers and withdrawn files; the README says so.
+8. Asking the same person for the same paper again waits 3 days.
+9. The change log never says why somebody's upload was turned down: admins read the log.
+10. The files in parts hold no records, and one person should download every part: a super admin's parts leave out their own papers.
+
+**Refusals:** MLSD0 to MLSD9. **Lira:** one read, `documents.missing_or_expiring`; every other entry is `agent: false` and the database
+refuses it too.
+
+**How to check it:** turn Documents on, open a person's Documents tab, add a paper, put it on the wrong person and correct it with
+"Something is wrong". Then ask someone for a paper from People > Documents and send it from the worker app.
+
+**Not covered:** a NIN on a scan can't be masked; two papers with the same fingerprint aren't pointed out; the legal drafts in `docs/legal/`
+don't mention staff documents yet ("For your lawyer" below).
 
 ---
 
@@ -368,6 +433,59 @@ open fields; line managers read them for their team. Never one's own record.
 people; another company. **Reviews:** security, light. **Risks:** a free text field becomes a place for sensitive notes; the limits and the
 HR-only choice reduce that, they don't remove it. **Needs:** nothing.
 
+
+### What 2.5 built (`slice/w2-5-own-fields`)
+
+Migration `20270112110000_own_fields.sql`. No existing company sees a change until it adds a field, except the Org chart button on People.
+
+**Database.** `person_fields` and insert-only `person_field_values` (the newest `seq` of a person and field counts, null is cleared), written only
+through `save_person_field`, `set_person_field_order` and `save_person_field_values`. Every answer, typed or in a file, goes through one parser in the
+database; its dry run is how a file is checked. Reads: `person_field_current` (as the caller may read), `person_open_fields` (Lira: open fields only,
+whoever asks), `my_person_fields` (the person's own open ones), `org_chart` (500 a page). Two functions are patched in place with the lines marked "2.5":
+`commit_import_batch` (answers come in with the new people, or nobody does) and `log_audit` (the slice's own event names). Refusals MLOF0 to MLOFA.
+
+**Screens.** Settings > Your own fields; "More details" on a person's Overview, with the latest changes; People filters and export columns; the people
+import and its template; Fill in from a file (`/app/people/own-fields`); People > Org chart; "More details" on the worker app's Me page. Help pages
+"Your own fields" and "Org chart".
+
+**How the strict points are kept**
+
+| Point | How |
+|---|---|
+| Information only | A test reads every function, view and policy in the database and fails when anything outside the slice names the tables; another does the same for the code. A pay run through the real engine is the same to the kobo with every field filled in |
+| No NIN, BVN, bank or pension number | Table checks on answers, choices and names, so the secret key is refused too: 10 or more digits in any script, with spaces or signs between them (a date with a time is fine). It stops a mistake, not somebody set on it: digits with letters between them, or split over two fields, get through. A number field takes 9 digits at most. A name with NIN, BVN, bank, pension, PIN or a look-alike is refused |
+| HR only | Neither its name nor an answer reaches an admin, an operations or line manager, Finance or the person in the app. The change log has no answer at all; for an HR-only field it says only that one was set up or filled in, never which or for whom. It can't filter the People list; an address that names one does nothing for anyone. The person gets it in a copy of their own data, and set-up and the copy's maker are told so |
+| Nobody fills in their own | Owners included, in a file too. HR staff don't see what is HR only about themselves; an owner may |
+| Org chart | Names, job titles and departments. Tested with 2,000 people |
+
+**Where it differs from the plan above**
+
+1. **An HR-only field with answers can never be opened to managers.** Make a new field instead. (The plan left this open.)
+2. **The people import only adds new people**, so filling in people already there has its own small page. It changes own fields only, matches by exact
+   staff ID, names the columns it ignores, shows what changes for whom first, and an empty cell changes nothing.
+3. **An answer that can't be kept doesn't hold a new person back.** They come in without it, and the row says so. What was typed isn't stored.
+4. **An import confirmed through Lira leaves own fields out**, and the card says so before Confirm.
+5. **The chart is drawn from about 1024px**: boxes joined by lines, top down, with the first two or three levels open (at most about 60 boxes to start with).
+   More than 5 people under one manager sit in rows of 5 in a frame, so a team of 40 is as wide as the page. "Chart / List" is kept in the address
+   (`?view=list`). A phone has the list. Both are the same nested lists and buttons for a keyboard and a screen reader, closed teams aren't drawn, and printing
+   gives what is on screen: the chart on its side, made as wide as the page.
+6. **An HR-only field can't be a filter** (review N2): the answer would be in the page's address. Set-up and the table refuse it, and turning a field HR only
+   takes its filter off.
+
+**Known limits (security review, 24 Dec 2026, accepted):** (closed by 2.6b: an admin could tell from the change log that the company has an HR-only field and when one was
+filled in; those rows are now for owners, super admins and admins who hold HR.) An HR person can work out that an HR-only field has an answer about them when its kind can't
+be changed and nobody else has one. The number and name checks are for mistakes. A field that was open and is made HR only
+keeps its name in the change log's older lines, which admins read; set-up says so at the switch.
+
+**Claude defaults:** a name the staff file already uses (Email, Site, Status) is refused; a choice somebody has can't be removed; up to 200 fields counting
+archived ones; one change-log row a save, with counts and open fields' names; a line manager's chart has the people who report to them directly, not those
+further down, as everywhere in the app; Finance sees neither fields nor chart, as it has no People page; a manager off the employee list shows only if
+somebody reports to them; a linked manager sees their own open fields in the worker app only, not under Me.
+
+**How to check it:** as an owner, add "Uniform size" (choose from a list, filter) and "Welfare note" (HR only) in Settings > Your own fields. Fill them in on
+someone's page. Try 11 digits: refused. Sign in as an admin: the welfare note is nowhere. Export the People list, change a size, and put the file in
+People > Import > "fill in your own fields from a file". Open People > Org chart, find someone, print.
+
 ---
 
 ## 2.6a Two-step sign-in for managers
@@ -435,6 +553,98 @@ person.
 **Lira:** no read at first (Claude default). **Tests:** each role, each hidden part, unknown changes, reports about oneself, a log of a
 million lines. **Reviews:** security. **Risks:** showing a figure to an admin that their screens hide; the known-fields list and role tests
 guard it. **Needs:** nothing.
+
+### What 2.6b built
+
+Built 23 Dec 2026 on `slice/w2-6b-change-history`, migration `20270112120000_change_history.sql`.
+
+**The page.** Settings > Change history (`/app/settings/history`), under "Your account and data". Lines are grouped by day, newest first: who, what
+they did, who or what it is about, the details, and the reason they typed. "With Lira", "in the worker app" and "from a file" say how a change came
+in; "Metalira support" and "The app" are named as such. It filters by person (name or staff ID), who made the change (people who left included), kind and dates.
+**History** on a person's page (More) opens it for them. **Download CSV** gives the filtered list.
+
+**What is shown.** `src/lib/change-history/words.ts` has a line for each table and event the log holds. A value is shown only when its field is
+listed there. Anything else reads "changed". A table with no words at all shows who, when, the reason and "Details: changed".
+
+**Who reads what, in the database.** A small private list, `private.audit_rules`, says for each table (and for the events that differ) which parts of the app it
+belongs to and whether admins may read it. `audit_log_select` uses it for admins and for custom roles with the Admin pack. Owners and super
+admins read what they read before.
+
+| Closed for admins | The screen rule it follows |
+|---|---|
+| Any part a custom role hides, agreed prices and billing included | The role's areas (CR.4). This was the known gap |
+| A part the company switched off | 12.0 and AP.3: nobody but the owner's side sees it. Owners and super admins keep its history |
+| The Metalira plan: plan, discount, invoices, payments, Lira packs | Settings > Your Metalira plan opens for owner, super admin and Finance |
+| Copies of the company's or a person's data, and requests for them | Settings > Data and export opens for owner, super admin and HR |
+| Imports, joining forms, links that ask for details | Their tables are read by owner and HR only |
+| Why someone left | `offboarding_reasons` is owner, super admin and HR only (L2.14) |
+| Whether a worker uses Lira | Owner, super admin and HR only (9.6) |
+| Other people's email, brief and phone alert choices | Each person's own |
+| Suggested payment matches and saved statement layouts | Their tables are read by owner and Finance only |
+
+**What a manager could write by hand.** `public.log_audit` takes an event from any manager's session. Two things are always sure in such a row, because
+the database sets them: who wrote it, and when. So:
+
+- The 319 events that only database functions write are listed in `private.audit_database_events`, and `log_audit` now refuses them. Nobody can
+  type "approved a payroll run".
+- The app writes 48 events through `log_audit` itself (`WRITTEN_BY_APP` in `words.ts`). 26 are something the login did itself, such as opening or downloading a
+  file: shown with who it was about and its counts and dates, never free text (looking at a personal
+  number keeps its reason). The other 22 (ending someone's employment, publishing payslips, choosing a plan and so on)
+  are shown as the sentence alone: no name, value or reason, and never on a person's own history. The changed rows tell those.
+- A person's copy of their data (9.2) agrees: the app's events keep who, when and what (and which
+  personal number was looked at), never a typed reason or details, and unknown ones are left out.
+- Any other event reads "wrote a line the app has no words for", with nothing from it.
+
+**Staff documents and own fields.** A paper added, corrected, turned down, asked for or opened is a line with its type and expiry, on the page and on the
+person's own history. 2.1's own rule on the log stays in force beside this one, so an admin reads ordinary types only and nobody but an owner reads about their own
+papers; while Documents is off, admins read none of it. For an own field the line gives the fields' names and how many people, never an answer. An
+HR-only field shows to owners, super admins and an admin who holds HR as well, and even then without its name.
+
+**For a later slice that audits a new table** (tests fail until all of it is there):
+
+```sql
+insert into private.audit_rules (scope, name, areas, admin_reads, kind, background)
+values ('part', 'my_table', '{people}', true, 'people', false);
+```
+
+and in `src/lib/change-history/words.ts`: the table in `PARTS`, each new event in `EVENTS`. An event follows its table's rule; it needs its own
+row (`scope` 'action') only when it differs. `with_hr` true instead of `admin_reads` lets an admin read it only if their custom
+role holds HR as well. `staff_part` ('letters', 'checklists' or 'equipment') closes it to admins while that part is off. A new event a database function writes also goes into `private.audit_database_events`; one the app writes through `mutate()` goes into
+`WRITTEN_BY_APP` and `private.audit_app_events`. Until the rule exists, admins don't see the rows and owners see them as "changed".
+
+**Speed** on a log of 1,000,000 lines, one company, in milliseconds (slowest of three; the figures in brackets are before Postgres had
+gathered fresh statistics on it):
+
+| | Owner | Admin | A role hiding Clients, Invoices and People |
+|---|---|---|---|
+| First page | 7 (1,039) | 35 (1,494) | 30 (1,436) |
+| Page 50 | 7 (1,124) | 34 (1,688) | 30 (1,408) |
+| 1,000 lines of a download | 9 (945) | 40 (1,494) | 34 (1,381) |
+| One person | 14 (577) | 43 (557) | 39 (527) |
+| One manager | 5 (6) | 33 (34) | 29 (30) |
+| A kind with few lines | 413 (658) | 444 (774) | 449 (672) |
+
+**What the three indexes cost when much is written**, on the same million lines (the middle of 8 runs, without them and with them): approving 500
+timesheet days (1,501 log lines) 1,968 and 1,873 ms; submitting a payroll of 1,500 people 89 and 89 ms; adding 1,000 people with pay and a site (3,000 log lines)
+5,509 and 5,492 ms. Writing 10,000 log lines and nothing else goes from 343 to 401 ms, 0.006 ms a line. All three stay.
+
+**Claude defaults under the owner's delegation (23 Dec 2026):**
+
+1. Admins fail closed: no rule, no row. Owners and super admins never lose one.
+2. Phone numbers, emails, addresses, tax numbers, notes, messages and descriptions are never shown, to owners either: the line says "changed".
+3. Counters, copies, rows an event already tells and the lists the app adds while making a company or switching Documents on are left out until **Also show the app's own records** is ticked.
+4. A change to one field of a person's record reads as a sentence; anything longer lists its fields.
+5. Someone whose login was never the company's is never named.
+6. No Lira read (MLHI0). No email. Nothing new in the log but the download itself, which only the download can write.
+
+**Differs from the plan:** it said "Tables: none" and two indexes. The rules are three small private lists with no grants, and a third small index
+finds people who left.
+
+**How to check it.** As an owner, change someone's department, then open Settings > Change history: the line reads "changed Musa's department from
+Night to Day". Open it as an admin: pay is missing. Give an admin role that hides Clients to someone: clients, contracts and rates are missing.
+Download the list, then filter by "Files opened and downloaded".
+
+**Not done:** search by what a value was, and a Lira read. HR doesn't get the page (as the plan says).
 
 ---
 

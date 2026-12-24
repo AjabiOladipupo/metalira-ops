@@ -98,6 +98,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Bill approved work"
   },
   {
+    "screen": "/app/settings/history",
+    "slug": "change-history",
+    "title": "See who changed what"
+  },
+  {
     "screen": "/app/clients",
     "slug": "clients-and-contracts",
     "title": "Clients and contracts"
@@ -253,6 +258,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Lira's morning brief"
   },
   {
+    "screen": "/app/people/org-chart",
+    "slug": "org-chart",
+    "title": "Org chart"
+  },
+  {
+    "screen": "/app/settings/own-fields",
+    "slug": "own-fields",
+    "title": "Your own fields"
+  },
+  {
+    "screen": "/app/people/own-fields",
+    "slug": "own-fields",
+    "title": "Your own fields"
+  },
+  {
     "screen": "/app/attendance/patrols",
     "slug": "patrols",
     "title": "Patrol rounds and checkpoints"
@@ -321,6 +341,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/setup/start",
     "slug": "set-up-your-company",
     "title": "Start here: set up your company"
+  },
+  {
+    "screen": "/app/people/documents",
+    "slug": "staff-documents",
+    "title": "Staff documents"
+  },
+  {
+    "screen": "/app/settings/document-types",
+    "slug": "staff-documents",
+    "title": "Staff documents"
   },
   {
     "screen": "/app/settings/subscription",

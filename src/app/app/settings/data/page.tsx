@@ -23,6 +23,7 @@ import { formatDate, lagosToday, todayIn } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadClosure } from "@/server/data-export/closure";
 import { LEFT_OUT_BUCKETS, loadStorageSummary } from "@/server/data-export/company-export";
+import { loadFileParts } from "@/server/data-export/file-parts";
 import { EXPORT_LINK_SECONDS, signedExportLink } from "@/server/data-export/links";
 import { loadOpenDataRequests } from "@/server/data-export/requests";
 import { getPageSession } from "@/server/identity/session";
@@ -89,6 +90,11 @@ async function DataSettings() {
     exportsCompany ? loadStorageSummary(supabase, organisationId) : Promise.resolve(null),
     seesRequests ? loadOpenDataRequests(supabase, organisationId) : Promise.resolve([]),
   ]);
+  // Only a company whose files don't fit in one download needs them in parts (slice 2.1).
+  const parts =
+    exportsCompany && summary && !summary.fits
+      ? ((await loadFileParts(supabase, organisationId)) ?? [])
+      : [];
   const linkOwner = { organisationId, userId: session.user.id };
   const withFiles =
     exportsCompany && summary?.fits
@@ -162,8 +168,8 @@ async function DataSettings() {
               role="note"
             >
               The files are more than one export carries ({EXPORT_FILE_COUNT_CAP} files,{" "}
-              {formatBytes(EXPORT_FILE_BYTES_CAP)}). Download the data without files, and ask
-              Metalira support for the files.
+              {formatBytes(EXPORT_FILE_BYTES_CAP)}). Download the data without files, then each part
+              of the files below.
             </p>
           ) : null}
           <div className="flex flex-col gap-3 rounded-xl bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -190,6 +196,36 @@ async function DataSettings() {
               ) : null}
             </div>
           </div>
+          {parts.length > 0 ? (
+            <div className="flex flex-col gap-2" data-testid="file-parts">
+              <h3 className="m-0 text-base font-semibold">Files in parts</h3>
+              <p className="m-0 max-w-2xl text-sm text-fg-muted">
+                By the year each file was stored. Unzip every part into one folder to have them all.
+                Files added later go at the end, so a part you already have stays the same. The same
+                person should download every part: an owner&apos;s parts hold a few files a super
+                admin&apos;s don&apos;t.
+              </p>
+              <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-2 p-0">
+                {parts.map((p) => (
+                  <li key={p.part}>
+                    <a
+                      href={signedExportLink({ kind: "files", part: p.part }, linkOwner).href}
+                      download
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface"
+                    >
+                      <span className="flex flex-col">
+                        <span className="text-[15px] font-semibold">{p.label}</span>
+                        <span className="text-sm text-fg-muted tabular-nums">
+                          {p.files} {p.files === 1 ? "file" : "files"}, {formatBytes(p.sizeBytes)}
+                        </span>
+                      </span>
+                      <Download strokeWidth={1.75} className="size-4 shrink-0" aria-hidden />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </Section>
       ) : null}
 

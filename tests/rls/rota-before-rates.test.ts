@@ -1513,14 +1513,24 @@ describe("who and where", () => {
     const agreed = await agree(s.contractId, TWO_PRICES, { by: setter.client });
     expect(agreed.error).toBeNull();
     expect(JSON.stringify(agreed.data)).not.toMatch(/kobo/);
-    const reader = await member("Office admin", ["admin"], ["people", "settings"]);
-    const { data: log } = await reader.client
-      .from("audit_log")
-      .select("action, before, after")
-      .eq("organisation_id", owner.orgId)
-      .or("action.like.contract.%,action.like.billing.days%");
-    expect((log ?? []).length).toBeGreaterThan(0);
+    const logOf = async (reader: { client: Client }) => {
+      const { data, error } = await reader.client
+        .from("audit_log")
+        .select("action, before, after")
+        .eq("organisation_id", owner.orgId)
+        .or("action.like.contract.%,action.like.billing.days%");
+      expect(error).toBeNull();
+      return data!;
+    };
+    const log = await logOf(
+      await member("Clients admin", ["admin"], ["clients", "people", "settings"]),
+    );
+    expect(log.length).toBeGreaterThan(0);
     expect(JSON.stringify(log)).not.toMatch(/kobo/i);
+    // Slice 2.6b: with Clients hidden too, the log has none of it.
+    expect(await logOf(await member("Office admin", ["admin"], ["people", "settings"]))).toEqual(
+      [],
+    );
     // Clients hidden: nothing here at all.
     const hidden = await member(
       "Billing only",

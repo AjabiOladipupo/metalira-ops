@@ -13,12 +13,15 @@ import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { workerMessages } from "@/lib/messages/worker";
 import { withoutOverhead } from "@/lib/office-sites";
+import { ownFieldText } from "@/lib/own-fields";
 import { myProfileSections, type ProfileSection } from "@/lib/worker-profile";
 import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
 import { workerPageAlerts } from "@/server/alerts/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
+import { getStaffParts } from "@/server/identity/staff-parts";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
+import { loadMyOwnFields } from "@/server/people/own-fields";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import {
   readWorkerPhotoNoticeAction,
@@ -264,6 +267,9 @@ async function ProfilePanel() {
       {sections.map((section) => (
         <Rows key={section.id} section={section} />
       ))}
+      <Suspense fallback={null}>
+        <OwnFields organisationId={session.organisationId} />
+      </Suspense>
       <span id="picture" className="-mb-4 block scroll-mt-4" />
       <MyPicture organisationId={session.organisationId} workerId={session.workerId} />
       <Requests bankChanges={me.bankChanges} requests={me.requests} />
@@ -295,6 +301,7 @@ async function ProfilePanel() {
         </span>
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
+      <MeDocumentsLink organisationId={session.organisationId} />
       <Link
         href="/m/me/certificates"
         data-testid="me-certificates-link"
@@ -332,6 +339,28 @@ async function ProfilePanel() {
         buttonClassName="h-11 w-full rounded-lg"
       />
     </>
+  );
+}
+
+/**
+ * Slice 2.5: what the company's own fields say about them, read only. HR-only fields never reach the
+ * worker app (private.my_person_fields).
+ */
+async function OwnFields({ organisationId }: { organisationId: string }) {
+  const fields = await loadMyOwnFields(await createServerSupabase(), organisationId);
+  if (fields.length === 0) return null;
+  return (
+    <Rows
+      section={{
+        id: "own",
+        title: "More details",
+        rows: fields.map((f, i) => ({
+          label: f.name,
+          value: ownFieldText(f.kind, f.value),
+          testId: `me-own-${i}`,
+        })),
+      }}
+    />
   );
 }
 
@@ -392,6 +421,24 @@ async function MeLiraLink() {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">{workerLiraMessages.meLink}</span>
         <span className="text-sm text-fg-muted">{workerLiraMessages.meLinkHint}</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> My documents (slice 2.1), while the company has Documents on. */
+async function MeDocumentsLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).documents) return null;
+  return (
+    <Link
+      href="/m/me/documents"
+      data-testid="me-documents-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">My documents</span>
+        <span className="text-sm text-fg-muted">Your papers, and what your company asks for</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

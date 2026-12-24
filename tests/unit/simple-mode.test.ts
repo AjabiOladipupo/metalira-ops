@@ -301,8 +301,10 @@ describe("Settings in Simple mode", () => {
     const full = visibleSettings(opens, "full");
     expect(full.more.map((s) => s.title)).toEqual([
       "Departments",
+      "Your own fields",
       "Who clocks in",
       "Certificates",
+      "Document types",
       "ID cards",
       "Rotation patterns",
       "Probation",
@@ -311,8 +313,10 @@ describe("Settings in Simple mode", () => {
     ]);
     expect(lean.more.map((s) => s.title)).toEqual([
       "Departments",
+      "Your own fields",
       "Who clocks in",
       "Certificates",
+      "Document types",
       "ID cards",
       "Rotation patterns",
       "Probation",

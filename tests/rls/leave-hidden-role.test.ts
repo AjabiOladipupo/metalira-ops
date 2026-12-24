@@ -588,8 +588,10 @@ describe("what other parts read from leave", () => {
       "leave_types",
       "organisations",
     ];
-    for (const name of ["owner", "super_admin", "admin", "admin shows"]) {
-      expect(await read(name), name).toEqual(all);
+    for (const name of ["owner", "super_admin"]) expect(await read(name), name).toEqual(all);
+    // Slice 2.6b: answers about leave days are Payroll's, which admins don't read on any screen.
+    for (const name of ["admin", "admin shows"]) {
+      expect(await read(name), name).toEqual(all.filter((x) => x !== "leave_day_answers"));
     }
     await manage("admin hides");
     expect(await read("admin hides")).toEqual(["leave_types", "organisations"]);
@@ -614,7 +616,7 @@ describe("what other parts read from leave", () => {
         `insert into public.audit_log (organisation_id, action, entity, after) values
           ('${org}', 'leave_requests.insert', 'leave_requests', '{"worker_id": "${W.managed}"}'),
           ('${org}', 'payroll.leave_days_answered', 'leave_day_answers', '{"worker_id": "${W.managed}"}'),
-          ('${org}', 'workers.note', 'worker_assignments', '{"worker_id": "${W.managed}"}')`,
+          ('${org}', 'worker_assignments.insert', 'worker_assignments', '{"worker_id": "${W.managed}"}')`,
       );
     const hidden = await history("hr hides");
     for (const entity of ["leave_requests", "leave_day_answers"]) {

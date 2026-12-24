@@ -299,7 +299,8 @@ test("links from before the tabs open the right one", async ({ page, browser, ba
   const musa = await addWorker(owner, { start_date: lagosDay(-20) });
   await signIn(page, owner);
   // Not on this person: nothing asked for from the app, and cards and probation as set up here.
-  const absent = new Set(["change-requests", "id-card"]);
+  // Documents (2.1) is off, and there is no field of its own (2.5), until the end of this test.
+  const absent = new Set(["change-requests", "id-card", "documents", "own-fields"]);
   for (const [section, home] of Object.entries(PERSON_SECTIONS)) {
     if (absent.has(section)) continue;
     // A fresh page each time, as from an email.
@@ -315,6 +316,52 @@ test("links from before the tabs open the right one", async ({ page, browser, ba
     );
     expect(new URL(page.url()).hash).toBe(`#${section}`);
   }
+
+  // An old link to their documents opens the tab they live in, with the part off or on.
+  const toDocuments = async () => {
+    await page.goto("about:blank");
+    await page.goto(`/app/people/${musa}#documents`);
+    await expect(tab(page, "Documents")).toHaveAttribute("aria-current", "page", NAV);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Certificates", exact: true }),
+    ).toBeVisible(NAV);
+  };
+  await toDocuments();
+  await expect(page.locator("#documents")).toHaveCount(0);
+  const client = anonClient();
+  await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
+  const on = await client.rpc("set_staff_part", {
+    p_organisation_id: owner.orgId,
+    p_part: "documents",
+    p_enabled: true,
+  });
+  expect(on.error).toBeNull();
+  await toDocuments();
+  await expect(page.locator("#documents")).toBeInViewport(NAV);
+
+  // The same for the company's own fields (2.5): before it has one, and once it has.
+  const toOwnFields = async () => {
+    await page.goto("about:blank");
+    await page.goto(`/app/people/${musa}#own-fields`);
+    await expect(tab(page, "Overview")).toHaveAttribute("aria-current", "page", NAV);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Job and mapping", exact: true }),
+    ).toBeVisible(NAV);
+  };
+  await toOwnFields();
+  await expect(page.locator("#own-fields")).toHaveCount(0);
+  const field = await client.rpc("save_person_field", {
+    p_organisation_id: owner.orgId,
+    p_field_id: null as unknown as string,
+    p_name: "Uniform size",
+    p_kind: "text",
+    p_choices: [],
+    p_visibility: "open",
+    p_is_filter: false,
+  });
+  expect(field.error).toBeNull();
+  await toOwnFields();
+  await expect(page.locator("#own-fields")).toBeInViewport(NAV);
 
   // Lira's drafted query rides after the #, so it never reaches the server on its way to More.
   const draft = "eyJhIjoxfQ";

@@ -1,5 +1,7 @@
 import { pageSay, titleInWords } from "@/server/identity/company-words";
 
+import Link from "next/link";
+
 import { PageHeader } from "@/components/page-header";
 
 import { RouteGate } from "../../_shell/slots";
@@ -26,6 +28,11 @@ async function ImportScreen({
         path="/app/people/import"
         batchId={typeof batch === "string" ? batch : undefined}
       />
+      {/* Slice 2.5: the import adds new people; this fills in the company's own fields for the rest. */}
+      <p className="m-0 text-sm text-fg-muted">
+        For people already in the app,{" "}
+        <Link href="/app/people/own-fields">fill in your own fields from a file</Link>.
+      </p>
     </div>
   );
 }

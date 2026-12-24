@@ -221,6 +221,8 @@ describe("who reads and changes a category", () => {
       "private.end_employment_with_notice", // the reason someone leaves
       "private.my_reportees", // shows it to the line manager
       "private.set_attendance", // whether they clock in (12.9)
+      "private.staff_documents_required", // who must have a type of paper (2.1)
+      "private.staff_documents", // the lists of missing papers, filtered by it (2.1)
     ]);
   });
 

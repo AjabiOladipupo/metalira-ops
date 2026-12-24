@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OwnField } from "@/lib/own-fields";
+
 import { readImportFile, type ImportFile } from "./read-file";
 import type { ImportContextInput, ImportResult } from "./types";
 import { validateImportTable } from "./validate";
@@ -19,10 +21,15 @@ import { validateImportTable } from "./validate";
 export async function validatePeopleImport(
   file: ImportFile,
   context: ImportContextInput,
+  /** Slice 2.5: the company's own fields, read from their own columns. */
+  ownFields: readonly Pick<OwnField, "id" | "name">[] = [],
 ): Promise<ImportResult> {
   const read = await readImportFile(file);
   if (!read.ok) return { ok: false, format: read.format, problems: [read.problem] };
-  return validateImportTable(read.rows, context, read.format, { numeric: read.numeric });
+  return validateImportTable(read.rows, context, read.format, {
+    numeric: read.numeric,
+    ownFields,
+  });
 }
 
 export { readImportFile, type ImportFile } from "./read-file";

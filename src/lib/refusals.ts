@@ -108,12 +108,15 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLMSA",
   "MLMSB",
   "MLMSI",
+  "MLOF0",
+  "MLOF6",
   "MLOR0",
   "MLOR5",
   "MLOR7",
   "MLOS2",
   "MLOW1",
   "MLOW2",
+  "MLSD7",
   "MLPA1",
   "MLPA4",
   "MLPAA",
@@ -172,6 +175,13 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
+  MLSD1:
+    "a paper, its file, a request for one and a type, none of them edited or deleted (slice 2.1)",
+  MLSD2: "a paper or a request that is gone, moved on, or not the person's to open (slice 2.1)",
+  MLSD3: "a type, a person or a department that can't be used (slice 2.1)",
+  MLSD4: "a file that didn't arrive, doesn't match, or was used already (slice 2.1)",
+  MLSD6: "the limits on papers, files, types and openings (slice 2.1)",
+  MLSD7: "one's own record, and an upload the checker sent (slice 2.1)",
   MLAR1:
     "a hidden area (role), a part the company switched off, and a module Metalira support switched off",
   MLAR2: "supplementary bank files, and a run no one else can approve while Payroll is hidden",
@@ -181,6 +191,7 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLMA1:
     "a statement credit that isn't waiting, matched or linked to an entry (slices 6.5 and 13.8)",
   MLIN5: "billing settings and the accountant's confirmation kept once, and incident daily limits",
+  MLOF1: "a field, or an answer in one, both kept as they were written (slice 2.5)",
   MLOB1: "company bank account requests, and leaver presets and offboarding records",
   MLOB3: "company bank account holds and email, and the redundancy points",
   MLOB4: "company bank account requests, and notice details when ending employment",

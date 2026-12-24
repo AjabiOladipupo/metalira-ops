@@ -9,6 +9,18 @@ import { COST_READERS } from "@/lib/revenue/costs";
 import { MARGIN_READERS } from "@/lib/revenue/margins";
 import { OVERHEAD_READERS } from "@/lib/revenue/overhead";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import {
+  OWN_FIELD_READERS,
+  fillOwnFieldsSpec,
+  moveOwnFieldSpec,
+  saveOwnFieldFileSpec,
+  saveOwnFieldSpec,
+} from "@/server/people/own-fields";
+import {
+  loadOwnFieldsForLira,
+  loadReportsToForLira,
+  personNameInput,
+} from "@/server/lira/reads/own-fields";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES, isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 import {
@@ -973,6 +985,24 @@ import {
   setCompanyChatSpec,
 } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
+import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
+import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
+import {
+  addDocumentSchema,
+  addDocumentSpec,
+  archiveDocumentTypeSpec,
+  cancelDocumentRequestSpec,
+  checkDocumentSpec,
+  correctDocumentSpec,
+  findDocumentPersonSpec,
+  openDocumentSchema,
+  openDocumentSpec,
+  requestDocumentsSpec,
+  saveDocumentTypeSpec,
+  startDocumentUploadSchema,
+  startDocumentUploadSpec,
+} from "@/server/people/staff-documents";
+import { setStaffPartSpec } from "@/server/identity/staff-parts";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
   decideScopeChangeSpec,
@@ -1098,6 +1128,9 @@ const NO_PREVIEW = "Changes several rows or money and has no preview yet.";
 const SECOND_APPROVER = "Decides a two-person request: the agent is never the second approver.";
 const REVEAL = "Shows personal data in full: the agent sees masked values only.";
 /** Slice L2.16: certificate types are set up on screen (Claude default under the owner's delegation, 4 Dec 2026). */
+const OWN_FIELDS_ON_SCREEN =
+  "The company's own fields are set up and filled in on screen; the database refuses any request carrying a Lira card (slice 2.5).";
+
 const CERTIFICATE_SETUP =
   "Certificate types and the roles that need them are set up in Settings > Certificates, where the person sees the whole list.";
 /** Slice 7.6: Lira logs one cost (costs.log) and reads margins; the rest stays on the Costs page. */
@@ -1133,6 +1166,8 @@ const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const ID_CARDS =
   "ID cards and their pictures are handled on screen by a person, never through Lira.";
+const STAFF_DOCUMENTS =
+  "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -1461,6 +1496,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/company-actions", "saveSections"),
     agent: false,
     agentNote: "Switching a whole part of the company's app off stays on the screen.",
+  },
+  // Phase 12 wave 2 (docs/PHASE_12_WAVE_2.md "What 2.1 built")
+  {
+    name: "company.set_staff_part",
+    description:
+      "Turns one part of the staff file (Documents, Letters, Checklists, Equipment) on or off for the company.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setStaffPartSpec),
+    changes: "one",
+    action: at("identity/staff-parts-actions", "setStaffPartAction"),
+    agent: false,
+    agentNote: "Switching a whole part of the company's app on or off stays on the screen.",
   },
   {
     name: "company.billing_waiting",
@@ -3415,6 +3463,79 @@ export const CAPABILITIES: readonly Capability[] = [
     // Role parity HR (owner decision 2, 3 Dec 2026): a decision card; not for requests about
     // contact details or personal numbers (owner's delegation).
     agent: true,
+  },
+  // Slice 2.5: the company's own fields (HR-only ones never reach Lira) and the org chart.
+  {
+    name: "people.own_fields",
+    description:
+      "What the company's own fields say about one named person, such as uniform size or languages.",
+    kind: "read",
+    audience: "manager",
+    roles: OWN_FIELD_READERS,
+    input: personNameInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadOwnFieldsForLira(supabase, organisationId, personNameInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "people.reports_to",
+    description:
+      "Who one named person reports to, and who reports to them, with their job title and department.",
+    kind: "read",
+    audience: "manager",
+    roles: OWN_FIELD_READERS,
+    input: personNameInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadReportsToForLira(supabase, organisationId, personNameInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "own_fields.save",
+    description: "Adds, changes, archives or brings back one of the company's own fields.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveOwnFieldSpec),
+    changes: "one",
+    action: at("people/own-fields-actions", "saveOwnFieldAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
+  },
+  {
+    name: "own_fields.move",
+    description: "Moves one of the company's own fields up or down the list.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(moveOwnFieldSpec),
+    changes: "one",
+    action: at("people/own-fields-actions", "moveOwnFieldAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
+  },
+  {
+    name: "own_fields.fill_in",
+    description: "Fills in one person's answers to the company's own fields.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(fillOwnFieldsSpec),
+    changes: "one",
+    action: at("people/own-fields-actions", "fillOwnFieldsAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
+  },
+  {
+    name: "own_fields.fill_in_file",
+    description: "Fills in many people's answers to the company's own fields from a file.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveOwnFieldFileSpec),
+    changes: "many",
+    action: at("people/own-fields-actions", "ownFieldFileAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
   },
   {
     name: "people.change_requests",
@@ -5804,6 +5925,167 @@ export const CAPABILITIES: readonly Capability[] = [
       loadExpiringForLira(supabase, organisationId, credentialsExpiringInput.parse(input)),
     agent: true,
   },
+  // Slice 2.1, staff documents (docs/PHASE_12_WAVE_2.md "What 2.1 built"): one read, no card.
+  {
+    name: "documents.missing_or_expiring",
+    description:
+      "Lists people missing a document they must have, or whose document has expired or soon will, with the type and date.",
+    kind: "read",
+    audience: "manager",
+    roles: STAFF_DOCUMENT_MANAGERS,
+    input: documentsInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadDocumentsForLira(supabase, organisationId, documentsInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "documents.start_upload",
+    description: "Prepare the upload of a document for a person's file.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startDocumentUploadSpec),
+    changes: "none",
+    action: at("people/staff-document-actions", "startStaffDocumentUploadAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.add",
+    description: "Add an uploaded document to a person's file.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addDocumentSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "addStaffDocumentAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.check",
+    description: "Accept or turn down a document a person sent.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(checkDocumentSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "checkStaffDocumentAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.correct",
+    description: "Correct a document on the wrong person, or with the wrong type or dates.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(correctDocumentSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "correctStaffDocumentAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.request",
+    description: "Ask people to send a document.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(requestDocumentsSpec),
+    changes: "many",
+    action: at("people/staff-document-actions", "requestStaffDocumentsAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.cancel_request",
+    description: "Stop asking a person for a document.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelDocumentRequestSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "cancelStaffDocumentRequestAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.open",
+    description: "Open one document, recorded in the change log.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(openDocumentSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "openStaffDocumentAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.find_person",
+    description: "Find the person a wrong upload belongs to.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(findDocumentPersonSpec),
+    changes: "none",
+    action: at("people/staff-document-actions", "findDocumentPersonAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.save_type",
+    description: "Add or change a document type and who opens it.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveDocumentTypeSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "saveDocumentTypeAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "documents.archive_type",
+    description: "Archive a document type or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveDocumentTypeSpec),
+    changes: "one",
+    action: at("people/staff-document-actions", "archiveDocumentTypeAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "me.start_document_upload",
+    description: "Prepare the upload of a document the person was asked for.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: startDocumentUploadSchema,
+    changes: "none",
+    action: at("people/own-document-actions", "startOwnDocumentUploadAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "me.add_document",
+    description: "Send a document the company asked for; somebody else checks it.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: addDocumentSchema,
+    changes: "one",
+    action: at("people/own-document-actions", "addOwnDocumentAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
+  {
+    name: "me.open_document",
+    description: "Open one of the person's own documents.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: openDocumentSchema,
+    changes: "none",
+    action: at("people/own-document-actions", "openOwnDocumentAction"),
+    agent: false,
+    agentNote: STAFF_DOCUMENTS,
+  },
   {
     name: "credentials.remind",
     description:
@@ -6745,8 +7027,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "contracts.start_without_rates",
-    description:
-      "Makes a draft contract with no rate card live; its days wait for a price.",
+    description: "Makes a draft contract with no rate card live; its days wait for a price.",
     kind: "write",
     audience: "manager",
     ...fromSpec(startWithoutRatesSpec),

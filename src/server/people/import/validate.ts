@@ -8,6 +8,7 @@ import {
   pathLabel,
 } from "@/lib/departments";
 import { formatNaira, type Kobo } from "@/lib/money";
+import { ownFieldCell, ownFieldColumns, type OwnField } from "@/lib/own-fields";
 import { WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
 import {
   PERSONAL_NUMBER_MESSAGE,
@@ -74,6 +75,9 @@ export interface ImportRecord {
   extraValues?: number;
   /** .xlsx only: columns whose cell in this row was a number cell. */
   numericColumns?: readonly ColumnKey[];
+  /** Slice 2.5: the company's own fields, by field id (`RowResult.own`, `ownSkipped`). */
+  own?: Readonly<Record<string, string>>;
+  ownSkipped?: Readonly<Record<string, string>>;
 }
 
 const REQUIRED_VALUES = [
@@ -1452,6 +1456,8 @@ export function validateImportRecords(
       normalised: normalise(draft),
       extraValues: draft.record.extraValues ?? 0,
       numericColumns: [...(draft.record.numericColumns ?? [])],
+      own: { ...draft.record.own },
+      ownSkipped: { ...draft.record.ownSkipped },
     };
   });
 
@@ -1479,7 +1485,11 @@ export function validateImportTable(
   table: readonly (readonly string[])[],
   contextInput: ImportContextInput,
   format: ImportFormat | null = null,
-  options: { numeric?: readonly (readonly boolean[])[] } = {},
+  options: {
+    numeric?: readonly (readonly boolean[])[];
+    /** Slice 2.5: the company's own fields, matched to columns the template doesn't have. */
+    ownFields?: readonly Pick<OwnField, "id" | "name">[];
+  } = {},
 ): ImportResult {
   const isBlank = (row: readonly string[]) => row.every((cell) => cell.trim() === "");
   const headerIndex = table.findIndex((row) => !isBlank(row));
@@ -1499,6 +1509,19 @@ export function validateImportTable(
 
   const map = mapHeader(header);
   const problems: FileProblem[] = [];
+  const ofTemplate = new Set(Object.values(map.indexOf));
+  const own = ownFieldColumns(header, options.ownFields ?? []).map((field, i) =>
+    ofTemplate.has(i) || map.duplicated.includes(header[i]!.trim()) ? null : field,
+  );
+  const ownUsed = own.flatMap((f) => (f ? [f] : []));
+  for (const f of ownUsed.filter((f, i) => ownUsed.indexOf(f) !== i)) {
+    problems.push({
+      code: "column_duplicated",
+      message: `Column ${f.name} appears more than once. Keep one and upload again.`,
+    });
+  }
+  const ownNames = new Set(header.filter((_, i) => own[i]).map((cell) => cell.trim()));
+  const ignored = map.ignored.filter((name) => !ownNames.has(name));
   for (const name of map.duplicated) {
     problems.push({
       code: "column_duplicated",
@@ -1529,7 +1552,12 @@ export function validateImportTable(
           return column !== undefined && numericRow[column] === true;
         })
       : undefined;
-    records.push({ rowNumber: index + 1, values, extraValues, numericColumns });
+    const answers: Record<string, string> = {};
+    own.forEach((field, i) => {
+      const cell = field ? ownFieldCell(row[i] ?? "") : "";
+      if (field && cell !== "") answers[field.id] = cell;
+    });
+    records.push({ rowNumber: index + 1, values, extraValues, numericColumns, own: answers });
   }
   if (records.length === 0) {
     problems.push({ code: "file_empty", message: "The file has a header but no employee rows." });
@@ -1543,9 +1571,14 @@ export function validateImportTable(
   if (problems.length > 0) return { ok: false, format, problems };
 
   const fileNotes: string[] = [];
-  if (map.ignored.length > 0) {
+  if (ignored.length > 0) {
     fileNotes.push(
-      `${plural(map.ignored.length, "column is", "columns are")} not in the template and will be ignored: ${map.ignored.join(", ")}.`,
+      `${plural(ignored.length, "column is", "columns are")} not in the template and will be ignored: ${ignored.join(", ")}.`,
+    );
+  }
+  if (ownUsed.length > 0) {
+    fileNotes.push(
+      `${plural(ownUsed.length, "column fills in", "columns fill in")} your own fields: ${ownUsed.map((f) => f.name).join(", ")}.`,
     );
   }
   if (!PAY_AMOUNT_COLUMNS.some((key) => map.indexOf[key] !== undefined)) {
@@ -1561,6 +1594,6 @@ export function validateImportTable(
   return validateImportRecords(records, map.present, contextInput, {
     format,
     fileNotes,
-    ignoredColumns: map.ignored,
+    ignoredColumns: ignored,
   });
 }
