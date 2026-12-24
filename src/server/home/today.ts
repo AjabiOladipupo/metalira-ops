@@ -45,6 +45,7 @@ import { readAllPages } from "@/server/supabase/read-all";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 import { readStaffParts } from "@/server/identity/staff-parts";
 import { loadLetterCounts } from "@/server/people/letters-data";
+import { loadOfferCounts } from "@/server/people/offers-data";
 import { loadStaffDocumentCounts } from "@/server/people/staff-documents-data";
 import type { Database } from "@/types/db";
 
@@ -618,7 +619,18 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     ),
     // Slice 2.2a: likewise while Letters is off.
     read("letters", async () =>
-      (await readStaffParts(supabase, org)).letters ? loadLetterCounts(supabase, org) : undefined,
+      (await readStaffParts(supabase, org)).letters
+        ? {
+            ...(await loadLetterCounts(supabase, org)),
+            // Slice 2.2b: only those who may know of job offers.
+            ...(hasAnyPack(access, LETTER_KEEPERS)
+              ? await loadOfferCounts(supabase, org).then((o) => ({
+                  offersToDo: o.todo,
+                  offersStuck: o.stuck,
+                }))
+              : {}),
+          }
+        : undefined,
     ),
     read("payroll_due", () =>
       payrollDueFact(

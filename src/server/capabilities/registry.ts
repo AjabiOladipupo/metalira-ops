@@ -998,6 +998,14 @@ import {
   stopPolicySpec,
   withdrawLetterSpec,
 } from "@/server/people/letters";
+import {
+  closeOfferSpec,
+  joinOfferSpec,
+  offerLinkSpec,
+  previewOfferSpec,
+  sendOfferSpec,
+  withdrawOfferSpec,
+} from "@/server/people/offers";
 
 import { previewRemindLetters } from "./letter-previews";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
@@ -1180,6 +1188,8 @@ const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const ID_CARDS =
   "ID cards and their pictures are handled on screen by a person, never through Lira.";
+const OFFERS_NOTE =
+  "Slice 2.2b: job offers are done on screen only. Lira isn't told of them, and the database refuses it (MLJF0).";
 const LETTERS_NOTE =
   "Lira never writes, sends, opens, signs, declines or withdraws a letter, and never reads what one says (slice 2.2a). The database refuses it too.";
 /** What a person's own answer names; each action has its own fields beside it. */
@@ -6143,6 +6153,72 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewRemindLetters,
     agent: false,
     agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "offers.preview",
+    description: "Fill a job offer in and look at it before it goes.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewOfferSpec),
+    changes: "none",
+    action: at("people/offer-actions", "previewOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.send",
+    description: "Send a job offer to somebody who doesn't work here yet, by an emailed link.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(sendOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "sendOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.new_link",
+    description: "Send a new link for a job offer that waits.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(offerLinkSpec),
+    changes: "one",
+    action: at("people/offer-actions", "newOfferLinkAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.withdraw",
+    description: "Withdraw a job offer that waits.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(withdrawOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "withdrawOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.close",
+    description: "Close an accepted job offer when they aren't joining.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "closeOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "offers.join",
+    description: "Send an accepted job offer to the employee to sign in the app.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(joinOfferSpec),
+    changes: "one",
+    action: at("people/offer-actions", "joinOfferAction"),
+    agent: false,
+    agentNote: OFFERS_NOTE,
   },
   {
     name: "letters.save_template",

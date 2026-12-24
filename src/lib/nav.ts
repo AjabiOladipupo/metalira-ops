@@ -1154,6 +1154,13 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "letters",
   },
+  // Slice 2.2b: job offers. An admin or an ops manager isn't told there are any.
+  {
+    href: "/app/people/letters/offers",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "letters",
+  },
   // Slice ID.1: make ID cards for many people, and the notice to show or print.
   {
     href: "/app/people/id-cards",

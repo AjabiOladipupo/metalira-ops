@@ -250,6 +250,7 @@ export function OnboardInviteForm({
   emailsLeft,
   emailCap,
   canInviteManagers,
+  startWith,
 }: {
   departments: Option[];
   lineManagers: Option[];
@@ -257,11 +258,13 @@ export function OnboardInviteForm({
   emailCap: number;
   /** The owner and super admins; HR invites to the phone app only. */
   canInviteManagers: boolean;
+  /** Slice 2.2b: who accepted a job offer. */
+  startWith?: InviteValues;
 }) {
   const [state, action] = useActionState(inviteToOnboardAction, null);
   const hydrated = useHydrated();
   const failed = state && !state.ok ? state : null;
-  const values: InviteValues = failed?.values ?? {};
+  const values: InviteValues = failed?.values ?? (state?.ok ? {} : (startWith ?? {}));
   const errors = failed?.fieldErrors ?? {};
   const formKey = useFormKey(state, state?.ok ? (state.message ?? "sent") : JSON.stringify(values));
   return (
