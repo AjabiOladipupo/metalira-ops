@@ -164,8 +164,8 @@ export async function DocumentsSection({
                     {d.opens
                       ? [
                           d.issued_on ? `Issued ${formatDate(d.issued_on)}` : null,
-                          d.created_at ? `added ${day(d.created_at)}` : null,
-                          d.source === "worker" ? "sent by the person" : null,
+                          d.created_at ? `Added ${day(d.created_at)}` : null,
+                          d.source === "worker" ? "Sent by the person" : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")
@@ -225,9 +225,7 @@ export async function DocumentsSection({
 
       {uploadTypes.length > 0 ? (
         <details className="rounded-xl border border-line px-4 py-3" open={documents.length === 0}>
-          <summary className="flex min-h-8 cursor-pointer items-center text-sm font-semibold">
-            Add a document
-          </summary>
+          <summary className="cursor-pointer py-1.5 text-sm font-semibold">Add a document</summary>
           <div className="pt-4">
             <DocumentUploadForm
               types={uploadTypes}
@@ -247,7 +245,7 @@ export async function DocumentsSection({
 
       {past.length > 0 ? (
         <details className="text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center font-medium text-fg-muted">
+          <summary className="cursor-pointer py-3 font-medium text-fg-muted">
             History · {past.length}
           </summary>
           <ul

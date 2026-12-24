@@ -207,7 +207,7 @@ test("documents: turned on, set up, added, corrected and asked for", async ({
   await waiting.getByRole("button", { name: "Accept", exact: true }).click();
   await check(page, "9-check");
   await waiting.getByRole("button", { name: "Accept it" }).click();
-  await expect(page.getByTestId("documents-on-file")).toContainText("sent by the person", NAV);
+  await expect(page.getByTestId("documents-on-file")).toContainText("Sent by the person", NAV);
   await expect(page.getByTestId("documents-missing")).toHaveCount(0);
 
   await w.reload();

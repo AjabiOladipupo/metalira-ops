@@ -164,6 +164,7 @@ export function DocumentUploadForm({
           name="file"
           type="file"
           accept={DOCUMENT_ACCEPT}
+          className={own ? "[&_input]:py-3" : "[&_input]:py-2.5"}
           inputSize={size}
           error={fieldError("file")}
           hint={own ? `Take a photo or choose a file. ${DOCUMENT_TYPE_HINT}` : DOCUMENT_TYPE_HINT}

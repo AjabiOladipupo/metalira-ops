@@ -61,7 +61,7 @@ async function DocumentTypes() {
       </section>
       {archived.length > 0 ? (
         <details className="border-t border-line pt-4">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg-muted">
+          <summary className="cursor-pointer py-3 text-sm font-medium text-fg-muted">
             Archived · {archived.length}
           </summary>
           <ul className="m-0 mt-2 flex list-none flex-col gap-3 p-0">

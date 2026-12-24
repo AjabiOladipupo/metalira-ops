@@ -14,6 +14,7 @@ import {
   PLATFORM_MODULES,
   type PlatformModule,
 } from "@/lib/admin/modules";
+import { formatBytes } from "@/lib/data-export";
 import { ADMIN_REFUSALS } from "@/lib/admin/refusals";
 import { adminCan, type AdminRole } from "@/lib/admin/roles";
 import {
@@ -253,6 +254,12 @@ function CustomerView({
               ["Last manager action", when(c.counts.last_manager_action_at)],
               ["Last clock-in", when(c.counts.last_clock_in_at)],
               ["Workers", `${c.counts.active_workers} active, ${c.counts.ended_workers} ended`],
+              [
+                "Staff documents",
+                c.counts.staff_documents === 0
+                  ? "None"
+                  : `${c.counts.staff_documents} files, ${formatBytes(c.counts.staff_document_bytes)}`,
+              ],
               ["Payroll runs", counted(c.payroll_runs, PAYROLL_RUN_STATUS_LABELS)],
               ["Client invoices", counted(c.client_invoices, CLIENT_INVOICE_LABELS)],
             ]}
