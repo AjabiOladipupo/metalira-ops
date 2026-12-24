@@ -389,7 +389,9 @@ describe("what a role that hides a part leaves out", () => {
   it("says pay rates and letters are in, and payslips and pay runs aren't, when only Payroll is hidden", () => {
     const [line, ...more] = without("payroll");
     expect(more).toEqual([]);
-    expect(line).toContain("payslips, pay runs, tax reliefs, deduction agreements and Payroll's other records and files aren't in this export");
+    expect(line).toContain(
+      "payslips, pay runs, tax reliefs, deduction agreements and Payroll's other records and files aren't in this export",
+    );
     expect(line).toContain("Pay rates, and letters that state pay, are in it");
   });
 
