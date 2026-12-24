@@ -543,7 +543,8 @@ After the password, Google or an emailed link, a manager who switched it on type
 `private.session_trusted()`, which every access rule reads, so a mistake there could stop everybody. The ways out, smallest first.
 
 **1. One person can't get in, and nobody can help them.** First the ordinary ways: their spare; an owner on Settings > Team; Metalira support's
-reset in the admin portal (the only owner, or somebody who manages two companies; 3 days). When none works, in the live project's SQL editor:
+reset in the admin portal (the only owner, or somebody who manages two companies; 3 days). When those 3 days start, the person and the company's
+owners are emailed. Super admins aren't, though one could have done the reset: tell them yourself if it matters. When none works, in the live project's SQL editor:
 
 ```sql
 select private.two_step_clear_login('their@address');

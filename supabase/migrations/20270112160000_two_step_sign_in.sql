@@ -271,8 +271,8 @@ $$;
 create table private.two_step_pay_since (
   membership_id uuid primary key references public.memberships (id) on delete cascade,
   since timestamptz not null default clock_timestamp(),
-  -- When they last stopped seeing pay. Taking HR away and giving it back under the same rule starts no new
-  -- 14 days: the date they had stays.
+  -- When they last stopped seeing pay. Given back under the same rule, they keep the days they had left then:
+  -- no fresh 14, and at least one day, so nobody is stopped the minute they are made HR again.
   lost_at timestamptz
 );
 alter table private.two_step_pay_since enable row level security;
@@ -291,11 +291,16 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_rule timestamptz;
 begin
   if private.two_step_sees_pay(new.packs) and not private.two_step_sees_pay(old.packs) then
+    v_rule := private.two_step_rule_since(new.organisation_id, array['pay', 'everyone']);
     insert into private.two_step_pay_since as p (membership_id) values (new.id)
     on conflict (membership_id) do update set since = case
-      when private.two_step_rule_since(new.organisation_id, array['pay', 'everyone']) < p.lost_at then p.since
+      -- The same rule was asking them before: their 14 days stood still while they were away.
+      when v_rule < p.lost_at then greatest(
+        greatest(p.since, v_rule) + (excluded.since - p.lost_at), excluded.since - interval '13 days')
       else excluded.since end;
   elsif private.two_step_sees_pay(old.packs) and not private.two_step_sees_pay(new.packs) then
     insert into private.two_step_pay_since as p (membership_id, since, lost_at)
@@ -1525,6 +1530,9 @@ begin
   perform private.two_step_clear(v_user);
   insert into private.two_step_resets (user_id, kind, reason) values (v_user, 'database', 'Cleared in the SQL editor');
   perform private.two_step_audit(v_user, 'two_step.reset', null, 'Cleared by Metalira');
+  if private.two_step_is_admin(v_user) then
+    return 'Two-step sign-in is off for that login, and it is signed out everywhere. Its phone app stays, because the Metalira admin portal needs it.';
+  end if;
   return 'Two-step sign-in is off for that login. They sign in with their password.';
 end;
 $$;

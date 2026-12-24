@@ -684,7 +684,7 @@ asking fewer people. None carries a phone code or a link that skips the step. **
 **Claude defaults under the owner's delegation (24 Dec 2026):**
 
 1. The 14 days run from the rule, from joining, or from beginning to see pay (a new role, or HR or Finance added to a custom role), whichever is
-   latest. Widening a rule starts them only for people it newly asks.
+   latest. Somebody who stops seeing pay and starts again under the same rule keeps the days they had left, at least one. Widening a rule starts them only for people it newly asks.
 2. The email code before switching on, and the owners emailed when somebody past their date sets it up.
 3. Asking fewer people needs a code typed now, and every owner is emailed.
 4. When every owner who could reset someone is stuck too (no code passed in 14 days), support may, with the same 3 days.
@@ -711,7 +711,9 @@ their tests).
 It is quicker than before for nearly everybody because the check is now plpgsql, which keeps its plans. In a company with a rule each check costs
 about 0.6 ms more; a page asks a handful of times. The rota and approval rows are for a login with nothing on. With a rule, 500 rows asked about one by one would add about 0.3 seconds.
 
-**Accepted:** codes tried straight against Supabase are held by its own limits; a code works more than once inside its window; a password thief can keep the
+**Accepted:** a first spare added within the hour, by the very session that switched two-step on, doesn't close the solo bank paths, and a copy of
+that session looks the same to us. Whoever holds one still needs the password for the bank step, which waits 7 days with a cancel link, and the
+person is emailed about the spare; codes tried straight against Supabase are held by its own limits; a code works more than once inside its window; a password thief can keep the
 code step locked, and the email says to change the password (docs/OPERATIONS.md).
 
 **How to check it.** As a manager, turn it on, sign out and in. As an owner with it on, choose "Every manager" on Settings > Team and see the banner as

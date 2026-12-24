@@ -422,7 +422,17 @@ describe("switching it on and off", () => {
       await typeCode(portal, phone);
       expect((await portal.rpc("platform_admins_list")).error).toBeNull();
 
-      expect((await portal.rpc("two_step_turn_off")).data).toBe(true);
+      const cleared = await db.query<{ t: string }>(
+        "select private.two_step_clear_login($1) as t",
+        [login.email],
+      );
+      expect(cleared.rows[0]!.t).toContain("Its phone app stays");
+      const again = await signIn(login);
+      await confirmEmail(again);
+      await typeCode(again, phone);
+      expect((await again.rpc("two_step_turn_on")).data).toBe(true);
+
+      expect((await again.rpc("two_step_turn_off")).data).toBe(true);
       const kept = await adminClient().auth.admin.mfa.listFactors({ userId: login.id });
       expect(kept.data!.factors.map((f) => f.id)).toEqual([phone.id]);
       expect(await orgsSeen(await signIn(login))).toBeGreaterThan(0);
@@ -924,15 +934,28 @@ describe("an owner requires it", () => {
       );
     };
     expect(await check(ops, promoted)).toMatchObject({ ok: true, days: 13 });
-    // HR taken away and given back under the same rule: the date they had stays (review N5).
-    const backAgain = async () => {
-      await both(15, 100)();
+    // HR taken away and given back under the same rule: the days left then, never a fresh 14 (review P1).
+    const backAgain = (ruleDays: number, awayDays: number) => async () => {
+      await both(ruleDays, 400)();
       await db.query("update public.memberships set role = 'ops_manager' where user_id = $1", [
         hr.id,
       ]);
+      await db.query(
+        `update private.two_step_pay_since p set lost_at = p.lost_at - make_interval(days => $2)
+         from public.memberships m where m.id = p.membership_id and m.user_id = $1`,
+        [hr.id, awayDays],
+      );
       await db.query("update public.memberships set role = 'hr' where user_id = $1", [hr.id]);
     };
-    expect(await check(hr, backAgain)).toMatchObject({ ok: false, days: -1 });
+    // The rule was 5 days old when they left for 180: 9 days, as then.
+    expect(await check(hr, backAgain(185, 180))).toMatchObject({ ok: true, days: 9 });
+    // Straight there and back gains nothing.
+    expect(await check(hr, backAgain(5, 0))).toMatchObject({ ok: true, days: 9 });
+    // None left: a day, not a stop the same minute.
+    expect(await check(hr, backAgain(15, 0))).toMatchObject({ ok: true, days: 1 });
+    expect(await check(hr, backAgain(300, 100))).toMatchObject({ ok: true, days: 1 });
+    // The rule came while they were away: 14 days like anybody it newly asks.
+    expect(await check(hr, backAgain(20, 60))).toMatchObject({ ok: true, days: 14 });
     // Already asked as a manager: a new role gives no more time.
     const askedBefore = async () => {
       await both(100, 200, "everyone")();
