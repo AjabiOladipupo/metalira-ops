@@ -257,8 +257,9 @@ create table public.equipment_confirmations (
     constraint equipment_confirmations_note_text check (
       private.equipment_text_ok(note, 200) and not private.has_personal_number(note)
     ),
-  -- What it was called when they said so. A confirmation counts while the item is still called that.
+  -- What it was called, and its kind, when they said so. A confirmation counts while both are the same.
   item_label text not null,
+  kind_id uuid not null,
   -- The signed form, a paper on the same person's file (2.1).
   document_id uuid,
   recorded_by uuid not null,
@@ -267,6 +268,8 @@ create table public.equipment_confirmations (
     references public.equipment_movements (organisation_id, id),
   constraint equipment_confirmations_worker_fkey foreign key (organisation_id, worker_id)
     references public.workers (organisation_id, id),
+  constraint equipment_confirmations_kind_fkey foreign key (organisation_id, kind_id)
+    references public.equipment_kinds (organisation_id, id),
   constraint equipment_confirmations_document_fkey foreign key (organisation_id, document_id)
     references public.worker_documents (organisation_id, id),
   constraint equipment_confirmations_shape check (
@@ -279,6 +282,7 @@ create table public.equipment_confirmations (
 );
 create index equipment_confirmations_movement_idx on public.equipment_confirmations (movement_id, created_at);
 create index equipment_confirmations_worker_idx on public.equipment_confirmations (organisation_id, worker_id);
+create index equipment_confirmations_kind_idx on public.equipment_confirmations (organisation_id, kind_id);
 create index equipment_confirmations_document_idx on public.equipment_confirmations (organisation_id, document_id)
   where document_id is not null;
 comment on table public.equipment_confirmations is
@@ -507,8 +511,8 @@ as $$
 $$;
 
 -- What counts of the answers to one hand-over. The person's own last word: "received" while the item is still
--- called what they confirmed, or "wrong". Only without one, a signed form. So a paper never closes what the
--- person says is wrong, and a new name or tag asks them again. private.equipment_now says the same in line.
+-- called what they confirmed and of the same kind, or "wrong". Only without one, a signed form. So a paper
+-- never closes what the person says is wrong, and a new name, tag or kind asks them again. private.equipment_now says the same in line.
 create function private.equipment_answer(p_movement_id uuid, p_label text)
 returns text
 language sql
@@ -516,12 +520,18 @@ stable
 security definer
 set search_path = ''
 as $$
+  with now as (
+    select i.kind_id from public.equipment_movements m join public.equipment_items i on i.id = m.item_id
+    where m.id = p_movement_id
+  )
   select coalesce(
     (select c.answer from public.equipment_confirmations c
-     where c.movement_id = p_movement_id and c.how = 'app' and (c.answer = 'wrong' or c.item_label = p_label)
+     where c.movement_id = p_movement_id and c.how = 'app'
+       and (c.answer = 'wrong' or (c.item_label = p_label and c.kind_id = (select kind_id from now)))
      order by c.created_at desc, c.id desc limit 1),
     (select 'received' from public.equipment_confirmations c
-     where c.movement_id = p_movement_id and c.how = 'paper' and c.item_label = p_label limit 1))
+     where c.movement_id = p_movement_id and c.how = 'paper' and c.item_label = p_label
+       and c.kind_id = (select kind_id from now) limit 1))
 $$;
 
 create function private.equipment_confirmations_guard()
@@ -541,13 +551,14 @@ begin
     or not private.equipment_hand_over_stands(v_move) then
     raise exception 'That item isn''t with them any more.' using errcode = 'MLEQ2';
   end if;
-  select private.equipment_label(i) into new.item_label from public.equipment_items i where i.id = v_move.item_id;
+  select private.equipment_label(i), i.kind_id into new.item_label, new.kind_id from public.equipment_items i where i.id = v_move.item_id;
   if new.recorded_by = v_move.recorded_by then
     raise exception 'You recorded this hand-over, so somebody else has to confirm it.' using errcode = 'MLEQ7';
   end if;
   if new.how = 'app' and new.answer = 'wrong' and exists (
     select 1 from public.equipment_confirmations c
     where c.movement_id = v_move.id and c.how = 'app' and c.answer = 'received' and c.item_label = new.item_label
+      and c.kind_id = new.kind_id
   ) and private.equipment_answer(v_move.id, new.item_label) = 'received' then
     raise exception 'You confirmed it already. Tell HR what is wrong.' using errcode = 'MLEQ3';
   end if;
@@ -778,14 +789,14 @@ as $$
 begin
   return query
   with i as materialized (
-    select x.id, x.counted, x.condition, concat_ws(' ', coalesce(x.name, k.name), x.tag) as label
+    select x.id, x.counted, x.condition, x.kind_id, concat_ws(' ', coalesce(x.name, k.name), x.tag) as label
     from public.equipment_items x join public.equipment_kinds k on k.id = x.kind_id
     where x.organisation_id = p_organisation_id and (p_item_id is null or x.id = p_item_id) and (p_worker_ids is null or x.id in (
       select m.item_id from public.equipment_movements m
       where m.organisation_id = p_organisation_id and m.worker_id = any (p_worker_ids)))
   ),
   l as materialized (
-    select i.id, i.counted, i.label, coalesce(m.state, 'in_hand') as state, m.worker_id, m.site_id,
+    select i.id, i.counted, i.label, i.kind_id, coalesce(m.state, 'in_hand') as state, m.worker_id, m.site_id,
       coalesce(m.condition, i.condition) as condition, coalesce(m.held, 0) as held, coalesce(m.seq, 0) as seq, m.since_seq
     from i left join lateral (
       select * from public.equipment_movements m where m.item_id = i.id order by m.seq desc limit 1
@@ -793,7 +804,7 @@ begin
     where not i.counted
     union all
     select c.* from (
-      select distinct on (m.item_id, m.worker_id) i.id, true, i.label, m.state, m.worker_id, m.site_id, m.condition,
+      select distinct on (m.item_id, m.worker_id) i.id, true, i.label, i.kind_id, m.state, m.worker_id, m.site_id, m.condition,
         m.held, m.seq, m.since_seq
       from i join public.equipment_movements m on m.item_id = i.id
       where i.counted
@@ -813,10 +824,10 @@ begin
         -- As private.equipment_answer.
         cross join lateral (select coalesce(
             (select c.answer from public.equipment_confirmations c
-             where c.movement_id = g.id and c.how = 'app' and (c.answer = 'wrong' or c.item_label = l.label)
+             where c.movement_id = g.id and c.how = 'app' and (c.answer = 'wrong' or (c.item_label = l.label and c.kind_id = l.kind_id))
              order by c.created_at desc, c.id desc limit 1),
             (select 'received' from public.equipment_confirmations c
-             where c.movement_id = g.id and c.how = 'paper' and c.item_label = l.label limit 1)) as answer) a
+             where c.movement_id = g.id and c.how = 'paper' and c.item_label = l.label and c.kind_id = l.kind_id limit 1)) as answer) a
         -- "+ 0" keeps this on the index by item and person: by item and number, it would read everyone's
         -- lines of the item for each of them.
         where g.item_id = l.id and g.worker_id = l.worker_id and g.kind = 'given' and g.seq + 0 >= l.since_seq
@@ -824,10 +835,10 @@ begin
       )
       else coalesce(
             (select c.answer from public.equipment_confirmations c
-             where c.movement_id = s.id and c.how = 'app' and (c.answer = 'wrong' or c.item_label = l.label)
+             where c.movement_id = s.id and c.how = 'app' and (c.answer = 'wrong' or (c.item_label = l.label and c.kind_id = l.kind_id))
              order by c.created_at desc, c.id desc limit 1),
             (select 'received' from public.equipment_confirmations c
-             where c.movement_id = s.id and c.how = 'paper' and c.item_label = l.label limit 1)) end
+             where c.movement_id = s.id and c.how = 'paper' and c.item_label = l.label and c.kind_id = l.kind_id limit 1)) end
   from l
   left join public.equipment_movements s on s.item_id = l.id and s.seq = l.since_seq
   where p_worker_ids is null or (l.state = 'with_person' and l.worker_id = any (p_worker_ids));
@@ -1448,6 +1459,7 @@ as $$
 declare
   v_worker uuid;
   v_label text;
+  v_kind uuid;
 begin
   perform private.equipment_not_lira();
   perform private.assert_section_on(p_organisation_id, 'equipment');
@@ -1457,7 +1469,7 @@ begin
     raise exception 'Say whether you received it.' using errcode = '22023';
   end if;
   -- The item first, so a second tap finds the first one's answer.
-  select private.equipment_label(i) into v_label from public.equipment_movements m
+  select private.equipment_label(i), i.kind_id into v_label, v_kind from public.equipment_movements m
   join public.equipment_items i on i.id = m.item_id
   where m.organisation_id = p_organisation_id and m.id = p_movement_id and m.worker_id = v_worker
   for update of i;
@@ -1468,7 +1480,7 @@ begin
   if private.equipment_answer(p_movement_id, v_label) = 'wrong' and not p_received
     or p_received and exists (
       select 1 from public.equipment_confirmations c
-      where c.movement_id = p_movement_id and c.how = 'app' and c.answer = 'received' and c.item_label = v_label
+      where c.movement_id = p_movement_id and c.how = 'app' and c.answer = 'received' and c.item_label = v_label and c.kind_id = v_kind
     ) and private.equipment_answer(p_movement_id, v_label) = 'received' then
     return;
   end if;
@@ -1922,8 +1934,10 @@ as $$
     'id', m.id, 'kind', m.kind, 'item_id', m.item_id, 'item', m.item_label, 'quantity', m.quantity,
     'worker_id', m.worker_id, 'worker', private.equipment_person_name(m.worker_id), 'site_id', m.site_id,
     'condition', m.condition, 'happened_on', m.happened_on, 'recorded_at', m.created_at, 
-    -- Why a mistake was undone may name somebody else: managers read it, the person doesn't.
-    'reason', case when not (p_own and m.kind = 'corrected') then m.reason end,
+    -- Why a mistake was undone may name somebody else: managers read it, the person it is about doesn't,
+    -- on a manager's screen either.
+    'reason', case when not (m.kind = 'corrected' and (p_own or m.worker_id in (select private.my_identity_worker_ids())))
+      then m.reason end,
     'by', (select p.full_name from public.profiles p where p.user_id = m.recorded_by),
     -- For a correction, what it took back; for a line taken back, that it was.
     'corrects', (select u.kind from public.equipment_movements u where u.id = m.corrects_id),
@@ -2156,7 +2170,8 @@ begin
             and not exists (select 1 from public.equipment_movements u where u.corrects_id = g.id)
             and (x.answer is distinct from 'received' or not exists (
               select 1 from public.equipment_confirmations c
-              where c.movement_id = g.id and c.how = 'app' and c.answer = 'received' and c.item_label = y.label)))
+              where c.movement_id = g.id and c.how = 'app' and c.answer = 'received' and c.item_label = y.label
+                and c.kind_id = i.kind_id)))
       )) order by lower(k.name), lower(coalesce(i.tag, i.name)))
       from private.equipment_now(p_organisation_id, array[v_worker]) n
       join public.equipment_items i on i.id = n.item_id

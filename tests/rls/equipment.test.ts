@@ -13,8 +13,11 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { addDays, lagosToday } from "@/lib/dates";
+import { runMutation } from "@/server/identity/mutate";
+import { createRunSpec, recalculateRunSpec } from "@/server/payroll/runs";
 import type { Json } from "@/types/db";
 
+import { giveRuleSetV1 } from "./helpers/rule-sets";
 import {
   adminClient,
   anonClient,
@@ -1039,6 +1042,103 @@ describe("never pay, costs or the store", () => {
   });
 });
 
+describe("a pay run", () => {
+  it("is the same to the kobo when what people hold is lost, written off or never returned", async () => {
+    const company = await createTenantUser("eq-pay", "Equipment Payroll Org");
+    const org = company.orgId;
+    await giveRuleSetV1(admin, org);
+    const hrUser = await member("hr", org);
+    const hr = {
+      supabase: hrUser.client,
+      userId: hrUser.id,
+      organisationId: org,
+      role: "hr" as const,
+    };
+    const ids: string[] = [];
+    for (const rate of [12_000_000, 9_111_111, 4_000_003]) {
+      const id = await addWorker(org);
+      ids.push(id);
+      const basic = Math.floor(rate / 2);
+      const made = await admin.from("pay_rates").insert({
+        organisation_id: org,
+        worker_id: id,
+        effective_from: "2025-01-06",
+        pay_type: "monthly",
+        basic_kobo: basic,
+        housing_kobo: 0,
+        transport_kobo: rate - basic,
+        other_allowances_kobo: 0,
+      } as never);
+      expect(made.error).toBeNull();
+    }
+    const run = await runMutation(hr, createRunSpec, { periodStart: "2026-10-20" });
+    expect(run.calculated).toBe(true);
+    const slips = async () =>
+      (
+        await db.query(
+          `select to_jsonb(p) - 'id' - 'created_at' - 'updated_at' as slip,
+             (select jsonb_agg(to_jsonb(l) - 'id' - 'payslip_id' - 'created_at'
+                order by l.kind, l.code, l.label, l.amount_kobo)
+              from public.payslip_lines l where l.payslip_id = p.id) as lines
+           from public.payslips p where p.run_id = $1 order by p.worker_id`,
+          [run.runId],
+        )
+      ).rows;
+    const extras = async () =>
+      (
+        await db.query<{ n: number }>(
+          `select ((select count(*) from public.payroll_adjustments where organisation_id = $1)
+             + (select count(*) from public.payroll_final_pay_items where organisation_id = $1)
+             + (select count(*) from public.cost_entries where organisation_id = $1)
+             + (select count(*) from public.stock_movements where organisation_id = $1))::int as n`,
+          [org],
+        )
+      ).rows[0]!.n;
+    await runMutation(hr, recalculateRunSpec, { runId: run.runId });
+    const before = await slips();
+    expect(before).toHaveLength(3);
+
+    await company.client.rpc("set_staff_part", {
+      p_organisation_id: org,
+      p_part: "equipment",
+      p_enabled: true,
+    });
+    const kind = await company.client
+      .from("equipment_kinds")
+      .select("id")
+      .eq("name", "Laptop")
+      .single();
+    const does = async (action: string, item: string, at: number, worker?: string) => {
+      const { error } = await company.client.rpc("record_equipment", {
+        p_organisation_id: org,
+        p_action: action,
+        p_items: [{ item_id: item, seen: at }] as unknown as Json,
+        p_request_id: randomUUID(),
+        p_worker_id: worker,
+        p_reason: action === "give" ? undefined : "Never came back",
+      });
+      expect(error).toBeNull();
+    };
+    for (const [i, end] of (["lost", "write_off", null] as const).entries()) {
+      const item = await company.client.rpc("save_equipment_item", {
+        p_organisation_id: org,
+        p_kind_id: kind.data!.id,
+        p_tag: `PAY-${i}`,
+      });
+      await company.client.rpc("set_equipment_value", {
+        p_organisation_id: org,
+        p_item_id: item.data!,
+        p_value_kobo: 45_000_000,
+      });
+      await does("give", item.data!, 0, ids[i]);
+      if (end) await does(end, item.data!, 1);
+    }
+    await runMutation(hr, recalculateRunSpec, { runId: run.runId });
+    expect(await slips()).toEqual(before);
+    expect(await extras()).toBe(0);
+  }, 240_000);
+});
+
 describe("off, copies, the change log and deletion", () => {
   const setPart = (org: TenantUser, on: boolean) =>
     org.client.rpc("set_staff_part", {
@@ -1416,6 +1516,18 @@ describe("the review's findings (24 Dec 2026)", () => {
     expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "wrong" });
     await answer(logins.musa.client, move);
     expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "received" });
+    // Only the kind of a named item: asked again too, as the form says, and back again it stands.
+    await rename(staff.hr.client, radio, `${tag}-C`, "Motorola");
+    await answer(logins.musa.client, move);
+    expect(
+      (await rename(staff.hr.client, radio, `${tag}-C`, "Motorola", "Phone")).error,
+    ).toBeNull();
+    expect((await heldBy(people.musa, radio))!.answer).toBeUndefined();
+    await rename(staff.hr.client, radio, `${tag}-C`, "Motorola");
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "received" });
+    await rename(staff.hr.client, radio, `${tag}-C`, "Motorola", "Phone");
+    await answer(logins.musa.client, move);
+    expect(await heldBy(people.musa, radio)).toMatchObject({ answer: "received" });
     // The whole list says the same as one person's page.
     const all = (await list(owner.client, "people")).rows.filter(
       (r) => r.worker_id === people.musa,
@@ -1562,6 +1674,19 @@ describe("the review's findings (24 Dec 2026)", () => {
     const own = await app(logins.musa.client);
     expect(JSON.stringify(own)).not.toContain("Bisi Ade");
     expect(own.lines[0]).toMatchObject({ kind: "corrected", corrects: "given" });
+
+    // Nor a manager about their own record, on the person's page or the item's.
+    const boss = await member("hr");
+    const worker = await addWorker(owner.orgId);
+    await link(boss, worker);
+    const theirs = await addItem();
+    await record(owner.client, "give", theirs, { to: worker });
+    await undo(owner.client, theirs, undefined, "Meant for Bisi Ade");
+    const item = (client: Client) =>
+      client.rpc("equipment_item", { p_organisation_id: owner.orgId, p_item_id: theirs });
+    expect(JSON.stringify(await person(boss.client, worker))).not.toContain("Bisi Ade");
+    expect(JSON.stringify((await item(boss.client)).data)).not.toContain("Bisi Ade");
+    expect(JSON.stringify((await item(staff.hr.client)).data)).toContain("Bisi Ade");
   });
 });
 

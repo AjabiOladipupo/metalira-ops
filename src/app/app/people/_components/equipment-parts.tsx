@@ -84,7 +84,7 @@ export function StillHeldNote({
         </p>
       ))}
       <p className="m-0 text-fg-muted">
-        For your information. It never holds final pay back, and nothing is taken from pay for it.
+        It never holds final pay back. This note takes nothing from pay.
       </p>
     </div>
   );

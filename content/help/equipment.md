@@ -34,7 +34,7 @@ On the person's page, or the item's, select **Take back**, check the condition a
 
 ## Recorded by mistake?
 
-Select **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history, and the person can read the reason.
+Select **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history. Managers can read the reason; the person sees only that it was undone.
 
 ## When someone leaves
 

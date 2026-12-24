@@ -504,7 +504,8 @@ Chidi. So nobody's page or data copy shows somebody else's record.
 
 **A mistake is undone by a new line** with a reason. It puts back what was true before, and a hand-over between two people goes back as a whole. No limit
 stops it, and the right hand-over can then be recorded with its real date. Both lines stay with the wrong person too. Managers read the reason; the person sees
-only that it was undone, because the reason may name somebody else.
+only that it was undone, because the reason may name somebody else. That holds for a manager on their own record too, on every screen; a direct read of the
+table by a role that reads the register keeps the reason.
 
 **Confirming**
 
@@ -555,16 +556,16 @@ equipment in the worker app, and My equipment for a linked manager.
 
 **Refusals:** MLEQ0 to MLEQ9.
 
-**Speed**, 1,500 people and 5,000 items, in milliseconds: the slowest of four runs on a private copy of the
-database, while the machine was busy with other work.
+**Speed**, 1,500 people and 5,000 items, in milliseconds: the slowest of three runs on a private copy of the
+database.
 
 | | Old statistics | Fresh statistics |
 |---|---|---|
-| The lists | 499 | 424 |
-| Counts on the page, and for Home | 506 | 213 |
-| One person's page | 85 | 46 |
-| One item, a shirt that 1,450 people hold | 145 | 50 |
-| What 200 leavers hold | 355 | 66 |
+| The lists | 161 | 154 |
+| Counts on the page, and for Home | 132 | 107 |
+| One person's page | 34 | 37 |
+| One item, a shirt that 1,450 people hold | 55 | 40 |
+| What 200 leavers hold | 54 | 52 |
 
 **Known limits:** a manager with a second, separate worker login that was never linked can't be told apart from another person, as elsewhere in the app.
 Finance has no menu entry for the page. The checklists' "equipment returned" tick comes with 2.3.
