@@ -491,12 +491,12 @@ gathered fresh statistics on it):
 
 | | Owner | Admin | A role hiding Clients, Invoices and People |
 |---|---|---|---|
-| First page | 6 (856) | 34 (1,463) | 30 (1,726) |
-| Page 50 | 7 (890) | 35 (1,471) | 29 (1,366) |
-| 1,000 lines of a download | 9 (887) | 37 (2,157) | 34 (1,329) |
-| One person | 13 (504) | 40 (562) | 37 (506) |
-| One manager | 5 (6) | 33 (33) | 28 (28) |
-| A kind with few lines | 396 (687) | 423 (1,183) | 429 (645) |
+| First page | 7 (1,039) | 35 (1,494) | 30 (1,436) |
+| Page 50 | 7 (1,124) | 34 (1,688) | 30 (1,408) |
+| 1,000 lines of a download | 9 (945) | 40 (1,494) | 34 (1,381) |
+| One person | 14 (577) | 43 (557) | 39 (527) |
+| One manager | 5 (6) | 33 (34) | 29 (30) |
+| A kind with few lines | 413 (658) | 444 (774) | 449 (672) |
 
 **Claude defaults under the owner's delegation (23 Dec 2026):**
 
