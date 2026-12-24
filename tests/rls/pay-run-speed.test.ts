@@ -574,7 +574,11 @@ describe("what came before", () => {
     const last =
       "(select id from public.payroll_runs where organisation_id = $1 and period_start = $2)";
     await asBefore(() =>
-      db.query("update public.payroll_runs set status = 'approved' where id = $1", [runId]),
+      db.query(
+        `update public.payroll_runs set status = 'approved', submitted_at = now(), submitted_by = $2, approved_at = now(),
+           approved_by = $3 where id = $1`,
+        [runId, c.hr.id, c.fin.id],
+      ),
     );
     expect(await found()).toEqual([]);
     await asBefore(async () => {
