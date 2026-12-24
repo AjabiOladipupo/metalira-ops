@@ -43,6 +43,7 @@ export const PERSON_SECTIONS = {
   rotation: "time",
   leave: "time",
   documents: "documents",
+  letters: "documents",
   certificates: "documents",
   "id-card": "documents",
   "hr-file": "more",

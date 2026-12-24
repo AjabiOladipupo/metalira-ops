@@ -77,6 +77,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     company?.modules,
     attendance,
     mine?.documents,
+    mine?.letters,
     mine?.equipment,
   );
   // Slice 14.1: Chat under Home, while this person can read it.

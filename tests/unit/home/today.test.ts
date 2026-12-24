@@ -531,6 +531,7 @@ describe("todayPlan", () => {
         "company_bank",
         "equipment",
         "leave",
+        "letters",
         "manager_invites",
         "no_rates",
         "overdue",

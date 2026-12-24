@@ -8,7 +8,7 @@ import { WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
 import { MutationError } from "@/server/identity/mutate";
 
-import { ownContext, type OwnContext } from "./own-requests";
+import { ownRecord, type OwnRecord } from "./own-record";
 import {
   addDocument,
   addDocumentSchema,
@@ -30,10 +30,10 @@ const FAILED = "That was not sent. Try again in a minute.";
 async function own<S extends z.ZodType, R>(
   schema: S,
   input: unknown,
-  run: (ctx: OwnContext, data: z.output<S>) => Promise<R>,
+  run: (ctx: OwnRecord, data: z.output<S>) => Promise<R>,
 ): Promise<{ ok: true; result: R } | Refused> {
   try {
-    const ctx = await ownContext();
+    const ctx = await ownRecord();
     const parsed = schema.safeParse({ ...(input as object), workerId: ctx.workerId });
     if (!parsed.success) {
       return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the details." };

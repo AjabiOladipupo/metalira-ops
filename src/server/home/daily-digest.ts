@@ -370,6 +370,15 @@ export function digestFacts(
     toCheck === null || runningOut === null
       ? undefined
       : { waiting: toCheck, expiring: runningOut };
+  // Slice 2.2a: signed or read since yesterday, not agreed to, and late.
+  const late = has("letters") ? num(counts, "letters_late") : null;
+  const declined = has("letters") ? num(counts, "letters_declined") : null;
+  const paused = has("letters") ? num(counts, "letters_paused") : null;
+  const answered = has("letters") ? num(counts, "letters_answered") : null;
+  const letters =
+    late === null || declined === null || paused === null || answered === null
+      ? undefined
+      : { late, declined, paused, answered };
   // Slice 2.4: with people who left, and what somebody says is wrong.
   const left = has("equipment") ? num(counts, "equipment_leavers") : null;
   const wrong = has("equipment") ? num(counts, "equipment_wrong") : null;
@@ -383,6 +392,7 @@ export function digestFacts(
       leave: single("leave"),
       certificates: single("certificates"),
       staffDocuments,
+      letters,
       equipment,
       handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),

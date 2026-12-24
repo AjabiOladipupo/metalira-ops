@@ -525,6 +525,30 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "## Set up leave types first\n\nOwners, admins and HR set the leave types, days a year and carry-over in [Settings > Leave](/app/settings/leave). Workers can't ask for leave until there is at least one type.\n\n## How a request moves\n\n1. A worker asks from **Leave** in the worker app, with their first and last day and a short reason.\n2. Their **line manager** decides first. With no line manager set, an owner, admin or operations manager decides.\n3. **HR** decides second.\n4. The worker gets a message when it is decided. When declining, give a reason: the worker is told why.\n\nOpen [Leave](/app/leave) to see requests waiting and who is away. To decide many at once, tick them and approve the selected requests; any that need a look first are skipped and listed.\n\nSome leave types need a certificate (for example a doctor's note). Tick **Certificate seen** when the worker has shown it.\n\n## Balances\n\n[Leave balances](/app/leave/balances) shows each person's days left. Cancelling approved leave puts the days back into the balance.\n\nApproved leave also shows on the rota, so nobody is put on a shift while away. You can approve leave before or after planning the rota: the days they would normally work count as leave either way. For how pay follows, see [Run payroll](/app/help/first-payroll-run)."
   },
   {
+    "slug": "letters",
+    "title": "Letters and policies",
+    "summary": "Contracts people sign and policies they read, in the app. Write once, then see who has answered.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 7,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/letters",
+      "/app/settings/letter-templates"
+    ],
+    "updated": "2026-12-24",
+    "body": "Letters is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Write it once\n\nThe owner, super admins and HR write letters in [Settings > Letter templates](/app/settings/letter-templates).\n\n1. Start from an outline or an empty page. An outline holds a layout and blanks, not legal wording: check with your lawyer.\n2. Choose **Sign it** for contracts and warnings, or **Read it** for policies.\n3. Put in blanks, such as **Full name** or **Pay rate**. The app fills them in from each person's record.\n4. Keep **Private** ticked unless admins and operations managers may know of the letter. One with pay in it is always private.\n\nChanging the wording makes a new version. Letters already sent keep theirs.\n\n## Who gets it\n\nOpen [People > Letters](/app/people/letters) and select **Send a letter**.\n\n1. Choose the letter, who gets it, and the days to answer.\n2. Select **Look at it first**. You see one real person's letter, filled in.\n3. If somebody has a detail missing, add it on their page, or send to the others.\n4. Send it. Your name goes on it.\n\nA policy can go to everyone, to departments, categories or offices, and to people who join later, on their first day. A letter to sign goes to people you choose.\n\n## See who has answered\n\nThe lists show who is waiting, late, signed or read, and who doesn't agree and why. **Remind** sends one more notice, at most every 3 days. The app reminds them itself after 3 days and on the date.\n\nIf a name or detail has something a PDF can't show, such as an emoji, the app names it and that person's letter waits until you change it.\n\n## Signed letters\n\n- A signed letter is never changed or withdrawn. Send a new one that takes its place.\n- The signed copy goes on the person's file under **Signed letters**. If Documents is off, it waits until you turn it on.\n- Its last page says who signed, when and how, and gives the fingerprint of the PDF as sent, stored before they signed. They read the text on screen; opening the PDF is up to them. The same fingerprint later means the file hasn't changed.\n- **I have read this** isn't a signature.\n\n## No app sign-in?\n\nThey can't answer in the app. Download the PDF from the letter's page, print it and have them sign. Add the scan to their Documents, then choose it on the letter's page.\n\n## Sent by mistake?\n\nOpen the letter and select **Withdraw**. They read your reason and see who withdrew it. Say if it was about somebody else: then a copy of this person's data says only that a letter was sent and taken back, when and by whom.\n\n## Good to know\n\n- Nobody sends, withdraws or checks their own letter, or signs one they sent.\n- A letter never changes pay. Change the rate on the person's page.\n- A signature here doesn't replace the signed agreement for taking a loan or property from final pay.\n- When somebody leaves, letters they haven't answered are closed.\n- If you gave somebody a new PIN, they can't sign a letter from you for 24 hours."
+  },
+  {
     "slug": "lira",
     "title": "Lira, your assistant",
     "summary": "Ask questions in plain English. Lira can prepare some changes, but you always press Confirm.",
@@ -1124,7 +1148,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "summary": "See what your company gave you, and say you received it.",
     "audience": "worker",
     "group": "Using the app",
-    "order": 9,
+    "order": 10,
     "roles": [
       "worker",
       "supervisor"
@@ -1177,6 +1201,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "1. Open [Leave](/m/leave).\n2. Choose the leave type.\n3. Choose your first and last day. The app shows how many days and shifts that is.\n4. Add a short reason. It helps your manager decide.\n5. Send it.\n\nYour line manager decides first, then HR. You get a message when it is decided.\n\n## Changed your mind?\n\nYou can cancel a request while it is waiting.\n\n## Your days left\n\nThe Leave screen shows how many days you have left of each type.\n\nIf there are no leave types yet, ask HR."
+  },
+  {
+    "slug": "worker-letters",
+    "title": "Your letters",
+    "summary": "Read letters and policies from your company, and sign them on your phone.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 9,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/letters"
+    ],
+    "updated": "2026-12-24",
+    "body": "When a letter waits for you, **Home** says so. You can also open [Me](/m/me), then **My letters**. You need to be online.\n\n## Sign a letter\n\n1. Read it to the end.\n2. Tap **Sign it**.\n3. Type your full name, tick **I agree to this letter**, and type your PIN again.\n\nDon't agree? Tap **I don't agree** and say why. HR and the owner read it.\n\n## Read a policy\n\nRead it to the end, then tap **I have read this**. That isn't a signature.\n\n## Your PIN\n\n5 wrong PINs lock signing in for 15 minutes. You stay signed in on this phone, so you can still clock in. Don't sign out until the 15 minutes are over.\n\nIf the person who sent the letter gave you a new PIN, wait 24 hours before you sign.\n\n## Keep a copy\n\nTap **Download the signed copy**. If others use your phone, delete it from your downloads after.\n\nNobody can sign for you, not even your supervisor."
   },
   {
     "slug": "worker-offline",

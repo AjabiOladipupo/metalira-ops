@@ -119,6 +119,7 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLOW1",
   "MLOW2",
   "MLSD7",
+  "MLLTA",
   "MLPA1",
   "MLPA4",
   "MLPAA",
@@ -177,6 +178,17 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
+  MLLT1:
+    "a letter, its text, its answer and its wording, none of them edited or deleted (slice 2.2a)",
+  MLLT2: "a letter or wording that is gone, answered, closed or not this person's (slice 2.2a)",
+  MLLT3: "wording, a date, people or a scan that can't be used (slice 2.2a)",
+  MLLT4: "a detail missing from a person's record or the company's (slice 2.2a)",
+  MLLT5: "wording not looked at, or changed since (slice 2.2a)",
+  MLLT6: "a PDF not shown yet or not stored (slice 2.2a)",
+  MLLT7: "the name, the tick, the reason or the PIN or password (slice 2.2a)",
+  MLLT8: "the type and the copies the app keeps signed letters under (slice 2.2a)",
+  MLLTA: "one's own letter, and one the sender would answer themselves (slice 2.2a)",
+  MLLT9: "the limits on people, letters and openings (slice 2.2a)",
   MLEQ1:
     "a line, an answer, an item, a kind and a value, none of them edited or deleted (slice 2.4)",
   MLEQ2: "an item, a person, a place, a kind or a paper that can't be used here (slice 2.4)",

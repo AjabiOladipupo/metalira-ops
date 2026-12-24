@@ -36,6 +36,16 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/own-document-actions.ts openOwnDocumentAction": "worker app",
   "src/app/m/(app)/me/documents/file/route.ts GET": "worker app",
   "src/app/app/people/documents/file/route.ts GET": "the database checks the area",
+  // Slice 2.2a: one's own letters, in the worker app and for a linked manager; and a letter's PDF, whose
+  // area the database checks (open_letter_file). Lira's reminder is its card alone.
+  "src/server/people/own-letter-actions.ts signOwnLetterAction": "the person's own",
+  "src/server/people/own-letter-actions.ts confirmOwnLetterAction": "the person's own",
+  "src/server/people/own-letter-actions.ts declineOwnLetterAction": "the person's own",
+  "src/app/m/(app)/letters/[id]/file/route.ts GET": "the person's own",
+  "src/app/app/my-letters/[id]/file/route.ts GET": "the person's own",
+  "src/app/app/people/letters/[id]/file/route.ts GET": "the database checks the area",
+  "src/server/people/letter-file-route.ts serveLetter": "the database checks the area",
+  "src/server/lira/letter-actions.ts liraRemindLettersAction": "always refuses",
   // Slice 2.4: one's own answer; and a file of column names, for a role the page opens for.
   "src/server/people/own-equipment-actions.ts answerEquipmentAction": "worker app",
   "src/app/app/people/equipment/import/template/route.ts GET": "holds no company data",

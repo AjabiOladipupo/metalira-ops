@@ -102,6 +102,7 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
   "credentials.expiring": ["people"],
   // Slice 2.1: whose documents are missing or running out (People > Documents).
   "documents.missing_or_expiring": ["people"],
+  "letters.unanswered": ["people"],
   // Slice 2.4: the equipment register (People > Equipment).
   "equipment.who_has": ["people"],
   // L2.18: probations due for a decision (People > Probation).

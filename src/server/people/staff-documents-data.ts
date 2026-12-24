@@ -105,7 +105,7 @@ export async function loadDocumentTypes(
   const { data, error } = await supabase
     .from("document_types")
     .select(
-      "id, name, restricted, hr_only, manager_reads, needs_expiry, required_of, required_categories, required_department_ids, warn_days, status",
+      "id, name, restricted, hr_only, manager_reads, needs_expiry, required_of, required_categories, required_department_ids, warn_days, status, for_letters",
     )
     .eq("organisation_id", organisationId)
     .order("status")
@@ -113,6 +113,7 @@ export async function loadDocumentTypes(
     .limit(500);
   if (error) throw new Error(`Could not read document types (${error.code})`);
   return (data ?? []).map((t) => ({
+    forLetters: t.for_letters,
     id: t.id,
     name: t.name,
     access: accessOfType({

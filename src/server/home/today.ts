@@ -44,6 +44,7 @@ import { payrollNotReadyOnce, unbilledOnce } from "@/server/setup/shared-reads";
 import { readAllPages } from "@/server/supabase/read-all";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 import { readStaffParts } from "@/server/identity/staff-parts";
+import { loadLetterCounts } from "@/server/people/letters-data";
 import { loadEquipmentToDo } from "@/server/people/equipment-data";
 import { loadStaffDocumentCounts } from "@/server/people/staff-documents-data";
 import type { Database } from "@/types/db";
@@ -98,6 +99,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   chat_reports: "/app/chat/reports",
   certificates: "/app/people/certificates",
   staff_documents: "/app/people/documents",
+  letters: "/app/people/letters",
   equipment: "/app/people/equipment/new",
   payroll_due: "/app/payroll",
   payments_to_match: "/app/collections",
@@ -592,6 +594,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     leave,
     certificates,
     staffDocuments,
+    letters,
     equipment,
     payrollDue,
     paymentsToMatch,
@@ -615,6 +618,10 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       (await readStaffParts(supabase, org)).documents
         ? loadStaffDocumentCounts(supabase, org)
         : undefined,
+    ),
+    // Slice 2.2a: likewise while Letters is off.
+    read("letters", async () =>
+      (await readStaffParts(supabase, org)).letters ? loadLetterCounts(supabase, org) : undefined,
     ),
     // Slice 2.4: only for those who keep the register, whose page this row is about.
     read("equipment", async () =>
@@ -653,6 +660,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       leave,
       certificates,
       staffDocuments,
+      letters,
       equipment,
       payrollDue,
       paymentsToMatch,

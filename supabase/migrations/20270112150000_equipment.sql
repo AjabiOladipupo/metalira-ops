@@ -756,8 +756,8 @@ $guards$;
 -- ---------------------------------------------------------------------------------------------
 
 -- One row an item; in numbers, one row an item and a person who holds some. p_worker_ids: only what these
--- people hold.
-create function private.equipment_now(p_organisation_id uuid, p_worker_ids uuid[])
+-- people hold. p_item_id: only this item.
+create function private.equipment_now(p_organisation_id uuid, p_worker_ids uuid[], p_item_id uuid default null)
 returns table (
   item_id uuid, counted boolean, state text, worker_id uuid, site_id uuid, condition text, held integer,
   last_seq integer, since_seq integer, since_on date, given_by uuid, movement_id uuid,
@@ -780,7 +780,7 @@ begin
   with i as materialized (
     select x.id, x.counted, x.condition, concat_ws(' ', coalesce(x.name, k.name), x.tag) as label
     from public.equipment_items x join public.equipment_kinds k on k.id = x.kind_id
-    where x.organisation_id = p_organisation_id and (p_worker_ids is null or x.id in (
+    where x.organisation_id = p_organisation_id and (p_item_id is null or x.id = p_item_id) and (p_worker_ids is null or x.id in (
       select m.item_id from public.equipment_movements m
       where m.organisation_id = p_organisation_id and m.worker_id = any (p_worker_ids)))
   ),
@@ -2058,11 +2058,10 @@ begin
     from (
       select w.id, btrim(w.first_name || ' ' || w.last_name) as name, w.staff_id, n.held, n.answer,
         w.status = 'ended' as has_left, row_number() over (order by lower(w.last_name), lower(w.first_name), w.id) as n
-      from private.equipment_now(p_organisation_id, v_team) n
+      from private.equipment_now(p_organisation_id, v_team, v_item.id) n
       -- "is not distinct from" leaves only the person's own index: without statistics it would pair every
       -- holder with everyone in the company.
       join public.workers w on w.organisation_id is not distinct from p_organisation_id and w.id = n.worker_id
-      where n.item_id = v_item.id
     ) h;
   end if;
   return jsonb_strip_nulls(jsonb_build_object(

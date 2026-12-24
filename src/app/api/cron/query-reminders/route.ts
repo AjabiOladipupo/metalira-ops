@@ -1,6 +1,7 @@
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runProbationReminders } from "@/server/people/probation-reminders";
+import { runLettersDaily } from "@/server/people/letters-daily";
 import { runQueryReminders } from "@/server/people/query-reminders";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
 import { createDigestCoverage, runDailyDigest } from "@/server/home/daily-digest";
@@ -71,7 +72,21 @@ async function handle(request: Request): Promise<Response> {
     );
     return null;
   });
-  return Response.json({ ...result, certificates, probation, lowStock, tasks, dailyDigest });
+  // Slice 2.2a: policies to people who joined, reminders about letters, and signed copies still to file; a
+  // failure never fails the rest.
+  const letters = await runLettersDaily(startedAt + 45_000).catch((error: unknown) => {
+    console.error("letters.daily_failed:", error instanceof Error ? error.name : "unknown");
+    return null;
+  });
+  return Response.json({
+    letters,
+    ...result,
+    certificates,
+    probation,
+    lowStock,
+    tasks,
+    dailyDigest,
+  });
 }
 
 /** Slice AP.4: the run is recorded for the admin portal's system health page. */

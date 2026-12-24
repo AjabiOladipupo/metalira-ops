@@ -3,7 +3,7 @@ title: Your equipment
 summary: See what your company gave you, and say you received it.
 audience: worker
 group: Using the app
-order: 9
+order: 10
 roles: worker, supervisor
 industries: all
 screens: /m/me/equipment
