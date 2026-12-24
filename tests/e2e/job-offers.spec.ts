@@ -230,7 +230,7 @@ test("a job offer: sent, opened from the email, accepted, then signed for in the
     .single();
   expect(worker.error).toBeNull();
   await page.goto(offerPage);
-  await expect(page.getByTestId("offer-people")).toContainText("doesn't show it is theirs", NAV);
+  await expect(page.getByTestId("offer-people")).toContainText("only typed on their record", NAV);
   const db = await pgClient();
   try {
     await db.query(
