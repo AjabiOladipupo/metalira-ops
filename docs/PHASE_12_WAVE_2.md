@@ -1137,3 +1137,8 @@ Sources: [Supabase authenticator codes](https://supabase.com/docs/guides/auth/au
 plan](https://supabase.com/docs/guides/auth/auth-hooks), [file storage prices](https://supabase.com/docs/guides/storage/pricing), [data
 transfer prices](https://supabase.com/docs/guides/platform/manage-your-usage/egress), [what backups
 cover](https://supabase.com/docs/guides/platform/backups), read through Supabase's documentation search on 22 Dec 2026.
+
+## Reporting a fake offer (owner, 24 Dec 2026)
+
+The offer's page and email say where to report a fake offer when the server-only `OFFER_REPORT_EMAIL` is set in the
+hosting settings (never in the repo). Unset, the line is left out. It does not change who may send or open an offer.
