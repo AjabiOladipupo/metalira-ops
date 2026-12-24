@@ -90,7 +90,7 @@ import { RunFootNav, RunNav, RunTurnCard } from "../_components/run-top";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { LeaveDaysPanel } from "../_components/leave-days-panel";
-import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
+import { BroughtBackPanel, LeftOutPanel, NothingDuePanel } from "../_components/left-out-panel";
 import { RotaOfficesPanel, RotaPayExceptionsPanel } from "../_components/rota-offices-panel";
 import { usualDaysCanFix } from "@/lib/payroll/office-pay";
 import { loadRotaPayExceptions } from "@/server/payroll/rota-pay-exception";
@@ -1754,6 +1754,7 @@ async function RunPage({
         draft={d.run.status === "draft" && !d.run.discardedAt}
       />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
+      <NothingDuePanel people={d.nothingDue} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
         people={d.broughtBack}
         linkPeople={opens["/app/people"]}

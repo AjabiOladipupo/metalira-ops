@@ -1112,6 +1112,8 @@ const koboText = (k: Kobo) => k.toString();
 
 export interface ResultsPayload {
   itf_applies: boolean;
+  /** Slice PS.2: worked out and left off, because they left and nothing is due. */
+  nothing_due: string[];
   totals: Record<string, string | number>;
   payslips: {
     worker_id: string;
@@ -1152,10 +1154,13 @@ export function resultsPayload(
   workers: readonly WorkerResult[],
   anomalies: readonly RunAnomaly[],
   itfApplies: boolean,
+  /** Slice PS.2: people who left before the cycle with nothing due, by id. */
+  nothingDue: readonly string[] = [],
 ): ResultsPayload {
   const totals = runTotals(workers.map((w) => w.payslip));
   return {
     itf_applies: itfApplies,
+    nothing_due: [...nothingDue],
     totals: {
       gross_kobo: koboText(totals.grossKobo),
       paye_kobo: koboText(totals.payeKobo),

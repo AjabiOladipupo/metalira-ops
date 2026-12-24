@@ -91,10 +91,12 @@ import {
   readAllById,
   readParts,
 } from "@/server/supabase/read-all";
+import { nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
+import { loadNothingDue } from "./nothing-due";
 import { loadBroughtBack, loadLeftOut } from "./pay-exclusions";
 
 /**
@@ -186,6 +188,8 @@ export interface RunCalculation {
   leftOut: LeftOutPerson[];
   /** Slice 12.4: paid outside Metalira before, and paid by this run. */
   broughtBack: BroughtBackPerson[];
+  /** Slice PS.2: people who left before the cycle and are owed nothing, so not on this run. */
+  nothingDue: NothingDuePerson[];
 }
 
 interface Version {
@@ -1736,17 +1740,40 @@ export async function calculateRun(
     }),
   );
 
-  const totals = runTotals(workers.map((w) => w.payslip));
+  // Slice PS.2: decided last, when everything about a person is known; the fingerprint above still
+  // covers them. Only on the monthly run: any other run's people were chosen.
+  const leftIds = new Set(
+    offCycle || options.workerIds
+      ? []
+      : runWorkers
+          .filter((w) =>
+            nothingDue({
+              endDate: w.endDate,
+              periodStart: period.start,
+              payslip: slips.get(w.workerId) ?? null,
+              earnings: earnings.get(w.workerId)!,
+              adjustments: adjustments.filter((a) => a.workerId === w.workerId).length,
+              carriedKobo: historyOf(w.workerId).carriedKobo,
+              leaveCorrections: corrections.parsed.byWorker.has(w.workerId),
+              warnings: anomalies.flatMap((a) => (a.workerId === w.workerId ? [a.code] : [])),
+            }),
+          )
+          .map((w) => w.workerId),
+  );
+  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId));
+  const onRunAnomalies = anomalies.filter((a) => a.workerId === null || !leftIds.has(a.workerId));
+  const totals = runTotals(onRunWorkers.map((w) => w.payslip));
   return {
     period,
     ruleSet: { id: ruleSetId, name: rules.name },
-    workers,
+    workers: onRunWorkers,
     failed,
-    anomalies,
+    anomalies: onRunAnomalies,
     totals,
     itfApplies,
     inputsSha256,
-    payload: resultsPayload(period, workers, anomalies, itfApplies),
+    payload: resultsPayload(period, onRunWorkers, onRunAnomalies, itfApplies, [...leftIds].sort()),
+    nothingDue: await loadNothingDue(supabase, organisationId, [...leftIds]),
     leftOut: people,
     broughtBack: offCycle
       ? back.filter((p) => fullPay && (p.outside || p.settled.length > 0) && onRun.has(p.workerId))
