@@ -72,6 +72,10 @@ export const OTHER_PEOPLES_COLUMNS: ReadonlySet<string> = new Set([
   "incidents.about_worker_id",
 ]);
 
+const lettersBackSchema = z.array(
+  z.object({ sent_at: z.string(), taken_back_at: z.string(), taken_back_by: z.string() }),
+);
+
 export interface WorkerExportPlan {
   exportId: string;
   workerId: string;
@@ -82,6 +86,8 @@ export interface WorkerExportPlan {
   answersRequest: boolean;
   withheld: string[];
   phoneAlerts?: string | null;
+  /** Slice 2.2a: letters taken back as sent to the wrong person: that there was one, and no more. */
+  lettersBack?: z.output<typeof lettersBackSchema>;
   files: (StorageObject & { source: string })[];
   /** Review fix M1: what the builder's role left out, for the README. */
   leftOut: string[];
@@ -114,7 +120,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         : refusal;
     }
     const exportId = begun.data;
-    const [worker, org, request, withheld, files, off, alerts] = await Promise.all([
+    const [worker, org, request, withheld, files, off, alerts, lettersBack] = await Promise.all([
       supabase
         .from("workers")
         .select("first_name, last_name, staff_id")
@@ -132,11 +138,15 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
       supabase.rpc("data_export_worker_files", { p_export_id: exportId }),
       loadOffTables(supabase, exportId, "worker"),
       supabase.rpc("data_export_worker_alerts", { p_export_id: exportId }),
+      supabase.rpc("data_export_worker_letters_back", { p_export_id: exportId }),
     ]);
     if (worker.error || !worker.data) {
       throw new MutationError("invalid", "That employee wasn't found.", { workerId: "not found" });
     }
     if (withheld.error) throw new Error(`Could not read withheld reports (${withheld.error.code})`);
+    if (lettersBack.error) {
+      throw new Error(`Could not read letters taken back (${lettersBack.error.code})`);
+    }
     if (files.error) throw new Error(`Could not list the person's files (${files.error.code})`);
     const w = worker.data;
     return {
@@ -148,6 +158,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
       answersRequest: Boolean(request.data?.request_id),
       withheld: (withheld.data ?? []) as unknown as string[],
       phoneAlerts: phoneAlertsLine(alerts.data),
+      lettersBack: lettersBackSchema.parse(lettersBack.data),
       files: (files.data ?? []).map((f) => ({
         bucket: f.bucket,
         name: f.name,
@@ -394,6 +405,9 @@ export async function writeWorkerExport(
   }
 
   files.push(await writeLocations(ctx, zip, taken, shouldStop));
+  if (plan.lettersBack && plan.lettersBack.length > 0) {
+    files.push(await writeLettersBack(plan.lettersBack, zip, taken));
+  }
   files.push(await writeAudit(ctx, zip, taken, shouldStop));
 
   let attachments = 0;
@@ -459,6 +473,7 @@ export async function writeWorkerExport(
     person: plan.person,
     withheldIncidents: plan.withheld.length,
     phoneAlerts: plan.phoneAlerts,
+    lettersBack: plan.lettersBack?.length ?? 0,
     answersRequest: plan.answersRequest,
     files,
     attachments:
@@ -529,6 +544,30 @@ async function writeLocations(
     compress: true,
   });
   return { path, about, rows: rows.length, first: null, last: null };
+}
+
+/** Slice 2.2a: one line a letter, without its name, reason, text or PDF. */
+async function writeLettersBack(
+  letters: NonNullable<WorkerExportPlan["lettersBack"]>,
+  zip: ZipStreamWriter,
+  taken: Set<string>,
+): Promise<ReadmeFile> {
+  const path = uniquePath(taken, "data/letters-taken-back.csv");
+  async function* one() {
+    yield letters.map(
+      (l) => ({ ...l, why: "sent to the wrong person" }) as Record<string, unknown>,
+    );
+  }
+  await zip.addEntry(path, csvPieces(["sent_at", "taken_back_at", "taken_back_by", "why"], one()), {
+    compress: true,
+  });
+  return {
+    path,
+    about: "Letters sent to them and taken back as sent to the wrong person",
+    rows: letters.length,
+    first: letters[0]!.sent_at,
+    last: letters.at(-1)!.sent_at,
+  };
 }
 
 interface AuditRow {

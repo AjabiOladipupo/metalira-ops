@@ -383,7 +383,7 @@ export const letterFactsSchema = letterRowSchema.omit({ late: true }).extend({
   version: z.number(),
   signer_name: z.string(),
   signer_role: z.string(),
-  signer_email: z.string(),
+  signer_email: optional(z.string()),
   withdrawn_kind: optional(z.enum(["mistake", "wrong_person"])),
   ended_by: optional(z.string()),
   reason: optional(z.string()),
@@ -404,6 +404,7 @@ export const letterFactsSchema = letterRowSchema.omit({ late: true }).extend({
       pin_set_at: optional(z.string()),
       invite_sent_at: optional(z.string()),
       invite_sent_by: optional(z.string()),
+      invite_by_sender: optional(z.boolean()),
     }),
   ),
   signed_copy: optional(z.string()),
@@ -437,6 +438,8 @@ export const myLettersSchema = z.array(
     due_on: optional(z.string()),
     answered_at: optional(z.string()),
     reason: optional(z.string()),
+    /** Who withdrew it. */
+    taken_back_by: optional(z.string()),
   }),
 );
 export type MyLetterRow = z.output<typeof myLettersSchema>[number];
@@ -472,6 +475,8 @@ export const myLetterSchema = z.object({
   due_on: optional(z.string()),
   answered_at: optional(z.string()),
   reason: optional(z.string()),
+  /** Who withdrew it. */
+  taken_back_by: optional(z.string()),
   signer_name: z.string(),
   signer_role: z.string(),
   company_name: z.string(),
@@ -492,6 +497,10 @@ export function canRemindNow(
 ): boolean {
   return now - new Date(letter.reminded_at ?? letter.sent_at).getTime() >= 3 * 86_400_000;
 }
+
+/** Said beside a signature when one person sent both the letter and the invite the PIN was set from. */
+export const SENDER_SENT_INVITE =
+  "The person who sent this letter also sent the sign-in invite the PIN was set from.";
 
 /** "How they signed", in words. */
 export function checkedWithWords(checked: "pin" | "password" | null): string {

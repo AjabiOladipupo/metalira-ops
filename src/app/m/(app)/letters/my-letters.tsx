@@ -69,6 +69,9 @@ export function MyLettersView({
                 {l.status === "sent" && l.due_on
                   ? ` · ${l.due_on < today ? "was due" : "by"} ${formatDate(l.due_on)}`
                   : ""}
+                {l.status === "withdrawn" && l.answered_at
+                  ? ` · taken back ${day(l.answered_at)}${l.taken_back_by ? ` by ${l.taken_back_by}` : ""}`
+                  : ""}
               </span>
             </span>
             <ChevronRight
@@ -98,6 +101,12 @@ export function MyLetterView({
     return (
       <div className="flex flex-col gap-2">
         <Status tone="partial">Taken back by your company</Status>
+        {letter.answered_at ? (
+          <span className="text-sm text-fg-muted">
+            {letter.taken_back_by ? `By ${letter.taken_back_by}, ` : ""}
+            {formatDateTime(letter.answered_at)}
+          </span>
+        ) : null}
         {letter.reason ? <p className="m-0 text-[15px] break-words">{letter.reason}</p> : null}
       </div>
     );

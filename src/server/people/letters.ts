@@ -274,7 +274,7 @@ export function sentMessage(r: SentLetters): string {
 export const withdrawLetterSchema = z.object({
   letterId: z.uuid(),
   reason,
-  /** It was about somebody else: left out of a copy of this person's data. */
+  /** It was about somebody else: a copy of this person's data says only that it was sent and taken back. */
   wrongPerson: flag,
 });
 

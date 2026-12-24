@@ -132,8 +132,8 @@ export const tables: TableSpec[] = [
            values ($1, $2, 'letter', 'You have a letter to read', 'Open it in the app.') returning id),
          letter as (
            insert into public.letters (organisation_id, worker_id, template_id, template_version_id, name, kind,
-             private, contains_pay, is_contract, sent_by, signer_name, signer_role, signer_email, inbox_item_id)
-           select $1, $2, $3, $4, 'Leave policy', 'confirm', true, false, false, $5, 'Ada', 'Owner', 'ada@example.test', item.id from item
+             private, contains_pay, is_contract, sent_by, signer_name, signer_role, inbox_item_id)
+           select $1, $2, $3, $4, 'Leave policy', 'confirm', true, false, false, $5, 'Ada', 'Owner', item.id from item
            returning id)
          insert into public.letter_contents (letter_id, organisation_id, worker_id, body, body_sha256, company_name,
            person_name, staff_id)
@@ -161,7 +161,6 @@ export const tables: TableSpec[] = [
       sent_by: randomUUID(),
       signer_name: "Planted",
       signer_role: "Owner",
-      signer_email: "planted@example.test",
       inbox_item_id: randomUUID(),
     }),
     patch: { status: "withdrawn" },

@@ -221,7 +221,7 @@ export function WithdrawLetterForm({ letterId, person }: { letterId: string; per
           { value: "mistake", label: "Sent by mistake, or the wording is wrong" },
           { value: "wrong_person", label: "It is about somebody else" },
         ]}
-        hint={`If it is about somebody else, it is left out when ${person} asks for a copy of their own data.`}
+        hint={`If it is about somebody else, a copy of ${person}'s data says only that a letter was sent and taken back, when and by whom.`}
       />
       <Field
         label="Why"

@@ -50,7 +50,7 @@ They can't answer in the app. Download the PDF from the letter's page, print it 
 
 ## Sent by mistake?
 
-Open the letter and select **Withdraw**. They read your reason. Say if it was about somebody else: then it is left out of a copy of this person's data.
+Open the letter and select **Withdraw**. They read your reason and see who withdrew it. Say if it was about somebody else: then a copy of this person's data says only that a letter was sent and taken back, when and by whom.
 
 ## Good to know
 

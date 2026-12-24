@@ -3,7 +3,7 @@ import "server-only";
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
 import { formatDateTime } from "@/lib/dates";
-import { checkedWithWords, letterBlocks } from "@/lib/letters";
+import { checkedWithWords, SENDER_SENT_INVITE, letterBlocks } from "@/lib/letters";
 import type { DocumentStyle } from "@/lib/pdf-theme";
 import { registerPdfFonts } from "@/server/pdf/fonts";
 import { DocFooter, DocHeader, TopStrip, resolveTheme } from "@/server/pdf/theme";
@@ -35,7 +35,8 @@ export interface LetterForPdf {
   signerName: string;
   signerRole: string;
   /** The login behind the name. On the page of facts only. */
-  signerEmail: string;
+  /** Only a letter to sign keeps it. */
+  signerEmail: string | null;
   sentAt: string;
   logoPng: Uint8Array | null;
   documentStyle: DocumentStyle | null;
@@ -52,6 +53,7 @@ export interface SignatureForPdf {
   pinSetAt: string | null;
   inviteSentAt: string | null;
   inviteSentBy: string | null;
+  inviteBySender: boolean;
 }
 
 /** 64 characters in groups of 8, so it can be compared by eye. */
@@ -82,14 +84,14 @@ export function LetterDocument({
         ...(signature.inviteSentAt
           ? ([
               [
-                "Their last sign-in invite",
-                `Sent by ${signature.inviteSentBy ?? "somebody no longer named"}, ${formatDateTime(signature.inviteSentAt)}, Lagos time`,
+                "The invite that PIN was set from",
+                `Sent by ${signature.inviteSentBy ?? "somebody no longer named"}, ${formatDateTime(signature.inviteSentAt)}, Lagos time.${signature.inviteBySender ? ` ${SENDER_SENT_INVITE}` : ""}`,
               ],
             ] as [string, string][])
           : []),
         [
           "Signed for the company by",
-          `${letter.signerName}, ${letter.signerRole}, signed in as ${letter.signerEmail}`,
+          `${letter.signerName}, ${letter.signerRole}${letter.signerEmail ? `, signed in as ${letter.signerEmail}` : ""}`,
         ],
         ["Sent", `${formatDateTime(letter.sentAt)}, Lagos time`],
         [

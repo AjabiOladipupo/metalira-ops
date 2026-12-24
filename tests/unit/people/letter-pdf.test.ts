@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { letterBlocks } from "@/lib/letters";
+import { letterBlocks, SENDER_SENT_INVITE } from "@/lib/letters";
 import { DOCUMENT_STYLES } from "@/lib/pdf-theme";
 import {
   fingerprintGroups,
@@ -38,6 +38,7 @@ const signature: SignatureForPdf = {
   pinSetAt: "2026-11-01T08:00:00Z",
   inviteSentAt: "2026-10-31T08:00:00Z",
   inviteSentBy: "Amina Bello",
+  inviteBySender: false,
 };
 const flat = (s: string) => s.replace(/\s+/g, "");
 
@@ -82,8 +83,16 @@ describe("a letter's PDF (slice 2.2a)", () => {
     ]) {
       expect(facts, f).toContain(flat(f));
     }
+    expect(facts).not.toContain(flat(SENDER_SENT_INVITE));
     // The login behind the sender's name is on the page of facts only.
     expect(flat(read.join(""))).not.toContain("ada@example.test");
+  });
+
+  it("says so when whoever sent the letter also sent the invite the PIN was set from", async () => {
+    const pages = await pdfPages(
+      await renderLetterPdf(letter, { ...signature, inviteBySender: true }),
+    );
+    expect(flat(pages.at(-1)!)).toContain(flat(SENDER_SENT_INVITE));
   });
 
   it("one to read never speaks of a signature", async () => {

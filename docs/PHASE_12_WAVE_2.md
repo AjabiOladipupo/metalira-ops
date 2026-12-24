@@ -337,8 +337,8 @@ morning email say so.
 
 **Read-only or suspended companies** send nothing. Reading and signing go on.
 
-**Copies and deletion.** The company's and the person's copies carry the letters, with Letters on or off. A letter withdrawn as "about somebody else" is left out of
-that person's copy. A super admin's company copy leaves out their own. A closed company's letters and files go with everything else.
+**Copies and deletion.** The company's and the person's copies carry the letters, with Letters on or off. A letter withdrawn as "about somebody else" is one line in
+that person's copy: when it was sent and taken back, and by whom. Its name, reason, text and PDF aren't there, and the README counts such letters. A super admin's company copy leaves out their own. A closed company's letters and files go with everything else.
 
 **Lira** may list who hasn't answered (`letters.unanswered`) and remind them with a card (`letters.remind`). The database refuses the rest (MLLT0).
 
@@ -356,7 +356,7 @@ that person's copy. A super admin's company copy leaves out their own. A closed 
 5. One waiting letter of a kind for a person. Up to 500 people chosen, 5,000 in a group, 20,000 letters a day.
 6. The same letter can be reminded of once in 3 days. The 3-day reminder and the one on the date are the app's own.
 7. A policy keeps going to people who join in the wording that was sent. Sending the new wording to the same group takes over.
-8. A withdrawn letter closes to the person in the app, who reads the reason, and stays in a copy of their data unless it was about somebody else.
+8. A withdrawn letter closes to the person in the app, who reads the reason, sees who withdrew it, and has it in a copy of their data (one about somebody else as a single line).
 9. The written terms' date (Labour Act s.7, L2.18) shows on the person's page beside "Contract signed", from [docs/RULES_NIGERIA.md](RULES_NIGERIA.md).
 
 **Refusals:** MLLT0 to MLLT9, MLLTA.

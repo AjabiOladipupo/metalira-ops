@@ -49,6 +49,8 @@ export interface WorkerReadme extends ReadmeBase {
   withheldIncidents: number;
   /** Slice 14.5: whether they had phone alerts on, in words. Null when it couldn't be read. */
   phoneAlerts?: string | null;
+  /** Slice 2.2a: letters taken back as sent to the wrong person. */
+  lettersBack?: number;
   /** True when this export answers the person's own request from the worker app. */
   answersRequest: boolean;
 }
@@ -138,8 +140,13 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "  selfies, profile picture and photos they added to their own incident reports.",
       "- Documents marked HR only in the app are here too. A file put on this person's record by",
       "  mistake and taken off again isn't: it is somebody else's.",
-      "- Letters sent to them are here with what each says, those taken back too. One that was taken",
-      "  back because it was about somebody else isn't.",
+      "- Letters sent to them are here with what each says, those taken back too.",
+      ...(info.lettersBack
+        ? [
+            `- ${info.lettersBack} ${info.lettersBack === 1 ? "letter was" : "letters were"} taken back as sent to the wrong person. What ${info.lettersBack === 1 ? "it says is" : "they say is"} somebody`,
+            "  else's, so data/letters-taken-back.csv says only when each was sent and taken back, and by whom.",
+          ]
+        : []),
       "- Not here: whether they stopped their morning brief, and the last day they opened one. The",
       "  app keeps both for them alone.",
     );

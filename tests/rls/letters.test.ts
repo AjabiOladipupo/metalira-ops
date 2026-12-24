@@ -2013,6 +2013,13 @@ describe("the review's findings (24 Dec 2026)", () => {
       [id],
     );
     expect(rows[0]!.e).toBe(staff.hr.email);
+    // One to read doesn't: a policy would give everybody a manager's sign-in email.
+    const read = await sent((await template({ kind: "confirm" })).id, people.chidi);
+    const { rows: policy } = await db.query<{ e: string | null; n: string }>(
+      "select signer_email as e, signer_name as n from public.letters where id = $1",
+      [read],
+    );
+    expect(policy[0]).toEqual({ e: null, n: "Mgr hr" });
   });
 
   it("L9: one sent to the wrong person is left out of that person's copy: text, PDF, record and log", async () => {
@@ -2067,6 +2074,32 @@ describe("the review's findings (24 Dec 2026)", () => {
     expect(all).toContain(`${kept}-sent.pdf`);
     expect(all).not.toContain("ABOUT SOMEBODY ELSE");
     expect(all).not.toContain(wrong);
+    // It still says that there was one, when and by whom: "wrong person" can't hide a letter.
+    const back = await maker.client.rpc("data_export_worker_letters_back", {
+      p_export_id: begun.data!,
+    });
+    expect(back.error).toBeNull();
+    expect(back.data).toEqual([
+      {
+        sent_at: expect.any(String),
+        taken_back_at: expect.any(String),
+        taken_back_by: "Mgr hr",
+      },
+    ]);
+    // Only whoever began that copy reads it.
+    const other = await owner.client.rpc("data_export_worker_letters_back", {
+      p_export_id: begun.data!,
+    });
+    expect(other.error?.code).toBe("MLDX6");
+    // The person sees who took each back.
+    const mine = await logins.chidi.client.rpc("my_letters", { p_organisation_id: owner.orgId });
+    const rows = mine.data as { id: string; taken_back_by: string | null }[];
+    expect(rows.find((l) => l.id === wrong)?.taken_back_by).toBe("Mgr hr");
+    const one = await logins.chidi.client.rpc("my_letter", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: wrong,
+    });
+    expect(one.data).toMatchObject({ taken_back_by: "Mgr hr", body: null });
   });
 
   it("L10: each opening by a manager is logged and counted with the other files, 60 an hour", async () => {
@@ -2121,14 +2154,37 @@ describe("the review's findings (24 Dec 2026)", () => {
     });
     expect((await send(owner.client, templates.warning, { to: [w] })).error).toBeNull();
     const second = (await letterOf(templates.warning, w))!.id;
+    // A newer invite from somebody else, never used, says nothing about the PIN.
+    await db.query(
+      `insert into public.worker_invites (organisation_id, worker_id, token_hash, sent_via, created_by, created_at)
+       values ($1, $2, encode(extensions.digest('unused ' || $2::text, 'sha256'), 'hex'), 'email', $3, now() + interval '1 second')`,
+      [owner.orgId, w, owner.id],
+    );
     await sign(login, second, w);
     const { rows } = await db.query(
-      "select pin_set_at, invite_sent_at, invite_sent_by from public.letter_signatures where letter_id = $1",
+      "select pin_set_at, invite_sent_at, invite_sent_by, invite_by_sender from public.letter_signatures where letter_id = $1",
       [second],
     );
     expect(rows[0]!.pin_set_at).toBeInstanceOf(Date);
     expect(rows[0]!.invite_sent_at).toBeInstanceOf(Date);
     expect(rows[0]!.invite_sent_by).toBe("Mgr hr");
+    expect(rows[0]!.invite_by_sender).toBe(false);
+    // After the 24 hours the letter's sender may be the one who sent the invite too, and it says so.
+    await db.query(
+      "update public.worker_credentials set pin_set_at = pin_set_at - interval '2 days' where worker_id = $1",
+      [w],
+    );
+    await db.query(
+      "update public.worker_invites i set used_at = k.pin_set_at from public.worker_credentials k where k.worker_id = i.worker_id and i.worker_id = $1 and i.used_at is not null",
+      [w],
+    );
+    const third = await sent((await template({})).id, w);
+    await sign(login, third, w);
+    const { rows: both } = await db.query(
+      "select invite_sent_by, invite_by_sender from public.letter_signatures where letter_id = $1",
+      [third],
+    );
+    expect(both[0]).toEqual({ invite_sent_by: "Mgr hr", invite_by_sender: true });
   });
 });
 

@@ -48,7 +48,7 @@ async function loadForPdf(admin: Admin, organisationId: string, letterId: string
   const { data, error } = await admin
     .from("letters")
     .select(
-      "id, name, kind, signer_name, signer_role, signer_email, sent_at, letter_contents ( body, body_sha256, company_name, company_address, logo_path, person_name, staff_id, sent_pdf_sha256, signed_pdf_sha256 ), letter_signatures ( answer, typed_name, statement, at, checked_with, pdf_sha256, body_sha256, pin_set_at, invite_sent_at, invite_sent_by )",
+      "id, name, kind, signer_name, signer_role, signer_email, sent_at, letter_contents ( body, body_sha256, company_name, company_address, logo_path, person_name, staff_id, sent_pdf_sha256, signed_pdf_sha256 ), letter_signatures ( answer, typed_name, statement, at, checked_with, pdf_sha256, body_sha256, pin_set_at, invite_sent_at, invite_sent_by, invite_by_sender )",
     )
     .eq("organisation_id", organisationId)
     .eq("id", letterId)
@@ -106,6 +106,7 @@ export async function ensureLetterPdf(
       pinSetAt: signature.pin_set_at,
       inviteSentAt: signature.invite_sent_at,
       inviteSentBy: signature.invite_sent_by,
+      inviteBySender: signature.invite_by_sender === true,
     };
   }
   const made = await renderLetterPdf(forPdf, facts);

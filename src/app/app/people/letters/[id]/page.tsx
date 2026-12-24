@@ -7,7 +7,12 @@ import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
-import { canRemindNow, checkedWithWords, letterStatusLabel } from "@/lib/letters";
+import {
+  canRemindNow,
+  checkedWithWords,
+  SENDER_SENT_INVITE,
+  letterStatusLabel,
+} from "@/lib/letters";
 import { personHref } from "@/lib/person-tabs";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import { loadLetterFacts } from "@/server/people/letters-data";
@@ -93,7 +98,9 @@ async function LetterPage({ params }: { params: PageProps<"/app/people/letters/[
           },
           {
             label: letter.kind === "sign" ? "Signed for the company by" : "Sent by",
-            value: `${letter.signer_name}, ${letter.signer_role}, ${letter.signer_email}`,
+            value: [letter.signer_name, letter.signer_role, letter.signer_email]
+              .filter(Boolean)
+              .join(", "),
           },
           {
             label: "Sent",
@@ -168,8 +175,8 @@ async function LetterPage({ params }: { params: PageProps<"/app/people/letters/[
               ...(signature.invite_sent_at
                 ? [
                     {
-                      label: "Their last sign-in invite",
-                      value: `Sent by ${signature.invite_sent_by ?? "somebody no longer named"}, ${formatDateTime(signature.invite_sent_at)}`,
+                      label: "The invite that PIN was set from",
+                      value: `Sent by ${signature.invite_sent_by ?? "somebody no longer named"}, ${formatDateTime(signature.invite_sent_at)}.${signature.invite_by_sender ? ` ${SENDER_SENT_INVITE}` : ""}`,
                     },
                   ]
                 : []),
