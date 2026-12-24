@@ -9114,6 +9114,9 @@ isOneToOne: false
 "refresh_timesheets_recent":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"refuse_worker_document_upload":
+{ Args: { "p_actor": string,"p_file_id": string,"p_organisation_id": string }; Returns: string
+                           },
 "reject_contract_document":
 { Args: { "p_actor": string,"p_document_id": string,"p_organisation_id": string }; Returns: undefined
                            },

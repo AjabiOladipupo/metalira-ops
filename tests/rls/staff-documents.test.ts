@@ -589,6 +589,22 @@ describe("who opens what", () => {
 });
 
 describe("adding", () => {
+  const seedPapers = async (worker: string, count: number, ago: string, source = "manager") => {
+    await db.query(
+      `with files as (
+           insert into public.worker_document_files
+             (id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by, created_at)
+           select g.id, $1::uuid, 'pdf', 'application/pdf', $1::text || '/' || g.id::text || '.pdf', 10,
+             repeat('a', 64), $2, now() - interval '9 days'
+           from (select gen_random_uuid() as id from generate_series(1, $5::int)) g
+           returning id)
+         insert into public.worker_documents
+           (organisation_id, worker_id, document_type_id, file_id, source, status, created_by, created_at)
+         select $1::uuid, $3, $4, files.id, $7, 'active', $2, now() - $6::interval from files`,
+      [owner.orgId, staff.hr.id, worker, types.reference, count, ago, source],
+    );
+  };
+
   it("restricted types are added by the owner, a super admin and HR; ordinary ones by admins and ops too", async () => {
     for (const user of [staff.admin, staff.ops]) {
       expect((await add(as(user), people.ngozi, types.id)).error?.code).toBe("42501");
@@ -667,6 +683,109 @@ describe("adding", () => {
     expect(put.error).not.toBeNull();
   });
 
+  it("only the stored file the server looked at goes on record, and the sweep never takes one that did", async () => {
+    const hr = as(staff.hr);
+    const bucket = admin.storage.from("staff-documents");
+    const pdf = { contentType: "application/pdf" };
+    const fresh = async () => {
+      const id = await upload(hr, owner.orgId, people.ngozi, types.reference, false, "one");
+      return { id, path: `${owner.orgId}/${id}.pdf` };
+    };
+    const refused = async (id: string, what: string) => {
+      const r = await add(hr, people.ngozi, types.reference, { file: id });
+      expect(r.error?.code, what).toBe("MLSD4");
+      const { rows } = await db.query("select 1 from public.worker_document_files where id = $1", [
+        id,
+      ]);
+      expect(rows, what).toEqual([]);
+    };
+    const same = Buffer.from("%PDF-1.4\ntwo\n%%EOF\n");
+
+    const gone = await fresh();
+    await bucket.remove([gone.path]);
+    await refused(gone.id, "deleted since");
+    expect((await bucket.upload(gone.path, same, pdf)).error).toBeNull();
+    await refused(gone.id, "another file of the same size in its place");
+
+    const over = await fresh();
+    expect((await bucket.upload(over.path, same, { ...pdf, upsert: true })).error).toBeNull();
+    await refused(over.id, "written over with the same size");
+    const bigger = await fresh();
+    await bucket.upload(bigger.path, Buffer.alloc(4242, 1), { ...pdf, upsert: true });
+    await refused(bigger.id, "written over with a bigger one");
+
+    const late = await fresh();
+    await db.query(
+      "update private.staff_document_uploads set checked_at = now() - interval '91 minutes' where id = $1",
+      [late.id],
+    );
+    await refused(late.id, "checked too long ago");
+    const old = await fresh();
+    await db.query(
+      `with o as (update storage.objects set created_at = now() - interval '91 minutes'
+         where bucket_id = 'staff-documents' and name = $2 returning created_at)
+       update private.staff_document_uploads set object_created_at = o.created_at from o where id = $1`,
+      [old.id, old.path],
+    );
+    await refused(old.id, "near the sweep");
+
+    // Refused: what was found in it is forgotten, for its own login only, and by the server only.
+    const no = await fresh();
+    const refuse = (client: Client, id: string, actor = staff.hr.id) =>
+      client.rpc("refuse_worker_document_upload", {
+        p_organisation_id: owner.orgId,
+        p_file_id: id,
+        p_actor: actor,
+      });
+    expect((await refuse(staff.hr.client, no.id)).error).not.toBeNull();
+    expect(await refuse(admin, no.id, owner.id)).toMatchObject({ data: null, error: null });
+    expect((await refuse(admin, no.id)).data).toBe(no.path);
+    const { rows } = await db.query(
+      "select size_bytes, sha256, object_id, checked_at from private.staff_document_uploads where id = $1",
+      [no.id],
+    );
+    expect(rows).toEqual([{ size_bytes: null, sha256: null, object_id: null, checked_at: null }]);
+    await refused(no.id, "refused before");
+
+    // On record: never handed back for deleting, nor swept, however old.
+    const good = await fresh();
+    expect((await add(hr, people.ngozi, types.reference, { file: good.id })).error).toBeNull();
+    expect(await refuse(admin, good.id)).toMatchObject({ data: null, error: null });
+    await db.query(
+      "update storage.objects set created_at = now() - interval '3 days' where bucket_id = 'staff-documents' and name = any ($1)",
+      [[good.path, no.path]],
+    );
+    const swept = (await admin.rpc("orphan_staff_document_objects")).data as unknown as string[];
+    expect(swept).toContain(no.path);
+    expect(swept).not.toContain(good.path);
+  });
+
+  it("what managers add and what the person sends have their own 20 a day", async () => {
+    const byManagers = await addWorker(owner.orgId);
+    const bySelf = await addWorker(owner.orgId);
+    const asked = await staff.hr.client.rpc("request_worker_documents", {
+      p_organisation_id: owner.orgId,
+      p_worker_ids: [byManagers, bySelf],
+      p_type_ids: [types.reference],
+    });
+    expect(asked.error).toBeNull();
+    await seedPapers(byManagers, 20, "1 hour");
+    await seedPapers(bySelf, 20, "1 hour", "worker");
+    const send = async (person: string) =>
+      add(await workerLogin(owner.orgId, person), person, types.reference, { own: true });
+    const sent = await send(byManagers);
+    expect(sent.error).toBeNull();
+    const accepted = await staff.hr.client.rpc("check_worker_document", {
+      p_organisation_id: owner.orgId,
+      p_document_id: sent.data!,
+      p_accept: true,
+    });
+    expect(accepted.error).toBeNull();
+    expect((await add(as(staff.hr), byManagers, types.reference)).error?.code).toBe("MLSD6");
+    expect((await send(bySelf)).error?.code).toBe("MLSD6");
+    expect((await add(as(staff.hr), bySelf, types.reference)).error).toBeNull();
+  });
+
   it("no direct write, no edit and no delete, by anyone", async () => {
     const { data: paper } = await add(as(staff.hr), people.ngozi, types.reference);
     for (const t of [
@@ -730,21 +849,6 @@ describe("adding", () => {
     ).toBe("MLSD5");
   });
 
-  const seedPapers = async (worker: string, count: number, ago: string) => {
-    await db.query(
-      `with files as (
-           insert into public.worker_document_files
-             (id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by, created_at)
-           select g.id, $1::uuid, 'pdf', 'application/pdf', $1::text || '/' || g.id::text || '.pdf', 10,
-             repeat('a', 64), $2, now() - interval '9 days'
-           from (select gen_random_uuid() as id from generate_series(1, $5::int)) g
-           returning id)
-         insert into public.worker_documents
-           (organisation_id, worker_id, document_type_id, file_id, source, status, created_by, created_at)
-         select $1::uuid, $3, $4, files.id, 'manager', 'active', $2, now() - $6::interval from files`,
-      [owner.orgId, staff.hr.id, worker, types.reference, count, ago],
-    );
-  };
   it("20 a day and 100 current for one person", async () => {
     const full = await addWorker(owner.orgId);
     const busy = await addWorker(owner.orgId);
@@ -1337,6 +1441,41 @@ describe("a wrong upload", () => {
       expires: addDays(today, 60),
     });
     expect(await state()).toEqual([{ status: "answered", d: dated.data }]);
+  });
+
+  it("a request stays answered while another current paper of the type is on the person", async () => {
+    const status = async (person: string) =>
+      (
+        await db.query<{ s: string }>(
+          "select status as s from public.worker_document_requests where worker_id = $1",
+          [person],
+        )
+      ).rows.map((r) => r.s);
+    const answered = async () => {
+      const person = await addWorker(owner.orgId);
+      const asked = await staff.hr.client.rpc("request_worker_documents", {
+        p_organisation_id: owner.orgId,
+        p_worker_ids: [person],
+        p_type_ids: [types.reference],
+      });
+      expect(asked.data).toMatchObject([{ status: "sent" }]);
+      return { person, first: (await add(as(staff.hr), person, types.reference)).data! };
+    };
+    // A second one beside it, or one that took its place.
+    const beside = await answered();
+    const second = (await add(as(staff.hr), beside.person, types.reference)).data!;
+    expect((await correct(staff.hr.client, beside.first, "wrong_file")).error).toBeNull();
+    expect(await status(beside.person)).toEqual(["answered"]);
+    const after = await answered();
+    await add(as(staff.hr), after.person, types.reference, { replaces: after.first });
+    expect((await correct(staff.hr.client, after.first, "wrong_file")).error).toBeNull();
+    expect(await status(after.person)).toEqual(["answered"]);
+    // Now none is left.
+    expect((await correct(staff.hr.client, second, "wrong_file")).error).toBeNull();
+    expect(await status(beside.person)).toEqual(["open"]);
+    const alone = await answered();
+    expect((await correct(staff.hr.client, alone.first, "wrong_file")).error).toBeNull();
+    expect(await status(alone.person)).toEqual(["open"]);
   });
 
   it("the person it belongs to is chosen, in the company, and isn't the same one", async () => {

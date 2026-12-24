@@ -567,11 +567,15 @@ create table private.staff_document_uploads (
   file_ext text not null check (file_ext in ('pdf', 'png', 'jpg')),
   uploaded_by uuid not null,
   created_at timestamptz not null default now(),
-  -- Set by the server after it read the object back.
+  -- Set by the server after it read the object back: what was in it, and which stored object it was.
   size_bytes bigint,
   sha256 text check (sha256 ~ '^[0-9a-f]{64}$'),
+  object_id uuid,
+  object_version text,
+  object_created_at timestamptz,
+  checked_at timestamptz,
   used_at timestamptz,
-  check ((size_bytes is null) = (sha256 is null))
+  check (num_nulls(size_bytes, sha256, object_id, object_created_at, checked_at) in (0, 5))
 );
 create index staff_document_uploads_by_idx on private.staff_document_uploads (uploaded_by, created_at);
 create index staff_document_uploads_worker_idx on private.staff_document_uploads (organisation_id, worker_id, created_at);
@@ -651,10 +655,15 @@ begin
   ) then
     raise exception 'A request for a document is kept as it was sent.' using errcode = 'MLSD1';
   end if;
-  -- Open until it is answered or cancelled; open again only when the paper that answered it was withdrawn.
-  if old.status = 'open' or (old.status = 'answered' and new.status = 'open' and exists (
+  -- Open until it is answered or cancelled. When the paper that answered it was withdrawn: open again, or
+  -- answered by another current one of the type.
+  if old.status = 'open' or (old.status = 'answered' and exists (
     select 1 from public.worker_documents d where d.id = old.document_id and d.status = 'withdrawn'
-  )) then
+  ) and (new.status = 'open' or (new.status = 'answered' and exists (
+    select 1 from public.worker_documents a
+    where a.id = new.document_id and a.worker_id = new.worker_id
+      and a.document_type_id = new.document_type_id and a.status = 'active'
+  )))) then
     return new;
   end if;
   raise exception 'That request is closed.' using errcode = 'MLSD1';
@@ -1104,8 +1113,9 @@ end;
 $$;
 
 -- One more paper for a person: at most 20 a day and 100 current. The person's lock is held. Never asked
--- of a correction: a limit must not keep a paper on the wrong person.
-create function private.staff_documents_room(p_organisation_id uuid, p_worker_id uuid)
+-- of a correction: a limit must not keep a paper on the wrong person. What the person sent and what managers
+-- added are counted apart, so neither uses up the other's day.
+create function private.staff_documents_room(p_organisation_id uuid, p_worker_id uuid, p_source text)
 returns void
 language plpgsql
 stable
@@ -1116,7 +1126,7 @@ begin
   if (
     select count(*) from public.worker_documents d
     where d.organisation_id = p_organisation_id and d.worker_id = p_worker_id
-      and d.source <> 'moved' and d.created_at > now() - interval '24 hours'
+      and d.source = p_source and d.created_at > now() - interval '24 hours'
   ) >= 20 then
     raise exception 'That''s 20 documents for this person today. Try again tomorrow.' using errcode = 'MLSD6';
   end if;
@@ -1501,7 +1511,7 @@ begin
     and u.used_at is null
   for update;
   if v_upload.id is not null then
-    select (o.metadata ->> 'size')::bigint as size, o.metadata ->> 'mimetype' as mime, o.created_at
+    select o.id, o.version, (o.metadata ->> 'size')::bigint as size, o.metadata ->> 'mimetype' as mime, o.created_at
     into v_object
     from storage.objects o
     where o.bucket_id = 'staff-documents'
@@ -1516,7 +1526,35 @@ begin
       when 'png' then 'image/png' else 'image/jpeg' end) then
     raise exception 'The upload doesn''t match the file chosen. Choose it again.' using errcode = 'MLSD4';
   end if;
-  update private.staff_document_uploads u set size_bytes = p_size_bytes, sha256 = p_sha256 where u.id = v_upload.id;
+  update private.staff_document_uploads u
+  set size_bytes = p_size_bytes, sha256 = p_sha256, object_id = v_object.id, object_version = v_object.version,
+    object_created_at = v_object.created_at, checked_at = now()
+  where u.id = v_upload.id;
+end;
+$$;
+
+-- An upload that was refused (the secret key only): what the server found in it is forgotten, so it can't
+-- be added any more, and its place is returned for the server to delete. Nothing when it isn't that login's,
+-- or its paper was added: the row's lock puts the two in order, so a file on record is never deleted.
+create function private.refuse_worker_document_upload(p_organisation_id uuid, p_file_id uuid, p_actor uuid)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_path text;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server checks files.' using errcode = '42501';
+  end if;
+  update private.staff_document_uploads u
+  set size_bytes = null, sha256 = null, object_id = null, object_version = null, object_created_at = null,
+    checked_at = null
+  where u.id = p_file_id and u.organisation_id = p_organisation_id and u.uploaded_by = p_actor and u.used_at is null
+  returning u.organisation_id::text || '/' || u.id::text || '.' || u.file_ext into v_path;
+  return v_path;
 end;
 $$;
 
@@ -1548,9 +1586,17 @@ begin
   select u.* into v_upload from private.staff_document_uploads u
   where u.id = p_file_id and u.organisation_id = p_organisation_id and u.uploaded_by = v_uid
     and u.worker_id = p_worker_id and u.document_type_id = p_type_id and u.own = v_own
-    and u.used_at is null and u.sha256 is not null and u.created_at > now() - interval '1 day'
+    and u.used_at is null and u.checked_at > now() - interval '90 minutes'
   for update;
-  if v_upload.id is null then
+  -- And still the stored object the server looked at, too new for the daily sweep (2 hours).
+  if v_upload.id is null or not exists (
+    select 1 from storage.objects o
+    where o.bucket_id = 'staff-documents'
+      and o.name = p_organisation_id::text || '/' || v_upload.id::text || '.' || v_upload.file_ext
+      and o.id = v_upload.object_id and o.version is not distinct from v_upload.object_version
+      and o.created_at = v_upload.object_created_at and o.created_at > now() - interval '90 minutes'
+      and (o.metadata ->> 'size')::bigint = v_upload.size_bytes
+  ) then
     raise exception 'That file can''t be used here. Upload it again.' using errcode = 'MLSD4';
   end if;
   -- A second upload of one's own takes the place of the one still waiting.
@@ -1562,7 +1608,7 @@ begin
   else
     perform private.staff_document_replace(p_organisation_id, p_worker_id, p_type_id, p_replaces, v_id, v_uid);
   end if;
-  perform private.staff_documents_room(p_organisation_id, p_worker_id);
+  perform private.staff_documents_room(p_organisation_id, p_worker_id, case when v_own then 'worker' else 'manager' end);
   insert into public.worker_document_files (
     id, organisation_id, file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by
   ) values (
@@ -1728,7 +1774,19 @@ begin
     set status = d.replaced_from, replaced_from = null, replaced_by = null, ended_at = null, ended_by = null
     where d.organisation_id = p_organisation_id and d.replaced_by = v_row.id;
   end if;
-  -- What it had answered is asked for again, unless it was asked for again already or can't be asked now.
+  -- What it had answered is answered by another current paper of the type, if the person has one.
+  update public.worker_document_requests r
+  set document_id = (
+    select a.id from public.worker_documents a
+    where a.organisation_id = r.organisation_id and a.worker_id = r.worker_id
+      and a.document_type_id = r.document_type_id and a.status = 'active'
+    order by a.created_at desc, a.id limit 1)
+  where r.organisation_id = p_organisation_id and r.document_id = v_row.id and r.status = 'answered'
+    and exists (
+      select 1 from public.worker_documents a
+      where a.organisation_id = r.organisation_id and a.worker_id = r.worker_id
+        and a.document_type_id = r.document_type_id and a.status = 'active');
+  -- Else it is asked for again, unless it was asked for again already or can't be asked now.
   update public.worker_document_requests r
   set status = 'open', document_id = null, closed_at = null, closed_by = null
   where r.organisation_id = p_organisation_id and r.document_id = v_row.id and r.status = 'answered'
@@ -2339,6 +2397,10 @@ create function public.check_worker_document_upload(
 returns void language sql set search_path = '' as $$
   select private.check_worker_document_upload(p_organisation_id, p_file_id, p_actor, p_size_bytes, p_sha256)
 $$;
+create function public.refuse_worker_document_upload(p_organisation_id uuid, p_file_id uuid, p_actor uuid)
+returns text language sql set search_path = '' as $$
+  select private.refuse_worker_document_upload(p_organisation_id, p_file_id, p_actor)
+$$;
 create function public.add_worker_document(
   p_organisation_id uuid, p_worker_id uuid, p_type_id uuid, p_file_id uuid, p_issued_on date default null,
   p_expires_on date default null, p_replaces uuid default null, p_own boolean default false
@@ -2416,7 +2478,7 @@ declare
     'cancel_worker_document_request', 'open_worker_document', 'worker_document_file', 'person_documents',
     'staff_documents', 'staff_document_counts', 'my_documents'
   ];
-  v_server constant text[] := array['check_worker_document_upload', 'orphan_staff_document_objects'];
+  v_server constant text[] := array['check_worker_document_upload', 'refuse_worker_document_upload', 'orphan_staff_document_objects'];
   v_inner constant text[] := array[
     'staff_documents_caller', 'assert_may_add_staff_document', 'staff_documents_not_own', 'opens_staff_documents', 'staff_document_type_for_use',
     'staff_document_dates_ok', 'staff_documents_room', 'staff_document_replace', 'staff_document_answers',

@@ -22,10 +22,6 @@ vi.mock("@/server/supabase/admin", () => ({
   createAdminSupabase: () => ({
     storage: { from: () => ({ download, remove }) },
     rpc: adminRpc,
-    // No file on record under that number.
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
-    }),
   }),
 }));
 
@@ -190,13 +186,29 @@ describe("adding a file", () => {
   it("deletes the upload whichever step refuses it, and keeps it when the paper is on", async () => {
     download.mockResolvedValue({ data: new Blob(["%PDF-1.4\n%%EOF\n"]), error: null });
     remove.mockResolvedValue({ data: [], error: null });
-    adminRpc.mockResolvedValueOnce({ data: null, error: { code: "MLSD4", message: "No." } });
+    const path = `${ORG}/${DOC}.pdf`;
+    let check: unknown = { data: null, error: { code: "MLSD4", message: "No." } };
+    let refused: string | null = path;
+    adminRpc.mockImplementation(async (fn: string) =>
+      fn === "refuse_worker_document_upload" ? { data: refused, error: null } : check,
+    );
     await expect(addDocument(ctx, data as never, false)).rejects.toThrow();
     expect(rpc).not.toHaveBeenCalled();
-    expect(remove).toHaveBeenLastCalledWith([`${ORG}/${DOC}.pdf`]);
+    expect(adminRpc).toHaveBeenLastCalledWith("refuse_worker_document_upload", {
+      p_organisation_id: ORG,
+      p_file_id: DOC,
+      p_actor: USER,
+    });
+    expect(remove).toHaveBeenLastCalledWith([path]);
 
-    adminRpc.mockResolvedValue({ data: null, error: null });
+    check = { data: null, error: null };
     rpc.mockResolvedValueOnce({ data: null, error: { code: "MLSD6", message: "Full." } });
+    await expect(addDocument(ctx, data as never, false)).rejects.toThrow();
+    expect(remove).toHaveBeenCalledTimes(2);
+
+    // The same file sent twice at once: the other one is on record, so nothing is deleted.
+    refused = null;
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "MLSD4", message: "Used." } });
     await expect(addDocument(ctx, data as never, false)).rejects.toThrow();
     expect(remove).toHaveBeenCalledTimes(2);
 

@@ -161,16 +161,19 @@ export const addDocumentSchema = z.object({
   replaces: optionalId,
 });
 
-/** Deletes an upload that was refused, unless it is on record (a replayed file number). */
-async function deleteRefused(path: string): Promise<void> {
+/**
+ * Deletes this login's refused upload. The database forgets what was found in it first and says where it
+ * is, or nothing when its paper was added (the same file sent twice at once): that one stays.
+ */
+async function deleteRefused(ctx: DocumentWriteContext, fileId: string): Promise<void> {
   try {
     const admin = createAdminSupabase();
-    const { data, error } = await admin
-      .from("worker_document_files")
-      .select("id")
-      .eq("storage_path", path)
-      .maybeSingle();
-    if (error || data) return;
+    const { data: path, error } = await admin.rpc("refuse_worker_document_upload", {
+      p_organisation_id: ctx.organisationId,
+      p_file_id: fileId,
+      p_actor: ctx.userId,
+    });
+    if (error || !path) return;
     await admin.storage.from(STAFF_DOCUMENTS_BUCKET).remove([path]);
   } catch (cause) {
     // The daily sweep takes what is left.
@@ -196,7 +199,7 @@ export async function addDocument(
   const bytes = new Uint8Array(await download.data.arrayBuffer());
   const check = checkUploadedBytes(bytes, data.fileExt);
   if (!check.ok) {
-    await deleteRefused(path);
+    await deleteRefused(ctx, data.fileId);
     throw new MutationError("invalid", check.message);
   }
   const checked = await admin.rpc("check_worker_document_upload", {
@@ -207,7 +210,7 @@ export async function addDocument(
     p_sha256: createHash("sha256").update(bytes).digest("hex"),
   });
   if (checked.error) {
-    await deleteRefused(path);
+    await deleteRefused(ctx, data.fileId);
     fromDocumentDbError(checked.error);
   }
   const { data: id, error } = await ctx.supabase.rpc("add_worker_document", {
@@ -222,7 +225,7 @@ export async function addDocument(
   });
   if (error) {
     // Nothing was recorded: the file and the paper go on together or not at all.
-    await deleteRefused(path);
+    await deleteRefused(ctx, data.fileId);
     fromDocumentDbError(error);
   }
   return { id: id! };
