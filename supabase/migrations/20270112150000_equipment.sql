@@ -510,9 +510,9 @@ as $$
     ), false)
 $$;
 
--- What counts of the answers to one hand-over. The person's own last word: "received" while the item is still
--- called what they confirmed and of the same kind, or "wrong". Only without one, a signed form. So a paper
--- never closes what the person says is wrong, and a new name, tag or kind asks them again. private.equipment_now says the same in line.
+-- What counts of the answers to one hand-over. "wrong" while that is the person's own last word: a paper never
+-- closes it. Otherwise "received", by them or on paper, while the item is called what it was called then and is
+-- of the same kind: a new name, tag or kind asks them again. private.equipment_now says the same in line.
 create function private.equipment_answer(p_movement_id uuid, p_label text)
 returns text
 language sql
@@ -524,14 +524,12 @@ as $$
     select i.kind_id from public.equipment_movements m join public.equipment_items i on i.id = m.item_id
     where m.id = p_movement_id
   )
-  select coalesce(
-    (select c.answer from public.equipment_confirmations c
-     where c.movement_id = p_movement_id and c.how = 'app'
-       and (c.answer = 'wrong' or (c.item_label = p_label and c.kind_id = (select kind_id from now)))
-     order by c.created_at desc, c.id desc limit 1),
-    (select 'received' from public.equipment_confirmations c
-     where c.movement_id = p_movement_id and c.how = 'paper' and c.item_label = p_label
-       and c.kind_id = (select kind_id from now) limit 1))
+  select case
+    when (select c.answer from public.equipment_confirmations c
+      where c.movement_id = p_movement_id and c.how = 'app' order by c.created_at desc, c.id desc limit 1) = 'wrong' then 'wrong'
+    when exists (select 1 from public.equipment_confirmations c
+      where c.movement_id = p_movement_id and c.answer = 'received' and c.item_label = p_label
+        and c.kind_id = (select kind_id from now)) then 'received' end
 $$;
 
 create function private.equipment_confirmations_guard()
@@ -822,23 +820,23 @@ begin
           when bool_and(a.answer is not distinct from 'received') then 'received' end
         from public.equipment_movements g
         -- As private.equipment_answer.
-        cross join lateral (select coalesce(
-            (select c.answer from public.equipment_confirmations c
-             where c.movement_id = g.id and c.how = 'app' and (c.answer = 'wrong' or (c.item_label = l.label and c.kind_id = l.kind_id))
-             order by c.created_at desc, c.id desc limit 1),
-            (select 'received' from public.equipment_confirmations c
-             where c.movement_id = g.id and c.how = 'paper' and c.item_label = l.label and c.kind_id = l.kind_id limit 1)) as answer) a
+        cross join lateral (select case
+            when (select c.answer from public.equipment_confirmations c
+              where c.movement_id = g.id and c.how = 'app' order by c.created_at desc, c.id desc limit 1) = 'wrong' then 'wrong'
+            when exists (select 1 from public.equipment_confirmations c
+              where c.movement_id = g.id and c.answer = 'received' and c.item_label = l.label
+                and c.kind_id = l.kind_id) then 'received' end as answer) a
         -- "+ 0" keeps this on the index by item and person: by item and number, it would read everyone's
         -- lines of the item for each of them.
         where g.item_id = l.id and g.worker_id = l.worker_id and g.kind = 'given' and g.seq + 0 >= l.since_seq
           and not exists (select 1 from public.equipment_movements u where u.corrects_id = g.id)
       )
-      else coalesce(
-            (select c.answer from public.equipment_confirmations c
-             where c.movement_id = s.id and c.how = 'app' and (c.answer = 'wrong' or (c.item_label = l.label and c.kind_id = l.kind_id))
-             order by c.created_at desc, c.id desc limit 1),
-            (select 'received' from public.equipment_confirmations c
-             where c.movement_id = s.id and c.how = 'paper' and c.item_label = l.label and c.kind_id = l.kind_id limit 1)) end
+      else case
+            when (select c.answer from public.equipment_confirmations c
+              where c.movement_id = s.id and c.how = 'app' order by c.created_at desc, c.id desc limit 1) = 'wrong' then 'wrong'
+            when exists (select 1 from public.equipment_confirmations c
+              where c.movement_id = s.id and c.answer = 'received' and c.item_label = l.label
+                and c.kind_id = l.kind_id) then 'received' end end
   from l
   left join public.equipment_movements s on s.item_id = l.id and s.seq = l.since_seq
   where p_worker_ids is null or (l.state = 'with_person' and l.worker_id = any (p_worker_ids));

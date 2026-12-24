@@ -19,6 +19,7 @@ import type { Json } from "@/types/db";
 
 import { giveRuleSetV1 } from "./helpers/rule-sets";
 import {
+  loadLocalEnv,
   adminClient,
   anonClient,
   createTenantUser,
@@ -251,6 +252,10 @@ async function list(client: Client, view: string, q?: string) {
 }
 
 beforeAll(async () => {
+  const local = loadLocalEnv();
+  process.env.NEXT_PUBLIC_SUPABASE_URL = local.apiUrl;
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = local.publishableKey;
+  process.env.SUPABASE_SECRET_KEY = local.secretKey;
   admin = adminClient();
   db = await pgClient();
   owner = await createTenantUser("eq-owner", "Equipment Org");
@@ -1056,7 +1061,7 @@ describe("a pay run", () => {
     };
     const ids: string[] = [];
     for (const rate of [12_000_000, 9_111_111, 4_000_003]) {
-      const id = await addWorker(org);
+      const id = await addWorker(org, { tax_state: "Lagos" });
       ids.push(id);
       const basic = Math.floor(rate / 2);
       const made = await admin.from("pay_rates").insert({

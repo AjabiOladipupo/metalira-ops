@@ -1385,14 +1385,14 @@ isOneToOne: false
                   ]
                 },"equipment_confirmations": {
                   Row: {
-                    "answer": string,"created_at": string,"document_id": string | null,"how": string,"id": string,"item_label": string,"movement_id": string,"note": string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason": string | null
+                    "answer": string,"created_at": string,"document_id": string | null,"how": string,"id": string,"item_label": string,"kind_id": string,"movement_id": string,"note": string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "answer": string,"created_at"?: string,"document_id"?: string | null,"how": string,"id"?: string,"item_label": string,"movement_id": string,"note"?: string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason"?: string | null
+                    "answer": string,"created_at"?: string,"document_id"?: string | null,"how": string,"id"?: string,"item_label": string,"kind_id": string,"movement_id": string,"note"?: string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason"?: string | null
                   }
                   Update: {
-                    "answer"?: string,"created_at"?: string,"document_id"?: string | null,"how"?: string,"id"?: string,"item_label"?: string,"movement_id"?: string,"note"?: string | null,"organisation_id"?: string,"recorded_by"?: string,"worker_id"?: string,"wrong_reason"?: string | null
+                    "answer"?: string,"created_at"?: string,"document_id"?: string | null,"how"?: string,"id"?: string,"item_label"?: string,"kind_id"?: string,"movement_id"?: string,"note"?: string | null,"organisation_id"?: string,"recorded_by"?: string,"worker_id"?: string,"wrong_reason"?: string | null
                   }
                   Relationships: [
                     {
@@ -1400,6 +1400,12 @@ isOneToOne: false
       columns: ["organisation_id","document_id"]
 isOneToOne: false
       referencedRelation: "worker_documents"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_confirmations_kind_fkey"
+      columns: ["organisation_id","kind_id"]
+isOneToOne: false
+      referencedRelation: "equipment_kinds"
       referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "equipment_confirmations_movement_fkey"
