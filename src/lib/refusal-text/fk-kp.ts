@@ -408,6 +408,51 @@ export const FK_KP: RefusalEntries = {
     "",
     "Credit the invoice line first if it is invoiced.",
   ],
+  MLJL0: [
+    "Lira can tick or skip an ordinary task. Everything else about a checklist is done on screen.",
+    "",
+    "Open People, Joining and leaving.",
+  ],
+  MLJL1: [
+    "Checklists are kept as they were: nothing is edited or deleted.",
+    "",
+    "Take a tick back, stop the list, or archive the one it came from.",
+  ],
+  MLJL2: [
+    "That list or task isn't there for you, or it is closed.",
+    "",
+    "Reload the page to see where it stands.",
+  ],
+  MLJL3: [
+    "The list can't be used as it is.",
+    "",
+    "Check who it is for, each task, who does it and the day, then try again.",
+  ],
+  MLJL4: [
+    "This changed since you looked at it.",
+    "",
+    "Reload the page, look again, then try again.",
+  ],
+  MLJL5: [
+    "That is the most the app takes: 10 lists in use, and 30 tasks on each.",
+    "",
+    "Archive a list you no longer use, or take a task out.",
+  ],
+  MLJL6: [
+    "Somebody else ticks and stops your own list.",
+    "Another owner, super admin, admin or HR person, or whoever the task is for.",
+    "Ask one of them.",
+  ],
+  MLJL7: [
+    "The app ticks this one itself, from the record.",
+    "",
+    "Do what the task says, and the tick follows. If it doesn't apply, skip it and say why.",
+  ],
+  MLJL8: [
+    "That task is somebody else's.",
+    "Whoever it is given to, an owner, a super admin, an admin or HR.",
+    "Ask one of them.",
+  ],
   MLJS0: [
     "Project tools, stage completion and stage amounts are changed on screen, not through Lira.",
     "",

@@ -714,6 +714,8 @@ describe("which capabilities can be cards", () => {
         "credentials.remind",
         // Slice 2.2a: remind people of a letter.
         "letters.remind",
+        // Slice 2.3: tick or skip one ordinary task on a person's list.
+        "checklists.mark",
         // Slice L2.17: log an incident.
         "incidents.log",
         // Slice L2.18: confirm one employee after probation.
@@ -1780,6 +1782,56 @@ function letterTables(canRemind = true): Record<string, Row[]> {
 }
 const LETTER_TABLES = letterTables();
 
+/** Slice 2.3: Bisi Ade starts on 28 Dec; her uniform is a tick, her bank details are the app's. */
+const TASK_ID = "00000000-0000-4000-8000-0000000023a1";
+function checklistTables(over: { on?: boolean; canTick?: boolean } = {}): Record<string, Row[]> {
+  const canTick = over.canTick ?? true;
+  const task = (id: string, name: string, byHand: boolean) => ({
+    id,
+    task: name,
+    due_on: "2026-12-27",
+    late: false,
+    who: "hr",
+    who_name: null,
+    by_hand: byHand,
+    can_tick: byHand && canTick,
+    can_skip: canTick,
+  });
+  return {
+    organisations: [{ id: ORG, people_enabled: true, checklists_enabled: over.on ?? true }],
+    memberships: [{ worker_id: null, role: "hr" }],
+    checklists_left: {
+      people: 1,
+      tasks: 2,
+      rows: [
+        {
+          worker_id: "00000000-0000-4000-8000-0000000023b1",
+          person: "Bisi Ade",
+          staff_id: "EMP-7",
+          kind: "joiner",
+          counts_from: "2026-12-28",
+          left: [
+            task(TASK_ID, "Give a uniform", true),
+            task("00000000-0000-4000-8000-0000000023a2", "Bank details approved", false),
+          ],
+        },
+      ],
+    } as never,
+    checklist_task: {
+      id: TASK_ID,
+      worker_id: "00000000-0000-4000-8000-0000000023b1",
+      person: "Bisi Ade",
+      kind: "joiner",
+      task: "Give a uniform",
+      state: "open",
+      due_on: "2026-12-27",
+      by_hand: true,
+      can_tick: canTick,
+      can_skip: canTick,
+    } as never,
+  };
+}
+
 const SHOWN: Record<
   string,
   {
@@ -2304,6 +2356,12 @@ const SHOWN: Record<
     input: { letter: "Leave policy", names: "Bisi Ade" },
     texts: {},
     tables: LETTER_TABLES,
+  },
+  // Slice 2.3: the person, the task and what happened as said; the preview names the task found.
+  "checklists.mark": {
+    input: { person: "Bisi Ade", task: "uniform", what: "done" },
+    texts: {},
+    tables: checklistTables(),
   },
   // Slice L2.14: Bisi Ade (l25) leaves at the end of the season, with HR's 5 days' notice.
   "people.end_employment": {
@@ -4162,6 +4220,64 @@ describe("credentials.remind (slice L2.16)", () => {
       store,
     );
     expect(!nobody.ok && nobody.refusal).toContain("Musa Bello has no certificate expiring");
+  });
+});
+
+describe("checklists.mark (slice 2.3)", () => {
+  const mark = findCapability("checklists.mark")!;
+  const ask = async (
+    input: Record<string, string>,
+    tables = checklistTables(),
+    role: Parameters<typeof ctx>[0] = "hr",
+  ) => {
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(ctx(role, fakeDb(tables)), mark, input, store);
+    return { out, issued: calls.find((c) => c.op === "issue")?.args as { input: unknown } };
+  };
+
+  it("shows the person, the task found and what will be said of it", async () => {
+    const { out, issued } = await ask({ person: "bisi ade", task: "uniform", what: "done" });
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.card.changes).toEqual(
+      expect.arrayContaining([
+        { label: "Person", after: "Bisi Ade" },
+        { label: "Task", after: "Give a uniform · due 27 Dec 2026" },
+        { label: "Now", after: "Done" },
+      ]),
+    );
+    expect(issued.input).toMatchObject({ taskId: TASK_ID, mark: "done" });
+  });
+
+  it("needs a reason to skip, and never ticks what the app ticks", async () => {
+    const no = await ask({ person: "Bisi Ade", task: "uniform", what: "not needed" });
+    expect(!no.out.ok && no.out.refusal).toContain("Say why");
+    const yes = await ask({
+      person: "Bisi Ade",
+      task: "uniform",
+      what: "not needed",
+      reason: "Works from home",
+    });
+    expect(yes.issued.input).toMatchObject({ mark: "skip", note: "Works from home" });
+    const bank = await ask({ person: "Bisi Ade", task: "bank details", what: "done" });
+    expect(!bank.out.ok && bank.out.refusal).toContain("The app ticks");
+  });
+
+  it("refuses an id from the model, an unknown task, somebody else's task, and while it is off", async () => {
+    expect((await ask({ taskId: TASK_ID })).out.ok).toBe(false);
+    const unknown = await ask({ person: "Bisi Ade", task: "Order a laptop", what: "done" });
+    expect(!unknown.out.ok && unknown.out.refusal).toContain("isn't one of Bisi Ade's open tasks");
+    const theirs = await ask(
+      { person: "Bisi Ade", task: "uniform", what: "done" },
+      checklistTables({ canTick: false }),
+      "ops_manager",
+    );
+    expect(!theirs.out.ok && theirs.out.refusal).toContain("somebody else's");
+    const off = await ask(
+      { person: "Bisi Ade", task: "uniform", what: "done" },
+      checklistTables({ on: false }),
+    );
+    expect(!off.out.ok && off.out.refusal).toContain("switched off");
   });
 });
 

@@ -299,14 +299,15 @@ test("links from before the tabs open the right one", async ({ page, browser, ba
   const musa = await addWorker(owner, { start_date: lagosDay(-20) });
   await signIn(page, owner);
   // Not on this person: nothing asked for from the app, and cards and probation as set up here.
-  // Documents (2.1), Letters (2.2a) and Equipment (2.4) are off, and there is no field of its own (2.5),
-  // until the end of this test.
+  // Documents (2.1), Letters (2.2a), Checklists (2.3) and Equipment (2.4) are off, and there is no field
+  // of its own (2.5), until the end of this test.
   const absent = new Set([
     "change-requests",
     "id-card",
     "documents",
     "letters",
     "equipment",
+    "checklists",
     "own-fields",
   ]);
   for (const [section, home] of Object.entries(PERSON_SECTIONS)) {
@@ -356,6 +357,26 @@ test("links from before the tabs open the right one", async ({ page, browser, ba
   expect(lettersOn.error).toBeNull();
   await toDocuments("letters");
   await expect(page.locator("#letters")).toBeInViewport(NAV);
+
+  // And their joining list (2.3), in Overview.
+  const toChecklists = async () => {
+    await page.goto("about:blank");
+    await page.goto(`/app/people/${musa}#checklists`);
+    await expect(tab(page, "Overview")).toHaveAttribute("aria-current", "page", NAV);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Job and mapping", exact: true }),
+    ).toBeVisible(NAV);
+  };
+  await toChecklists();
+  await expect(page.locator("#checklists")).toHaveCount(0);
+  const checklistsOn = await client.rpc("set_staff_part", {
+    p_organisation_id: owner.orgId,
+    p_part: "checklists",
+    p_enabled: true,
+  });
+  expect(checklistsOn.error).toBeNull();
+  await toChecklists();
+  await expect(page.locator("#checklists")).toBeInViewport(NAV);
 
   // The same for the company's own fields (2.5): before it has one, and once it has.
   const toOwnFields = async () => {
