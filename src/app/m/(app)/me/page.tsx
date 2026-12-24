@@ -302,6 +302,7 @@ async function ProfilePanel() {
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
       <MeDocumentsLink organisationId={session.organisationId} />
+      <MeLettersLink organisationId={session.organisationId} />
       <Link
         href="/m/me/certificates"
         data-testid="me-certificates-link"
@@ -439,6 +440,24 @@ async function MeDocumentsLink({ organisationId }: { organisationId: string }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">My documents</span>
         <span className="text-sm text-fg-muted">Your papers, and what your company asks for</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> My letters (slice 2.2a), while the company has Letters on. */
+async function MeLettersLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).letters) return null;
+  return (
+    <Link
+      href="/m/letters"
+      data-testid="me-letters-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">My letters</span>
+        <span className="text-sm text-fg-muted">Contracts to sign and policies to read</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

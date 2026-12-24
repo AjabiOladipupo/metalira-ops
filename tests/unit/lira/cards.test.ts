@@ -712,6 +712,8 @@ describe("which capabilities can be cards", () => {
         "patrols.set_schedule",
         // Slice L2.16: renewal reminders for certificates and licences.
         "credentials.remind",
+        // Slice 2.2a: remind people of a letter.
+        "letters.remind",
         // Slice L2.17: log an incident.
         "incidents.log",
         // Slice L2.18: confirm one employee after probation.
@@ -1739,6 +1741,45 @@ function certificateTables(): Record<string, Row[]> {
 }
 const CERTIFICATE_TABLES = certificateTables();
 
+/** Slice 2.2a: Bisi Ade hasn't read the Leave policy (as public.unanswered_letters answers, and its row). */
+const LETTER_ID = "00000000-0000-4000-8000-0000000022a1";
+function letterTables(canRemind = true): Record<string, Row[]> {
+  return {
+    organisations: [{ id: ORG, people_enabled: true, letters_enabled: true }],
+    memberships: [{ worker_id: null, role: "hr" }],
+    letters: [
+      {
+        id: LETTER_ID,
+        name: "Leave policy",
+        status: "sent",
+        due_on: "2026-12-28",
+        reminded_at: null,
+        worker_id: "00000000-0000-4000-8000-0000000022b1",
+        workers: { first_name: "Bisi", last_name: "Ade", status: "active" },
+      },
+    ],
+    unanswered_letters: {
+      total: 1,
+      people: 1,
+      rows: [
+        {
+          id: LETTER_ID,
+          worker_id: "00000000-0000-4000-8000-0000000022b1",
+          person: "Bisi Ade",
+          staff_id: "EMP-7",
+          letter: "Leave policy",
+          kind: "confirm",
+          due_on: "2026-12-28",
+          sent_at: "2026-12-01T09:00:00Z",
+          late: false,
+          can_remind: canRemind,
+        },
+      ],
+    } as never,
+  };
+}
+const LETTER_TABLES = letterTables();
+
 const SHOWN: Record<
   string,
   {
@@ -2257,6 +2298,12 @@ const SHOWN: Record<
     input: { window: "this month", names: "Bisi Ade" },
     texts: {},
     tables: CERTIFICATE_TABLES,
+  },
+  // Slice 2.2a: the letter, late and names as said; the preview lists each letter.
+  "letters.remind": {
+    input: { letter: "Leave policy", names: "Bisi Ade" },
+    texts: {},
+    tables: LETTER_TABLES,
   },
   // Slice L2.14: Bisi Ade (l25) leaves at the end of the season, with HR's 5 days' notice.
   "people.end_employment": {
@@ -4115,6 +4162,63 @@ describe("credentials.remind (slice L2.16)", () => {
       store,
     );
     expect(!nobody.ok && nobody.refusal).toContain("Musa Bello has no certificate expiring");
+  });
+});
+
+describe("letters.remind (slice 2.2a)", () => {
+  const remind = findCapability("letters.remind")!;
+
+  it("lists each person with the letter and its date, and the words used", async () => {
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("hr", fakeDb(letterTables())),
+      remind,
+      { letter: "leave policy", names: "Bisi Ade" },
+      store,
+    );
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.card.changes).toEqual(
+      expect.arrayContaining([
+        { label: "Bisi Ade", after: "Leave policy · answer by 28 Dec 2026" },
+        { label: "Letter", after: "leave policy" },
+        { label: "Only", after: "Bisi Ade" },
+      ]),
+    );
+    const issued = calls.find((c) => c.op === "issue")!.args as { input: Record<string, unknown> };
+    expect(issued.input.letterIds).toBe(LETTER_ID);
+  });
+
+  it("refuses ids from the model, and roles that don't handle letters", async () => {
+    const { store } = fakeStore();
+    const ids = await proposeCard(
+      ctx("owner", fakeDb(letterTables())),
+      remind,
+      { letterIds: LETTER_ID },
+      store,
+    );
+    expect(ids).toMatchObject({ ok: false });
+    for (const role of ["finance", "line_manager"] as const) {
+      const out = await proposeCard(ctx(role, fakeDb(letterTables())), remind, {}, store);
+      expect(out, role).toMatchObject({ ok: false });
+    }
+  });
+
+  it("says so when everybody was told lately, for an unknown name, and while Letters is off", async () => {
+    const { store } = fakeStore();
+    const lately = await proposeCard(ctx("hr", fakeDb(letterTables(false))), remind, {}, store);
+    expect(!lately.ok && lately.refusal).toContain("told in the last 3 days");
+    const nobody = await proposeCard(
+      ctx("hr", fakeDb(letterTables())),
+      remind,
+      { names: "Musa Bello" },
+      store,
+    );
+    expect(!nobody.ok && nobody.refusal).toContain("Musa Bello has no letter waiting");
+    const off = letterTables();
+    off.organisations = [{ id: ORG, people_enabled: true, letters_enabled: false }];
+    const switched = await proposeCard(ctx("hr", fakeDb(off)), remind, {}, store);
+    expect(!switched.ok && switched.refusal).toContain("switched off");
   });
 });
 

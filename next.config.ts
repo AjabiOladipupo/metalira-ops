@@ -52,6 +52,11 @@ const nextConfig: NextConfig = {
     "/app/reports/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice ID.2: printed ID cards.
     "/app/people/id-cards/**": ["src/server/payroll/fonts/*.ttf"],
+    // Slice 2.2a: letters, made when first opened, and the signed copies.
+    "/app/people/letters/**": ["src/server/payroll/fonts/*.ttf"],
+    "/app/my-letters/**": ["src/server/payroll/fonts/*.ttf"],
+    "/m/letters/**": ["src/server/payroll/fonts/*.ttf"],
+    "/api/cron/query-reminders": ["src/server/payroll/fonts/*.ttf"],
     // Slice 9.4: Metalira's own subscription invoices.
     "/app/settings/subscription/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice PDF.1: sample PDFs on Settings > Documents and PDFs.

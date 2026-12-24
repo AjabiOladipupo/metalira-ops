@@ -162,7 +162,7 @@ describe.each(TABLES)("$table", (spec) => {
         .select(spec.selectColumns ?? "*")
         .eq(spec.key, id);
       expect(error).toBeNull();
-      expect(data).toHaveLength(1);
+      expect(data).toHaveLength(spec.membersReadNothing ? 0 : 1);
     }
   });
 
@@ -189,7 +189,7 @@ describe.each(TABLES)("$table", (spec) => {
         .select(spec.selectColumns ?? "*");
       expect(error).toBeNull();
       const rows = (data ?? []) as unknown as Record<string, unknown>[];
-      expect(rows.length).toBeGreaterThan(0);
+      if (!spec.membersReadNothing) expect(rows.length).toBeGreaterThan(0);
       expect(rows.filter((row) => row[spec.tenantColumn] === victimValue)).toEqual([]);
     });
 

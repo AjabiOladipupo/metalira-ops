@@ -54,6 +54,8 @@ export interface TableSpec {
   patch: Record<string, unknown>;
   /** The secret key may not read this table (team chat's messages and mutes): checked as the table owner. */
   readAsOwner?: true;
+  /** No member's own session reads it, the company's owner included (what a letter says, slice 2.2a). */
+  membersReadNothing?: true;
 }
 
 /**

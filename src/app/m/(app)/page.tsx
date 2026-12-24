@@ -5,6 +5,7 @@ import {
   CircleHelp,
   ClipboardCheck,
   Clock,
+  Mail,
   MessageCircle,
   Plane,
   ShieldAlert,
@@ -23,6 +24,7 @@ import { PhotoFace } from "@/components/profile-photo";
 import { ThemeButton } from "@/components/theme/theme-button";
 import { APP_HOME_PATH, WORKER_INCIDENT_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { workerMessages } from "@/lib/messages/worker";
+import { lettersWaiting } from "@/lib/letters";
 import { initials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { firstChats, workerPageChat } from "@/server/chat/page";
@@ -37,6 +39,8 @@ import { formatShiftHours, formatShortDay } from "@/lib/roster";
 import { markBriefSeenAction } from "@/server/brief/actions";
 import { workerPageBrief } from "@/server/brief/page";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
+import { getStaffParts } from "@/server/identity/staff-parts";
+import { loadMyLetters } from "@/server/people/letters-data";
 import { loadMyQueries } from "@/server/people/queries";
 
 import { ClockButton } from "../_components/clock/clock-button";
@@ -207,6 +211,10 @@ async function HomeBody() {
       ) : null}
 
       <Suspense fallback={null}>
+        <LettersRow />
+      </Suspense>
+
+      <Suspense fallback={null}>
         <ChatRow />
       </Suspense>
 
@@ -254,6 +262,30 @@ async function MorningBrief() {
       href="/m/brief"
       onSeen={markBriefSeenAction}
     />
+  );
+}
+
+/** "1 letter to sign" (slice 2.2a), while one waits for this person's answer. */
+async function LettersRow() {
+  const lookup = await lookupWorkerPageSession();
+  if (lookup.type !== "worker") return null;
+  const { organisationId } = lookup.session;
+  if (!(await getStaffParts(organisationId)).letters) return null;
+  const letters = await loadMyLetters(await createServerSupabase(), organisationId).catch(
+    () => null,
+  );
+  const words = lettersWaiting(letters ?? []);
+  if (!words) return null;
+  return (
+    <Link
+      href={words.href}
+      data-testid="letters-row"
+      className="flex min-h-14 items-center gap-3.5 rounded-xl border border-foreground px-4 text-base font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <Mail strokeWidth={1.75} className="size-[22px] shrink-0" aria-hidden />
+      <span className="flex-1">{words.text}</span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
   );
 }
 

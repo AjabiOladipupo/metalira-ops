@@ -85,7 +85,7 @@ async function Documents({
   ]);
   const shown = lists[DOCUMENT_LISTS.indexOf(list)]!;
   const keeper = hasAnyPack(ctx.access, STAFF_DOCUMENT_KEEPERS);
-  const active = types.filter((t) => !t.archived);
+  const active = types.filter((t) => !t.archived && !t.forLetters);
   const hrefFor = (over: Partial<Record<"list" | "page", string>>) => {
     const p = new URLSearchParams();
     const all = { list, dept, category, type, ...over };

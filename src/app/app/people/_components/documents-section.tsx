@@ -187,7 +187,7 @@ export async function DocumentsSection({
                   />
                 ) : null}
               </div>
-              {keeper ? (
+              {keeper && d.source !== "letter" ? (
                 <CorrectDocumentForm
                   documentId={d.id}
                   typeId={d.type_id}
