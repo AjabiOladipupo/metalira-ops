@@ -663,7 +663,7 @@ export const CC_DX: RefusalEntries = {
     "Return or reverse the run first, or recover the money outside the app.",
   ],
   MLEXD: [
-    "An expense claim in this run was cancelled.",
+    "An expense claim in this run was cancelled or paid another way.",
     "",
     "Recalculate the run, then submit it again.",
   ],
@@ -671,5 +671,10 @@ export const CC_DX: RefusalEntries = {
     "The approval needs your confirmation.",
     "",
     "Tick that it was a business expense and not more than the receipt.",
+  ],
+  MLEXF: [
+    "This cost belongs to an expense claim.",
+    "",
+    "Cancel the claim, or move its cost, on the Expense claims page.",
   ],
 };

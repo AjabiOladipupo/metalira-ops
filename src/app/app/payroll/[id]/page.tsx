@@ -32,6 +32,7 @@ import {
   type FixLink,
 } from "@/lib/worker-fix-link";
 import { loadHolidaysBefore } from "@/server/payroll/next-pay-day";
+import { loadExpenseClaimsNotOnRun } from "@/server/people/expenses";
 import { loadPayrollTeam, loadRunFinishable } from "@/server/setup/readiness";
 import {
   ANOMALY_KIND_FILTERS,
@@ -1555,6 +1556,15 @@ async function RunPage({
       ]);
   const comparison =
     step === "submit" ? await loadRunComparison(ctx.supabase, ctx.organisationId, d.run) : null;
+  // Slice 3.2: approved claims this run would leave waiting, said before it is submitted.
+  const claimsLeft =
+    step === "submit" &&
+    d.run.status === "draft" &&
+    (d.run.kind === "regular" ||
+      d.run.offCycleReason === "final_pay" ||
+      d.run.offCycleReason === "missed_worker")
+      ? await loadExpenseClaimsNotOnRun(ctx.supabase, ctx.organisationId, d.run.id)
+      : 0;
   const props: StepProps = {
     d,
     team,
@@ -1835,15 +1845,23 @@ async function RunPage({
         <SubmitStep
           {...props}
           compare={
-            comparison ? (
-              <ComparePanel
-                run={d.run}
-                result={comparison}
-                leftOut={d.leftOut}
-                linkPeople={opens["/app/people"]}
-                outOfDate={d.run.needsRecalculation || top?.outOfDate === true}
-              />
-            ) : null
+            <>
+              {claimsLeft > 0 ? (
+                <p className="m-0 text-sm font-medium" data-testid="claims-not-on-run">
+                  {claimsLeft} approved expense {claimsLeft === 1 ? "claim is" : "claims are"} not
+                  on this run. Recalculate to take any that are new; the rest wait.
+                </p>
+              ) : null}
+              {comparison ? (
+                <ComparePanel
+                  run={d.run}
+                  result={comparison}
+                  leftOut={d.leftOut}
+                  linkPeople={opens["/app/people"]}
+                  outOfDate={d.run.needsRecalculation || top?.outOfDate === true}
+                />
+              ) : null}
+            </>
           }
         />
       ) : null}

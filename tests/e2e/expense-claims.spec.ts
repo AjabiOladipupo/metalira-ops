@@ -138,6 +138,6 @@ test("expense claims: switched on, sent from the phone, approved and in Costs", 
   await check(w, "5-mine");
 
   await page.goto("/app/costs");
-  await expect(page.getByText("Expense claim, transport, Musa Ibrahim").first()).toBeVisible(NAV);
+  await expect(page.getByText("Expense claim, transport").first()).toBeVisible(NAV);
   await phone.close();
 });

@@ -4101,14 +4101,14 @@ isOneToOne: false
                   ]
                 },"payroll_runs": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"calculated_at": string | null,"calculated_by": string | null,"carried_forward_kobo": number,"created_at": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"employer_cost_kobo": number,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"itf_applies": boolean,"itf_kobo": number,"kind": string,"left_out": Json | null,"needs_recalculation": boolean,"net_kobo": number,"nhf_kobo": number,"nothing_due": (string)[],"nsitf_kobo": number,"off_cycle_note": string | null,"off_cycle_reason": string | null,"organisation_id": string,"other_deductions_kobo": number,"pay_date": string,"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"period_end": string,"period_start": string,"prepared_by": string,"released_at": string | null,"released_by": string | null,"reverses_run_id": string | null,"rule_set_id": string,"status": string,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"worker_count": number
+                    "approved_at": string | null,"approved_by": string | null,"calculated_at": string | null,"calculated_by": string | null,"carried_forward_kobo": number,"created_at": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"employer_cost_kobo": number,"expenses_kobo": number,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"itf_applies": boolean,"itf_kobo": number,"kind": string,"left_out": Json | null,"needs_recalculation": boolean,"net_kobo": number,"nhf_kobo": number,"nothing_due": (string)[],"nsitf_kobo": number,"off_cycle_note": string | null,"off_cycle_reason": string | null,"organisation_id": string,"other_deductions_kobo": number,"pay_date": string,"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"period_end": string,"period_start": string,"prepared_by": string,"released_at": string | null,"released_by": string | null,"reverses_run_id": string | null,"rule_set_id": string,"status": string,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"worker_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"left_out"?: Json | null,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nothing_due"?: (string)[],"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id": string,"other_deductions_kobo"?: number,"pay_date": string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end": string,"period_start": string,"prepared_by": string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id": string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"expenses_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"left_out"?: Json | null,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nothing_due"?: (string)[],"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id": string,"other_deductions_kobo"?: number,"pay_date": string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end": string,"period_start": string,"prepared_by": string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id": string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"left_out"?: Json | null,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nothing_due"?: (string)[],"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id"?: string,"other_deductions_kobo"?: number,"pay_date"?: string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end"?: string,"period_start"?: string,"prepared_by"?: string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id"?: string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"expenses_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"left_out"?: Json | null,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nothing_due"?: (string)[],"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id"?: string,"other_deductions_kobo"?: number,"pay_date"?: string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end"?: string,"period_start"?: string,"prepared_by"?: string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id"?: string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
                   }
                   Relationships: [
                     {
@@ -8815,6 +8815,9 @@ isOneToOne: false
 "expense_claims_list":
 { Args: { "p_claim_id"?: string,"p_group"?: string,"p_limit"?: number,"p_offset"?: number,"p_organisation_id": string }; Returns: Json
                            },
+"expense_claims_not_on_run":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: number
+                           },
 "expense_claims_to_decide":
 { Args: { "p_organisation_id": string }; Returns: number
                            },
@@ -9172,6 +9175,9 @@ isOneToOne: false
 "mark_company_bank_approver_departure_notified":
 { Args: { "p_id": string }; Returns: undefined
                            },
+"mark_expense_paid_outside":
+{ Args: { "p_claim_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
 "mark_morning_brief_seen":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: boolean
                            },
@@ -9477,6 +9483,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
 "orphan_cost_evidence_objects":
+{ Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
+                           },
+"orphan_expense_receipt_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
 "orphan_relief_proof_objects":

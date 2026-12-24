@@ -1193,14 +1193,12 @@ export async function calculateRun(
           target.runId,
         );
 
-  // Slice 3.2: approved expense claims, repaid on a regular or final-pay run. Read as the same user
+  // Slice 3.2: approved expense claims, repaid on a regular, final-pay or missed-worker run. Read as the same user
   // and hashed with the inputs; a submitted run reads only the claims it already holds.
   const expenseClaims = await loadExpenseClaimsForRun(
     supabase,
     organisationId,
-    (offCycle && offCycle.reason !== "final_pay") || options.whatIf
-      ? []
-      : inputs.workers.map((w) => w.workerId),
+    (offCycle && !fullPay) || options.whatIf ? [] : inputs.workers.map((w) => w.workerId),
     target.runId,
   );
 

@@ -19,6 +19,7 @@ import {
   cancelExpenseAction,
   costExpenseAction,
   decideExpenseAction,
+  paidOutsideExpenseAction,
 } from "@/server/people/expense-actions";
 
 const INPUT =
@@ -210,6 +211,31 @@ function Move({ claim, options }: { claim: ReviewClaim; options: ExpenseTagOptio
   );
 }
 
+function PaidOutside({ claimId }: { claimId: string }) {
+  const [state, action, pending] = useActionState(paidOutsideExpenseAction, null);
+  return (
+    <details>
+      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
+        Paid outside payroll
+      </summary>
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3 pt-2">
+        <input type="hidden" name="claimId" value={claimId} />
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          How was it paid? The person sees this.
+          <input name="reason" required minLength={3} maxLength={300} className={INPUT} />
+        </label>
+        <p className="m-0 text-sm text-fg-muted">
+          No pay run will take it. Its cost stays. This can&apos;t be undone.
+        </p>
+        <Button type="submit" variant="outline" disabled={pending} className="self-start">
+          Record as paid
+        </Button>
+        <Message state={state} />
+      </form>
+    </details>
+  );
+}
+
 function Cancel({ claimId }: { claimId: string }) {
   const [state, action, pending] = useActionState(cancelExpenseAction, null);
   return (
@@ -272,6 +298,14 @@ export function ReviewCard({
       {claim.reason ? (
         <p className="m-0 text-sm break-words text-fg-muted">{claim.reason}</p>
       ) : null}
+      {claim.payrollWarning ? (
+        <p className="m-0 text-sm font-medium" data-testid="expense-payroll-warning">
+          {claim.payrollWarning === "ended"
+            ? "This person has left. Their claim goes on the next monthly run unless you pay it another way."
+            : "This person is left off payroll, so salary won't repay this claim."}{" "}
+          {finance ? "If you pay it another way, record it as paid outside payroll." : ""}
+        </p>
+      ) : null}
       {claim.lookAlikes > 0 ? (
         <p className="m-0 text-sm font-medium">
           Check:{" "}
@@ -291,7 +325,7 @@ export function ReviewCard({
         <p className="m-0 text-sm text-fg-muted">Your own claim. Someone else decides it.</p>
       ) : null}
       {claim.can ? <Decide claim={claim} options={options} costWriter={costWriter} /> : null}
-      {!claim.own && claim.status === "approved" ? (
+      {!claim.own && (claim.status === "approved" || claim.status === "paid_outside") ? (
         <>
           {claim.cost?.billed ? (
             <p className="m-0 text-sm text-fg-muted">Its cost is on an invoice.</p>
@@ -300,7 +334,12 @@ export function ReviewCard({
               {claim.cost && costWriter && options ? (
                 <Move claim={claim} options={options} />
               ) : null}
-              {finance && !claim.pay ? <Cancel claimId={claim.id} /> : null}
+              {finance && !claim.pay && claim.status === "approved" ? (
+                <>
+                  <PaidOutside claimId={claim.id} />
+                  <Cancel claimId={claim.id} />
+                </>
+              ) : null}
             </>
           )}
         </>

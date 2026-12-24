@@ -364,9 +364,25 @@ describe("paying claims with salary", () => {
     expect(waiting.data).toHaveLength(1);
   });
 
-  it("a leaver's final-pay run repays what is waiting", async () => {
-    const bola = await addWorker("Bola", { end_date: "2026-11-05" });
+  it("keeps the run's own total of expenses, strictly", async () => {
+    const { rows } = await db.query<{ ok: boolean; expenses: string }>(
+      `select r.expenses_kobo::text as expenses,
+         r.expenses_kobo = (select sum(p.expenses_kobo) from public.payslips p where p.run_id = r.id) as ok
+       from public.payroll_runs r
+       where r.organisation_id = $1 and r.kind = 'regular' and r.status = 'released'`,
+      [owner.orgId],
+    );
+    expect(rows).toEqual([{ expenses: "650000", ok: true }]);
+  });
+
+  let bola: { workerId: string; userId: string };
+  let novRun: string;
+
+  it("a final-pay run takes a leaver's claim back from a regular draft", async () => {
+    bola = await addWorker("Bola", { end_date: "2026-11-05" });
     const claim = await approved(bola, 90_000);
+    novRun = await create(NOV);
+    expect(await claimsOn(novRun)).toEqual([claim]);
     const made = await runMutation(ctxOf(hr, "hr"), createOffCycleRunSpec, {
       periodStart: NOV,
       payDate: "2026-11-10",
@@ -374,7 +390,154 @@ describe("paying claims with salary", () => {
       note: "Leaving",
       workerIds: [bola.workerId],
     });
+    // The draft lets the claim go at once and is marked to be worked out again.
+    expect(await claimsOn(novRun)).toEqual([]);
+    const { data } = await admin
+      .from("payroll_runs")
+      .select("needs_recalculation")
+      .eq("id", novRun)
+      .single();
+    expect(data!.needs_recalculation).toBe(true);
+    // As for their pay: the regular draft is worked out first (leaving them out), then this one.
+    await recalc(novRun);
+    await recalc(made.runId);
     expect(await claimsOn(made.runId)).toEqual([claim]);
     expect((await slipOf(made.runId, bola.workerId))!.expenses_kobo).toBe(90_000);
+    expect(await claimsOn(novRun)).toEqual([]);
+    await submit(made.runId);
+    await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: made.runId });
+    await releaseThroughBankFile(admin, owner, made.runId, finance2);
+    expect(await payOf(claim)).toBe("paid");
+  });
+
+  it("a claim approved after final pay goes on the next monthly run", async () => {
+    const claim = await approved(bola, 30_000);
+    // November's monthly run is posted first, so December's isn't blocked by it.
+    await recalc(novRun);
+    await submit(novRun);
+    await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: novRun });
+    const next = await create("2026-11-20");
+    expect(await claimsOn(next)).toEqual([claim]);
+    expect(await slipOf(next, bola.workerId)).toMatchObject({
+      gross_kobo: 0,
+      paye_kobo: 0,
+      expenses_kobo: 30_000,
+      net_kobo: 30_000,
+    });
+    // Approved since submission: the approver's reading of the inputs still matches.
+    await submit(next);
+    await approved(bola, 10_000);
+    await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: next });
+    expect(await claimsOn(next)).toEqual([claim]);
+  });
+
+  it("a missed-worker run repays too", async () => {
+    const chi = await addWorker("Chi");
+    const claim = await approved(chi, 40_000);
+    const made = await runMutation(ctxOf(hr, "hr"), createOffCycleRunSpec, {
+      periodStart: OCT,
+      payDate: "2026-11-10",
+      reason: "missed_worker",
+      note: "Left off",
+      workerIds: [chi.workerId],
+    });
+    expect(await claimsOn(made.runId)).toEqual([claim]);
+    expect((await slipOf(made.runId, chi.workerId))!.expenses_kobo).toBe(40_000);
+  });
+
+  it("paid outside payroll: off every run, its cost kept and never named", async () => {
+    const dayo = await addWorker("Dayo");
+    const claim = await approved(dayo, 55_000);
+    const run = await create("2026-12-20").catch(() => null);
+    const mark = (client: Client) =>
+      client.rpc("mark_expense_paid_outside", {
+        p_organisation_id: owner.orgId,
+        p_claim_id: claim,
+        p_reason: "Paid in cash",
+      });
+    expect((await mark(hr.client)).error?.code).toBe("42501");
+    const count = async () =>
+      (
+        await hr.client.rpc("expense_claims_not_on_run", {
+          p_organisation_id: owner.orgId,
+          p_run_id: novRun,
+        })
+      ).data!;
+    const before = await count();
+    expect((await mark(finance.client)).error).toBeNull();
+    expect((await mark(finance.client)).error?.code).toBe("MLEX6");
+    expect((await cancel(claim)).error?.code).toBe("MLEX6");
+    if (run) {
+      await recalc(run);
+      expect(await claimsOn(run)).not.toContain(claim);
+    }
+    expect(await count()).toBeLessThanOrEqual(before);
+
+    const { rows } = await db.query<{ id: string; description: string }>(
+      `select e.id, e.description from public.cost_entries e
+       join public.expense_claim_decisions d on d.cost_entry_id = e.id where d.claim_id = $1`,
+      [claim],
+    );
+    expect(rows.map((r) => r.description)).toEqual(["Expense claim, transport"]);
+    const reversed = await owner.client.rpc("reverse_cost_entry", {
+      p_organisation_id: owner.orgId,
+      p_entry_id: rows[0]!.id,
+      p_reason: "From the costs page",
+    });
+    expect(reversed.error?.code).toBe("MLEXF");
+
+    // What a client's invoice would print for it, rebilled: neither the person nor their words.
+    const moved = await owner.client.rpc("set_expense_claim_costing", {
+      p_organisation_id: owner.orgId,
+      p_claim_id: claim,
+      p_tag_kind: "client",
+      p_tag_id: (
+        await admin
+          .from("clients")
+          .insert({ organisation_id: owner.orgId, name: "Greenfield Foods" })
+          .select("id")
+          .single()
+      ).data!.id,
+      p_rebillable: true,
+    });
+    expect(moved.error).toBeNull();
+    const items = await db.query<{ description: string }>(
+      "select description from private.rebillable_cost_items($1, null, null, current_date)",
+      [owner.orgId],
+    );
+    expect(items.rows.map((r) => r.description)).toEqual(["Expense claim, transport"]);
+    expect(JSON.stringify(items.rows)).not.toMatch(/Dayo|Payee|Bus to a client/);
+  });
+
+  it("warns those who read payroll that salary may never pay a claim", async () => {
+    const eze = await addWorker("Eze", { end_date: "2026-11-05" });
+    const claim = await approved(eze, 20_000);
+    const { data } = await finance.client.rpc("expense_claims_list", {
+      p_organisation_id: owner.orgId,
+      p_claim_id: claim,
+    });
+    expect((data as { rows: { payroll_warning: string }[] }).rows[0]!.payroll_warning).toBe(
+      "ended",
+    );
+  });
+
+  it("sweeps only receipt photos with no claim", async () => {
+    const stray = `${owner.orgId}/${randomUUID()}.jpg`;
+    await db.query(
+      `insert into storage.objects (bucket_id, name, created_at) values ('expense-receipts', $1, now() - interval '2 days')`,
+      [stray],
+    );
+    await db.query(
+      "update storage.objects set created_at = now() - interval '2 days' where bucket_id = 'expense-receipts' and name like $1",
+      [`${owner.orgId}/%`],
+    );
+    const swept = await admin.rpc("orphan_expense_receipt_objects", {});
+    expect(swept.data).toContain(stray);
+    const { rows } = await db.query<{ storage_path: string }>(
+      "select storage_path from public.expense_receipts where organisation_id = $1",
+      [owner.orgId],
+    );
+    for (const r of rows) expect(swept.data).not.toContain(r.storage_path);
+    expect((await hr.client.rpc("orphan_expense_receipt_objects", {})).error).not.toBeNull();
   });
 });

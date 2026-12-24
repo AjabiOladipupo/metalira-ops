@@ -89,12 +89,16 @@ export const submitExpenseSchema = z.object({
   replacesId: optionalId,
 });
 
+/** A refusal the database answered, as opposed to a lost connection or a server fault. */
+const isDatabaseRefusal = (code: string | undefined) =>
+  /^(ML[A-Z0-9]{3}|22023|23[0-9]{3}|42501|P0002)$/.test(code ?? "");
+
 /**
  * Sends one claim with its receipt photo for the signed-in person. `actorId` is their login, from
  * the session.
  */
 export async function submitExpense(
-  ctx: { organisationId: string; userId: string },
+  ctx: { supabase: Client; organisationId: string; userId: string },
   data: z.output<typeof submitExpenseSchema>,
   photo: Blob | null,
 ): Promise<{ id: string }> {
@@ -109,6 +113,14 @@ export async function submitExpense(
   const clean = ext ? stripImageMetadata(bytes, ext) : null;
   if (!ext || !clean || sniffSelfie(clean) !== ext) {
     throw new MutationError("invalid", "That file isn't a photo. Take a photo of the receipt.");
+  }
+  // Asked before anything is stored; the database checks both again.
+  const state = await loadExpenseState(ctx.supabase, ctx.organisationId);
+  if (state && !state.enabled) {
+    throw new MutationError("invalid", "Expense claims are not switched on for your company.");
+  }
+  if (state && !state.workerId) {
+    throw new MutationError("invalid", "Your login has no employee record to claim for.");
   }
   const receiptId = randomUUID();
   const path = `${ctx.organisationId}/${receiptId}.${ext}`;
@@ -133,8 +145,11 @@ export async function submitExpense(
     p_replaces_id: data.replacesId,
   });
   if (error) {
-    // The claim and its receipt are recorded together or not at all.
-    await admin.storage.from(EXPENSE_RECEIPTS_BUCKET).remove([path]);
+    // The claim and its receipt are recorded together or not at all. The photo is deleted only when
+    // the database said no: after a lost answer it may be recorded. The daily sweep takes strays.
+    if (isDatabaseRefusal(error.code)) {
+      await admin.storage.from(EXPENSE_RECEIPTS_BUCKET).remove([path]);
+    }
     fromExpenseDbError(error);
   }
   return { id: z.object({ id: z.uuid() }).parse(saved).id };
@@ -219,6 +234,27 @@ export const cancelExpenseSpec: MutationSpec<typeof cancelExpenseSchema, null> =
   roles: ["owner", "super_admin", "finance"],
   run: async ({ supabase, organisationId, data }) => {
     const { error } = await supabase.rpc("cancel_expense_claim", {
+      p_organisation_id: organisationId,
+      p_claim_id: data.claimId,
+      p_reason: data.reason,
+    });
+    if (error) fromExpenseDbError(error);
+    return null;
+  },
+};
+
+export const paidOutsideExpenseSchema = z.object({
+  claimId: z.uuid(),
+  reason: z.string("Say how it was paid.").trim().min(3, "Say how it was paid.").max(300),
+});
+
+export const paidOutsideExpenseSpec: MutationSpec<typeof paidOutsideExpenseSchema, null> = {
+  area: "people",
+  module: "people",
+  schema: paidOutsideExpenseSchema,
+  roles: ["owner", "super_admin", "finance"],
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("mark_expense_paid_outside", {
       p_organisation_id: organisationId,
       p_claim_id: data.claimId,
       p_reason: data.reason,
@@ -315,6 +351,7 @@ const reviewRow = claimRow.extend({
   own: z.boolean(),
   can: z.enum(["manager", "finance"]).nullable(),
   look_alikes: z.number(),
+  payroll_warning: z.enum(["ended", "left_off"]).nullable(),
   cost: z
     .object({
       tag_kind: z.string(),
@@ -427,6 +464,7 @@ export async function loadExpenseClaims(
       own: r.own,
       can: r.can,
       lookAlikes: r.look_alikes,
+      payrollWarning: r.payroll_warning,
       cost: r.cost
         ? {
             tagKind: r.cost.tag_kind,
@@ -465,6 +503,19 @@ export async function loadExpensesWaiting(
     p_organisation_id: organisationId,
   });
   return error || data === null ? 0n : toKobo(data);
+}
+
+/** Approved claims a run doesn't pay and no other submitted run holds; 0 when it can't be read. */
+export async function loadExpenseClaimsNotOnRun(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<number> {
+  const { data, error } = await supabase.rpc("expense_claims_not_on_run", {
+    p_organisation_id: organisationId,
+    p_run_id: runId,
+  });
+  return error ? 0 : (data ?? 0);
 }
 
 /** A 60-second link to a claim's receipt for someone who may read the claim, or null. */

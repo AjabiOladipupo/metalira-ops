@@ -30,7 +30,13 @@ export function expenseCategoryLabel(id: string): string {
 export const expenseSpentFor = expenseCategoryLabel;
 
 export type ExpenseStatus =
-  "waiting_manager" | "waiting_finance" | "approved" | "rejected" | "withdrawn" | "cancelled";
+  | "waiting_manager"
+  | "waiting_finance"
+  | "approved"
+  | "rejected"
+  | "withdrawn"
+  | "cancelled"
+  | "paid_outside";
 
 export const EXPENSE_STATUS_TEXT: Record<ExpenseStatus, string> = {
   waiting_manager: "Waiting for the line manager",
@@ -39,6 +45,7 @@ export const EXPENSE_STATUS_TEXT: Record<ExpenseStatus, string> = {
   rejected: "Not approved",
   withdrawn: "Taken back",
   cancelled: "Cancelled after approval",
+  paid_outside: "Paid outside payroll",
 };
 
 /** Said wherever approved claims are shown. */
@@ -129,6 +136,8 @@ export interface ReviewClaim extends ExpenseClaim {
   /** The step the viewer may take now. */
   can: "manager" | "finance" | null;
   lookAlikes: number;
+  /** Why salary may never pay it: the person has left, or is left off payroll. */
+  payrollWarning: "ended" | "left_off" | null;
   cost: {
     tagKind: "site" | "client" | "overhead" | string;
     siteId: string | null;

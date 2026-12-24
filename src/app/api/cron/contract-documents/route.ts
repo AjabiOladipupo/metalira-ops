@@ -6,6 +6,7 @@ import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
 import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
+import { runExpenseReceiptSweep } from "@/server/people/expense-receipt-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { runStaffDocumentSweep } from "@/server/people/staff-document-sweep";
 import { runIdCardPhotoSweep } from "@/server/people/id-card-photos";
@@ -101,6 +102,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 3.2: receipt photos that never got a claim.
+  let receiptPhotosDeleted: number | null = null;
+  try {
+    receiptPhotosDeleted = (await runExpenseReceiptSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "expenses.receipt_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Slice 9.5: bank verification uploads that never became a document.
   let verificationUploadsDeleted: number | null = null;
   try {
@@ -152,6 +163,7 @@ async function handle(request: Request): Promise<Response> {
     staffDocumentUploadsDeleted,
     setOffUploadsDeleted,
     costUploadsDeleted,
+    receiptPhotosDeleted,
     verificationUploadsDeleted,
     profilePhotosDeleted,
     idCardPhotosDeleted,

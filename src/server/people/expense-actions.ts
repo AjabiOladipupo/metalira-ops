@@ -14,6 +14,7 @@ import {
   costExpenseSpec,
   decideExpenseSpec,
   expenseSettingsSpec,
+  paidOutsideExpenseSpec,
   submitExpense,
   submitExpenseSchema,
   withdrawExpense,
@@ -116,6 +117,13 @@ export async function cancelExpenseAction(
   formData: FormData,
 ): Promise<ExpenseActionState> {
   return change(cancelExpenseSpec, formData, () => "Cancelled. Its cost is reversed.");
+}
+
+export async function paidOutsideExpenseAction(
+  _prev: ExpenseActionState,
+  formData: FormData,
+): Promise<ExpenseActionState> {
+  return change(paidOutsideExpenseSpec, formData, () => "Saved. No pay run will take it.");
 }
 
 export async function costExpenseAction(

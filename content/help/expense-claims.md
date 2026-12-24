@@ -41,6 +41,10 @@ An approved claim appears in [Costs](/app/costs) by itself. Whoever approves las
 
 The claim shows **In the pay run** once the month is sent for approval, then **Paid with salary** once it is released. A claim approved after that waits for the next month. Each claim is paid once. It waits while the person isn't paid through the app, and a leaver's final pay repays what is waiting.
 
+## Paid another way
+
+If salary won't repay an approved claim (the person has left, or isn't paid through the app), pay it yourself and then an owner or Finance selects **Paid outside payroll** and says how. No month's salary will take it, and its cost stays. The card warns you when this is likely. Someone who left is still taken into the next monthly salary run until you record it.
+
 ## Put a mistake right
 
 A claim never changes. If it was not approved, make a new one. If it was approved by mistake, an owner, super admin or Finance selects **Cancel this claim**: its cost is reversed. A cost already charged to a client must be credited first. A claim already sent for approval with salary, or paid, can't be cancelled until that month is returned or reversed. If a draft already holds a cancelled claim, work it out again.
