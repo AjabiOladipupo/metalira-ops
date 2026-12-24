@@ -131,6 +131,57 @@ export const LB_OW: RefusalEntries = {
     "",
     "Cancel it and ask again.",
   ],
+  MLLT0: [
+    "Letters are written, sent, opened and signed on screen, not through Lira.",
+    "",
+    "Do it on screen. Lira can say who hasn't answered, and remind them.",
+  ],
+  MLLT1: [
+    "Letters are kept as they were sent and signed: nothing is edited or deleted.",
+    "",
+    "Withdraw one nobody has signed, or send a new one that takes its place.",
+  ],
+  MLLT2: [
+    "That letter isn't there for you, or it was answered or closed already.",
+    "",
+    "Reload the page to see where it stands.",
+  ],
+  MLLT3: [
+    "The wording, the date or the people can't be used as they are.",
+    "",
+    "Check the letter and who gets it, then try again.",
+  ],
+  MLLT4: [
+    "Something the letter needs is missing from a record.",
+    "",
+    "Add it on the person's page, or send to the others.",
+  ],
+  MLLT5: [
+    "The wording changed since you looked at it.",
+    "",
+    "Look at the letter again, then send.",
+  ],
+  MLLT6: ["The letter has to be opened first.", "", "Open it again, read it, then answer."],
+  MLLT7: [
+    "The letter isn't signed: a step is missing.",
+    "",
+    "Type your full name, tick the box and type your PIN or password again.",
+  ],
+  MLLT8: [
+    "Signed letters are kept by the app, so this can't be changed in Documents.",
+    "",
+    "Send a new letter that takes the place of the old one.",
+  ],
+  MLLT9: [
+    "That is the most the app takes for now: 500 people you choose, 5,000 in a group, 50 letters, or 60 files opened in an hour.",
+    "",
+    "Send to fewer people at a time, or try again later.",
+  ],
+  MLLTA: [
+    "Nobody sends, withdraws or checks their own letters.",
+    "Another owner, super admin or HR person.",
+    "Ask one of them.",
+  ],
   MLLV1: [
     "A change to leave days starts tomorrow or later, or on a future 1 January.",
     "",

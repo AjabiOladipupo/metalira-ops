@@ -107,7 +107,9 @@ async function seedEveryRule() {
         : split
           ? table === "person_fields"
             ? { visibility: split }
-            : { contract_id: split === "office" ? null : randomUUID() }
+            : /^(letter|polic)/.test(table!)
+              ? { private: split === "private" }
+              : { contract_id: split === "office" ? null : randomUUID() }
           : // 2.1's own policy on the log lets an admin read an ordinary type's rows only.
             /document/.test(r.name)
             ? { restricted: "false", document_type_id: ordinaryType }
@@ -213,7 +215,10 @@ beforeAll(async () => {
      values ($1, $2, 'H-1', 'Musa', 'Bello', 'permanent', '2026-01-05')`,
     [worker, org],
   );
-  await db.query("update public.organisations set documents_enabled = true where id = $1", [org]);
+  await db.query(
+    "update public.organisations set documents_enabled = true, letters_enabled = true where id = $1",
+    [org],
+  );
   await db.query(
     `insert into public.document_types (id, organisation_id, name, restricted, created_by)
      values ($1, $2, 'Reference letter', false, $3)`,
@@ -303,6 +308,19 @@ describe("complete: a new audited table or event needs a rule and words", () => 
         "deposit_deduction_removed",
       ],
       "payroll.relief_": ["verified", "rejected"],
+      "letter.": [
+        "sent",
+        "signed",
+        "confirmed",
+        "declined",
+        "withdrawn",
+        "replaced",
+        "cancelled",
+        "signed_on_paper",
+        "paper_withdrawn",
+      ],
+      "letter_template.": ["added", "changed", "archived", "brought_back"],
+      "letter_policy.": ["sent", "stopped"],
       "worker_document_request.": ["asked", "answered", "cancelled", "opened_again"],
     };
     const found = new Set<string>();
@@ -461,6 +479,32 @@ describe("staff documents and own fields (2.1, 2.5)", () => {
     expect(await count("owner", "worker_document.opened", setup)).toBe(2);
     expect(await count("superAdmin", "worker_document.opened", setup)).toBe(2);
     expect(await count("admin", "worker_document.opened", setup)).toBe(0);
+  });
+
+  it("a private letter's lines: owners, super admins, and an admin who holds HR; none while Letters is off", async () => {
+    const setup = log(`
+      ('${org}', '${U.owner}', 'letter.sent', 'letters', gen_random_uuid(), '{"worker_id": "${worker}", "private": true}'),
+      ('${org}', '${U.owner}', 'letter.sent', 'letters', gen_random_uuid(), '{"worker_id": "${worker}", "private": false, "name": "Leave policy"}'),
+      ('${org}', '${U.owner}', 'letter.opened', 'letters', gen_random_uuid(), '{"worker_id": "${worker}"}')`);
+    for (const [who, sent, unmarked] of [
+      ["owner", 2, 1],
+      ["superAdmin", 2, 1],
+      ["admin and HR", 2, 1],
+      ["admin", 1, 0],
+      ["everything", 1, 0],
+      ["hides people", 0, 0],
+      ["hr", 0, 0],
+    ] as const) {
+      if (who === "hr") {
+        expect(await reads("hr", setup)).toEqual(new Set());
+        continue;
+      }
+      expect(await count(who, "letter.sent", setup), who).toBe(sent);
+      expect(await count(who, "letter.opened", setup), who).toBe(unmarked);
+    }
+    const off = `update public.organisations set letters_enabled = false where id = '${org}'; ${setup}`;
+    expect(await count("admin", "letter.sent", off)).toBe(0);
+    expect(await count("owner", "letter.sent", off)).toBe(2);
   });
 
   it("shows open own fields to admins, and what is HR only to those who hold HR", async () => {
