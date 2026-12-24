@@ -221,14 +221,14 @@ export function WithdrawLetterForm({ letterId, person }: { letterId: string; per
           { value: "mistake", label: "Sent by mistake, or the wording is wrong" },
           { value: "wrong_person", label: "It is about somebody else" },
         ]}
-        hint={`If it is about somebody else, a copy of ${person}'s data says only that a letter was sent and taken back, when and by whom.`}
+        hint={`If it is about somebody else, the app and a copy of ${person}'s data say only that a letter was sent and taken back, when and by whom.`}
       />
       <Field
         label="Why"
         name="reason"
         maxLength={MAX_LETTER_REASON}
         autoComplete="off"
-        hint="They read this in the app. Don't name anybody else."
+        hint="If it was a mistake, they read this in the app. If it is about somebody else, they don't. Don't name anybody."
       />
       <FormAlert message={error} />
       <div className="flex flex-wrap gap-2">

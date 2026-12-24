@@ -379,6 +379,22 @@ export async function writeWorkerExport(
   const ownField = (row: Record<string, unknown>, column: string): unknown =>
     column === "field_id" ? (ownFields.get(String(row[column])) ?? row[column]) : row[column];
 
+  // Wave 2 sign-off: a document's type by name. With the secret key, because the company may have Documents
+  // off, and then no session reads the types; the names only label rows that are in the copy already.
+  const documentTypes = new Map<string, string>();
+  const types = await ctx.admin
+    .from("document_types")
+    .select("id, name")
+    .eq("organisation_id", organisationId);
+  if (types.error) unreadable = true;
+  for (const t of types.data ?? []) documentTypes.set(t.id, t.name);
+  const withDocumentType =
+    (cell: (row: Record<string, unknown>, column: string) => unknown) =>
+    (row: Record<string, unknown>, column: string): unknown =>
+      column === "document_type_id"
+        ? (documentTypes.get(String(row[column])) ?? row[column])
+        : cell(row, column);
+
   // Slice 2.4: why a mistake was undone may name whoever it was meant for. The line stays, without it.
   const undoWithoutReason = (row: Record<string, unknown>, column: string): unknown =>
     column === "reason" && row.kind === "corrected" ? "Kept by the company" : row[column];
@@ -423,14 +439,16 @@ export async function writeWorkerExport(
       labels: table.columns.map((c) =>
         table.name === "person_field_values" && c.name === "field_id"
           ? "field"
-          : workerLabel(c.name),
+          : c.name === "document_type_id"
+            ? "document_type"
+            : workerLabel(c.name),
       ),
       cell:
         table.name === "person_field_values"
           ? ownField
           : table.name === "equipment_movements"
             ? undoWithoutReason
-            : cellFor(table.name),
+            : withDocumentType(cellFor(table.name)),
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)
