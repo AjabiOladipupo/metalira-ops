@@ -985,7 +985,21 @@ import {
   setCompanyChatSpec,
 } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
+import { LETTER_MANAGERS } from "@/lib/letters";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
+import { loadUnansweredForLira, unansweredInput } from "@/server/lira/reads/letters";
+import {
+  archiveLetterTemplateSpec,
+  paperLetterSpec,
+  previewLetterSpec,
+  remindLettersSpec,
+  saveLetterTemplateSpec,
+  sendLetterSpec,
+  stopPolicySpec,
+  withdrawLetterSpec,
+} from "@/server/people/letters";
+
+import { previewRemindLetters } from "./letter-previews";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
 import {
   addDocumentSchema,
@@ -1166,6 +1180,10 @@ const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const ID_CARDS =
   "ID cards and their pictures are handled on screen by a person, never through Lira.";
+const LETTERS_NOTE =
+  "Lira never writes, sends, opens, signs, declines or withdraws a letter, and never reads what one says (slice 2.2a). The database refuses it too.";
+/** What a person's own answer names; each action has its own fields beside it. */
+const ownLetterInput = z.object({ letterId: z.uuid() });
 const STAFF_DOCUMENTS =
   "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
@@ -6230,6 +6248,159 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-document-actions", "openOwnDocumentAction"),
     agent: false,
     agentNote: STAFF_DOCUMENTS,
+  },
+  // Slice 2.2a, letters (docs/PHASE_12_WAVE_2.md "What 2.2a built"): one read and one reminder card.
+  {
+    name: "letters.unanswered",
+    description:
+      "Lists people who haven't signed or read a letter or policy sent to them yet, with the letter's name and the date.",
+    kind: "read",
+    audience: "manager",
+    roles: LETTER_MANAGERS,
+    input: unansweredInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadUnansweredForLira(supabase, organisationId, unansweredInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "letters.remind",
+    description:
+      "Reminds people who haven't signed or read a letter yet, by the letter's name or theirs, by inbox and email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(remindLettersSpec),
+    changes: "many",
+    // Only Lira's card writes through this name; the direct action refuses (lira/letter-actions).
+    action: at("lira/letter-actions", "liraRemindLettersAction"),
+    preview: previewRemindLetters,
+    agent: true,
+  },
+  {
+    name: "letters.remind_on_screen",
+    description: "Remind people about a letter, from People > Letters.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(remindLettersSpec),
+    changes: "many",
+    action: at("people/letter-actions", "remindLettersAction"),
+    preview: previewRemindLetters,
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.save_template",
+    description: "Write a letter's wording or change it, as the next version.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveLetterTemplateSpec),
+    changes: "one",
+    action: at("people/letter-actions", "saveLetterTemplateAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.archive_template",
+    description: "Archive a letter's wording or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveLetterTemplateSpec),
+    changes: "one",
+    action: at("people/letter-actions", "archiveLetterTemplateAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.preview",
+    description: "Fill a letter in for one person and count who would get it.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewLetterSpec),
+    changes: "none",
+    action: at("people/letter-actions", "previewLetterAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.send",
+    description: "Send a letter to people or to a group.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(sendLetterSpec),
+    changes: "many",
+    action: at("people/letter-actions", "sendLetterAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.stop",
+    description: "Stop a policy going to people who join, or take it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopPolicySpec),
+    changes: "many",
+    action: at("people/letter-actions", "stopPolicyAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.withdraw",
+    description: "Withdraw a letter nobody has signed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(withdrawLetterSpec),
+    changes: "one",
+    action: at("people/letter-actions", "withdrawLetterAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "letters.on_paper",
+    description: "Record that a letter was signed on paper.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(paperLetterSpec),
+    changes: "one",
+    action: at("people/letter-actions", "letterOnPaperAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "me.sign_letter",
+    description: "Sign one's own letter.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: ownLetterInput,
+    changes: "one",
+    action: at("people/own-letter-actions", "signOwnLetterAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "me.confirm_letter",
+    description: "Say one has read one's own letter.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: ownLetterInput,
+    changes: "one",
+    action: at("people/own-letter-actions", "confirmOwnLetterAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
+  },
+  {
+    name: "me.decline_letter",
+    description: "Say one doesn't agree to one's own letter.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: ownLetterInput,
+    changes: "one",
+    action: at("people/own-letter-actions", "declineOwnLetterAction"),
+    agent: false,
+    agentNote: LETTERS_NOTE,
   },
   {
     name: "credentials.remind",

@@ -162,6 +162,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "The papers you keep about each person, who opens each, and who must have it.",
   },
   {
+    href: "/app/settings/letter-templates",
+    title: "Letter templates",
+    body: "The wording of the letters and policies you send staff, with blanks the app fills in for each person.",
+  },
+  {
     href: "/app/settings/id-cards",
     title: "ID cards",
     body: "A digital ID card for each person, with a code anyone can scan to check it.",

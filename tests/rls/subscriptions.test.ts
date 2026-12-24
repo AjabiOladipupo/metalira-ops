@@ -416,9 +416,12 @@ describe("read-only", () => {
       "invoice_sends_subscription",
       "invoices_subscription",
       "invoices_subscription_post",
+      // 2.2a: sending a letter. Reading and signing what was sent go on.
+      "letters_subscription",
       "lira_usage_allowance",
       "memberships_subscription",
       "payroll_runs_subscription",
+      "policy_sends_subscription",
       "profile_photos_subscription",
       "roster_publications_subscription",
       // 11.11: a new self-details link, a link made again, a submission and an apply are paused

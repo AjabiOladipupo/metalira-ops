@@ -28,7 +28,13 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: vi.fn(() => browser.apart) }));
 
-import { checkCode, codeMessage, readTwoStep, signInAgain } from "@/server/identity/two-step";
+import {
+  checkCode,
+  codeMessage,
+  readTwoStep,
+  samePersonAgain,
+  signInAgain,
+} from "@/server/identity/two-step";
 
 type Answer = { data?: unknown; error?: { code?: string; status?: number } | null };
 const MISSING: Answer = { data: null, error: { code: "PGRST202" } };
@@ -271,6 +277,48 @@ describe("the steps that ask for the password again", () => {
     expect(browserLog().filter((l) => l !== "my_two_step")).toEqual([]);
     // The sign-in tried apart doesn't stay open.
     expect((browser.apart as { log: string[] }).log).toContain("signOut:local");
+  });
+
+  it("signing a letter asks for both, moves nothing, and closes the sign-in it tried, right or wrong", async () => {
+    const tried = async (typed: {
+      password?: string;
+      code?: string;
+      right?: string;
+      on?: boolean;
+    }) => {
+      browser.client = client({ rpc: typed.on === false ? {} : on });
+      const apart = client({ rpc: counts, devices: ["a"], right: typed.right ?? "a" });
+      browser.apart = apart;
+      const answer = await samePersonAgain(me, typed.password ?? "right", typed.code);
+      expect(browserLog()).toEqual(["my_two_step"]);
+      const opened = apart.log.filter((l) => l === "signInWithPassword").length;
+      const closed = apart.log.filter((l) => l === "signOut:local").length;
+      return { answer: answer.ok || answer.field, opened, closed };
+    };
+    expect(await tried({ code: "123456" })).toEqual({ answer: true, opened: 1, closed: 1 });
+    expect(await tried({ code: "123456", right: "none" })).toEqual({
+      answer: "code",
+      opened: 1,
+      closed: 1,
+    });
+    expect(await tried({ code: "" })).toEqual({ answer: "code", opened: 0, closed: 0 });
+    expect(await tried({ password: "wrong", code: "123456" })).toEqual({
+      answer: "password",
+      opened: 1,
+      closed: 0,
+    });
+    // Without two-step: the password alone, as before.
+    expect(await tried({ on: false })).toEqual({ answer: true, opened: 1, closed: 1 });
+  });
+
+  it("closes the sign-in it tried even when the code check itself breaks", async () => {
+    const apart = client({ rpc: counts, devices: ["a"], right: "a" });
+    apart.auth.mfa.challengeAndVerify = async () => {
+      throw new Error("the network went");
+    };
+    browser.apart = apart;
+    await expect(samePersonAgain(me, "right", "123456")).rejects.toThrow("network");
+    expect(apart.log).toContain("signOut:local");
   });
 
   it("never take somebody else's sign-in", async () => {

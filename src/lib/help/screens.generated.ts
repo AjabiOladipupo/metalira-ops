@@ -243,6 +243,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Leave requests and balances"
   },
   {
+    "screen": "/app/people/letters",
+    "slug": "letters",
+    "title": "Letters and policies"
+  },
+  {
+    "screen": "/app/settings/letter-templates",
+    "slug": "letters",
+    "title": "Letters and policies"
+  },
+  {
     "screen": "/app/collections",
     "slug": "money-in",
     "title": "Record money in from bank statements"

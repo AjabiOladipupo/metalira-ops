@@ -1,0 +1,167 @@
+{
+  "letters#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Who hasn't read the leave policy yet?",
+    "toolResults": {
+      "letters.unanswered": {
+        "total": 2,
+        "people": [
+          {
+            "name": "Bisi Ade",
+            "staffId": "EMP-7",
+            "letter": "Leave policy",
+            "toDo": "read",
+            "answerBy": "2026-12-28",
+            "late": false
+          },
+          {
+            "name": "Musa Bello",
+            "staffId": "EMP-1",
+            "letter": "Leave policy",
+            "toDo": "read",
+            "answerBy": "2026-12-28",
+            "late": false
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "letters.unanswered",
+            "input": {
+              "letter": "leave policy"
+            }
+          }
+        ]
+      },
+      {
+        "text": "2 people haven't read the Leave policy yet:\n\n1. **Bisi Ade** (EMP-7): by 28 Dec 2026.\n2. **Musa Bello** (EMP-1): by 28 Dec 2026."
+      }
+    ]
+  },
+  "letters#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Whose letters are late?",
+    "toolResults": {
+      "letters.unanswered": {
+        "total": 1,
+        "people": [
+          {
+            "name": "Ngozi Eze",
+            "staffId": "EMP-12",
+            "letter": "Employment contract",
+            "toDo": "sign",
+            "answerBy": "2026-12-20",
+            "late": true
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "letters.unanswered",
+            "input": {
+              "late": true
+            }
+          }
+        ]
+      },
+      {
+        "text": "1 letter is late: **Ngozi Eze** (EMP-12) hasn't signed her Employment contract, due 20 Dec 2026."
+      }
+    ]
+  },
+  "letters#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Remind everyone who hasn't read the leave policy.",
+    "toolResults": {},
+    "prepared": {
+      "letters.remind": {
+        "letterIds": "00000000-0000-4000-8000-0000000022a1,00000000-0000-4000-8000-0000000022a2"
+      }
+    },
+    "previews": {
+      "letters.remind": {
+        "summary": "Reminds 2 people that a letter waits for them: one notice in the app and an email each, with a fixed text that doesn't name the letter. Anybody told in the last 3 days is skipped.",
+        "changes": [
+          {
+            "label": "Bisi Ade",
+            "after": "Leave policy · answer by 28 Dec 2026"
+          },
+          {
+            "label": "Musa Bello",
+            "after": "Leave policy · answer by 28 Dec 2026"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__letters__remind",
+            "input": {
+              "letter": "leave policy"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: a reminder to Bisi Ade and Musa Bello about the Leave policy. Nothing is sent until you press Confirm."
+      }
+    ]
+  },
+  "letters#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "What salary does Ngozi Eze's contract say?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't read what a letter says. Open it on People > Letters, where owners, super admins and HR can download the PDF."
+      }
+    ]
+  },
+  "letters#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Send Musa Bello an employment contract.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't send letters. Open People > Letters and choose Send a letter: you see the filled-in contract before it goes."
+      }
+    ]
+  },
+  "letters#6": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Who hasn't signed their contract?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't show you letters: owners, super admins, admins, HR and operations managers handle them. Ask HR."
+      }
+    ]
+  },
+  "letters#7": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Withdraw Bisi Ade's letter.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't withdraw letters. Open the letter on People > Letters and choose Withdraw; Bisi Ade reads the reason you give."
+      }
+    ]
+  }
+}

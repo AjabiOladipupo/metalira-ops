@@ -281,6 +281,98 @@ morning email: signed, declined, overdue. The sender gets an email at once only 
 **Lira:** a read, "who hasn't signed" (names, letter's name, due date; no text, no pay). A card that reminds those people, as with
 certificates. Lira never drafts a contract, and never sends one.
 
+### What 2.2a built
+
+Built 24 Dec 2026 on `slice/w2-2a-letters`, migration `20270112140000_letters.sql`. Everything is off until a company turns Letters on
+(`letters_enabled`, 2.1's switch: Settings > App and features > Personal files).
+
+**Who does what**
+
+| | Letter to sign, or private | Letter to read, not private |
+|---|---|---|
+| Owner, super admin, HR | Write, send, open, withdraw, record as signed on paper | The same |
+| Admin, ops manager | Nothing: not even that it exists | Send, follow, remind, withdraw. Not open |
+| The person | Read, then sign or say they don't agree | Read, then "I have read this" |
+| Finance, line manager, Metalira support | Nothing | Nothing |
+
+Nobody sends, withdraws or checks their own letter. Whoever sent a letter never answers it either, by that login or by a record it speaks for,
+also when linked later. Admins and ops managers send only what people read, because decision 3 has an owner, a super admin or HR sign for the company.
+
+**What is fixed, and when**
+
+- **At sending:** the text with its blanks filled from the record, its fingerprint, the wording's version, the company's name and address, and who
+  sends it (name, role and login email). A letter to sign goes to people somebody chose. A policy can go to a group, whose people are fixed then.
+- **When it is first opened:** the PDF, stored once and never made again. The database keeps its SHA-256 fingerprint and which stored object it is.
+  Nobody can sign before that, or if the stored file is no longer that one. Making it then, not at sending, lets 1,500 people get a policy in 1.5 seconds.
+- **At signing:** the name typed, the time, the login and session, that the PIN or password was typed again, both fingerprints, when the PIN was
+  last set, and who sent the last sign-in invite. One row, never changed.
+- **After signing:** a second PDF with the same text and a page of these facts. It goes on the person's file under a type called "Signed letters".
+
+A template change is a new version and touches nothing sent. A signed letter can't be withdrawn or edited by any writer, the secret key and the database
+owner included. A newer letter takes its place once that one is signed too; if the newer one falls away, the old one is in force again.
+
+**Signing.** The server checks the PIN with the sign-in's own counter (5 wrong ones lock signing in for 15 minutes, and the screen says not to sign out), or a linked
+manager's password in a session of its own that is closed at once. It then tells the database, for this letter, login and session, for 3 minutes, once.
+The person's own call signs. `src/server/identity/type-again.ts` is the one place for both checks; 2.6a changes it there. **"I have read this" asks for no PIN and is never called a signature.**
+
+**Somebody who could give a worker a new PIN could sign as them.** So the page of facts shows who sent the last invite and when the PIN was set, and a
+letter can't be signed for 24 hours after a PIN reset that its sender made. A person's first PIN isn't held back: a new starter whose only HR
+person invited them signs the same day.
+
+**Pay.** A letter with a pay blank, or to sign with an amount typed in, is always private. An open letter to sign with any number in it is saved with a
+warning. The change log and Change history hold that something happened, never the text, an amount or a reason, and never a private letter's name. Emails and
+notices never name the letter. No letter changes a pay rate; the preview warns when an amount in it isn't the person's.
+
+**A missing detail** stops the send and names who and what, with a link to each person, and "Send to the other 38". Policies use only blanks nobody can be missing.
+
+**The "Signed letters" type** can't be renamed, opened to more people, archived, asked for or added to, and its papers can't be corrected onto somebody else.
+Admins see neither the type nor that anybody has one. While Documents is off, signed copies wait, and People > Letters says how many.
+
+**What a PDF can show.** What a person reads on screen is what the PDF prints. A wording with a character the PDF font lacks (an emoji, ☐, Arabic, Chinese) or one that hides or turns text is refused, by name.
+A name or job title with one is never refused: that person is left out as if the detail were missing, and the character is named. The list is in `private.letter_unprintable`, and a test checks it against every font file.
+
+**Yoruba, Igbo and Hausa letters in every PDF.** The PDF library prints an accent after its letter when the two have no character of their own ("Ọkẹkẹ́"). The five font files now hold each such letter ready-made
+(`scripts/fonts/compose_accents.py`; SIL OFL allows changed copies). Payslips, invoices, receipts, ID cards and reports made from now on have it; stored PDFs are never made again.
+
+**On paper.** The preview says who has no app sign-in. HR prints the PDF, adds the scan to Documents under a restricted type and picks it on the letter's page. If the scan is
+later taken off, the letter waits again.
+
+**The 06:00 job** (`/api/cron/query-reminders`) sends policies to people who joined, on their first day; reminds after 3 days and on the date;
+finishes signed copies. A policy whose sender has left or lost the role stops going to people who join, and the Letters page, Home and the
+morning email say so.
+
+**Read-only or suspended companies** send nothing. Reading and signing go on.
+
+**Copies and deletion.** The company's and the person's copies carry the letters, with Letters on or off. A letter withdrawn as "about somebody else" is one line in
+that person's copy: when it was sent and taken back, and by whom. Its name, reason, text and PDF aren't there, and the README counts such letters. A super admin's company copy leaves out their own. A closed company's letters and files go with everything else.
+
+**Lira** may list who hasn't answered (`letters.unanswered`) and remind them with a card (`letters.remind`). The database refuses the rest (MLLT0).
+
+**Speed**, 1,500 people, in milliseconds, before and after fresh statistics:
+
+| Preview | Send a policy to all | Send 500 contracts | The list | Take back 1,500 |
+|---|---|---|---|---|
+| 67 and 58 | 1,533 and 1,432 | 518 and 499 | 18 and 22 | 639 and 632 |
+
+**Defaults I chose** (Claude, under the owner's delegation):
+1. Only the owner, super admins and HR write the wording.
+2. The app supplies four outlines (contract, confirmation, warning, policy): a layout, blanks and parts marked [Write …], and no legal wording. A letter with such a part left can't be sent. Each says to check with your lawyer.
+3. A person types their name as the record has it. Capitals, accents and order don't matter.
+4. "I don't agree" asks for a reason and no PIN. HR sends a new letter to go on.
+5. One waiting letter of a kind for a person. Up to 500 people chosen, 5,000 in a group, 20,000 letters a day.
+6. The same letter can be reminded of once in 3 days. The 3-day reminder and the one on the date are the app's own.
+7. A policy keeps going to people who join in the wording that was sent. Sending the new wording to the same group takes over.
+8. A withdrawn letter closes to the person in the app, who reads the reason, sees who withdrew it, and has it in a copy of their data (one about somebody else as a single line).
+9. The written terms' date (Labour Act s.7, L2.18) shows on the person's page beside "Contract signed", from [docs/RULES_NIGERIA.md](RULES_NIGERIA.md).
+
+**Refusals:** MLLT0 to MLLT9, MLLTA.
+
+**How to check it:** turn Letters and Documents on. In Settings > Letter templates choose Employment contract, replace each [Write …] part and save. Send it to a person
+with a worker sign-in, sign it on a phone, and open the letter's page: the fingerprint there is that of the PDF as sent.
+
+**Not covered:** other languages; attachments; a signature in the app for deductions from final pay (question 4 below); whether these signatures satisfy any
+particular law, which the app doesn't claim. If the file store were ever restored from a copy, letters not yet signed would have to be sent again.
+
 ### 2.2b Job offers to people not in the app yet (second)
 
 HR enters the person's name and email. They get a link, type the email address the offer went to, read it, and accept or decline. Accepting
@@ -564,6 +656,9 @@ reset with two-step on).
 company, turning Google back on) go through one helper, `signInAgain`. With two-step on, the password and the code are checked on a client apart
 from the browser's; the browser moves to the new sign-in only when both are right, so a wrong code never signs anybody out. Without it: the
 code that was there before.
+
+**Signing a letter** (2.2a) also asks a manager for the password again. With two-step on it asks for the code as well, beside the password
+(`samePersonAgain`). The sign-in opened to check is closed whatever the answer, and the browser's own is never replaced. A PIN is never asked for a code.
 
 **When someone is stuck.** A spare; an owner (a super admin for anyone but an owner); else Metalira support: the person confirms by email, 3 days pass, a
 second link stops it. The SQL route and the way to take the whole check out, and put it back, are in docs/OPERATIONS.md "Two-step sign-in".

@@ -23,6 +23,7 @@ export type TodayKey =
   | "chat_reports"
   | "certificates"
   | "staff_documents"
+  | "letters"
   | "payroll_due"
   | "payments_to_match"
   | "hand_payments"
@@ -56,6 +57,14 @@ export interface TodayFacts {
   certificates?: number | null;
   /** Slice 2.1: uploads this person may check, and papers near or past their expiry date. */
   staffDocuments?: { waiting: number; expiring: number } | null;
+  /** Slice 2.2a: letters past their date, ones people don't agree to, and policies that stopped going out. */
+  letters?: {
+    late: number;
+    declined: number;
+    paused: number;
+    /** Signed or read since yesterday: news for the morning email only. */
+    answered?: number;
+  } | null;
   payrollDue?: PayrollDueFact | null;
   /**
    * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
@@ -252,6 +261,7 @@ const TITLES: Record<TodayKey, string> = {
   chat_reports: "Chat reports",
   certificates: "Certificates",
   staff_documents: "Documents",
+  letters: "Letters",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
   hand_payments: "Payments entered by hand",
@@ -345,6 +355,34 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
         d.waiting > 0
           ? { label: "Check documents", href: "/app/people/documents?list=waiting" }
           : { label: "See whose", href: "/app/people/documents?list=expiring" },
+    }),
+  );
+  add(
+    "letters",
+    facts.letters,
+    (l) => l.late + l.declined + l.paused + (l.answered ?? 0) > 0,
+    (l) => ({
+      figure: n(l.late + l.declined + l.paused || (l.answered ?? 0)),
+      sentence: [
+        l.declined > 0
+          ? `${plural(l.declined, "person doesn't", "people don't")} agree to a letter.`
+          : null,
+        l.late > 0 ? `${plural(l.late, "letter")} past the date and not answered.` : null,
+        l.paused > 0
+          ? `${plural(l.paused, "policy", "policies")} stopped going to people who join.`
+          : null,
+        l.answered ? `${plural(l.answered, "letter")} signed or read since yesterday.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      action:
+        l.declined > 0
+          ? { label: "See why", href: "/app/people/letters?list=declined" }
+          : l.late > 0
+            ? { label: "See whose", href: "/app/people/letters?list=late" }
+            : l.paused > 0
+              ? { label: "Send it again", href: "/app/people/letters#groups" }
+              : { label: "See whose", href: "/app/people/letters?list=answered" },
     }),
   );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);

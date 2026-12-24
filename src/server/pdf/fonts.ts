@@ -10,6 +10,11 @@ import { Font } from "@react-pdf/renderer";
  * src/server/payroll/fonts (SIL Open Font License, LICENSE.txt there) and Next traces them only
  * for the routes that render PDFs (next.config.ts outputFileTracingIncludes). A new route that
  * renders a PDF must be added there. Slice PDF.1 adds Space Grotesk beside them for headings.
+ *
+ * The files are changed copies (24 Dec 2026): @react-pdf puts a combining mark after its letter, so each
+ * Yoruba, Igbo and Hausa letter with a dot below and a tone is one ready-made glyph, however it was typed.
+ * A new or newer font file goes through scripts/fonts/compose_accents.py first;
+ * tests/unit/pdf/font-letters.test.ts fails otherwise.
  */
 const FONT_DIR = path.join(process.cwd(), "src", "server", "payroll", "fonts");
 
@@ -21,12 +26,20 @@ const PIECE = 14;
 export function pdfWordParts(word: string): string[] {
   if (word.length <= WHOLE_WORD) return [word];
   const parts: string[] = [];
-  for (let i = 0; i < word.length; i += PIECE) parts.push(word.slice(i, i + PIECE));
+  for (let i = 0; i < word.length;) {
+    let end = Math.min(i + PIECE, word.length);
+    // A mark stays with its letter, and the second half of a character with the first.
+    while (end < word.length && /^[\p{M}\uDC00-\uDFFF]/u.test(word.slice(end))) end += 1;
+    parts.push(word.slice(i, end));
+    i = end;
+  }
   return parts;
 }
 
-/** The headings' family (slice PDF.1). */
-export const DISPLAY_FONT = "Space Grotesk";
+const HEADINGS = "Space Grotesk";
+
+/** The headings' family (slice PDF.1). Inter for a letter it lacks: the Hausa ɓ, ɗ, ƙ and ƴ. */
+export const DISPLAY_FONT = [HEADINGS, "Inter"];
 
 let ready = false;
 
@@ -43,7 +56,7 @@ export function registerPdfFonts(): void {
   // Slice PDF.1: Space Grotesk (SIL OFL, SpaceGrotesk-LICENSE.txt) for the company name, title
   // and large total in the Bold header and Modern minimal styles. It has the ₦ sign.
   Font.register({
-    family: DISPLAY_FONT,
+    family: HEADINGS,
     fonts: [
       { src: path.join(FONT_DIR, "SpaceGrotesk-Medium.ttf"), fontWeight: 500 },
       { src: path.join(FONT_DIR, "SpaceGrotesk-Bold.ttf"), fontWeight: 700 },

@@ -298,6 +298,7 @@ describe("README", () => {
       madeBy: "Ngozi HR",
       person: "Bisi Ade (EMP-7)",
       withheldIncidents: 2,
+      lettersBack: 1,
       answersRequest: true,
       files: [
         {
@@ -326,6 +327,7 @@ describe("README", () => {
     );
     expect(text).toContain("- data/leave_requests.csv: leave. Not reached");
     expect(text).toContain("2 incident reports name this person");
+    expect(text).toContain("1 letter was taken back as sent to the wrong person.");
     expect(text).toContain("NOT COMPLETE");
     expect(text).toContain("Money is in kobo");
     expect(text).toContain("\r\n");
