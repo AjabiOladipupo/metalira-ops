@@ -16,6 +16,7 @@ import {
   discardRegularRunSpec,
   previewCreateRun,
   previewSubmit,
+  recalculateRunSpec,
 } from "@/server/payroll/runs";
 
 import {
@@ -68,15 +69,15 @@ async function slip(runId: string, workerId: string) {
 
 describe("a monthly run", () => {
   it("leaves out only those who left before it with nothing due, by name", async () => {
-    const c = await company("leavers", 8, 4);
-    await posted(c, 3);
+    const c = await company("leavers", 8, 3);
+    await posted(c, 2);
     const before = addDays(now, -1);
     // 1 left with the last cycle; 2 left in this one; 3 before it with a balance; 4 with an unpaid day of overtime;
-    // 5 with nothing due and an item added; 6 long ago.
+    // 5 with nothing due and an item added; 6 a month earlier.
     await left(c, 1, before);
     await left(c, 2, addDays(now, 10));
     for (const n of [3, 4, 5]) await left(c, n, before);
-    await left(c, 6, end(month(now, -3)));
+    await left(c, 6, end(month(now, -2)));
     await asBefore(async () => {
       await db.query(
         `update public.payslips set carried_forward_kobo = 500000 where worker_id = $1 and run_id = (
@@ -117,15 +118,16 @@ describe("a monthly run", () => {
       .eq("worker_id", c.people[3]!);
     expect(sum).toEqual([{ carried_forward_kobo: 500_000 }]);
 
-    // An item puts somebody back on it.
-    await runMutation(ctx(c, c.hr, "hr"), addAdjustmentSpec, {
-      runId,
-      workerId: c.people[5]!,
-      kind: "earning",
-      label: "Kit returned",
-      amount: "5000",
-      reason: "Deposit",
-    } as never);
+    // An item puts somebody back on it. (The app adds one only for people employed in the cycle; a run may hold others.)
+    await asBefore(() =>
+      db.query(
+        `insert into public.payroll_adjustments (organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable,
+           taxable, series_id, instalment_number, instalment_count, reason, created_by)
+         values ($1, $2, $3, 'earning', 'Kit returned', 500000, false, true, gen_random_uuid(), 1, 1, 'Deposit', $4)`,
+        [c.org, runId, c.people[5], c.hr.id],
+      ),
+    );
+    await runMutation(ctx(c, c.hr, "hr"), recalculateRunSpec, { runId });
     expect((await slip(runId, c.people[5]!))!.net).toBe("500000");
     const now2 = (await loadRunDetail(c.hr.client, c.org, runId))!;
     expect(now2.run.nothingDue).toHaveLength(2);
@@ -135,6 +137,12 @@ describe("a monthly run", () => {
       label: "Left, nothing due: 2 people",
       after: expect.stringContaining("Musa Worker2 (SP-2, last day"),
     });
+
+    // Once it is submitted the list is what the approver saw.
+    await submit(c, runId);
+    await expect(
+      db.query("update public.payroll_runs set nothing_due = '{}' where id = $1", [runId]),
+    ).rejects.toThrow("Only a draft run is recalculated.");
   }, 120_000);
 
   it("whoever recorded a leaver's tax records can approve once the run doesn't pay them", async () => {
@@ -206,14 +214,6 @@ describe("a monthly run", () => {
       ),
     );
     expect(await save(payload.nothing_due)).toBe("MLPR6");
-    // And the list never changes once the run is submitted.
-    const locked = await db
-      .query(
-        "update public.payroll_runs set nothing_due = '{}' where id = $1 and status = 'draft'",
-        [runId],
-      )
-      .then(() => "changed");
-    expect(locked).toBe("changed");
   }, 60_000);
 });
 

@@ -946,7 +946,8 @@ warnings: their rostered days are never recorded as paid, because the salary cov
   the run (`payroll_runs.nothing_due`). The database checks the list again when the run is saved: nobody employed in the cycle, with a payslip or an item on the run, or whose last payslip carried a
   balance on (MLPR6).
 - **Warnings that no longer keep somebody on:** pension, bank and opening balance details, a change in net pay, unverified rent, no known roster, and "More PAYE withheld than due". The
-  last grows only because months pass after they left. Payroll never refunds it, on a payslip of ₦0 or otherwise. **Ask the tax adviser** whether to tell the person or the tax office about it (docs/RULES_NIGERIA.md).
+  last grows only because months pass after they left. Payroll never refunds it, on a payslip of ₦0 or otherwise.
+  Tax still to take from somebody ("PAYE not withheld") does keep them on. **Ask the tax adviser** whether to tell the person or the tax office about it (docs/RULES_NIGERIA.md).
 - **Metalira's subscription.** A payslip of ₦0 of somebody not employed in the month no longer counts them as active in it. Clocking in, a timesheet day, a payslip that pays something, or being
   employed with a payslip count as before. No live company has such a payslip, so no past month needs correcting.
 - **Who may approve.** Whoever recorded a leaver's opening balance, relief or rent is no longer counted as having changed the run, since the run doesn't pay that person.

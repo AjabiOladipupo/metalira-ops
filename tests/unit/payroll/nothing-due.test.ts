@@ -50,6 +50,7 @@ describe("nothingDue", () => {
     ["leave to take back", { earnings: earnings({ deductions: [{} as never] }) }],
     ["an amount on a line", { payslip: payslip({ lines: [line(1n)] }) }],
     ["an employer cost", { payslip: payslip({ employerCostKobo: 1n }) }],
+    ["tax still to take", { warnings: ["paye_not_withheld"] }],
     ["a day with no pay rate", { warnings: ["no_pay_rate"] }],
     ["days owed after being paid outside", { warnings: ["net_change", "paid_here_again"] }],
     ["a loan to look at", { warnings: ["recurring_not_carried" as never] }],

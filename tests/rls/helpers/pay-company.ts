@@ -74,7 +74,7 @@ export async function asBefore(work: () => Promise<unknown>) {
     const { rows } = await db.query<{ t: string; name: string; on: string }>(
       `select tgrelid::regclass::text as t, quote_ident(tgname) as name, tgenabled::text as on from pg_trigger
        where not tgisinternal and tgrelid in ('public.payroll_runs'::regclass, 'public.payslips'::regclass,
-         'public.payslip_lines'::regclass, 'public.payslip_sources'::regclass)`,
+         'public.payslip_lines'::regclass, 'public.payslip_sources'::regclass, 'public.timesheet_lines'::regclass)`,
     );
     for (const x of rows) await db.query(`alter table ${x.t} disable trigger ${x.name}`);
     await work();
