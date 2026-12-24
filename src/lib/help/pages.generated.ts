@@ -383,6 +383,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Equipment is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add what you hand out\n\n1. Open [People > Equipment](/app/people/equipment) and select **Add equipment**.\n2. Choose the kind: laptop, key, radio, uniform. Add your own in [Settings > Equipment kinds](/app/settings/equipment-kinds).\n3. Give it a tag, such as R-014 or the serial number. No two items share one.\n\nThings like shirts and ID lanyards are handed out **in numbers**. They have a name and no tag.\n\nMany to add? [Import a file](/app/people/equipment/import). It is checked first and says how many people will be asked to confirm. Nothing is confirmed for them.\n\n## Give something\n\n1. Open the person's page and find **Equipment**.\n2. Select **Give something**, find it by tag or name, tap it, then **Give it**.\n\nThe person gets a message in the app, and an email if they have an address. Until they tap **I received this**, it says **Not confirmed**. If they signed a form instead, select **Signed on paper**.\n\n## Take it back\n\nOn the person's page, or the item's, select **Take back**, check the condition and confirm. **More** has the rest: give it to someone else, put it at a site, damaged, lost, write off.\n\n## Recorded by mistake?\n\nSelect **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history. Managers can read the reason; the person sees only that it was undone.\n\n## When someone leaves\n\nWhat they still have shows where you end their employment, on their final-pay run and under **Not returned**. It stays with them in the register until you record it as returned, lost or written off.\n\nIt never holds final pay back.\n\n## Pay is never touched\n\nMarking something lost takes nothing from anyone's pay. If a person signed an agreement about company property, HR records it on their final-pay run in [Payroll](/app/payroll), under Set-off agreements.\n\n## Good to know\n\n- Nobody gives something to themselves or takes back their own. Your own things are in **My equipment** if your login is linked to your employee record.\n- Whoever recorded a hand-over can't confirm it.\n- A line manager gives and takes back for their own team, on [My team](/app/team). Finance reads the register.\n- A person holds up to 50 things. A company keeps up to 5,000 items.\n- What an item cost is for your own reference. Owners, Finance and operations managers see it. It reaches no cost, margin or invoice, and your stores don't change."
   },
   {
+    "slug": "expense-claims",
+    "title": "Expense claims",
+    "summary": "Approve receipts staff ask to be repaid, or claim your own.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 10,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/expenses",
+      "/app/my-expenses",
+      "/app/settings/expenses"
+    ],
+    "updated": "2026-12-24",
+    "body": "Expense claims are off until an owner or a super admin switches them on in [Settings > Expense claims](/app/settings/expenses).\n\n**The app doesn't put claims on payslips yet.** An approved claim says **Approved, waiting to be paid with salary**.\n\n## Claim your own\n\nIn the phone app, open **Me**, then **Expenses**. A manager whose login is linked to their own employee record uses [My expenses](/app/my-expenses).\n\n1. Select **New claim** and add a photo of the receipt.\n2. Enter the amount, the date on the receipt, the kind and what it was for.\n3. Select **Send claim**. Your line manager is asked to approve it.\n\nThe same photo can't be claimed twice. You can take a claim back while it is waiting.\n\n## Approve\n\nOpen [Expense claims](/app/expenses). Look at the receipt, then **Approve** or **Reject**. A rejection needs a reason, which the person sees.\n\n- The person's line manager approves. An owner or a super admin can stand in.\n- Above the company's limit (₦50,000 to start with), a second person also approves: an owner, a super admin or Finance.\n- Nobody approves their own claim, and one person can't give both approvals.\n\n## Where it shows as a cost\n\nAn approved claim appears in [Costs](/app/costs) by itself. Whoever approves last can say which site it was for. An owner, super admin or Finance can also choose a client or project and tick the box to charge it on; the usual rules for rebilled costs then apply.\n\n## Put a mistake right\n\nA claim never changes. If it was not approved, make a new one. If it was approved by mistake, an owner, super admin or Finance selects **Cancel this claim**: its cost is reversed. A cost already charged to a client must be credited first."
+  },
+  {
     "slug": "first-payroll-run",
     "title": "Run payroll for the first time",
     "summary": "HR prepares the run, a second person approves it, then you upload the bank file to your own bank.",

@@ -203,6 +203,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Equipment"
   },
   {
+    "screen": "/app/expenses",
+    "slug": "expense-claims",
+    "title": "Expense claims"
+  },
+  {
+    "screen": "/app/my-expenses",
+    "slug": "expense-claims",
+    "title": "Expense claims"
+  },
+  {
+    "screen": "/app/settings/expenses",
+    "slug": "expense-claims",
+    "title": "Expense claims"
+  },
+  {
     "screen": "/app/payroll",
     "slug": "first-payroll-run",
     "title": "Run payroll for the first time"

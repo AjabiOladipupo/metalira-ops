@@ -8815,6 +8815,9 @@ isOneToOne: false
 "expense_claims_list":
 { Args: { "p_claim_id"?: string,"p_group"?: string,"p_limit"?: number,"p_offset"?: number,"p_organisation_id": string }; Returns: Json
                            },
+"expense_claims_to_decide":
+{ Args: { "p_organisation_id": string }; Returns: number
+                           },
 "expense_receipt_path":
 { Args: { "p_claim_id": string,"p_organisation_id": string }; Returns: string
                            },

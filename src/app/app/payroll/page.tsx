@@ -14,6 +14,7 @@ import {
 } from "@/components/row-selection";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
+import { loadExpenseState } from "@/server/people/expenses";
 import { addDays, formatDate } from "@/lib/dates";
 import { countUnder, departmentOptions, withUnderLabel } from "@/lib/departments";
 import { payCycleText } from "@/lib/home/today";
@@ -227,7 +228,7 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
 
   const thisMonth: Month = `${ctx.today.slice(0, 7)}-01`;
   const open = runs.filter(isOpenRun);
-  const [opens, team, turns, board] = await Promise.all([
+  const [opens, team, turns, board, expenses] = await Promise.all([
     canOpenPages("/app/timesheets", "/app/settings/team", "/app/revenue"),
     loadPayrollTeam(ctx.supabase, ctx.organisationId),
     loadOpenTurns(ctx.supabase, ctx.organisationId, open, ctx.userId, ctx.today),
@@ -242,6 +243,8 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
           console.error("payroll.dashboard_failed:", e instanceof Error ? e.name : "unknown");
           return "unavailable" as const;
         }),
+    // Slice 3.2: the way to expense claims, while the company takes them.
+    loadExpenseState(ctx.supabase, ctx.organisationId),
   ]);
   const shown = board === "unavailable" ? null : board;
   const all = first(query.runs) === "all";
@@ -263,8 +266,13 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
         title={say("Pay {staff}")}
         description={shown ? paySentence(shown.dashboard, shown.department, thisMonth) : cycle}
         actions={
-          remittances || prepare ? (
+          remittances || prepare || expenses?.enabled ? (
             <>
+              {expenses?.enabled ? (
+                <Button asChild variant="outline">
+                  <Link href="/app/expenses">Expense claims</Link>
+                </Button>
+              ) : null}
               {remittances ? (
                 <Button asChild variant="outline">
                   <Link href="/app/payroll/remittances">Statutory remittances</Link>

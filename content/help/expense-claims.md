@@ -1,0 +1,40 @@
+---
+title: Expense claims
+summary: Approve receipts staff ask to be repaid, or claim your own.
+audience: manager
+group: People and leave
+order: 10
+roles: owner, super_admin, admin, hr, ops_manager, line_manager, finance
+industries: all
+screens: /app/expenses, /app/my-expenses, /app/settings/expenses
+updated: 2026-12-24
+---
+Expense claims are off until an owner or a super admin switches them on in [Settings > Expense claims](/app/settings/expenses).
+
+**The app doesn't put claims on payslips yet.** An approved claim says **Approved, waiting to be paid with salary**.
+
+## Claim your own
+
+In the phone app, open **Me**, then **Expenses**. A manager whose login is linked to their own employee record uses [My expenses](/app/my-expenses).
+
+1. Select **New claim** and add a photo of the receipt.
+2. Enter the amount, the date on the receipt, the kind and what it was for.
+3. Select **Send claim**. Your line manager is asked to approve it.
+
+The same photo can't be claimed twice. You can take a claim back while it is waiting.
+
+## Approve
+
+Open [Expense claims](/app/expenses). Look at the receipt, then **Approve** or **Reject**. A rejection needs a reason, which the person sees.
+
+- The person's line manager approves. An owner or a super admin can stand in.
+- Above the company's limit (₦50,000 to start with), a second person also approves: an owner, a super admin or Finance.
+- Nobody approves their own claim, and one person can't give both approvals.
+
+## Where it shows as a cost
+
+An approved claim appears in [Costs](/app/costs) by itself. Whoever approves last can say which site it was for. An owner, super admin or Finance can also choose a client or project and tick the box to charge it on; the usual rules for rebilled costs then apply.
+
+## Put a mistake right
+
+A claim never changes. If it was not approved, make a new one. If it was approved by mistake, an owner, super admin or Finance selects **Cancel this claim**: its cost is reversed. A cost already charged to a client must be credited first.

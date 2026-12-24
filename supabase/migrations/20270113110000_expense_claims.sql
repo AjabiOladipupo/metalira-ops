@@ -1273,6 +1273,28 @@ begin
 end;
 $$;
 
+-- How many claims wait for the caller, for Home.
+create function private.expense_claims_to_decide(p_organisation_id uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer
+  from public.expense_claims c
+  where c.organisation_id = p_organisation_id
+    and private.expense_may_read(p_organisation_id, c.worker_id)
+    -- Only claims still open are looked at closely: a decided one has a closing line.
+    and not exists (
+      select 1 from public.expense_claim_decisions d
+      where d.claim_id = c.id
+        and (d.step in ('withdraw', 'cancel', 'finance') or d.decision = 'rejected'
+          or (d.step = 'manager' and not c.needs_finance))
+    )
+    and private.expense_next_step(c, private.expense_status(c)) is not null
+$$;
+
 -- What an approver may tag a claim's cost to.
 create function private.expense_tag_options(p_organisation_id uuid, p_claim_id uuid)
 returns jsonb
@@ -1399,6 +1421,10 @@ create function public.expense_claims_list(
 returns jsonb language sql stable set search_path = ''
 as $$ select private.expense_claims_list(p_organisation_id, p_group, p_claim_id, p_limit, p_offset) $$;
 
+create function public.expense_claims_to_decide(p_organisation_id uuid)
+returns integer language sql stable set search_path = ''
+as $$ select private.expense_claims_to_decide(p_organisation_id) $$;
+
 create function public.expense_tag_options(p_organisation_id uuid, p_claim_id uuid)
 returns jsonb language sql stable set search_path = ''
 as $$ select private.expense_tag_options(p_organisation_id, p_claim_id) $$;
@@ -1413,7 +1439,8 @@ declare
   v_open constant text[] := array[
     'set_expense_settings', 'expense_state', 'my_expense_sites', 'decide_expense_claim',
     'withdraw_expense_claim', 'cancel_expense_claim', 'set_expense_claim_costing',
-    'my_expense_claims', 'expense_claims_list', 'expense_tag_options', 'expense_receipt_path'
+    'my_expense_claims', 'expense_claims_list', 'expense_claims_to_decide', 'expense_tag_options',
+    'expense_receipt_path'
   ];
 begin
   for v_fn in
