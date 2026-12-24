@@ -11,7 +11,13 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { APP_AREAS } from "@/lib/access";
-import { EVENTS, HISTORY_FIELDS, HISTORY_KINDS, PARTS } from "@/lib/change-history/words";
+import {
+  EVENTS,
+  HISTORY_FIELDS,
+  HISTORY_KINDS,
+  PARTS,
+  WRITTEN_BY_APP,
+} from "@/lib/change-history/words";
 
 import { liveClaims, pgClient } from "./helpers/supabase";
 
@@ -186,6 +192,7 @@ beforeAll(async () => {
     );
   }
   await addCustom("everything", ["admin"], APP_AREAS);
+  await addCustom("admin and HR", ["admin", "hr"], APP_AREAS);
   await addCustom("not admin", ["hr", "finance"], APP_AREAS);
   await db.query(
     `insert into public.workers (id, organisation_id, staff_id, first_name, last_name, employment_type, start_date)
@@ -295,6 +302,50 @@ describe("complete: a new audited table or event needs a rule and words", () => 
       [...found].filter((action) => !(action in EVENTS)).sort(),
       "Add it to EVENTS in src/lib/change-history/words.ts",
     ).toEqual([]);
+  });
+
+  it("keeps every event a database function writes out of a manager's own hands", async () => {
+    const { rows } = await db.query<{ name: string }>(
+      "select name from private.audit_database_events",
+    );
+    const reserved = new Set(rows.map((r) => r.name));
+    const byDatabase = Object.keys(EVENTS).filter(
+      (e) => !(e in WRITTEN_BY_APP) && !/\.(insert|update|delete)$/.test(e),
+    );
+    expect(
+      byDatabase.filter((e) => !reserved.has(e)),
+      "Add it to private.audit_database_events in your migration, or to WRITTEN_BY_APP if the app writes it",
+    ).toEqual([]);
+    expect([...reserved].filter((e) => !byDatabase.includes(e))).toEqual([]);
+    // What the page shows in full of the app's own events is what the log files under "files".
+    const files = new Set(
+      rules.filter((r) => r.scope === "action" && r.kind === "files").map((r) => r.name),
+    );
+    for (const [event, how] of Object.entries(WRITTEN_BY_APP)) {
+      expect(how, event).toBe(files.has(event) ? "own" : "said");
+    }
+    for (const event of [
+      "payroll.run_approved",
+      "invoice.posted",
+      "worker_auth.unlocked",
+      "chat.report_opened",
+    ]) {
+      expect(
+        await code(
+          as("line_manager", () =>
+            db.query("select public.log_audit($1, $2, 'workers')", [org, event]),
+          ),
+        ),
+        event,
+      ).toBe("42501");
+    }
+    expect(
+      await code(
+        as("line_manager", () =>
+          db.query("select public.log_audit($1, 'people.exported', 'workers')", [org]),
+        ),
+      ),
+    ).toBe("no refusal");
   });
 
   it("never gives an admin a table their screens refuse, or a part wider than the table's own", async () => {
@@ -625,15 +676,79 @@ describe("the page", () => {
     );
   });
 
+  it("believes no event a manager wrote by hand about a login or a person", async () => {
+    const forge = `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after) values
+      ('${org}', '${U.admin}', 'team.note', 'memberships', null, '{"user_id": "${U.stranger}"}'),
+      ('${org}', '${U.admin}', 'team.note', 'workers', '${worker}', '{"worker_id": "${worker}"}'),
+      ('${org}', '${U.admin}', 'people.employment_ended', 'workers', '${worker}', '{"worker_id": "${worker}"}'),
+      ('${org}', '${U.admin}', 'pii.reveal', 'workers', '${worker}', '{"field": "nin"}')`;
+    // As log_audit itself takes it.
+    expect(
+      await code(
+        as("admin", () =>
+          db.query("select public.log_audit($1, 'team.note', 'memberships', null, null, $2)", [
+            org,
+            { user_id: U.stranger },
+          ]),
+        ),
+      ),
+    ).toBe("no refusal");
+    await as(
+      "admin",
+      async () => {
+        const { rows } = await db.query("select * from public.change_history_people($1, $2)", [
+          org,
+          [U.stranger],
+        ]);
+        expect(rows).toEqual([]);
+        const about = (await page({ p_worker_id: worker })).map((r) => r.action).sort();
+        expect(about).toEqual(["pii.reveal", "workers.insert"]);
+      },
+      forge,
+    );
+  });
+
+  it("gives a rule for HR's own fields to owners and to admins who hold HR", async () => {
+    const setup = `insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind)
+        values ('part', 'hr_fields', '{people}', false, true, 'people');
+      insert into public.audit_log (organisation_id, action, entity) values ('${org}', 'hr_fields.update', 'hr_fields')`;
+    const seen = (who: string) =>
+      as(who, async () => (await page()).filter((r) => r.entity === "hr_fields").length, setup);
+    expect(await seen("owner")).toBe(1);
+    expect(await seen("superAdmin")).toBe(1);
+    expect(await seen("admin and HR")).toBe(1);
+    expect(await seen("admin")).toBe(0);
+    expect(await seen("everything")).toBe(0);
+  });
+
   it("allows 5 downloads an hour a person, each on the record, which nobody writes by hand", async () => {
     await as("admin", async () => {
+      const sent = {
+        from: "2026-12-01",
+        to: "soon",
+        kind: "payroll",
+        by: "lira",
+        worker_id: worker,
+        background: true,
+        note: "Musa took the money",
+      };
       const begin = () =>
-        db.query('select public.begin_change_history_download($1, \'{"from": "2026-12-01"}\')', [
-          org,
-        ]);
+        db.query("select public.begin_change_history_download($1, $2)", [org, sent]);
       for (let i = 0; i < 5; i += 1) await begin();
       const rows = await page({ p_kind: "files", p_actor_id: U.admin });
       expect(rows.map((r) => r.action)).toEqual(Array(5).fill("change_history.downloaded"));
+      const kept = await db.query<{ after: unknown }>(
+        "select after from public.audit_log where id = $1",
+        [rows[0]!.id],
+      );
+      // Only the filters it knows, each in its own shape.
+      expect(kept.rows[0]!.after).toEqual({
+        from: "2026-12-01",
+        kind: "payroll",
+        by: "lira",
+        worker_id: worker,
+        background: true,
+      });
       expect(await code(begin())).toBe("MLHI1");
     });
     expect(

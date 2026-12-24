@@ -79,6 +79,9 @@ test("an owner finds a change, opens it for one person and downloads the list; a
         pay_type: "monthly",
         effective_from: "2024-03-04",
         basic_kobo: 12_345_600,
+        housing_kobo: 0,
+        transport_kobo: 0,
+        other_allowances_kobo: 0,
       })
       .select("id"),
   );

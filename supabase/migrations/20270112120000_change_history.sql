@@ -30,6 +30,8 @@ create table private.audit_rules (
   -- Shown when the role shows any of these; none: any admin.
   areas text[] not null check (areas <@ private.app_areas()),
   admin_reads boolean not null,
+  -- Not an admin's, but read by one whose custom role holds HR as well: what only HR reads on screen.
+  with_hr boolean not null default false,
   kind text not null check (kind in (
     'people', 'rota', 'timesheets', 'leave', 'payroll', 'clients', 'invoices', 'costs', 'projects',
     'team', 'company', 'support', 'files', 'chat'
@@ -55,7 +57,7 @@ from (values
   ('part', '{people}', false, 'people', false, 'worker_offboardings onboarding_invites worker_detail_links worker_lira_choices worker_data_requests'),
   ('part', '{people}', false, 'people', true, 'import_batches'),
   ('action', '{people}', true, 'people', false, 'people.query_raised people.query_closed people.query_withdrawn'),
-  ('action', '{people}', true, 'people', true, 'worker_invites.insert people.mapping_saved people.department_changed people.line_manager_changed people.query_followed_up worker_invites.resend_claimed probation.reminder_checked'),
+  ('action', '{people}', true, 'people', true, 'worker_invites.insert people.mapping_saved people.department_changed people.line_manager_changed people.query_followed_up worker_invites.resend_claimed'),
   ('action', '{people}', false, 'people', false, 'people.import_committed'),
   -- Rota and attendance
   ('part', '{roster}', true, 'rota', false, 'shift_assignments roster_publications rotation_patterns worker_rotations'),
@@ -150,6 +152,109 @@ from (values
 ) as r (scope, areas, admin_reads, kind, background, names)
 cross join lateral regexp_split_to_table(r.names, ' ') as n (name);
 
+-- Events only database functions write. public.log_audit takes an event from any manager's session, so from
+-- here on it refuses these: nobody can type "approved a payroll run" into the history. The events the app
+-- itself writes through it stay open, and the page says no more of them than that the login wrote them
+-- (WRITTEN_BY_APP in src/lib/change-history/words.ts).
+create table private.audit_database_events (
+  name text primary key check (name ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$')
+);
+alter table private.audit_database_events enable row level security;
+revoke all on table private.audit_database_events from public, anon, authenticated, service_role;
+comment on table private.audit_database_events is
+  'Slice 2.6b: events written by database functions alone; public.log_audit refuses them.';
+
+insert into private.audit_database_events (name)
+select n from regexp_split_to_table($events$
+attendance.set bank_verification.approved bank_verification.cancelled bank_verification.rejected
+bank_verification.reverted bank_verification.solo_approved bank_verification.solo_notified
+bank_verification.solo_reminded bank_verification.submitted bank_verification.withdrawn billing.accountant_confirmed
+billing.allocation_reversed billing.bank_account_new_approver_hold billing.bank_account_new_approver_hold_cancelled
+billing.bank_account_single_approver billing.bank_account_solo_change billing.bank_account_solo_change_applied
+billing.bank_account_solo_change_cancelled billing.bank_account_solo_change_reverted billing.contract_rebill_terms_set
+billing.contract_vat_off_reason_set billing.contract_vat_treatment_set billing.credit_applied
+billing.credit_note_pdf_downloaded billing.credit_note_pdf_made billing.credit_note_posted
+billing.credit_refund_matched billing.credit_refunded billing.days_write_off_undone billing.days_written_off
+billing.hand_payment_checked billing.hand_payment_different billing.hand_payment_linked billing.hand_payment_recorded
+billing.hand_payment_reversed billing.hand_payment_unlinked billing.match_proposals_recorded billing.payment_allocated
+billing.payment_confirmed billing.payout_match_reversed billing.payout_matched billing.payout_paid_outside_file
+billing.receipt_cancelled billing.receipt_issued billing.reminder_claimed billing.reminders_paused
+billing.reminders_resumed billing.reminders_set billing.statement_format_saved billing.statement_imported
+billing.vat_proof_recorded billing.vat_proof_scan_opened billing.vat_proof_voided billing.vat_rate_version_added
+billing.wht_credit_note_recorded billing.wht_credit_note_spread billing.wht_credit_note_voided billing.wht_scan_opened
+calendar.holidays_copied change_history.downloaded chat.direct_started chat.group_created chat.left
+chat.message_edited chat.message_removed chat.people_added chat.person_removed chat.report_closed
+chat.report_message_removed chat.report_note chat.report_opened chat.urgent_sent checkpoint.qr_rotated
+clients.tax_settings_changed company.alert_hours_changed company.app_mode_changed company.brief_changed
+company.business_type_set company.chat_changed company.chat_groups_changed company.lira_changed
+company.modules_changed company.project_tools_changed company.sections_changed company.setup_answers_saved
+company.words_changed contract.activated contract.ended contract.pay_way_changed contract.rates_agreed
+contract.rates_taken_back contract.site_added contract.started_without_rates contract_document.removed
+contract_document.uploaded crew.clocked_in crew.clocked_out google.blocked google.reenabled
+identity.password_sign_in_locked invoice.deposit_drafted invoice.draft_deposit_deducted
+invoice.draft_deposit_deduction_removed invoice.draft_discarded invoice.draft_manual_line_added
+invoice.draft_manual_line_removed invoice.draft_refreshed invoice.drafted invoice.pdf_downloaded invoice.pdf_made
+invoice.posted invoice.send_failed invoice.send_not_configured invoice.send_refused invoice.sent
+leave.balance_adjusted leave.bulk_approved leave.cancelled leave.decided_hr leave.decided_line_manager
+leave.entitlement_version_added leave.preset_applied manager_clock_link.sole_owner_self_link
+metalira_support.ban_lifted metalira_support.company_banned metalira_support.company_provisioned
+metalira_support.company_suspended metalira_support.credit_note_issued metalira_support.discount_set
+metalira_support.feature_paused metalira_support.feature_resumed metalira_support.invite_resent
+metalira_support.module_added metalira_support.module_removed metalira_support.owner_invite_resent
+metalira_support.password_link_not_sent metalira_support.password_link_sent metalira_support.payment_reviewed
+metalira_support.person_looked_up metalira_support.plan_chosen metalira_support.sign_in_unlocked
+metalira_support.signed_out_everywhere metalira_support.suspension_lifted metalira_support.trial_extended
+metalira_support.worker_invite_resent metalira_support.worker_sign_in_unlocked morning_brief.started
+morning_brief.stopped office_pay_rule.set office_post.added office_post.closed
+office_post.requirement_change_cancelled office_post.requirement_changed onboarding.approved onboarding.cancelled
+onboarding.details_applied onboarding.details_cancelled onboarding.details_expired onboarding.details_locked
+onboarding.details_requested onboarding.details_submitted onboarding.expired onboarding.invited onboarding.resent
+onboarding.submitted patrol_schedule.added patrol_schedule.cancelled patrol_schedule.closed payroll.adjustment_added
+payroll.adjustment_removed payroll.adjustments_moved payroll.annual_working_days_set payroll.anomalies_acknowledged
+payroll.bank_file_downloaded payroll.bank_file_made payroll.bank_files_swept payroll.correction_added
+payroll.exclusion_ended payroll.exclusion_started payroll.final_pay_item_added payroll.final_pay_item_removed
+payroll.holiday_pay_rate_added payroll.inputs_checked payroll.instalment_carried payroll.instalment_not_carried
+payroll.itf_turnover_set payroll.leave_days_answered payroll.leave_days_taken_back payroll.nhf_number_set
+payroll.off_cycle_discarded payroll.opening_balance_recorded payroll.opening_balances_imported
+payroll.payslip_downloaded payroll.payslip_pdf_made payroll.relief_declared payroll.relief_proof_checked
+payroll.relief_rejected payroll.relief_verified payroll.remittance_due_days_set payroll.remittance_offset_recorded
+payroll.remittance_paid payroll.remittance_payment_voided payroll.remittance_receipt_checked
+payroll.remittance_refund_recorded payroll.remittances_voided payroll.rent_declared_set payroll.results_saved
+payroll.reversal_approved payroll.reversal_requested payroll.rotation_clause_confirmed
+payroll.rotation_clause_withdrawn payroll.rule_set_confirmed payroll.rule_set_version_added payroll.run_approved
+payroll.run_created payroll.run_discarded payroll.run_left_out payroll.run_released payroll.run_returned
+payroll.run_reversed payroll.run_submitted payroll.set_off_added payroll.set_off_agreement_added
+payroll.set_off_agreement_voided payroll.set_off_scan_recorded payroll.settlement_recorded payroll.settlement_undone
+payroll.supplementary_file_confirmed payroll.supplementary_file_downloaded payroll.supplementary_file_made
+people.bank_details_single_approver people.bulk_department_changed people.bulk_employment_ended
+people.bulk_line_manager_changed people.bulk_mapping_saved people.department_changed people.id_card_ended
+people.id_card_left people.id_card_lost people.id_card_made people.id_card_notice_app people.id_card_notice_given
+people.id_card_photo_removed people.id_card_renewed people.id_card_replaced people.id_cards_off people.id_cards_on
+people.line_manager_changed people.profile_photo_added people.profile_photo_expired people.profile_photo_removed
+people.profile_photo_replaced people.query_closed people.query_followed_up people.query_raised people.query_withdrawn
+phone_alerts.changed phone_alerts.off phone_alerts.on post.added post.closed post.requirement_change_cancelled
+post.requirement_changed project_review_link.issued project_stage.marked_done punch.location_viewed
+rate_card.draft_saved rate_card.version_added rate_card.version_cancelled receipt.pdf_downloaded receipt.pdf_made
+roster.office_mapping_released roster.opened_by_leave roster.published roster.week_copied rota_pay_exception.set
+rotation_pattern.added rotation_pattern.archived timesheet.bulk_adjusted timesheet.bulk_reopened
+timesheet.clean_approved timesheet.lines_refreshed work_unit.job_cancelled work_unit.job_recorded
+worker_auth.company_throttled worker_auth.held worker_auth.locked worker_auth.unlocked worker_invite.cancelled
+worker_invite.resent worker_invites.bulk_cancelled worker_invites.bulk_resent worker_invites.resend_claimed
+worker_rotation.added worker_rotation.cancelled worker_rotation.closed worker_rotation.no_approver_known
+workers.personal_data
+$events$, '\s+') as n where n <> '';
+
+create function private.audit_event_of_database(p_action text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select exists (select 1 from private.audit_database_events e where e.name = p_action) $$;
+
+revoke all on function private.audit_event_of_database(text) from public, anon;
+grant execute on function private.audit_event_of_database(text) to authenticated, service_role;
+
 -- Which rule a row falls under: its table, with a client's site and the company's own office apart (and
 -- their posts). Pure, so it may run once a row in the policy. No search_path of its own: with one Postgres
 -- calls it for every row instead of writing it into the query (5 seconds more on a million rows). It names
@@ -187,7 +292,7 @@ as $$
       select a.area
       from unnest(coalesce(c.areas, private.app_areas())) as a (area)
       where not (a.area = any (private.company_areas_off(m.organisation_id)))
-    ) as shown
+    ) as shown, 'hr' = any (m.packs::text[]) as hr
     from public.memberships m
     left join public.custom_roles c
       on c.organisation_id = m.organisation_id and c.id = m.custom_role_id
@@ -196,7 +301,7 @@ as $$
       and (m.custom_role_id is null or c.id is not null)
   ) me
   join private.audit_rules r
-    on r.scope = p_scope and r.admin_reads and (r.areas = '{}' or r.areas && me.shown)
+    on r.scope = p_scope and (r.admin_reads or (r.with_hr and me.hr)) and (r.areas = '{}' or r.areas && me.shown)
 $$;
 
 create function private.audit_parts_shown()
@@ -298,6 +403,7 @@ end;
 $$;
 
 -- The ids of the rows about one person. Ids only: change_history() reads each row again under the policy.
+-- Leaves out an event a manager's session could have written about somebody else.
 create function private.change_history_about(
   p_organisation_id uuid, p_worker_id uuid, p_from timestamptz, p_to timestamptz
 )
@@ -307,17 +413,23 @@ stable
 security definer
 set search_path = ''
 as $$
-  select l.id from public.audit_log l
-  where private.change_history_reader(p_organisation_id)
-    and l.organisation_id = p_organisation_id
-    and coalesce(l.after ->> 'worker_id', l.before ->> 'worker_id') = p_worker_id::text
-    and l.at >= p_from and l.at < p_to
-  union
-  select l.id from public.audit_log l
-  where private.change_history_reader(p_organisation_id)
-    and l.entity = 'workers' and l.entity_id = p_worker_id
-    and l.organisation_id = p_organisation_id
-    and l.at >= p_from and l.at < p_to
+  with a as (
+    select l.id, l.action from public.audit_log l
+    where private.change_history_reader(p_organisation_id)
+      and l.organisation_id = p_organisation_id
+      and coalesce(l.after ->> 'worker_id', l.before ->> 'worker_id') = p_worker_id::text
+      and l.at >= p_from and l.at < p_to
+    union
+    select l.id, l.action from public.audit_log l
+    where private.change_history_reader(p_organisation_id)
+      and l.entity = 'workers' and l.entity_id = p_worker_id
+      and l.organisation_id = p_organisation_id
+      and l.at >= p_from and l.at < p_to
+  )
+  select a.id from a
+  where a.action ~ '\.(insert|update|delete)$'
+    or a.action in (select e.name from private.audit_database_events e)
+    or a.action in (select r.name from private.audit_rules r where r.scope = 'action' and r.kind = 'files')
 $$;
 
 -- The rules of one kind (null: every kind), without the background ones unless asked for.
@@ -475,7 +587,9 @@ begin
     ) or exists (
       -- Someone removed since: the log keeps the membership they had.
       select 1 from public.audit_log l
+      -- Rows the trigger wrote: anyone could name a login in an event of their own.
       where l.organisation_id = p_organisation_id and l.entity = 'memberships'
+        and l.action in ('memberships.insert', 'memberships.update', 'memberships.delete')
         and coalesce(l.after ->> 'user_id', l.before ->> 'user_id') = u.id::text
     ) as ours
   ) k
@@ -550,11 +664,21 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := private.session_uid();
+  v_kept jsonb;
 begin
   perform private.assert_change_history(p_organisation_id);
-  if p_filters is null or jsonb_typeof(p_filters) <> 'object' or octet_length(p_filters::text) > 1000 then
+  if p_filters is null or jsonb_typeof(p_filters) <> 'object' then
     raise exception 'Choose what to download.' using errcode = '22023';
   end if;
+  -- Only what the page filters by, each in its own shape: nothing else sent is kept.
+  v_kept := jsonb_strip_nulls(jsonb_build_object(
+    'from', substring(p_filters ->> 'from' from '^\d{4}-\d{2}-\d{2}$'),
+    'to', substring(p_filters ->> 'to' from '^\d{4}-\d{2}-\d{2}$'),
+    'worker_id', substring(p_filters ->> 'worker_id' from '^[0-9a-f-]{36}$'),
+    'by', substring(p_filters ->> 'by' from '^(?:[0-9a-f-]{36}|lira|metalira_support|worker_app|import|system)$'),
+    'kind', (select r.kind from private.audit_rules r where r.kind = p_filters ->> 'kind' limit 1),
+    'background', case when p_filters ->> 'background' = 'true' then true end
+  ));
   perform pg_advisory_xact_lock(hashtextextended(
     'change_history_download:' || p_organisation_id::text || ':' || v_uid::text, 0));
   if (
@@ -566,7 +690,7 @@ begin
       using errcode = 'MLHI1';
   end if;
   insert into public.audit_log (organisation_id, actor_id, action, entity, after)
-  values (p_organisation_id, v_uid, 'change_history.downloaded', 'audit_log', p_filters);
+  values (p_organisation_id, v_uid, 'change_history.downloaded', 'audit_log', v_kept);
 end;
 $$;
 
@@ -583,7 +707,7 @@ revoke all on function private.begin_change_history_download_impl(uuid, jsonb),
 grant execute on function private.begin_change_history_download_impl(uuid, jsonb),
   public.begin_change_history_download(uuid, jsonb) to authenticated;
 
--- Only the download itself writes that event.
+-- log_audit refuses what only the database writes, the download's own event among it.
 do $$
 declare
   v_def text := pg_get_functiondef('public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure);
@@ -592,6 +716,6 @@ begin
   if length(v_def) - length(replace(v_def, v_line, '')) <> length(v_line) then
     raise exception 'Expected this once in public.log_audit: %', v_line;
   end if;
-  execute replace(v_def, v_line, v_line || E'\n  or p_action = ''change_history.downloaded'' -- 2.6b');
+  execute replace(v_def, v_line, v_line || E'\n  or private.audit_event_of_database(p_action) -- 2.6b');
 end;
 $$;

@@ -410,6 +410,8 @@ export interface PartWords {
   removed?: string;
   /** The field that names the thing itself (its own name, title or number). */
   named?: string;
+  /** What an added row lists, when all of `fields` would only be the app's starting values. */
+  start?: string;
 }
 
 const part = (
@@ -734,6 +736,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   organisations: part(
     "the company settings",
     "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled lira_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
+    { added: "set up the company", named: "name", start: "industry business_type" },
   ),
   company_setup_answers: part(
     "the first-day answers",
@@ -822,7 +825,6 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "people.profile_photo_replaced": did("replaced a profile picture"),
   "people.profile_photo_removed": did("removed a profile picture"),
   "people.profile_photo_expired": did("deleted a profile picture that was no longer needed"),
-  "probation.reminder_checked": did("checked for probation reminders"),
   "certificate.file_opened": did("opened a certificate's file"),
   "onboarding.invited": did("sent someone a joining form"),
   "onboarding.resent": did("sent a joining form again"),
@@ -1281,4 +1283,63 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "chat.report_note": did("wrote a note on a report about a chat message"),
   "chat.report_message_removed": did("removed a reported chat message"),
   "chat.report_closed": did("closed a report about a chat message"),
+};
+
+/**
+ * Events the app's own server code writes through public.log_audit. Any manager's session may call that
+ * directly, so the words in such a row are only what that login said: who (set by the database) and when
+ * are sure, the rest isn't.
+ * - "own": something they did themselves, such as opening a file. Shown in full: it can only be about them.
+ * - "said": anything that says something happened to someone or something else. The page shows the
+ *   sentence alone, never who it was about, a value or a reason; the changed rows themselves tell those.
+ * Every other event is written by database functions only, and public.log_audit refuses it
+ * (private.audit_database_events). An event in neither list isn't told at all.
+ */
+export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
+  "attendance.exported": "own",
+  "bank_verification.document_opened": "own",
+  "certificate.file_opened": "own",
+  "clients.exported": "own",
+  "cost.evidence_opened": "own",
+  "data_export.company_finished": "own",
+  "data_export.company_started": "own",
+  "data_export.worker_finished": "own",
+  "data_export.worker_started": "own",
+  "invoices.exported": "own",
+  "leave.exported": "own",
+  "payroll.payslips_exported": "own",
+  "payroll.relief_proof_opened": "own",
+  "payroll.remittance_receipt_opened": "own",
+  "payroll.remittances_exported": "own",
+  "payroll.runs_exported": "own",
+  "payroll.schedule_downloaded": "own",
+  "payroll.set_off_scan_opened": "own",
+  "people.exported": "own",
+  "people.id_cards_downloaded": "own",
+  "pii.reveal": "own",
+  "report.downloaded": "own",
+  "sites.exported": "own",
+  "timesheets.exported": "own",
+  "company.account_closed": "said",
+  "company.account_reopened": "said",
+  "company.logo_uploaded": "said",
+  "contract.welcome_sent": "said",
+  "payroll.payslips_published": "said",
+  "people.bank_details_checked": "said",
+  "people.employment_ended": "said",
+  "people.import_committed": "said",
+  "people.import_row_fixed": "said",
+  "people.mapping_saved": "said",
+  "projects.lira_plan_run": "said",
+  "roster.apply_rotations_run": "said",
+  "roster.fill_gaps_run": "said",
+  "roster.notices_resent": "said",
+  "subscription.cancel_requested": "said",
+  "subscription.cancel_undone": "said",
+  "subscription.checkout_started": "said",
+  "subscription.lira_pack_invoiced": "said",
+  "subscription.plan_chosen": "said",
+  "subscription.started_early": "said",
+  "subscription.trial_extended": "said",
+  "worker_invites.created": "said",
 };

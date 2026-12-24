@@ -474,7 +474,17 @@ values ('part', 'my_table', '{people}', true, 'people', false);
 and in `src/lib/change-history/words.ts`: the table in `PARTS`, each new event in `EVENTS`. An event follows its table's rule; it needs its own
 row (`scope` 'action') only when it differs. Until the rule exists, admins don't see the rows and owners see them as "changed".
 
-**Speed** on a log of 1,000,000 lines (60 lines a second would take 5 hours to write that many): SPEEDTABLE
+**Speed** on a log of 1,000,000 lines, one company, in milliseconds (slowest of three; the figures in brackets are before Postgres had
+gathered fresh statistics on it):
+
+| | Owner | Admin | A role hiding Clients, Invoices and People |
+|---|---|---|---|
+| First page | 6 (856) | 34 (1,463) | 30 (1,726) |
+| Page 50 | 7 (890) | 35 (1,471) | 29 (1,366) |
+| 1,000 lines of a download | 9 (887) | 37 (2,157) | 34 (1,329) |
+| One person | 13 (504) | 40 (562) | 37 (506) |
+| One manager | 5 (6) | 33 (33) | 28 (28) |
+| A kind with few lines | 396 (687) | 423 (1,183) | 429 (645) |
 
 **Claude defaults under the owner's delegation (23 Dec 2026):**
 

@@ -22,7 +22,7 @@ import type { Database } from "@/types/db";
 /**
  * Slice 2.6b: reads Settings > Change history. Everything goes through the reader's own client:
  * `change_history` runs under audit_log's row-level security, and each name is read under its own
- * table's, so a name the reader may not see reads "not found". Rows are put into words here, on the
+ * table's, so a name the reader may not see reads "not shown". Rows are put into words here, on the
  * server; before and after never leave it.
  */
 

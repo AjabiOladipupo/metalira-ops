@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { EVENTS, HISTORY_FIELDS, PARTS } from "@/lib/change-history/words";
+import { EVENTS, HISTORY_FIELDS, PARTS, WRITTEN_BY_APP } from "@/lib/change-history/words";
 import { plainSay } from "@/lib/words";
 
 import { sourceFiles } from "../helpers/source-files";
@@ -17,14 +17,17 @@ describe("change history words", () => {
       if (!file.startsWith("src/server/")) continue;
       // `action: "people.exported", entity: "workers"`, in any order of lines between.
       for (const [, action] of text.matchAll(
-        /\baction:\s*"([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)",\s*entity:/g,
+        /\baction:\s*"([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)",\s*entity\s*[:,]/g,
       )) {
         found += 1;
-        if (!(action! in EVENTS)) missing.push(`${file}: ${action}`);
+        if (!(action! in EVENTS && action! in WRITTEN_BY_APP)) missing.push(`${file}: ${action}`);
       }
     }
     expect(found).toBeGreaterThan(40);
-    expect(missing, "Add it to EVENTS in src/lib/change-history/words.ts").toEqual([]);
+    expect(
+      missing,
+      "Add it to EVENTS and WRITTEN_BY_APP in src/lib/change-history/words.ts",
+    ).toEqual([]);
   });
 
   it("read as sentences, with the company's words filled in", () => {

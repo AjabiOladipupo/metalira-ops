@@ -6,6 +6,7 @@ import {
   EVENTS,
   HISTORY_FIELDS,
   PARTS,
+  WRITTEN_BY_APP,
   type FieldType,
   type PartWords,
   type RefKind,
@@ -31,7 +32,7 @@ export interface HistoryRow {
   reason: string | null;
 }
 
-/** Names by kind and id, as the reader may see them (RLS); one not found reads "not found". */
+/** Names by kind and id, as the reader may see them (RLS); one missing, or hidden from them, reads "not shown". */
 export type Names = ReadonlyMap<string, string>;
 export const nameKey = (kind: RefKind, id: string): string => `${kind}:${id}`;
 
@@ -176,7 +177,7 @@ export function valueText(
 ): string | null {
   if (value === null || value === undefined || value === "") return "none";
   if (isRef(type)) {
-    return typeof value === "string" ? (names.get(nameKey(type, value)) ?? "not found") : null;
+    return typeof value === "string" ? (names.get(nameKey(type, value)) ?? "not shown") : null;
   }
   switch (type) {
     case "text":
@@ -255,6 +256,9 @@ export function describeRow(
   const after = isDoc(row.after) ? row.after : {};
   const event = EVENTS[row.action];
   const words = partWords(row.entity, row.before, row.after);
+  // Only what the database wrote is told as fact. A manager's session may write the app's own events by
+  // hand, so one about anything but that login's own act is its sentence alone, and one nobody listed says nothing.
+  const said = event !== undefined && WRITTEN_BY_APP[row.action] === "said";
   const op = /\.(insert|update|delete)$/.exec(row.action)?.[1];
   const label = (field: string) => say(HISTORY_FIELDS[field]?.[0] ?? "Other details");
 
@@ -300,7 +304,7 @@ export function describeRow(
       } else if (to !== null && to !== "none") details.push({ label: label(field), text: to });
     }
   } else {
-    const shown = listed(words?.fields);
+    const shown = listed(op === "insert" ? (words?.start ?? words?.fields) : words?.fields);
     const fields = [...new Set([...shown, ...Object.keys(before), ...Object.keys(after)])];
     for (const field of fields) {
       if (OWN_FIELDS.test(field) && !shown.has(field)) continue;
@@ -308,9 +312,14 @@ export function describeRow(
       if (op === "update" && !changed) continue;
       const known = HISTORY_FIELDS[field];
       if (op !== "update") {
-        // Added or removed: the listed values it had, and nothing about the rest.
+        // Added or removed: the listed values it had, and nothing about the rest. What the line above
+        // already names, and a plain "no" or ₦0.00, would only fill the page.
         if (!shown.has(field) || !known) continue;
         const doc = op === "delete" ? before : after;
+        if (field === words?.named || doc[field] === false) continue;
+        if (row.entity === "workers" && /^(first|last)_name$/.test(field) && about.length > 0)
+          continue;
+        if (known[1] === "naira" && whole(doc[field]) === 0n) continue;
         const text = valueText(known[1], doc[field], names, zone);
         if (text !== null && text !== "none") details.push({ label: label(field), text });
         continue;
@@ -327,13 +336,21 @@ export function describeRow(
         onlyShown = { field, from, to };
       }
     }
-    if (others) details.push({ label: "Other details", text: "changed" });
+    // A change always says that something changed, also when it is only a counter of the app's own.
+    if (others || (op === "update" && details.length === 0))
+      details.push({ label: "Other details", text: "changed" });
   }
 
+  // Nor who such a line is about, or its reason.
+  const untold = said || (!event && !op);
   let did: string;
   const person = about.find((a) => a.workerId)?.name;
   if (event) did = say(event.did);
-  else if (!words) {
+  else if (!op) {
+    did = "wrote a line the app has no words for";
+    details.length = 0;
+    details.push({ label: "Details", text: "changed" });
+  } else if (!words) {
     // A table nobody wrote words for yet: never its values, never its field names.
     did =
       op === "insert"
@@ -385,11 +402,11 @@ export function describeRow(
     who,
     via: VIA[row.channel] ?? null,
     did,
-    about,
-    details,
+    about: untold ? [] : about,
+    details: said ? [] : details,
     // Support's own rows carry only its name there.
     reason:
-      typeof typed === "string" && typed.trim() && typed.trim() !== who
+      !untold && typeof typed === "string" && typed.trim() && typed.trim() !== who
         ? typed.trim().slice(0, 1000)
         : null,
   };

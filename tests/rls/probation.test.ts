@@ -708,7 +708,7 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
       p_reason: "Resigned",
     });
     expect(plainEvent.error).toBeNull();
-    const [kept] = (await auditRows(staff.admin, plain)).filter(
+    const [kept] = (await auditRows(owner, plain)).filter(
       (r) => r.action === "people.employment_ended",
     );
     expect(kept?.reason).toBe("Resigned");

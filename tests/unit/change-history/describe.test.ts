@@ -108,10 +108,55 @@ describe("one line of the change history", () => {
     );
     expect(line.did).toBe("added a client");
     expect(line.about).toEqual([{ label: "Client", name: "Harbour Freight" }]);
-    expect(line.details).toEqual([
-      { label: "Name", text: "Harbour Freight" },
-      { label: "Status", text: "active" },
-    ]);
+    // Its name is already said.
+    expect(line.details).toEqual([{ label: "Status", text: "active" }]);
+  });
+
+  it("tells an event the app writes about somebody else by its sentence alone: a session could write it by hand", () => {
+    const line = describeRow(
+      row({
+        action: "people.employment_ended",
+        after: { end_date: "2027-01-02", worker_id: id(2) },
+        reason: "Musa took the money",
+      }),
+      ctx,
+    );
+    expect(line).toMatchObject({
+      did: "ended someone's employment",
+      about: [],
+      details: [],
+      reason: null,
+    });
+    // Their own act is told in full: it can only be about them.
+    expect(
+      describeRow(row({ action: "pii.reveal", after: { field: "nin" }, reason: "Tax form" }), ctx),
+    ).toMatchObject({
+      about: [{ name: "Musa Bello" }],
+      details: [{ label: "Shown", text: "nin" }],
+      reason: "Tax form",
+    });
+  });
+
+  it("says nothing of an event nobody listed, whatever table and values it names", () => {
+    const line = describeRow(
+      row({
+        action: "team.note",
+        entity: "pay_rates",
+        entityId: null,
+        before: { worker_id: id(2), basic_kobo: 100 },
+        after: { worker_id: id(2), basic_kobo: 99900 },
+        reason: "Musa is a thief",
+      }),
+      ctx,
+    );
+    expect(line).toMatchObject({
+      who: "Amina Yusuf",
+      did: "wrote a line the app has no words for",
+      about: [],
+      details: [{ label: "Details", text: "changed" }],
+      reason: null,
+    });
+    expect(JSON.stringify(line)).not.toMatch(/Musa|999|team/);
   });
 
   it("names Lira, Metalira support, the app and people it can't name", () => {
@@ -146,7 +191,7 @@ describe("one line of the change history", () => {
     expect(valueText("naira", { a: 1 }, names, "Africa/Lagos")).toBeNull();
     expect(valueText("choice", "<b>x</b>", names, "Africa/Lagos")).toBeNull();
     expect(valueText("date", "yesterday", names, "Africa/Lagos")).toBeNull();
-    expect(valueText("department", id(50), names, "Africa/Lagos")).toBe("not found");
+    expect(valueText("department", id(50), names, "Africa/Lagos")).toBe("not shown");
     expect(valueText("time", "2027-01-03T23:30:00Z", names, "Africa/Lagos")).toBe(
       "4 Jan 2027, 00:30",
     );
