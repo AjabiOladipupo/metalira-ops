@@ -925,6 +925,9 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
     "recorded that a job offer was declined, from the link sent to that address",
   ),
   "offer.withdrawn": did("withdrew a job offer"),
+  "offer.wrong_address": did(
+    "recorded that an answered job offer had gone to the wrong address, and ended its links",
+  ),
   "offer.closed": did("closed an accepted job offer: they aren't joining"),
   "offer.filed": did("put an accepted job offer on the person's file"),
   "offer.link_sent": did("sent a link to a job offer"),

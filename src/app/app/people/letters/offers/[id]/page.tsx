@@ -27,6 +27,7 @@ import {
   NewLinkButton,
   PersonCopyForm,
   WithdrawOfferForm,
+  WrongAddressForm,
 } from "../_components/offer-forms";
 
 export const metadata: Metadata = { title: "Job offer" };
@@ -113,6 +114,14 @@ async function OfferDetail({
                 },
               ]
             : []),
+          ...(o.misdirected_at
+            ? [
+                {
+                  label: "Wrong address",
+                  value: `${o.misdirected_note}. ${o.misdirected_by ?? "Somebody no longer named"}, ${formatDateTime(o.misdirected_at)}`,
+                },
+              ]
+            : []),
         ]}
       />
 
@@ -151,7 +160,7 @@ async function OfferDetail({
       ) : null}
 
       {o.letter && o.letter.status !== "declined" && o.state !== "accepted" ? (
-        <Section id="joined" title="The same letter, in the app">
+        <Section id="joined" title="Signing it in the app">
           <p className="m-0 text-sm">
             Sent to <Link href={personHref(o.letter.worker_id)}>{o.letter.person}</Link> to sign
             after signing in.{" "}
@@ -170,7 +179,7 @@ async function OfferDetail({
           description="An offer adds nobody to your People list and sets nobody's pay."
         >
           {o.people.length > 0 ? (
-            <JoinOfferButtons offerId={o.id} people={o.people} />
+            <JoinOfferButtons offerId={o.id} offered={o.person} people={o.people} />
           ) : (
             <div className="flex flex-col gap-2">
               <p className="m-0 text-sm">
@@ -211,6 +220,16 @@ async function OfferDetail({
             <NewLinkButton offerId={o.id} left={o.links_left} />
             <WithdrawOfferForm offerId={o.id} />
           </div>
+        ) : null}
+        {o.state === "accepted" || o.state === "declined" ? (
+          <details className="rounded-xl border border-line px-4 py-3">
+            <summary className="min-h-6 cursor-pointer text-sm font-medium">
+              It went to the wrong address
+            </summary>
+            <div className="pt-4">
+              <WrongAddressForm offerId={o.id} />
+            </div>
+          </details>
         ) : null}
       </Section>
 

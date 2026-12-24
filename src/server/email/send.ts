@@ -132,6 +132,47 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
 // Client billing email (slice 6.3; docs/PHASE_6.md decisions 19 and 20)
 // ---------------------------------------------------------------------------
 
+/** Letters that pass for one of "metalira": Cyrillic, Greek and digits; i, l, 1 and | look alike. */
+const LOOKS_LIKE: Record<string, string> = {
+  а: "a",
+  ɑ: "a",
+  α: "a",
+  "4": "a",
+  "@": "a",
+  е: "e",
+  ε: "e",
+  є: "e",
+  "3": "e",
+  і: "i",
+  ı: "i",
+  ι: "i",
+  l: "i",
+  ӏ: "i",
+  ⅼ: "i",
+  ł: "i",
+  "1": "i",
+  "|": "i",
+  "!": "i",
+  м: "m",
+  μ: "m",
+  т: "t",
+  τ: "t",
+  "7": "t",
+  г: "r",
+  ř: "r",
+};
+
+/** Whether a name says Metalira, or something that reads like it: "Meta Lira", "METAL1RA", "Меtаlirа". */
+export function namesMetalira(name: string | null): boolean {
+  const plain = (name ?? "")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/rn/g, "m");
+  const read = [...plain].map((c) => LOOKS_LIKE[c] ?? c).join("");
+  return read.replace(/[^a-z]/g, "").includes("metaiira");
+}
+
 /**
  * "Adebayo Facility Services via Metalira Ops": letters, numbers and plain punctuation only. A
  * company name that names Metalira is never used as a sender (security review M2): the email
@@ -145,7 +186,7 @@ export function clientSenderName(companyName: string | null): string {
     .trim()
     .slice(0, 64)
     .trim();
-  if (/meta\s*lira/i.test(clean.replace(/[^A-Za-z]/g, " ").replace(/\s+/g, ""))) {
+  if (namesMetalira(companyName)) {
     return "Invoice via Metalira Ops";
   }
   return clean ? `${clean} via Metalira Ops` : "Metalira Ops";

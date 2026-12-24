@@ -20,7 +20,7 @@ export type AnswerOfferResult =
 
 /** One sentence for every link that doesn't open: wrong address, old, used up, never there, too many tries. */
 const NOT_OPENED =
-  "That didn't open a letter. Check the address, exactly as the email was sent to it. If it still doesn't open, ask whoever sent it for a new link.";
+  "That didn't open a letter. Check the address, exactly as the email was sent to it. If it still doesn't open, ask whoever sent it for a new link, or try again in an hour.";
 const FAILED = "That didn't work. Try again in a minute.";
 
 const text = (max: number) => z.string().max(max).catch("");
@@ -43,7 +43,10 @@ const answerSchema = openSchema.extend({
 });
 
 const REFUSED = {
-  name: { field: "typedName", message: "Type your full name as the letter has it, and tick the box." },
+  name: {
+    field: "typedName",
+    message: "Type your full name as the letter has it, and tick the box.",
+  },
   unprintable: { field: "typedName", message: "Type your name in ordinary letters." },
   reason: { field: "reason", message: "Say why, in up to 500 characters." },
   changed: { field: undefined, message: "Open the letter again, then answer." },

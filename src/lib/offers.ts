@@ -9,7 +9,6 @@ import { z } from "zod";
 export const OFFER_LINK_PATH = "/letter";
 export const OFFERS_PATH = "/app/people/letters/offers";
 export const OFFER_LINK_DAYS = 14;
-export const OFFERS_A_DAY = 20;
 export const OFFER_LINKS = 5;
 export const MAX_OFFER_REASON = 300;
 
@@ -25,6 +24,7 @@ export const OFFER_STATES = [
   "declined",
   "withdrawn",
   "closed",
+  "wrong_address",
 ] as const;
 export type OfferState = (typeof OFFER_STATES)[number];
 
@@ -41,6 +41,7 @@ export const OFFER_STATE_LABELS: Record<OfferState, string> = {
   declined: "Declined",
   withdrawn: "Withdrawn",
   closed: "Accepted, but not joining",
+  wrong_address: "Answered by somebody else: it went to the wrong address",
 };
 export const OFFER_STATE_TONES: Record<OfferState, "done" | "pending" | "partial" | "action"> = {
   sent: "pending",
@@ -54,6 +55,7 @@ export const OFFER_STATE_TONES: Record<OfferState, "done" | "pending" | "partial
   declined: "pending",
   withdrawn: "pending",
   closed: "pending",
+  wrong_address: "pending",
 };
 
 export const OFFER_LISTS = ["waiting", "todo", "answered", "all"] as const;
@@ -85,6 +87,7 @@ export const offerPreviewSchema = z.object({
   address: optional(z.enum(["here", "waiting", "left"])),
   same_name: z.boolean(),
   left_today: z.number(),
+  emails_left: z.number(),
 });
 export type OfferPreview = z.output<typeof offerPreviewSchema>;
 
@@ -131,6 +134,9 @@ export const offerFactsSchema = z.object({
   closed_at: optional(z.string()),
   closed_note: optional(z.string()),
   closed_by: optional(z.string()),
+  misdirected_at: optional(z.string()),
+  misdirected_note: optional(z.string()),
+  misdirected_by: optional(z.string()),
   links: z.array(
     z.object({
       sent_at: z.string(),
@@ -163,11 +169,15 @@ export const offerFactsSchema = z.object({
       staff_id: z.string(),
       proven: z.boolean(),
       signs_in: z.boolean(),
+      same_name: z.boolean(),
     }),
   ),
   invited: z.boolean(),
 });
 export type OfferFacts = z.output<typeof offerFactsSchema>;
+
+/** Beside the opened letter. Anybody can send one from Metalira, so a stranger is warned plainly. */
+export const NEVER_PAY = "Never pay anybody for a job. Metalira doesn't check this company.";
 
 /** What the public page shows once the address is right. */
 export type OpenedOffer =

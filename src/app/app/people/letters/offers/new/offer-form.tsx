@@ -76,9 +76,13 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
   }
 
   const p = seen?.preview;
-  const stopped = p
-    ? p.missing.length > 0 || p.address === "here" || p.address === "waiting"
-    : true;
+  const stopped =
+    !p ||
+    p.missing.length > 0 ||
+    p.address === "here" ||
+    p.address === "waiting" ||
+    p.left_today === 0 ||
+    p.emails_left === 0;
   return (
     <div className="flex flex-col gap-6">
       <form
@@ -224,8 +228,15 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
           <p className="m-0 max-w-2xl text-sm text-fg-muted">
             {p.email} gets a link that works for {OFFER_LINK_DAYS} days. The email doesn&apos;t say
             what the letter is about. Nobody here sees the link. Accepting from it is weaker than
-            signing in the app, so they sign the same letter again once they join.
+            signing in the app, so they sign this letter in the app once they join.
           </p>
+          {p.left_today === 0 || p.emails_left === 0 ? (
+            <p role="alert" className="m-0 rounded-xl border border-foreground px-4 py-3 text-sm">
+              {p.left_today === 0
+                ? "Your company has sent its offers for today. Send this one tomorrow."
+                : "Today's emails about offers are used up. Send this one tomorrow."}
+            </p>
+          ) : null}
           <FormAlert message={error} />
           <div className="flex flex-wrap gap-3">
             <Button

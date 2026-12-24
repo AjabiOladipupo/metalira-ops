@@ -28,12 +28,12 @@ Nobody at your company sees the link. With it, somebody here could answer for th
 
 ## What an acceptance is worth
 
-It is weaker than signing in the app: whoever reads that mailbox could have accepted. The offer's page and its PDF say so. So once they join, they sign the same letter again in the app.
+It is weaker than signing in the app: whoever reads that mailbox could have accepted. The offer's page and its PDF say so. So once they join, they sign this letter in the app.
 
 ## When they accept
 
 1. Select **Invite them to fill in their details**, and approve them as usual.
-2. Open the offer again and select **This is them: send it to sign**. The app offers only a record shown to have the same email address: they joined through an invite sent to it.
+2. Open the offer again and select **This is them: send it to sign**. The app offers only a record with the same email address whose person joined through an invite sent to it, or signs in with it. If the names differ, tick that you checked.
 3. Once they sign, both copies go on their file, under **Signed letters**.
 
 Not joining after all? Close the offer and say why.
@@ -41,8 +41,9 @@ Not joining after all? Close the offer and say why.
 ## Something wrong?
 
 - **No answer:** after 14 days the offer says so. Send a new link or withdraw it. The app doesn't remind them by itself.
-- **Wrong address:** withdraw it and choose **It went to the wrong address**. Every link ends at once.
-- **The email didn't go:** offers have their own daily limit of emails. Send a new link later.
+- **Wrong address:** withdraw it and choose **It went to the wrong address**. Every link ends at once. If somebody else answered it already, choose the same under **Links**: their answer stays on record.
+- **The email didn't go:** offers have their own daily limit of 15 emails. A link they already have goes on working. Send a new one later.
+- **Daily limit:** 20 offers a day, or 5 while your company is on trial.
 
 ## If they ask what you hold about them
 

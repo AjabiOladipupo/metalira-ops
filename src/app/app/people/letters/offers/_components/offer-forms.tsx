@@ -53,7 +53,7 @@ export function NewLinkButton({ offerId, left }: { offerId: string; left: number
       <span className="text-[13px] text-fg-muted">
         {left === 0
           ? "This offer has had its 5 links. Withdraw it and send a new one."
-          : `The link before stops working. ${left} left for this offer.`}
+          : `The link before stops working once this one is sent. ${left} left for this offer.`}
       </span>
       {done ? (
         <span role="status" className="text-sm font-medium" data-testid="link-sent">
@@ -73,7 +73,7 @@ export function WithdrawOfferForm({ offerId }: { offerId: string }) {
       <Button
         type="button"
         variant="outline"
-        className="h-11 rounded-lg"
+        className="h-11 self-start rounded-lg"
         onClick={() => setOpen(true)}
       >
         Withdraw
@@ -168,12 +168,16 @@ export function CloseOfferForm({ offerId }: { offerId: string }) {
 /** "This is them", for a record whose address is proven to be the one the offer went to. */
 export function JoinOfferButtons({
   offerId,
+  offered,
   people,
 }: {
   offerId: string;
+  /** The name on the offer. */
+  offered: string;
   people: OfferFacts["people"];
 }) {
   const { save, error, pending } = useSave();
+  const [ticked, setTicked] = useState<readonly string[]>([]);
   return (
     <div className="flex flex-col gap-3">
       <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="offer-people">
@@ -188,16 +192,40 @@ export function JoinOfferButtons({
               </span>
               <span className="text-sm text-fg-muted">
                 {p.proven
-                  ? "They joined with this email address."
-                  : "This address was typed on their record, which doesn't show it is theirs. Email them their app invite. Once they use it, come back."}
+                  ? "They joined through an invite sent to this address, or sign in with it."
+                  : "This address was only typed on their record. Email them their app invite. Once they use it, come back."}
               </span>
             </span>
+            {p.proven && !p.same_name ? (
+              <label className="flex min-h-11 w-full cursor-pointer items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  data-kept
+                  checked={ticked.includes(p.worker_id)}
+                  onChange={(e) =>
+                    setTicked((t) =>
+                      e.target.checked ? [...t, p.worker_id] : t.filter((id) => id !== p.worker_id),
+                    )
+                  }
+                  className="size-[18px] shrink-0 accent-foreground"
+                />
+                The offer names {offered}. I checked that {p.name} is the same person
+              </label>
+            ) : null}
             {p.proven ? (
               <Button
                 type="button"
                 className="h-11 rounded-lg"
-                disabled={pending}
-                onClick={() => save(() => joinOfferAction({ offerId, workerId: p.worker_id }))}
+                disabled={pending || (!p.same_name && !ticked.includes(p.worker_id))}
+                onClick={() =>
+                  save(() =>
+                    joinOfferAction({
+                      offerId,
+                      workerId: p.worker_id,
+                      otherName: ticked.includes(p.worker_id),
+                    }),
+                  )
+                }
               >
                 {pending ? "Sending…" : "This is them: send it to sign"}
               </Button>
@@ -238,6 +266,45 @@ export function PersonCopyForm({ offerId }: { offerId: string }) {
         disabled={!checked}
       >
         Download the copy
+      </Button>
+    </form>
+  );
+}
+
+/** An answer that somebody else gave: every link ends, and the answer stays as it was. */
+export function WrongAddressForm({ offerId }: { offerId: string }) {
+  const { save, error, pending } = useSave();
+  return (
+    <form
+      noValidate
+      aria-label="It went to the wrong address"
+      className="flex max-w-xl flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(() =>
+          withdrawOfferAction({
+            offerId,
+            wrongAddress: true,
+            reason: new FormData(event.currentTarget).get("reason"),
+          }),
+        );
+      }}
+    >
+      <Field
+        label="What happened"
+        name="reason"
+        autoComplete="off"
+        maxLength={MAX_OFFER_REASON}
+        hint="Every link ends at once. The answer stays on record. Then send a new offer to the right address."
+      />
+      <FormAlert message={error} />
+      <Button
+        type="submit"
+        variant="outline"
+        className="h-11 self-start rounded-lg"
+        disabled={pending}
+      >
+        {pending ? "Saving…" : "End every link"}
       </Button>
     </form>
   );

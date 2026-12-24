@@ -3,10 +3,11 @@
  * time for every link that doesn't open, the emails' words, and the PDF that never says "signed".
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LINK_ACCEPTANCE, OFFER_STATES, OFFER_STATE_LABELS } from "@/lib/offers";
+import { LINK_ACCEPTANCE, NEVER_PAY, OFFER_STATES, OFFER_STATE_LABELS } from "@/lib/offers";
 import { scrubEvent } from "@/lib/observability/scrub";
 
 import { pdfPages } from "../pdf/extract";
@@ -37,6 +38,7 @@ const { ANSWER_AFTER_MS, newOfferSecret, offerUrl, openOffer } =
   await import("@/server/people/offer-links");
 const { answerOfferAction, openOfferAction } = await import("@/server/people/offer-public-actions");
 const { renderLetterPdf } = await import("@/server/people/letter-pdf");
+const { clientSenderName, namesMetalira } = await import("@/server/email/send");
 
 const LINK = "1c9f5a7e-3c1d-4e2f-9a8b-7c6d5e4f3a2b";
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -74,15 +76,13 @@ describe("a link", () => {
     expect(opened).toMatchObject({ offer: { state: "sent", pdfSha256: "f".repeat(64) } });
     expect(calls[0]!.args).toMatchObject({ p_link_id: LINK, p_token_hash: hash });
     expect(JSON.stringify(calls)).not.toContain(secret);
-    for (const key of calls[0]!.args.p_keys as string[]) {
-      expect(key).toMatch(/^(ip|link):[0-9a-f]{64}$/);
-    }
+    expect(calls[0]!.args.p_address).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("counts nobody without a network address on Vercel, so nothing opens there", async () => {
     vi.stubEnv("VERCEL", "1");
     await openOffer({ token: "x", email: "x", headers: new Headers() });
-    expect(calls[0]!.args.p_keys).toEqual([]);
+    expect(calls[0]!.args.p_address).toBeUndefined();
     vi.unstubAllEnvs();
   });
 
@@ -126,6 +126,7 @@ describe("what doesn't open", () => {
       ),
     );
     expect([...said]).toHaveLength(1);
+    expect([...said][0]).toContain("or try again in an hour");
     expect([...said][0]).not.toMatch(/expired|wrong link|withdrawn|company/i);
     expect(calls).toHaveLength(7);
   }, 20_000);
@@ -200,6 +201,42 @@ describe("words", () => {
     expect(facts).toContain("ada@example.test");
     expect(facts).not.toMatch(/Signed electronically|Signed by|staff ID|null/);
   }, 30_000);
+
+  it("nor on the screens, in the help or the lawyer's list: they sign it in the app, never again", () => {
+    for (const file of [
+      "src/app/(auth)/letter/[token]/offer-page.tsx",
+      "src/app/app/people/letters/offers/new/offer-form.tsx",
+      "src/app/app/people/letters/offers/[id]/page.tsx",
+      "src/app/app/people/letters/offers/_components/offer-forms.tsx",
+      "content/help/job-offers.md",
+      "docs/RULES_NIGERIA.md",
+    ]) {
+      const text = readFileSync(file, "utf8").replace(/\s+/g, " ");
+      expect(text, file).not.toMatch(/sign (it|this|the same|that)( same)?( letter)? again/i);
+    }
+    const page = readFileSync("src/app/(auth)/letter/[token]/offer-page.tsx", "utf8");
+    // Beside the letter, whatever its state.
+    expect(page.indexOf("{NEVER_PAY}")).toBeGreaterThan(page.indexOf('data-testid="opened-offer"'));
+    expect(NEVER_PAY).toBe("Never pay anybody for a job. Metalira doesn't check this company.");
+  });
+
+  it.each([
+    "Metalira",
+    "Meta Lira Technology LTD",
+    "METAL1RA support",
+    "Меtаlіrа",
+    "Metaliŗa",
+    "M.e.t.a.l.i.r.a",
+    "rnetalira",
+  ])("no email calls the company or the sender %j", (name) => {
+    expect(namesMetalira(name)).toBe(true);
+    expect(clientSenderName(name)).toBe("Invoice via Metalira Ops");
+  });
+  it("an ordinary name is left alone", () => {
+    for (const name of ["Metal Works Ltd", "Amira Foods", "Coastline Guards", "Ọláolúwa Bakery"]) {
+      expect(namesMetalira(name), name).toBe(false);
+    }
+  });
 
   it("the email names the company, the sender and the address, and nothing of the offer", async () => {
     const { OfferLinkEmail, offerLinkSubject } =

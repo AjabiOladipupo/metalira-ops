@@ -2135,14 +2135,14 @@ isOneToOne: false
                   ]
                 },"job_offers": {
                   Row: {
-                    "answered_at": string | null,"closed_at": string | null,"closed_by": string | null,"closed_note": string | null,"contains_pay": boolean,"document_id": string | null,"email": string,"first_name": string,"id": string,"is_contract": boolean,"job_title": string | null,"last_name": string,"name": string,"organisation_id": string,"reason": string | null,"sent_at": string,"sent_by": string,"signer_email": string,"signer_name": string,"signer_role": string,"start_date": string | null,"status": string,"template_id": string,"template_version_id": string,"withdrawn_by": string | null,"withdrawn_kind": string | null
+                    "answered_at": string | null,"closed_at": string | null,"closed_by": string | null,"closed_note": string | null,"contains_pay": boolean,"document_id": string | null,"email": string,"first_name": string,"id": string,"is_contract": boolean,"job_title": string | null,"last_name": string,"misdirected_at": string | null,"misdirected_by": string | null,"misdirected_note": string | null,"name": string,"organisation_id": string,"reason": string | null,"sent_at": string,"sent_by": string,"signer_email": string,"signer_name": string,"signer_role": string,"start_date": string | null,"status": string,"template_id": string,"template_version_id": string,"withdrawn_by": string | null,"withdrawn_kind": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "answered_at"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"closed_note"?: string | null,"contains_pay": boolean,"document_id"?: string | null,"email": string,"first_name": string,"id"?: string,"is_contract": boolean,"job_title"?: string | null,"last_name": string,"name": string,"organisation_id": string,"reason"?: string | null,"sent_at"?: string,"sent_by": string,"signer_email": string,"signer_name": string,"signer_role": string,"start_date"?: string | null,"status"?: string,"template_id": string,"template_version_id": string,"withdrawn_by"?: string | null,"withdrawn_kind"?: string | null
+                    "answered_at"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"closed_note"?: string | null,"contains_pay": boolean,"document_id"?: string | null,"email": string,"first_name": string,"id"?: string,"is_contract": boolean,"job_title"?: string | null,"last_name": string,"misdirected_at"?: string | null,"misdirected_by"?: string | null,"misdirected_note"?: string | null,"name": string,"organisation_id": string,"reason"?: string | null,"sent_at"?: string,"sent_by": string,"signer_email": string,"signer_name": string,"signer_role": string,"start_date"?: string | null,"status"?: string,"template_id": string,"template_version_id": string,"withdrawn_by"?: string | null,"withdrawn_kind"?: string | null
                   }
                   Update: {
-                    "answered_at"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"closed_note"?: string | null,"contains_pay"?: boolean,"document_id"?: string | null,"email"?: string,"first_name"?: string,"id"?: string,"is_contract"?: boolean,"job_title"?: string | null,"last_name"?: string,"name"?: string,"organisation_id"?: string,"reason"?: string | null,"sent_at"?: string,"sent_by"?: string,"signer_email"?: string,"signer_name"?: string,"signer_role"?: string,"start_date"?: string | null,"status"?: string,"template_id"?: string,"template_version_id"?: string,"withdrawn_by"?: string | null,"withdrawn_kind"?: string | null
+                    "answered_at"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"closed_note"?: string | null,"contains_pay"?: boolean,"document_id"?: string | null,"email"?: string,"first_name"?: string,"id"?: string,"is_contract"?: boolean,"job_title"?: string | null,"last_name"?: string,"misdirected_at"?: string | null,"misdirected_by"?: string | null,"misdirected_note"?: string | null,"name"?: string,"organisation_id"?: string,"reason"?: string | null,"sent_at"?: string,"sent_by"?: string,"signer_email"?: string,"signer_name"?: string,"signer_role"?: string,"start_date"?: string | null,"status"?: string,"template_id"?: string,"template_version_id"?: string,"withdrawn_by"?: string | null,"withdrawn_kind"?: string | null
                   }
                   Relationships: [
                     {
@@ -7391,7 +7391,7 @@ isOneToOne: false
 { Args: { "p_days": (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason"?: string,"p_request_id": string,"p_run_id"?: string,"p_working"?: (string)[] }; Returns: Json
                            },
 "answer_offer":
-{ Args: { "p_agreed"?: boolean,"p_answer": string,"p_body_sha256"?: string,"p_email": string,"p_keys": (string)[],"p_link_id": string,"p_pdf_sha256"?: string,"p_reason"?: string,"p_token_hash": string,"p_typed_name"?: string }; Returns: string
+{ Args: { "p_address": string,"p_agreed"?: boolean,"p_answer": string,"p_body_sha256"?: string,"p_email": string,"p_link_id": string,"p_pdf_sha256"?: string,"p_reason"?: string,"p_token_hash": string,"p_typed_name"?: string }; Returns: string
                            },
 "apply_client_credit":
 { Args: { "p_amount_kobo": string,"p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
@@ -7449,7 +7449,7 @@ isOneToOne: false
 { Args: { "p_archive": boolean,"p_organisation_id": string,"p_template_id": string }; Returns: undefined
                            },
 "arm_offer_link":
-{ Args: { "p_link_id": string,"p_token_hash": string }; Returns: Json
+{ Args: { "p_link_id": string,"p_platform_cap": number,"p_token_hash": string }; Returns: Json
                            },
 "ask_offer_link":
 { Args: { "p_offer_id": string,"p_organisation_id": string }; Returns: string
@@ -8435,7 +8435,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "join_offer":
-{ Args: { "p_offer_id": string,"p_organisation_id": string,"p_worker_id": string }; Returns: string
+{ Args: { "p_offer_id": string,"p_organisation_id": string,"p_other_name"?: boolean,"p_worker_id": string }; Returns: string
                            },
 "keep_as_credit":
 { Args: { "p_client_id": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
@@ -8847,7 +8847,7 @@ isOneToOne: false
 { Args: { "p_letter_id": string,"p_organisation_id": string,"p_own"?: boolean,"p_which": string }; Returns: Json
                            },
 "open_offer":
-{ Args: { "p_email": string,"p_keys": (string)[],"p_link_id": string,"p_token_hash": string }; Returns: Json
+{ Args: { "p_address": string,"p_email": string,"p_link_id": string,"p_token_hash": string }; Returns: Json
                            },
 "open_offer_file":
 { Args: { "p_offer_id": string,"p_organisation_id": string,"p_which": string }; Returns: Json

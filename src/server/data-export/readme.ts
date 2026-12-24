@@ -51,6 +51,8 @@ export interface WorkerReadme extends ReadmeBase {
   phoneAlerts?: string | null;
   /** Slice 2.2a: letters taken back as sent to the wrong person. */
   lettersBack?: number;
+  /** Slice 2.2b: job offers to the address on their record that aren't in the copy. */
+  offersElsewhere?: number;
   /** True when this export answers the person's own request from the worker app. */
   answersRequest: boolean;
 }
@@ -146,6 +148,13 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
         ? [
             `- ${info.lettersBack} ${info.lettersBack === 1 ? "letter was" : "letters were"} taken back as sent to the wrong person. What ${info.lettersBack === 1 ? "it says is" : "they say is"} somebody`,
             "  else's, so data/letters-taken-back.csv says only when each was sent and taken back, and by whom.",
+          ]
+        : []),
+      ...(info.offersElsewhere
+        ? [
+            `- For HR: ${info.offersElsewhere} ${info.offersElsewhere === 1 ? "job offer" : "job offers"} to the email address on this record ${info.offersElsewhere === 1 ? "isn't" : "aren't"} in this copy, because the app`,
+            "  hasn't been shown that the address is this person's. An owner, a super admin or HR can make a copy of",
+            "  those from the offer's page, after checking who is asking.",
           ]
         : []),
       "- Not here: whether they stopped their morning brief, and the last day they opened one. The",

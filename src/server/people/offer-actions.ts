@@ -52,12 +52,26 @@ function refresh() {
   revalidatePath("/app");
 }
 
-const DELIVERY: Record<OfferDelivery, string> = {
-  sent: "The link is on its way to them.",
-  failed: "The email didn't go. Send a new link in a few minutes.",
-  limit: "Today's emails about offers are used up. Send a new link tomorrow.",
-  off: "Email isn't set up here, so no link went out.",
-};
+/** What became of the email. While a new one hasn't gone, a link sent before goes on. */
+function deliveryWords({
+  delivery,
+  olderWorks,
+}: {
+  delivery: OfferDelivery;
+  olderWorks: boolean;
+}): string {
+  const older = olderWorks ? " The link they have still works." : "";
+  switch (delivery) {
+    case "sent":
+      return "The link is on its way to them.";
+    case "limit":
+      return `Today's emails are used up.${older || " Send a new link tomorrow."}`;
+    case "failed":
+      return `The email didn't go.${older || " Send a new link in a few minutes."}`;
+    case "off":
+      return `Email isn't set up here, so no link went out.${older}`;
+  }
+}
 
 export async function previewOfferAction(
   input: unknown,
@@ -71,9 +85,9 @@ export async function sendOfferAction(
 ): Promise<OfferActionResult<{ id: string; message: string }>> {
   const r = await run(sendOfferSpec, input);
   if (!r.ok) return r;
-  const delivery = await emailOfferLink(r.result.linkId);
+  const sent = await emailOfferLink(r.result.linkId);
   refresh();
-  return { ok: true, id: r.result.id, message: DELIVERY[delivery] };
+  return { ok: true, id: r.result.id, message: deliveryWords(sent) };
 }
 
 export async function newOfferLinkAction(
@@ -81,9 +95,9 @@ export async function newOfferLinkAction(
 ): Promise<OfferActionResult<{ message: string }>> {
   const r = await run(offerLinkSpec, input);
   if (!r.ok) return r;
-  const delivery = await emailOfferLink(r.result.linkId);
+  const sent = await emailOfferLink(r.result.linkId);
   refresh();
-  return { ok: true, message: DELIVERY[delivery] };
+  return { ok: true, message: deliveryWords(sent) };
 }
 
 export async function withdrawOfferAction(input: unknown): Promise<OfferActionResult> {

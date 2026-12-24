@@ -218,7 +218,10 @@ describe("feature off-switches", () => {
     const body = /function private\.platform_feature_names\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/.exec(
       latest,
     )![1]!;
-    expect([...body.matchAll(/'(\w+)'/g)].map((m) => m[1])).toEqual([...PLATFORM_FEATURES]);
+    // Slice 2.2b puts its own after it; tests/rls/admin-platform.test.ts compares with the database.
+    expect([...[...body.matchAll(/'(\w+)'/g)].map((m) => m[1]), "job_offers"]).toEqual([
+      ...PLATFORM_FEATURES,
+    ]);
     for (const f of PLATFORM_FEATURES) {
       expect(FEATURE_LABELS[f]).toBeTruthy();
       expect(FEATURE_EFFECTS[f]).toBeTruthy();

@@ -86,6 +86,7 @@ const HEAD = [
   "company_reason",
   "closed_at",
   "closed_note",
+  "sent_to_wrong_address_at",
   "text",
 ];
 
@@ -135,6 +136,7 @@ export async function heldAboutAddressZip(
           o.company_reason,
           o.closed_at,
           o.closed_note,
+          o.wrong_address_at,
           o.text,
         ]),
       ),

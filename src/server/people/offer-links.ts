@@ -61,12 +61,13 @@ export interface LinkTry {
 }
 
 /**
- * A network address is counted by its hash. On Vercel it is always there; without it (local and CI runs,
- * where every visitor is the same machine) one key is fair, and on Vercel nothing opens.
+ * Where a try came from, hashed: the database counts only its failures. On Vercel the address is always there;
+ * without it (local and CI runs, where every visitor is the same machine) one key is fair, and on Vercel
+ * nothing opens.
  */
-function limitKeys(id: string, headers: LinkTry["headers"]): string[] {
+function fromAddress(headers: LinkTry["headers"]): string | undefined {
   const ip = clientIp(headers) ?? (process.env.VERCEL ? null : "local");
-  return ip ? [`ip:${sha256(`offer:${ip}`)}`, `link:${sha256(`offer:${id}`)}`] : [];
+  return ip ? sha256(`offer:${ip}`) : undefined;
 }
 
 const openedSchema = z.object({
@@ -94,7 +95,7 @@ async function find({ token, email, headers }: LinkTry): Promise<Found | null> {
     p_link_id: link.id,
     p_token_hash: link.hash,
     p_email: email.slice(0, 320),
-    p_keys: limitKeys(link.id, headers),
+    p_address: fromAddress(headers) as string,
   });
   if (error) throw new Error(`An offer's link could not be checked (${error.code})`);
   if (!data) return null;
@@ -143,14 +144,7 @@ export interface OfferAnswer {
   pdfSha256: string;
 }
 export type AnswerOutcome =
-  | "accepted"
-  | "declined"
-  | "already"
-  | "withdrawn"
-  | "name"
-  | "reason"
-  | "unprintable"
-  | "changed";
+  "accepted" | "declined" | "already" | "withdrawn" | "name" | "reason" | "unprintable" | "changed";
 
 export async function answerOffer(
   { token, email, headers }: LinkTry,
@@ -163,7 +157,7 @@ export async function answerOffer(
         p_link_id: link.id,
         p_token_hash: link.hash,
         p_email: email.slice(0, 320),
-        p_keys: limitKeys(link.id, headers),
+        p_address: fromAddress(headers) as string,
         p_answer: a.answer,
         p_typed_name: a.typedName,
         p_agreed: a.agreed,

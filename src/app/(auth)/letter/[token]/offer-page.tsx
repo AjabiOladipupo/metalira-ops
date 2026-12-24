@@ -6,7 +6,7 @@ import { Field, FormAlert } from "@/components/form";
 import { LetterText } from "@/components/letters/letter-text";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
-import type { OpenedOffer } from "@/lib/offers";
+import { NEVER_PAY, type OpenedOffer } from "@/lib/offers";
 import { answerOfferAction, openOfferAction } from "@/server/people/offer-public-actions";
 
 const BIG = "h-[52px] rounded-xl text-base";
@@ -197,14 +197,20 @@ function Opened({
           ) : null}
           {offer.state === "accepted" ? (
             <span className="text-sm">
-              {offer.companyName} has been told. When you join, you sign the same letter again in
-              the app. Keep a copy: this link stops working 14 days after it was sent.
+              {offer.companyName} has been told. When you join, you sign this letter in the app.
+              Keep a copy: this link stops working 14 days after it was sent.
             </span>
           ) : (
             <span className="text-sm">{offer.companyName} has been told.</span>
           )}
         </div>
       )}
+      <p
+        className="m-0 rounded-xl border border-foreground px-4 py-3 text-[15px] font-medium"
+        data-testid="never-pay"
+      >
+        {NEVER_PAY}
+      </p>
       <article className="rounded-xl border border-line px-4 py-4">
         <LetterText body={offer.body} />
         <p className="m-0 mt-5 text-sm text-fg-muted">

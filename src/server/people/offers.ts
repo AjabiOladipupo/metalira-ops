@@ -65,7 +65,10 @@ const personFields = {
   jobTitle: short(100, "job title"),
   department: short(100, "department"),
   lineManager: short(200, "line manager's name"),
-  startDate: z.preprocess(blankToNull, z.iso.date("Check the start date.").nullable().default(null)),
+  startDate: z.preprocess(
+    blankToNull,
+    z.iso.date("Check the start date.").nullable().default(null),
+  ),
   pay: z.preprocess(
     blankToNull,
     z
@@ -187,7 +190,12 @@ export const closeOfferSpec: MutationSpec<typeof closeOfferSchema, null> = {
   },
 };
 
-export const joinOfferSchema = z.object({ offerId, workerId: z.uuid("Choose the employee.") });
+export const joinOfferSchema = z.object({
+  offerId,
+  workerId: z.uuid("Choose the employee."),
+  /** Ticked when the record's name isn't the offer's. */
+  otherName: z.boolean().default(false),
+});
 export const joinOfferSpec: MutationSpec<
   typeof joinOfferSchema,
   { letterId: string; organisationId: string; workerId: string }
@@ -199,6 +207,7 @@ export const joinOfferSpec: MutationSpec<
       p_organisation_id: organisationId,
       p_offer_id: data.offerId,
       p_worker_id: data.workerId,
+      p_other_name: data.otherName,
     });
     if (error) fromOfferDbError(error);
     return { letterId: letterId!, organisationId, workerId: data.workerId };
@@ -230,6 +239,7 @@ const heldSchema = z.object({
       company_reason: z.string().nullable(),
       closed_at: z.string().nullable(),
       closed_note: z.string().nullable(),
+      wrong_address_at: z.string().nullable(),
       text: z.string(),
       has_sent_pdf: z.boolean(),
       has_accepted_pdf: z.boolean(),

@@ -39,6 +39,8 @@ async function check(page: Page, name: string) {
   );
   expect(overflow, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
   if (SHOTS) {
+    // The page's opening animation, over.
+    await page.waitForTimeout(1_500);
     await page.screenshot({
       path: `${SHOTS}/${name}-${page.viewportSize()!.width}.png`,
       fullPage: true,
@@ -153,6 +155,9 @@ test("a job offer: sent, opened from the email, accepted, then signed for in the
   const opened = guest.getByTestId("opened-offer");
   await expect(opened).toContainText("Your pay would be ₦150,000 a month before tax.", NAV);
   expect(guest.url()).not.toContain("example.test");
+  await expect(opened.getByTestId("never-pay")).toHaveText(
+    "Never pay anybody for a job. Metalira doesn't check this company.",
+  );
   await guest.getByTestId("letter-end").scrollIntoViewIfNeeded();
   await check(guest, "5-guest-letter");
   const sent = guest.waitForEvent("download");

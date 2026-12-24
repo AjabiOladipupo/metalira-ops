@@ -6,7 +6,7 @@ import { z } from "zod";
 import { OFFERS_PATH } from "@/lib/offers";
 import { errorSummary } from "@/lib/observability/scrub";
 import { emailAppUrl } from "@/server/email/config";
-import { clientSenderName, sendClientEmail, sendEmail } from "@/server/email/send";
+import { namesMetalira, sendClientEmail, sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { OfferAnsweredEmail, offerAnsweredSubject } from "@/server/email/templates/offer-answered";
 import { OfferLinkEmail, offerLinkSubject } from "@/server/email/templates/offer-link";
@@ -32,10 +32,13 @@ function platformCap(): number {
 }
 
 async function claim(organisationId: string): Promise<boolean> {
-  const { data, error } = await createAdminSupabase({ channel: "system" }).rpc("claim_offer_email", {
-    p_organisation_id: organisationId,
-    p_platform_cap: platformCap(),
-  });
+  const { data, error } = await createAdminSupabase({ channel: "system" }).rpc(
+    "claim_offer_email",
+    {
+      p_organisation_id: organisationId,
+      p_platform_cap: platformCap(),
+    },
+  );
   if (error) throw new Error(`Could not check the day's emails (${error.code})`);
   return data === true;
 }
@@ -51,8 +54,17 @@ const armedSchema = z.object({
   expires_at: z.string(),
 });
 
-/** Gives a link its secret and emails it. Says what became of it, which the offer's page shows. Never throws. */
-export async function emailOfferLink(linkId: string): Promise<OfferDelivery> {
+/** A company's or a person's name for an email, or a plain word: never one that passes for Metalira. */
+const shownName = (name: string, otherwise: string) =>
+  namesMetalira(name) ? otherwise : (emailDisplayName(name) ?? otherwise);
+
+/**
+ * Takes one of the day's emails, gives a link its secret and emails it. Says what became of it, which the offer's page
+ * shows, and whether a link sent before still works: it does until this one's email has gone. Never throws.
+ */
+export async function emailOfferLink(
+  linkId: string,
+): Promise<{ delivery: OfferDelivery; olderWorks: boolean }> {
   const admin = createAdminSupabase({ channel: "system" });
   let delivery: OfferDelivery = "failed";
   try {
@@ -60,19 +72,21 @@ export async function emailOfferLink(linkId: string): Promise<OfferDelivery> {
     const { data, error } = await admin.rpc("arm_offer_link", {
       p_link_id: linkId,
       p_token_hash: hash,
+      p_platform_cap: platformCap(),
     });
     if (error) throw new Error(`The link was not made (${error.code})`);
-    const o = armedSchema.parse(data);
-    if (await claim(o.organisation_id)) {
-      const company = emailDisplayName(o.company_name) ?? "A company";
-      const ours = clientSenderName(o.company_name).startsWith("Invoice via");
+    if (!data) {
+      delivery = "limit";
+    } else {
+      const o = armedSchema.parse(data);
+      const company = shownName(o.company_name, "A company");
       const sent = await sendClientEmail({
         to: [o.email],
-        companyName: ours ? null : o.company_name,
+        companyName: namesMetalira(o.company_name) ? null : o.company_name,
         subject: offerLinkSubject(company),
         react: createElement(OfferLinkEmail, {
           organisationName: company,
-          senderName: emailDisplayName(o.signer_name) ?? "Somebody there",
+          senderName: shownName(o.signer_name, "Somebody there"),
           email: o.email,
           url: offerUrl(linkId, secret),
           expiresAt: o.expires_at,
@@ -82,18 +96,36 @@ export async function emailOfferLink(linkId: string): Promise<OfferDelivery> {
         idempotencyKey: `offer-link/${linkId}`,
       });
       delivery = sent.status === "sent" ? "sent" : "off";
-    } else {
-      delivery = "limit";
     }
   } catch (error) {
     console.error("offers.link_email_failed:", errorSummary(error));
   }
-  const { error } = await admin.rpc("record_offer_delivery", {
-    p_link_id: linkId,
-    p_delivery: delivery,
-  });
-  if (error) console.error("offers.delivery_not_recorded:", error.code);
-  return delivery;
+  if (delivery !== "limit") {
+    const { error } = await admin.rpc("record_offer_delivery", {
+      p_link_id: linkId,
+      p_delivery: delivery,
+    });
+    if (error) console.error("offers.delivery_not_recorded:", error.code);
+  }
+  return { delivery, olderWorks: delivery !== "sent" && (await anotherWorks(linkId)) };
+}
+
+async function anotherWorks(linkId: string): Promise<boolean> {
+  const admin = createAdminSupabase({ channel: "system" });
+  const { data: link } = await admin
+    .from("letter_links")
+    .select("offer_id")
+    .eq("id", linkId)
+    .maybeSingle();
+  if (!link) return false;
+  const { count } = await admin
+    .from("letter_links")
+    .select("id", { count: "exact", head: true })
+    .eq("offer_id", link.offer_id)
+    .eq("delivery", "sent")
+    .is("ended_at", null)
+    .gt("expires_at", new Date().toISOString());
+  return (count ?? 0) > 0;
 }
 
 /** After somebody answered: their accepted copy, then a word to whoever sent it. Never throws. */
@@ -105,7 +137,9 @@ export async function afterOfferAnswered(
     const admin = createAdminSupabase({ channel: "system" });
     const { data, error } = await admin
       .from("letter_links")
-      .select("offer_id, organisation_id, job_offers!letter_links_offer_fkey ( sent_by ), organisations ( name )")
+      .select(
+        "offer_id, organisation_id, job_offers!letter_links_offer_fkey ( sent_by ), organisations ( name )",
+      )
       .eq("id", linkId)
       .maybeSingle();
     if (error || !data) throw new Error(error?.code ?? "gone");

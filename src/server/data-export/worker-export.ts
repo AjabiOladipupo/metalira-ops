@@ -84,14 +84,17 @@ const OFFER_COLUMNS = [
   "typed_name",
   "text",
 ] as const;
-const offersSchema = z.array(
-  z.object(
-    Object.fromEntries(OFFER_COLUMNS.map((c) => [c, z.string().nullable()])) as Record<
-      (typeof OFFER_COLUMNS)[number],
-      z.ZodNullable<z.ZodString>
-    >,
+const offersSchema = z.object({
+  elsewhere: z.number(),
+  offers: z.array(
+    z.object(
+      Object.fromEntries(OFFER_COLUMNS.map((c) => [c, z.string().nullable()])) as Record<
+        (typeof OFFER_COLUMNS)[number],
+        z.ZodNullable<z.ZodString>
+      >,
+    ),
   ),
-);
+});
 const lettersBackSchema = z.array(
   z.object({ sent_at: z.string(), taken_back_at: z.string(), taken_back_by: z.string() }),
 );
@@ -109,7 +112,9 @@ export interface WorkerExportPlan {
   /** Slice 2.2a: letters taken back as sent to the wrong person: that there was one, and no more. */
   lettersBack?: z.output<typeof lettersBackSchema>;
   /** Slice 2.2b: the job offer they accepted before they joined, once they signed it in the app. */
-  offers?: z.output<typeof offersSchema>;
+  offers?: z.output<typeof offersSchema>["offers"];
+  /** Offers to the address on their record that nobody has shown to be theirs. */
+  offersElsewhere?: number;
   files: (StorageObject & { source: string })[];
   /** Review fix M1: what the builder's role left out, for the README. */
   leftOut: string[];
@@ -184,7 +189,8 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
       withheld: (withheld.data ?? []) as unknown as string[],
       phoneAlerts: phoneAlertsLine(alerts.data),
       lettersBack: lettersBackSchema.parse(lettersBack.data),
-      offers: offersSchema.parse(offers.data),
+      offers: offersSchema.parse(offers.data).offers,
+      offersElsewhere: offersSchema.parse(offers.data).elsewhere,
       files: (files.data ?? []).map((f) => ({
         bucket: f.bucket,
         name: f.name,
@@ -521,6 +527,7 @@ export async function writeWorkerExport(
     withheldIncidents: plan.withheld.length,
     phoneAlerts: plan.phoneAlerts,
     lettersBack: plan.lettersBack?.length ?? 0,
+    offersElsewhere: plan.offersElsewhere ?? 0,
     answersRequest: plan.answersRequest,
     files,
     attachments:

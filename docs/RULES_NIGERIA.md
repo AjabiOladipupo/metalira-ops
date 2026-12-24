@@ -862,6 +862,6 @@ and the pay), their answer and when the link was opened. Each point is open: **c
 4. **What must they be told before they type anything, and which lawful basis fits?** Today the page says only that the company keeps the letter
    and the answer, and to ask the company what it holds.
 5. **Is accepting from an emailed link enough to bind either side, and is anything more needed once they join?** Today the app calls it weaker than
-   signing, and asks them to sign the same letter again in the app.
+   signing in the app, and asks them to sign that letter in the app once they join.
 6. **May an accepted offer be taken back, and what follows if it is?** Today the app doesn't let a company withdraw one after it was accepted. It can
    only record that the person isn't joining, and why.
