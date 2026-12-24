@@ -40,7 +40,7 @@ export interface ProfileRow {
 }
 
 export interface ProfileSection {
-  id: "work" | "pay" | "identity";
+  id: "work" | "pay" | "identity" | "own";
   title: string;
   rows: ProfileRow[];
 }

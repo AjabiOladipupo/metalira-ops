@@ -33,6 +33,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   id_cards: "an employee's ID card; nothing worked or paid",
   profile_photo_notices: "a person's reading of the profile picture notice; nothing worked or paid",
   profile_photos: "a person's own profile picture; nothing worked or paid",
+  person_field_values:
+    "what the company's own fields say about a person (slice 2.5); information only, nothing worked or paid",
   worker_probations: "an employee's probation dates (slice L2.18); nothing worked or paid",
   rota_pay_exceptions:
     "whose usual days count instead of the rota in a pay cycle, as dated versions (slice 12.7); nothing worked or paid",

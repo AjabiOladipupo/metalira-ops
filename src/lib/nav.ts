@@ -1093,6 +1093,23 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
     areas: ["people"],
   },
+  // Slice 2.5: the company's own fields, filling them in from a file, and the org chart.
+  {
+    href: "/app/settings/own-fields",
+    roles: ["owner", "super_admin", "admin", "hr"],
+    module: "people",
+    areas: ["people"],
+  },
+  {
+    href: "/app/people/own-fields",
+    roles: ["owner", "super_admin", "admin", "hr"],
+    areas: ["people"],
+  },
+  {
+    href: "/app/people/org-chart",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
+    areas: ["people"],
+  },
   // Slice 2.1: whose papers are missing, running out or waiting for a check.
   {
     href: "/app/people/documents",

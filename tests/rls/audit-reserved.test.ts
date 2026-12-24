@@ -59,6 +59,11 @@ const RESERVED = [
   ["billing.hand_payment_reversed", "payments"],
   // Slice 12.8d.
   ["worker_rotation.no_approver_known", "workers"],
+  // Slice 2.5.
+  ["person_fields.set_up", "person_fields"],
+  ["person_fields.ordered", "person_fields"],
+  ["person_fields.filled_in", "workers"],
+  ["person_fields.hr_only_filled_in", "person_field_values"],
   // Slice 13.7.
   ["contract.started_without_rates", "contracts"],
   ["contract.rates_agreed", "contracts"],

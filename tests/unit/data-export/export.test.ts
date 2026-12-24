@@ -647,12 +647,34 @@ describe("the worker export, end to end", () => {
         key_columns: ["id"],
         worker_columns: ["about_worker_id", "reporter_worker_id"],
       },
+      {
+        table_name: "person_field_values",
+        area: "people",
+        columns: [
+          { name: "id", type: "uuid" },
+          { name: "organisation_id", type: "uuid" },
+          { name: "worker_id", type: "uuid" },
+          { name: "field_id", type: "uuid" },
+          { name: "value", type: "text" },
+        ],
+        key_columns: ["id"],
+        worker_columns: ["worker_id"],
+      },
     ];
     const fake = fakeSupabase({
       tables: {
         workers: [
           { id: WORKER, organisation_id: ORG, nin_enc: ninEnc },
           { id: "other", organisation_id: ORG, nin_enc: null, line_manager_worker_id: WORKER },
+        ],
+        person_fields: [
+          { id: "f1", organisation_id: ORG, name: "Uniform size", visibility: "open" },
+          { id: "f2", organisation_id: ORG, name: "Welfare note", visibility: "hr" },
+        ],
+        person_field_values: [
+          { id: "v1", organisation_id: ORG, worker_id: WORKER, field_id: "f1", value: "Large" },
+          { id: "v2", organisation_id: ORG, worker_id: WORKER, field_id: "f2", value: "Moving" },
+          { id: "v3", organisation_id: ORG, worker_id: "other", field_id: "f1", value: "Small" },
         ],
         incidents: [
           {
@@ -700,6 +722,7 @@ describe("the worker export, end to end", () => {
       "README.txt",
       "data/audit-log.csv",
       "data/incidents-reporter-worker-id.csv",
+      "data/person_field_values.csv",
       "data/punch-locations.csv",
       "data/workers.csv",
     ]);
@@ -707,6 +730,13 @@ describe("the worker export, end to end", () => {
     expect(workersCsv).toContain("id,organisation_id,nin\r\n");
     expect(workersCsv).toContain("12345678901");
     expect(workersCsv).not.toContain("other");
+    // Slice 2.5: every answer about them, HR-only ones too, under the field's name.
+    const own = back.get("data/person_field_values.csv")!.toString("utf8");
+    expect(own).toContain("id,organisation_id,worker_id,field,value\r\n");
+    expect(own).toContain("Uniform size,Large\r\n");
+    expect(own).toContain("Welfare note (HR only),Moving\r\n");
+    expect(own).not.toContain("Small");
+    expect(back.get("README.txt")!.toString("utf8")).toContain("HR only are in it too");
     const incidents = back.get("data/incidents-reporter-worker-id.csv")!.toString("utf8");
     expect(incidents).toContain("Gate left open");
     expect(incidents).not.toContain("About Bisi");

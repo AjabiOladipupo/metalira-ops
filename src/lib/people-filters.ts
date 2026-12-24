@@ -21,6 +21,8 @@ import {
  *   status   active (the default), ended or invited (active, invited, not signed in yet); "any"
  *            leaves status out (the default on Timesheets, slice TS.1: a leaver's last days
  *            still need deciding)
+ *   own_<id> one of the company's own fields (slice 2.5, up to 5): the answer, or "none". The People
+ *            list only
  *
  * Filters combine with AND. They only ever narrow the rows the caller may read: a line manager
  * filters their own reportees, never the company.
@@ -78,6 +80,14 @@ export interface PeopleFilterOptions {
   payTypes: boolean;
   /** Whether "Invited" applies: the roles that read worker invites. */
   invited: boolean;
+  /** The company's own fields the caller may filter by, with the answers in use (slice 2.5). */
+  own?: OwnFilter[];
+}
+
+export interface OwnFilter {
+  fieldId: string;
+  label: string;
+  options: FilterOption[];
 }
 
 /** The value that matches people with nothing set (no department, site, line manager or title). */
@@ -93,6 +103,8 @@ export interface PeopleFilters {
   role: AppRole | "";
   type: PayType | "";
   status: PeopleStatusFilter;
+  /** Own field to answer (slice 2.5). Only the People list has it; elsewhere it is left out. */
+  own?: Readonly<Record<string, string>>;
 }
 
 /** A status filter: one status, or "any" (no status filter). */
@@ -160,6 +172,41 @@ export function parsePeopleFilters(
   };
 }
 
+const OWN = "own_";
+
+/** The name of an own field's filter in the URL and the form. */
+export function ownFilterName(fieldId: string): string {
+  return `${OWN}${fieldId}`;
+}
+
+/** The own-field filters in a URL's search params (slice 2.5), at most 5, for the People list. */
+export function parseOwnFilters(params: RawParams): Record<string, string> {
+  const own: Record<string, string> = {};
+  for (const [name, raw] of Object.entries(params)) {
+    const id = name.startsWith(OWN) ? name.slice(OWN.length).toLowerCase() : "";
+    const value = first(raw).slice(0, 200);
+    if (value && ID.test(id) && Object.keys(own).length < 5) own[id] = value;
+  }
+  return own;
+}
+
+/**
+ * The filters without any own field the viewer isn't offered (slice 2.5): a shared link that filters
+ * by an HR-only field does nothing for somebody who can't read it, as if the field didn't exist. A
+ * bulk action is stricter: one that still names such a field finds nobody.
+ */
+export function withOfferedOwnFilters<F extends Pick<PeopleFilters, "own">>(
+  filters: F,
+  options: Pick<PeopleFilterOptions, "own">,
+): F {
+  if (filters.own === undefined) return filters;
+  const offered = new Set(options.own?.map((o) => o.fieldId));
+  return {
+    ...filters,
+    own: Object.fromEntries(Object.entries(filters.own).filter(([id]) => offered.has(id))),
+  };
+}
+
 /** The filters as search params, in a fixed order, leaving out blanks and the default status. */
 export function peopleFilterParams(
   filters: PeopleFilters,
@@ -175,6 +222,9 @@ export function peopleFilterParams(
   if (filters.role) search.set("role", filters.role);
   if (filters.type) search.set("type", filters.type);
   if (filters.status !== defaultStatus) search.set("status", filters.status);
+  for (const [id, value] of Object.entries(filters.own ?? {})) {
+    if (value) search.set(ownFilterName(id), value);
+  }
   return search;
 }
 
@@ -192,6 +242,7 @@ export function activeFilterCount(
       filters.category,
       filters.role,
       filters.type,
+      ...Object.values(filters.own ?? {}),
     ].filter(Boolean).length + (filters.status !== defaultStatus ? 1 : 0)
   );
 }
@@ -225,6 +276,8 @@ export interface FilterablePerson {
   status: "active" | "ended";
   /** Active, invited to the worker app and not signed up yet. */
   invited: boolean;
+  /** Answers to the own fields the caller may filter by, "" when there is none (slice 2.5). */
+  own?: Readonly<Record<string, string>>;
 }
 
 /** Does this person pass every filter? */
@@ -261,6 +314,11 @@ export function matchesPeopleFilters(person: FilterablePerson, filters: PeopleFi
   if (filters.category && (person.category ?? NONE) !== filters.category) return false;
   if (filters.role && person.appRole !== filters.role) return false;
   if (filters.type && person.payType !== filters.type) return false;
+  for (const [id, wanted] of Object.entries(filters.own ?? {})) {
+    // A field the caller can't filter by matches nobody, so a bulk change is never wider than shown.
+    const answer = person.own?.[id];
+    if (answer === undefined || (wanted === NONE ? answer !== "" : answer !== wanted)) return false;
+  }
   return true;
 }
 

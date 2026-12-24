@@ -546,6 +546,53 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "An owner turns it on in [Settings > App and features](/app/settings/app), under **Morning brief**, for managers only or for everyone, and chooses the time. It is off until then.\n\n## Read it\n\n1. On the days you work, Home says **Your brief for today is ready**. Press **Read it**, or **Dismiss**.\n2. Each line opens the screen it came from.\n3. If you use Chat, Lira's brief is also the first line of the chat list.\n\nYou get what your role already lets you see: what needs you on Home, who is on leave, open shifts, late people, the last safe day for bank details and certificates to renew. On the last day before your days off, open shifts cover those days too.\n\n## People on the phone app\n\nWhen it is on for everyone, they see their shift today and the next one, days waiting for approval or rejected, leave decided, tasks, unread notices and pay day when it is near.\n\n## Good to know\n\n- The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.\n- It never shows pay, bank details or why someone is on leave.\n- \"Couldn't check\" means just that. Reload the page.\n- With [phone alerts](/app/settings/account) on, your phone or computer tells you once when it is ready, inside your hours. Untick **Tell me when my morning brief is ready** to leave that out.\n- Nobody can see whether you read yours.\n- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account)."
   },
   {
+    "slug": "org-chart",
+    "title": "Org chart",
+    "summary": "See who reports to whom, find a person, and print it.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 8,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/org-chart"
+    ],
+    "updated": "2026-12-23",
+    "body": "Open [People > Org chart](/app/people/org-chart). It is drawn from each person's line manager, so there is nothing to keep up to date.\n\n- **Find a person:** type a name and pick them. The chart opens at their place.\n- **Open or close a team:** select the number of people under a name on the chart, the arrow next to a name on the list, or **Open all**.\n- **Chart or list:** on a computer, choose boxes joined by lines or an indented list. A phone shows the list.\n- **Print or save as PDF:** prints what is on screen, the open teams only. The chart prints on its side, as wide as the page.\n\nIt shows names, job titles and departments, nothing else. Employees don't see it.\n\n## People at the bottom\n\n**No line manager** lists people with nobody set above them, or whose line manager has left. Set one on [People](/app/people).\n\nA manager who isn't on the employee list still shows at the top, by name.\n\n## If you are a line manager\n\nYou see your own team, and the people above you by name."
+  },
+  {
+    "slug": "own-fields",
+    "title": "Your own fields",
+    "summary": "Keep details the app doesn't have, such as uniform size, languages or grant code.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 7,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/own-fields",
+      "/app/people/own-fields"
+    ],
+    "updated": "2026-12-23",
+    "body": "Your own fields are information only. Pay, tax, leave and rotas never read them.\n\n## Add a field\n\n1. Open [Settings > Your own fields](/app/settings/own-fields).\n2. Give it a name and a kind: short text, number, date, yes or no, or a choice from a list.\n3. Choose who sees it, then select **Add field**.\n\n- **Managers, and the person:** admins and operations managers see it for everyone, a line manager for their own team, and the person in the worker app.\n- **HR only:** the owner, a super admin and HR. Other managers never see the field's name or an answer. An admin can see in the history that an HR-only field was set up or filled in, but not for whom. The person doesn't see it in the app, but it is in a copy of their own data if they ask for one. Use it for anything sensitive, and leave out health or religion unless you truly need them.\n\nYou can have 30 fields, and 5 of them can filter the People list. An HR-only field can't: the answer would be in the page's address, and so in links people share. The kind is fixed once somebody has an answer, and an HR-only field with answers stays HR only. Archive a field you no longer use: what was written is kept.\n\nTen or more digits in a row are refused, so a NIN, BVN, bank account or pension number doesn't end up here by mistake. Those have their own protected place on the person's page. No check catches everything: don't write one with letters between the digits.\n\n## Fill them in\n\n**One person:** open their page and find **More details** under **Overview**. Nobody fills in their own: ask someone else.\n\n**Many people already in the app:**\n\n1. On [People](/app/people), tick the people and select **Export CSV**.\n2. Fill in the columns named after your fields. Keep the staff ID column.\n3. Open [Fill in from a file](/app/people/own-fields), choose the file and check what changes, then save.\n\nOnly your own fields change. Every other column is ignored, and an empty cell changes nothing. To clear an answer, do it on the person's page.\n\n**New people:** add columns with your fields' names to the people import. An answer that can't be kept is left out and listed, and the person still comes in."
+  },
+  {
     "slug": "patrols",
     "title": "Patrol rounds and checkpoints",
     "summary": "Guards scan QR codes at each checkpoint. Patrols shows each round as done, part done or missed.",

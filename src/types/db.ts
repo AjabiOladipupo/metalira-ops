@@ -3645,6 +3645,58 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"person_field_values": {
+                  Row: {
+                    "created_at": string,"created_by": string,"field_id": string,"id": string,"organisation_id": string,"seq": number,"value": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"field_id": string,"id"?: string,"organisation_id": string,"seq"?: never,"value"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"field_id"?: string,"id"?: string,"organisation_id"?: string,"seq"?: never,"value"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "person_field_values_field_fkey"
+      columns: ["organisation_id","field_id"]
+isOneToOne: false
+      referencedRelation: "person_fields"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "person_field_values_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "person_field_values_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"person_fields": {
+                  Row: {
+                    "archived_at": string | null,"choices": (string)[] | null,"created_at": string,"created_by": string,"id": string,"is_filter": boolean,"kind": string,"name": string,"organisation_id": string,"position": number,"updated_at": string,"visibility": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"choices"?: (string)[] | null,"created_at"?: string,"created_by": string,"id"?: string,"is_filter"?: boolean,"kind": string,"name": string,"organisation_id": string,"position"?: number,"updated_at"?: string,"visibility": string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"choices"?: (string)[] | null,"created_at"?: string,"created_by"?: string,"id"?: string,"is_filter"?: boolean,"kind"?: string,"name"?: string,"organisation_id"?: string,"position"?: number,"updated_at"?: string,"visibility"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "person_fields_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"posts": {
                   Row: {
                     "band": string,"closed_on": string | null,"closed_reason": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"headcount_requirement_id": string | null,"id": string,"kind": string | null,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status": string,"unit": string,"updated_at": string
@@ -8244,6 +8296,11 @@ isOneToOne: false
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"my_person_fields":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "kind": string,"name": string,"value": string
+            }[]
+                           },
 "my_profile_photo":
 { Args: { "p_organisation_id": string,"p_version": string }; Returns: {
               "notice_read_at": string,"removed_by_company_at": string,"removed_reason": string,"storage_path": string
@@ -8370,6 +8427,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "account_name": string,"bank_account_last4": string,"bank_name": string,"id": string,"in_force_from": string
             }[]
+                           },
+"org_chart":
+{ Args: { "p_after"?: string,"p_limit"?: number,"p_organisation_id": string }; Returns: Json
                            },
 "orphan_bank_verification_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
@@ -8528,6 +8588,14 @@ isOneToOne: false
                            },
 "person_documents":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
+                           },
+"person_field_current":
+{ Args: { "p_field_ids"?: (string)[],"p_organisation_id": string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"person_open_fields":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
+              "name": string,"value": string
+            }[]
                            },
 "phone_alert_choose":
 { Args: { "p_brief"?: boolean,"p_days"?: (number)[],"p_from"?: string,"p_organisation_id": string,"p_show_names": boolean,"p_to"?: string }; Returns: undefined
@@ -9262,6 +9330,12 @@ isOneToOne: false
 "save_payroll_results":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_organisation_id": string,"p_results": Json,"p_run_id": string }; Returns: Json
                            },
+"save_person_field":
+{ Args: { "p_archived"?: boolean,"p_choices": (string)[],"p_field_id": string,"p_is_filter": boolean,"p_kind": string,"p_name": string,"p_organisation_id": string,"p_visibility": string }; Returns: string
+                           },
+"save_person_field_values":
+{ Args: { "p_dry_run"?: boolean,"p_organisation_id": string,"p_rows": Json }; Returns: Json
+                           },
 "save_project":
 { Args: { "p_client_id"?: string,"p_contract_id"?: string,"p_description"?: string,"p_kind"?: string,"p_manager_membership_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_project_id"?: string,"p_project_type"?: string,"p_site_id"?: string,"p_start_date"?: string,"p_status"?: string,"p_target_date"?: string }; Returns: Json
                            },
@@ -9391,6 +9465,9 @@ isOneToOne: false
                            },
 "set_payroll_nhf_number":
 { Args: { "p_id": string,"p_last4": string,"p_nhf_number_enc": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
+                           },
+"set_person_field_order":
+{ Args: { "p_field_ids": (string)[],"p_organisation_id": string }; Returns: undefined
                            },
 "set_probation_policy":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_preset": string }; Returns: string

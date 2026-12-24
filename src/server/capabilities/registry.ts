@@ -9,6 +9,18 @@ import { COST_READERS } from "@/lib/revenue/costs";
 import { MARGIN_READERS } from "@/lib/revenue/margins";
 import { OVERHEAD_READERS } from "@/lib/revenue/overhead";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import {
+  OWN_FIELD_READERS,
+  fillOwnFieldsSpec,
+  moveOwnFieldSpec,
+  saveOwnFieldFileSpec,
+  saveOwnFieldSpec,
+} from "@/server/people/own-fields";
+import {
+  loadOwnFieldsForLira,
+  loadReportsToForLira,
+  personNameInput,
+} from "@/server/lira/reads/own-fields";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES, isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 import {
@@ -1116,6 +1128,9 @@ const NO_PREVIEW = "Changes several rows or money and has no preview yet.";
 const SECOND_APPROVER = "Decides a two-person request: the agent is never the second approver.";
 const REVEAL = "Shows personal data in full: the agent sees masked values only.";
 /** Slice L2.16: certificate types are set up on screen (Claude default under the owner's delegation, 4 Dec 2026). */
+const OWN_FIELDS_ON_SCREEN =
+  "The company's own fields are set up and filled in on screen; the database refuses any request carrying a Lira card (slice 2.5).";
+
 const CERTIFICATE_SETUP =
   "Certificate types and the roles that need them are set up in Settings > Certificates, where the person sees the whole list.";
 /** Slice 7.6: Lira logs one cost (costs.log) and reads margins; the rest stays on the Costs page. */
@@ -3448,6 +3463,79 @@ export const CAPABILITIES: readonly Capability[] = [
     // Role parity HR (owner decision 2, 3 Dec 2026): a decision card; not for requests about
     // contact details or personal numbers (owner's delegation).
     agent: true,
+  },
+  // Slice 2.5: the company's own fields (HR-only ones never reach Lira) and the org chart.
+  {
+    name: "people.own_fields",
+    description:
+      "What the company's own fields say about one named person, such as uniform size or languages.",
+    kind: "read",
+    audience: "manager",
+    roles: OWN_FIELD_READERS,
+    input: personNameInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadOwnFieldsForLira(supabase, organisationId, personNameInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "people.reports_to",
+    description:
+      "Who one named person reports to, and who reports to them, with their job title and department.",
+    kind: "read",
+    audience: "manager",
+    roles: OWN_FIELD_READERS,
+    input: personNameInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadReportsToForLira(supabase, organisationId, personNameInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "own_fields.save",
+    description: "Adds, changes, archives or brings back one of the company's own fields.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveOwnFieldSpec),
+    changes: "one",
+    action: at("people/own-fields-actions", "saveOwnFieldAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
+  },
+  {
+    name: "own_fields.move",
+    description: "Moves one of the company's own fields up or down the list.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(moveOwnFieldSpec),
+    changes: "one",
+    action: at("people/own-fields-actions", "moveOwnFieldAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
+  },
+  {
+    name: "own_fields.fill_in",
+    description: "Fills in one person's answers to the company's own fields.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(fillOwnFieldsSpec),
+    changes: "one",
+    action: at("people/own-fields-actions", "fillOwnFieldsAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
+  },
+  {
+    name: "own_fields.fill_in_file",
+    description: "Fills in many people's answers to the company's own fields from a file.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveOwnFieldFileSpec),
+    changes: "many",
+    action: at("people/own-fields-actions", "ownFieldFileAction"),
+    agent: false,
+    agentNote: OWN_FIELDS_ON_SCREEN,
   },
   {
     name: "people.change_requests",

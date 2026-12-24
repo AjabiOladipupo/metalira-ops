@@ -30,6 +30,7 @@ export const PERSON_SECTIONS = {
   job: "overview",
   contact: "overview",
   probation: "overview",
+  "own-fields": "overview",
   "next-of-kin": "overview",
   pay: "pay",
   "paid-here": "pay",

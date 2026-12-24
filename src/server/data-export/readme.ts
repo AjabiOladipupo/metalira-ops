@@ -127,6 +127,8 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "- data/<table>.csv: each table's rows about them, including their own personal numbers in",
       "  full (NIN, bank account, RSA PIN, NHF number, certificate numbers). Keep this file safe",
       "  and hand it only to them.",
+      "- data/person_field_values.csv, if the company has fields of its own: every answer ever",
+      "  written about them, with the field's name. Those kept as HR only are in it too.",
       "- data/punch-locations.csv: where each clock-in and clock-out was made.",
       "- data/audit-log.csv: the history of changes to their records (who and when).",
       "- files/...: their payslips, documents, certificates, agreements, relief proofs, clock-in",

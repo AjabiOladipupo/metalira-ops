@@ -13,6 +13,7 @@ import {
   PEOPLE_STATUSES,
   PEOPLE_STATUS_LABELS,
   activeFilterCount,
+  ownFilterName,
   type FilterOption,
   type PeopleFilterOptions,
   type PeopleFilters,
@@ -198,6 +199,17 @@ export function PeopleFiltersForm({
             options={PAY_TYPES.map((t) => ({ value: t, label: PAY_TYPE_LABELS[t] }))}
           />
         ) : null}
+        {filters.own !== undefined
+          ? options.own?.map((f) => (
+              <FilterSelect
+                key={f.fieldId}
+                name={ownFilterName(f.fieldId)}
+                label={f.label}
+                value={filters.own?.[f.fieldId] ?? ""}
+                options={[...f.options, { value: NONE, label: "Not set" }]}
+              />
+            ))
+          : null}
         <FilterSelect
           name="status"
           label="Status"
