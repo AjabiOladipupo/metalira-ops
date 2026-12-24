@@ -23,8 +23,8 @@ import { checkWorkerPin, clientIp, databaseSignInStore, ipKey } from "./worker-s
  * - A PIN counts with the worker sign-in's own counters: 5 wrong ones lock signing in for 15 minutes. The
  *   session the person has stays open, and the words say so.
  * - A password is checked in a session of its own that is closed at once. The person's own session is not
- *   replaced, so it keeps whatever it was signed in with. Counted with the other steps that ask for the
- *   password again: 5 in 15 minutes.
+ *   replaced, so it keeps whatever it was signed in with. 5 tries in 15 minutes, right ones too,
+ *   counted apart from the bank steps that ask for the password.
  *
  * Says only whether it was right. What it lets the person do is the caller's to record.
  */
@@ -89,7 +89,7 @@ export async function passwordTypedAgain(
   const missing = await passwordMissingForSession();
   if (missing) return { ok: false, message: missing };
   if (!password) return { ok: false, message: "Type your password." };
-  if (!(await soloReauthAllowed(user.id))) {
+  if (!(await soloReauthAllowed(user.id, "letter-sign"))) {
     return {
       ok: false,
       message: `Too many tries. Wait ${REAUTH_WINDOW_MINUTES} minutes, then type your password again.`,

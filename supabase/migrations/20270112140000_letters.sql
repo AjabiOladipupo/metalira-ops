@@ -76,7 +76,32 @@ returns text
 language sql
 immutable
 set search_path = ''
-as $$ select nullif(btrim(regexp_replace(translate(p_text, '{}<>', ''), '[\s\x01-\x1f\x7f-\x9f]+', ' ', 'g')), '') $$;
+as $$ select nullif(btrim(regexp_replace(translate(normalize(p_text, NFC), '{}<>', ''), '[\s\x01-\x1f\x7f-\x9f]+', ' ', 'g')), '') $$;
+
+-- The first thing in a text the letters' PDF can't print, by name: "☐ (U+2610)", "a hidden character
+-- (U+202E)". Null when it all prints. The one list of what does: tests/unit/pdf/font-letters.test.ts reads it
+-- from here and checks every character against every font file the PDFs embed.
+-- An accent on its own goes only on a letter, with at most one below and one above, as the fonts have them.
+create function private.letter_unprintable(p_text text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+      when x.c ~ '^[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffc]'
+        or ascii(x.c) between 917504 and 921599 then 'a hidden character ('
+      else x.c || ' (' end || (
+        select string_agg('U+' || case when ascii(k) > 65535 then upper(to_hex(ascii(k))) else upper(lpad(to_hex(ascii(k)), 4, '0')) end, ' ' order by n)
+        from regexp_split_to_table(x.c, '') with ordinality q(k, n)) || ')'
+  from (
+    select coalesce(
+      (regexp_match(t.n, '[^\n -~\u00a0-\u00ac\u00ae-\u0148\u014a-\u01c3\u01c5-\u0254\u0256-\u027b\u02b9-\u02dd\u0300-\u0304\u0307\u0308\u030c\u0323\u0329\u1e00-\u1e9b\u1ea0-\u1eff\u2010-\u2027\u2030-\u2055\u2070\u2074-\u208e\u20a0-\u20af\u20b1-\u20b5\u20b8-\u20ba\u20bc-\u20bf\u2116\u2122\u2150-\u215f\u2190-\u2193\u2212\u2248\u2260\u2264\u2265\u25a0\u25a1\u25cf\u2713]'))[1],
+      (select m[1] from regexp_matches(t.n, '(.?[\u0300-\u036f]+)', 'g') m
+        where normalize(m[1], NFD) !~ '^[A-Za-zƁƊƘƳɓɗƙƴ][\u0323\u0329]?[\u0300-\u0304\u0307\u0308\u030c]?$' limit 1)) as c
+    from (select normalize(p_text, NFC) as n) t
+  ) x where x.c is not null
+$$;
 
 create function private.letter_naira(p_kobo bigint, p_currency text)
 returns text
@@ -128,15 +153,17 @@ as $$
   from regexp_matches(p_body, '\{\{([a-z_]+)\}\}', 'g') m
 $$;
 
--- What the company calls each blank, for a sentence about a missing one.
+-- What the company calls each blank, for a sentence about a missing one: "has no job title", "has no job
+-- title a PDF can show: it has ☐ (U+2610)".
 create function private.letter_blank_name(p_blank text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select case p_blank when 'pay' then 'pay rate' when 'company_address' then 'company address'
-    else replace(p_blank, '_', ' ') end
+  select case split_part(p_blank, '|', 1) when 'pay' then 'pay rate' when 'company_address' then 'company address'
+    when 'full_name' then 'name' else replace(split_part(p_blank, '|', 1), '_', ' ') end
+    || case when p_blank like '%|%' then ' a PDF can show: it has ' || substr(p_blank, strpos(p_blank, '|') + 1) else '' end
 $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -730,6 +757,10 @@ values ('part', 'letters:open', '{people}', true, false, 'people', 'letters'),
   ('part', 'letter_templates:private', '{people}', false, true, 'people', 'letters'),
   ('part', 'policy_sends:open', '{people}', true, false, 'people', 'letters'),
   ('part', 'policy_sends:private', '{people}', false, true, 'people', 'letters');
+-- The email that somebody doesn't agree: only to a letter to sign, and admins don't know of those. Behind
+-- the box, as every other email to managers.
+insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind, background, staff_part)
+values ('part', 'manager_emails:letters', '{people}', false, true, 'company', true, 'letters');
 insert into private.audit_database_events (name)
 select n from regexp_split_to_table('letter.sent letter.signed letter.confirmed letter.declined letter.withdrawn
 letter.replaced letter.cancelled letter.signed_on_paper letter.paper_withdrawn letter.opened letter.reminded
@@ -744,6 +775,7 @@ begin
     $l$    when p_entity in ('letters', 'letter_templates', 'policy_sends') then -- 2.2a
       p_entity || case when coalesce(p_after ->> 'private', p_before ->> 'private') = 'false' then ':open'
         else ':private' end
+    when p_entity = 'manager_emails' and coalesce(p_after ->> 'kind', p_before ->> 'kind') = 'letter_declined' then 'manager_emails:letters' -- 2.2a
     else p_entity
   end$l$);
   perform private.patch_once('public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure,
@@ -757,6 +789,10 @@ $patch$;
 -- ---------------------------------------------------------------------------------------------
 -- 4. Who reads the tables
 -- ---------------------------------------------------------------------------------------------
+
+-- Admins read the record of emails sent, but not that one said a letter was declined.
+create policy manager_emails_letters on public.manager_emails as restrictive for select to authenticated
+  using (kind <> 'letter_declined' or organisation_id in (select private.role_org_ids(array['owner', 'hr'])));
 
 -- Not in the log either: a super admin's or an admin's own letters.
 create function private.my_identity_worker_keys()
@@ -927,6 +963,7 @@ set search_path = ''
 as $$
 declare
   v_template public.letter_templates;
+  v_odd text;
   v_version public.letter_template_versions;
 begin
   select t.* into v_template from public.letter_templates t
@@ -950,6 +987,12 @@ begin
     raise exception 'The letter gives your company''s address, and there is none. Add it in Settings, Company details.'
       using errcode = 'MLLT4';
   end if;
+  select private.letter_unprintable(private.letter_clean(coalesce(nullif(btrim(o.legal_name), ''), o.name) || ' ' || coalesce(o.address, '')))
+  into v_odd from public.organisations o where o.id = p_organisation_id;
+  if v_odd is not null then
+    raise exception 'Your company''s name or address has % in it, which a PDF can''t show. Change it in Settings, Company details.', v_odd
+      using errcode = 'MLLT4';
+  end if;
   return v_version;
 end;
 $$;
@@ -968,6 +1011,10 @@ begin
   select u.email into signer_email from auth.users u where u.id = p_user_id;
   if signer_name is null or signer_email is null then
     raise exception 'Add your name in Settings, Your account first. The letter names you.' using errcode = 'MLLT3';
+  end if;
+  if private.letter_unprintable(signer_name) is not null then
+    raise exception 'Your name has % in it, which a PDF can''t show. Change it in Settings, Your account.', private.letter_unprintable(signer_name)
+      using errcode = 'MLLT3';
   end if;
   select case when m.packs::text[] && array['owner'] then 'Owner' when m.packs::text[] && array['super_admin'] then 'Super admin'
     when m.packs::text[] && array['hr'] then 'HR' when m.packs::text[] && array['admin'] then 'Admin'
@@ -1023,14 +1070,14 @@ as $$
 $$;
 
 -- The text with its blanks filled. The details hold no braces (letter_clean), so what one puts in can
--- never be read as another blank.
+-- never be read as another blank. Accents in one form (NFC), which is what the fingerprint is of.
 create function private.letter_fill(p_body text, p_details jsonb)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(p_body,
+  select normalize(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(p_body,
     '{{full_name}}', coalesce(p_details ->> 'full_name', '')),
     '{{first_name}}', coalesce(p_details ->> 'first_name', '')),
     '{{staff_id}}', coalesce(p_details ->> 'staff_id', '')),
@@ -1042,7 +1089,7 @@ as $$
     '{{department}}', coalesce(p_details ->> 'department', '')),
     '{{start_date}}', coalesce(p_details ->> 'start_date', '')),
     '{{line_manager}}', coalesce(p_details ->> 'line_manager', '')),
-    '{{pay}}', coalesce(p_details ->> 'pay', ''))
+    '{{pay}}', coalesce(p_details ->> 'pay', '')), NFC)
 $$;
 
 -- Who can sign in to the app: a worker login, or a manager's login linked to the record.
@@ -1116,7 +1163,8 @@ $$;
 
 -- Of these people, who would get this text now and why the rest wouldn't: 'send', 'own' (the caller's own
 -- record), 'left', 'waiting' (they have one of this template unanswered), 'has' (they read this very text
--- already), 'missing' (a blank their record can't fill).
+-- already), 'missing' (a blank their record can't fill, or fills with something the PDF can't print; every
+-- letter prints their name and staff ID).
 create function private.letter_sorting(
   p_version public.letter_template_versions, p_kind text, p_worker_ids uuid[], p_sender uuid, p_on date
 )
@@ -1137,7 +1185,12 @@ as $$
   join private.letter_details(p_version.organisation_id, p_worker_ids, p_on, 'x', 'pay' = any (p_version.blanks)) d
     on d.worker_id = w.id
   cross join lateral (
-    select array(select b from unnest(p_version.blanks) b where d.details ->> b is null) as missing
+    select array(select b from unnest(p_version.blanks) b where d.details ->> b is null)
+      || array(select b || '|' || u.odd from (
+          select unnest(p_version.blanks) as b union select 'full_name' union select 'staff_id') y
+        cross join lateral (select private.letter_unprintable(d.details ->> b) as odd) u
+        where b not in ('company_name', 'company_address', 'signed_by') and not (b = 'first_name') and u.odd is not null
+        order by b) as missing
   ) x
   left join (
     select e.worker_id, bool_or(e.status = 'sent') as sent,
@@ -1199,7 +1252,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
-  v_body text := btrim(replace(coalesce(p_body, ''), E'\r\n', E'\n'), E' \n');
+  v_body text := normalize(btrim(replace(coalesce(p_body, ''), E'\r\n', E'\n'), E' \n'), NFC);
   v_row public.letter_templates;
   v_last public.letter_template_versions;
   v_blanks text[];
@@ -1214,6 +1267,10 @@ begin
   end if;
   if char_length(v_body) not between 1 and 20000 then
     raise exception 'Write the letter, in up to 20,000 characters.' using errcode = 'MLLT3';
+  end if;
+  v_unknown := coalesce(private.letter_unprintable(v_body), private.letter_unprintable(p_name));
+  if v_unknown is not null then
+    raise exception 'A PDF can''t show %. Take it out, or write it another way.', v_unknown using errcode = 'MLLT3';
   end if;
   v_blanks := private.letter_blanks_in(v_body);
   select b into v_unknown from unnest(v_blanks) b where not (b = any (private.letter_blanks('sign'))) limit 1;
@@ -2035,7 +2092,7 @@ as $$
 declare
   v_row public.letters := private.my_letter_row(p_organisation_id, p_letter_id);
   v_content public.letter_contents;
-  v_name text := btrim(regexp_replace(coalesce(p_typed_name, ''), '\s+', ' ', 'g'));
+  v_name text := normalize(btrim(regexp_replace(coalesce(p_typed_name, ''), '\s+', ' ', 'g')), NFC);
   v_check private.letter_checks;
 begin
   if v_row.status in ('signed', 'replaced') then
@@ -2057,6 +2114,9 @@ begin
   end if;
   if not (private.letter_name_words(v_content.person_name) <@ private.letter_name_words(v_name)) then
     raise exception 'Type your full name as the company has it: %.', v_content.person_name using errcode = 'MLLT7';
+  end if;
+  if private.letter_unprintable(v_name) is not null then
+    raise exception 'A PDF can''t show %. Type your name without it.', private.letter_unprintable(v_name) using errcode = 'MLLT7';
   end if;
   select k.* into v_check from private.letter_checks k
   where k.letter_id = v_row.id and k.user_id = private.session_uid()
@@ -2839,7 +2899,7 @@ declare
     'letter_sorting', 'send_letters_now', 'letter_missing_stop', 'letter_takes_place', 'letter_papers_follow',
     'remind_of_letters', 'workers_cancel_letters', 'my_letter_row', 'answer_letter', 'letters_known', 'letters_server_only',
     'letters_document_type', 'letter_counts_for', 'letter_clean', 'letter_naira', 'letter_blanks', 'letter_blanks_in',
-    'letter_blank_name', 'letter_pdf_path', 'letter_name_words', 'letter_has_figure', 'letter_object', 'policy_sender_ok', 'letter_not_senders_own'];
+    'letter_blank_name', 'letter_unprintable', 'letter_pdf_path', 'letter_name_words', 'letter_has_figure', 'letter_object', 'policy_sender_ok', 'letter_not_senders_own'];
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace

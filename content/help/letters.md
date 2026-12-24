@@ -37,11 +37,13 @@ A policy can go to everyone, to departments, categories or offices, and to peopl
 
 The lists show who is waiting, late, signed or read, and who doesn't agree and why. **Remind** sends one more notice, at most every 3 days. The app reminds them itself after 3 days and on the date.
 
+If a name or detail has something a PDF can't show, such as an emoji, the app names it and that person's letter waits until you change it.
+
 ## Signed letters
 
 - A signed letter is never changed or withdrawn. Send a new one that takes its place.
 - The signed copy goes on the person's file under **Signed letters**. If Documents is off, it waits until you turn it on.
-- Its last page says who signed, when and how, and gives the fingerprint of the PDF they read. The same fingerprint later means the file hasn't changed.
+- Its last page says who signed, when and how, and gives the fingerprint of the PDF as sent, stored before they signed. They read the text on screen; opening the PDF is up to them. The same fingerprint later means the file hasn't changed.
 - **I have read this** isn't a signature.
 
 ## No app sign-in?

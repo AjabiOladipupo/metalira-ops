@@ -109,7 +109,9 @@ async function seedEveryRule() {
             ? { visibility: split }
             : /^(letter|polic)/.test(table!)
               ? { private: split === "private" }
-              : { contract_id: split === "office" ? null : randomUUID() }
+              : table === "manager_emails"
+                ? { kind: "letter_declined" }
+                : { contract_id: split === "office" ? null : randomUUID() }
           : // 2.1's own policy on the log lets an admin read an ordinary type's rows only.
             /document/.test(r.name)
             ? { restricted: "false", document_type_id: ordinaryType }

@@ -198,10 +198,14 @@ export const REAUTH_WINDOW_MINUTES = 15;
 /**
  * Counts one password re-entry for confirming alone and says whether it may go to Supabase Auth
  * (security review, medium: 5 in 15 minutes per user, counted in the database by a hash of the
- * user id). Fails closed.
+ * user id). Fails closed. Signing letters (slice 2.2a) has a count of its own with the same limits, so
+ * that neither uses up the other's tries.
  */
-export async function soloReauthAllowed(userId: string): Promise<boolean> {
-  const key = `solo-reauth:${createHash("sha256").update(`solo-reauth:${userId}`).digest("hex")}`;
+export async function soloReauthAllowed(
+  userId: string,
+  step: "solo-reauth" | "letter-sign" = "solo-reauth",
+): Promise<boolean> {
+  const key = `${step}:${createHash("sha256").update(`${step}:${userId}`).digest("hex")}`;
   try {
     const { data, error } = await createAdminSupabase().rpc("solo_reauth_allowed", { p_key: key });
     if (error) throw new Error(error.code);

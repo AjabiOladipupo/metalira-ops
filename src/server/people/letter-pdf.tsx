@@ -3,7 +3,7 @@ import "server-only";
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
 import { formatDateTime } from "@/lib/dates";
-import { checkedWithWords, SENDER_SENT_INVITE, letterBlocks } from "@/lib/letters";
+import { checkedWithWords, PDF_FINGERPRINT, SENDER_SENT_INVITE, letterBlocks } from "@/lib/letters";
 import type { DocumentStyle } from "@/lib/pdf-theme";
 import { registerPdfFonts } from "@/server/pdf/fonts";
 import { DocFooter, DocHeader, TopStrip, resolveTheme } from "@/server/pdf/theme";
@@ -94,11 +94,7 @@ export function LetterDocument({
           `${letter.signerName}, ${letter.signerRole}${letter.signerEmail ? `, signed in as ${letter.signerEmail}` : ""}`,
         ],
         ["Sent", `${formatDateTime(letter.sentAt)}, Lagos time`],
-        [
-          "Fingerprint of the PDF they read (SHA-256)",
-          fingerprintGroups(signature.pdfSha256),
-          true,
-        ],
+        [`${PDF_FINGERPRINT} (SHA-256)`, fingerprintGroups(signature.pdfSha256), true],
         ["Fingerprint of its text (SHA-256)", fingerprintGroups(signature.bodySha256), true],
       ]
     : [];
@@ -158,7 +154,7 @@ export function LetterDocument({
           <Text style={s.heading}>Signed electronically</Text>
           <Text style={g.text}>
             {letter.personName} signed &quot;{letter.name}&quot; in Metalira Ops. The pages before
-            this one have the text they read.
+            this one have the text they read on screen.
           </Text>
           {facts.map(([label, value, mono]) => (
             <View key={label} style={g.fact} wrap={false}>
@@ -167,7 +163,8 @@ export function LetterDocument({
             </View>
           ))}
           <Text style={s.note}>
-            The company keeps the PDF they read as its own file. Its fingerprint, worked out again,
+            The company keeps the PDF as sent as its own file: the same text, stored before they
+            signed. They could open it, and didn&apos;t have to. Its fingerprint, worked out again,
             is the one above while not one character of that file has changed.
           </Text>
           <DocFooter s={s} left={left} />

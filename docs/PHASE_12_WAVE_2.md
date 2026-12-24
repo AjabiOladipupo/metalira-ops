@@ -328,6 +328,12 @@ notices never name the letter. No letter changes a pay rate; the preview warns w
 **The "Signed letters" type** can't be renamed, opened to more people, archived, asked for or added to, and its papers can't be corrected onto somebody else.
 Admins see neither the type nor that anybody has one. While Documents is off, signed copies wait, and People > Letters says how many.
 
+**What a PDF can show.** What a person reads on screen is what the PDF prints. A wording with a character the PDF font lacks (an emoji, ☐, Arabic, Chinese) or one that hides or turns text is refused, by name.
+A name or job title with one is never refused: that person is left out as if the detail were missing, and the character is named. The list is in `private.letter_unprintable`, and a test checks it against every font file.
+
+**Yoruba, Igbo and Hausa letters in every PDF.** The PDF library prints an accent after its letter when the two have no character of their own ("Ọkẹkẹ́"). The five font files now hold each such letter ready-made
+(`scripts/fonts/compose_accents.py`; SIL OFL allows changed copies). Payslips, invoices, receipts, ID cards and reports made from now on have it; stored PDFs are never made again.
+
 **On paper.** The preview says who has no app sign-in. HR prints the PDF, adds the scan to Documents under a restricted type and picks it on the letter's page. If the scan is
 later taken off, the letter waits again.
 
@@ -362,7 +368,7 @@ that person's copy: when it was sent and taken back, and by whom. Its name, reas
 **Refusals:** MLLT0 to MLLT9, MLLTA.
 
 **How to check it:** turn Letters and Documents on. In Settings > Letter templates choose Employment contract, replace each [Write …] part and save. Send it to a person
-with a worker sign-in, sign it on a phone, and open the letter's page: the fingerprint there is that of the PDF they read.
+with a worker sign-in, sign it on a phone, and open the letter's page: the fingerprint there is that of the PDF as sent.
 
 **Not covered:** other languages; attachments; a signature in the app for deductions from final pay (question 4 below); whether these signatures satisfy any
 particular law, which the app doesn't claim. If the file store were ever restored from a copy, letters not yet signed would have to be sent again.

@@ -2188,6 +2188,101 @@ describe("the review's findings (24 Dec 2026)", () => {
   });
 });
 
+describe("the last review's findings (24 Dec 2026)", () => {
+  it("N3: that a letter was declined is no news to an admin: not the email's record, nor its log line", async () => {
+    const id = await sent((await template({})).id, people.chidi);
+    const others = randomUUID();
+    await db.query(
+      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+       values ($1, 'letter_declined', $2, 1), ($1, 'leave_request', $3, 1)`,
+      [owner.orgId, id, others],
+    );
+    const emails = async (client: Client) =>
+      (await client.from("manager_emails").select("kind").in("ref_id", [id, others]))
+        .data!.map((r) => r.kind)
+        .sort();
+    const lines = async (client: Client) =>
+      (
+        await client
+          .from("audit_log")
+          .select("after")
+          .eq("organisation_id", owner.orgId)
+          .eq("entity", "manager_emails")
+      ).data!.filter((r) => (r.after as { kind?: string }).kind === "letter_declined").length;
+    expect(await emails(staff.admin.client)).toEqual(["leave_request"]);
+    expect(await lines(staff.admin.client)).toBe(0);
+    for (const who of [owner, staff.superAdmin]) {
+      expect(await emails(who.client)).toEqual(["leave_request", "letter_declined"]);
+      expect(await lines(who.client)).toBeGreaterThan(0);
+    }
+  });
+
+  it.each([
+    ["☐", "☐ (U+2610)"],
+    ["😀", "😀 (U+1F600)"],
+    ["مرحبا", "م (U+0645)"],
+    ["文", "文 (U+6587)"],
+    ["\u202e", "a hidden character (U+202E)"],
+    ["a\u200bb", "a hidden character (U+200B)"],
+    ["so\u00adft", "a hidden character (U+00AD)"],
+    ["x\u0300\u0301", "x\u0300\u0301 (U+0078 U+0300 U+0301)"],
+    [" \u0301", " \u0301 (U+0020 U+0301)"],
+  ])("N4: a wording with %j is refused, and named", async (text, named) => {
+    const r = await save(staff.hr.client, { body: `Rules: ${text} end.` });
+    expect(r.error?.code).toBe("MLLT3");
+    expect(r.error?.message).toBe(
+      `A PDF can't show ${named}. Take it out, or write it another way.`,
+    );
+    expect((await save(staff.hr.client, { name: `Rules ${text} here` })).error).not.toBeNull();
+  });
+
+  it("N4: a real person's name is never refused: they are left out, with the character, and the rest get it", async () => {
+    const odd = await addWorker(owner.orgId, { first_name: "Li 文", last_name: "Wei" });
+    const fine = await addWorker(owner.orgId, {
+      first_name: "Adébáyọ̀".normalize("NFD"),
+      last_name: "Ọkẹkẹ́",
+    });
+    const t = await template({
+      kind: "confirm",
+      isPrivate: false,
+      body: "Dear {{full_name}}, hi.",
+    });
+    const stop = await send(staff.hr.client, t.id, { to: [odd] });
+    expect(stop.error?.code).toBe("MLLT4");
+    expect(stop.error?.message).toContain(
+      "Li 文 Wei has no name a PDF can show: it has 文 (U+6587).",
+    );
+    // The name is on every letter, so one without a blank stops too.
+    const plain = await template({ kind: "confirm", isPrivate: false, body: "Rules." });
+    expect((await send(staff.hr.client, plain.id, { to: [odd] })).error?.code).toBe("MLLT4");
+    const id = await sent(t.id, fine);
+    const { rows } = await db.query<{ body: string; ok: boolean; person_name: string }>(
+      `select body, person_name, body_sha256 = encode(extensions.digest(convert_to(normalize(body, NFC), 'UTF8'), 'sha256'), 'hex') as ok
+       from public.letter_contents where letter_id = $1`,
+      [id],
+    );
+    // One form of the accents: what they see, what the PDF prints and what the fingerprint is of.
+    expect(rows[0]).toEqual({
+      body: "Dear Adébáyọ̀ Ọkẹkẹ́, hi.".normalize("NFC"),
+      person_name: "Adébáyọ̀ Ọkẹkẹ́".normalize("NFC"),
+      ok: true,
+    });
+  });
+
+  it("N4: a job title only matters to a letter that gives it", async () => {
+    const w = await addWorker(owner.orgId, {
+      first_name: "Tola",
+      last_name: "Ojo",
+      job_title: "Chef 😀",
+    });
+    const gives = await send(staff.hr.client, (await template({ body: "As {{job_title}}." })).id, {
+      to: [w],
+    });
+    expect(gives.error?.message).toContain("no job title a PDF can show: it has 😀 (U+1F600)");
+    await sent((await template({})).id, w);
+  });
+});
+
 describe("1,500 people", () => {
   it("is previewed, sent, listed and reminded quickly, with and without fresh statistics", async () => {
     const big = await createTenantUser("lt-big", "Big Letters Org");

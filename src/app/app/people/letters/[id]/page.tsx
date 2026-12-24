@@ -10,6 +10,7 @@ import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import {
   canRemindNow,
   checkedWithWords,
+  PDF_FINGERPRINT,
   SENDER_SENT_INVITE,
   letterStatusLabel,
 } from "@/lib/letters";
@@ -59,7 +60,7 @@ async function LetterPage({ params }: { params: PageProps<"/app/people/letters/[
               ) : null}
               <Button asChild variant="outline">
                 <a href={`${LIST}/${letter.id}/file`}>
-                  {signedInApp ? "The PDF they read" : "Download the PDF"}
+                  {signedInApp ? "The PDF as sent" : "Download the PDF"}
                 </a>
               </Button>
             </>
@@ -183,7 +184,7 @@ async function LetterPage({ params }: { params: PageProps<"/app/people/letters/[
               ...(signature.pdf_sha256
                 ? [
                     {
-                      label: "Fingerprint of the PDF they read (SHA-256)",
+                      label: `${PDF_FINGERPRINT} (SHA-256)`,
                       value: (
                         <code className="text-xs break-words" data-testid="pdf-fingerprint">
                           {groups(signature.pdf_sha256)}
@@ -196,9 +197,9 @@ async function LetterPage({ params }: { params: PageProps<"/app/people/letters/[
           />
           {signedInApp ? (
             <p className="m-0 max-w-2xl text-sm text-fg-muted">
-              The signed copy has the same text and a last page with these facts. Work the
-              fingerprint of the PDF they read out again, and it is the one above while the file
-              hasn&apos;t changed.{" "}
+              They read the text on screen; the PDF as sent has the same text, and opening it was up
+              to them. The signed copy adds a last page with these facts. Work out the fingerprint
+              of the PDF as sent again, and it is the one above while the file hasn&apos;t changed.{" "}
               {letter.document_id
                 ? "The signed copy is on their file, under Signed letters."
                 : parts.documents

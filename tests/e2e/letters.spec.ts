@@ -255,7 +255,7 @@ test("letters: written, filled in, sent, signed on a phone, and followed", async
   );
   await check(page, "9-letter");
   const again = page.waitForEvent("download");
-  await page.getByRole("link", { name: "The PDF they read" }).click();
+  await page.getByRole("link", { name: "The PDF as sent" }).click();
   const theirs = await (await import("node:fs/promises")).readFile((await (await again).path())!);
   expect(theirs.equals(readBytes)).toBe(true);
   await page.goto(`/app/people/${people.Musa}?tab=documents`);

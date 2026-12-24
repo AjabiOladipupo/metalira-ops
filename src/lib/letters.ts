@@ -498,6 +498,9 @@ export function canRemindNow(
   return now - new Date(letter.reminded_at ?? letter.sent_at).getTime() >= 3 * 86_400_000;
 }
 
+/** Of the stored PDF. Opening it is the person's choice: what they read is the text on screen. */
+export const PDF_FINGERPRINT = "Fingerprint of this letter's PDF, stored before they signed";
+
 /** Said beside a signature when one person sent both the letter and the invite the PIN was set from. */
 export const SENDER_SENT_INVITE =
   "The person who sent this letter also sent the sign-in invite the PIN was set from.";
