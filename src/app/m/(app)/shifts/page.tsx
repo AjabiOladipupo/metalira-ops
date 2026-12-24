@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { Illustration } from "@/components/illustration";
+import { Button } from "@/components/ui/button";
 import { addDays } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
 import { dayLabel, formatShiftHours, formatShortDay } from "@/lib/roster";
@@ -91,11 +93,20 @@ async function Shifts() {
   const supabase = await createServerSupabase();
   const { timeZone, today } = await loadCompanyClock(supabase, session.organisationId);
   const shifts = await loadMyPublishedShifts(supabase, addDays(today, -7), addDays(today, 13));
+  // Slice 3.1: the way to swaps, only where the company has them on.
+  const swaps = await supabase.rpc("shift_swaps_on", {
+    p_organisation_id: session.organisationId,
+  });
   const upcoming = groupByDay(shifts.filter((s) => s.date >= today));
   const earlier = groupByDay(shifts.filter((s) => s.date < today)).reverse();
 
   return (
     <div className="flex flex-col gap-5">
+      {swaps.data === true ? (
+        <Button asChild variant="outline" className="h-[52px] rounded-xl text-base">
+          <Link href="/m/swaps">Swaps and open shifts</Link>
+        </Button>
+      ) : null}
       <section aria-labelledby="shifts-upcoming" className="flex flex-col gap-3">
         <h2 id="shifts-upcoming" className="m-0 type-label text-fg-muted">
           {copy.upcoming}

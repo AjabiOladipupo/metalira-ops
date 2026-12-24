@@ -366,6 +366,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   alert_work_to: ["Phone alerts until", "clock"],
   people_enabled: ["People", "yes"],
   shifts_enabled: ["Shifts", "yes"],
+  shift_swaps_enabled: ["Shift swaps and open shifts", "yes"],
+  shift_swap_notice_hours: ["Hours of notice for a swap", "number"],
   payroll_enabled: ["Payroll", "yes"],
   billing_enabled: ["Clients and billing", "yes"],
   projects_enabled: ["Projects", "yes"],
@@ -495,6 +497,8 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   letters: part("a letter", "name kind status private", { named: "name" }),
   letter_templates: part("the wording of a letter", "name kind status private", { named: "name" }),
   // 2.3. A line about a contract or final pay goes only to those who may know of it (private.audit_rules).
+  shift_offers: part("a shift offered or posted", "kind shift_date status"),
+  shift_claims: part("a request for a shift", "status"),
   checklist_templates: part("a joiner or leaver list", "name kind applies_to status", {
     named: "name",
   }),
@@ -802,7 +806,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -963,6 +967,15 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "checklist.reopened": did("opened a list of tasks again", "kind counts_from"),
   "checklist.cancelled": did("stopped a list of tasks", "kind"),
   "checklist.ticked": did("ticked a task", "task kind"),
+  "shift_swap.offered": did("offered a shift", "kind shift_date"),
+  "shift_swap.open_posted": did("posted an open shift", "shift_date"),
+  "shift_swap.offer_withdrawn": did("took down an offered or open shift", "shift_date"),
+  "shift_swap.asked": did("asked for a shift", "shift_date"),
+  "shift_swap.accepted": did("accepted a swap", "shift_date"),
+  "shift_swap.refused": did("said no to a swap", "shift_date"),
+  "shift_swap.ask_withdrawn": did("took back a request for a shift"),
+  "shift_swap.approved": did("approved a shift change", "shift_date"),
+  "shift_swap.declined": did("declined a shift request", "shift_date"),
   "checklist.tick_taken_back": did("took back a tick", "task kind"),
   "checklist.skipped": did("said a task doesn't apply", "task kind"),
   "checklist.skip_taken_back": did("put back a task that was skipped", "task kind"),
@@ -1382,7 +1395,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "two_step.on": did("turned on their two-step sign-in"),
   "two_step.off": did("turned off their two-step sign-in"),
   "two_step.reset": did("reset a manager's two-step sign-in", "membership_id"),
-  "two_step.device_added": did("added a phone app to a manager's two-step sign-in", "membership_id"),
+  "two_step.device_added": did(
+    "added a phone app to a manager's two-step sign-in",
+    "membership_id",
+  ),
   "two_step.device_removed": did(
     "removed a phone app from a manager's two-step sign-in",
     "membership_id",

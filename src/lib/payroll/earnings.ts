@@ -386,7 +386,8 @@ function minuteRate(rate: PayRateInput, policy: PayPolicy): Fraction {
 }
 
 /** Value of `minutes` at the overtime rate (normal minute rate x the multiplier). */
-function overtimeValue(rate: PayRateInput, minutes: number, policy: PayPolicy): Fraction {
+/** Exported for slice 3.1, which shows what one extra shift adds before a swap is approved. */
+export function overtimeValue(rate: PayRateInput, minutes: number, policy: PayPolicy): Fraction {
   return frac(
     minuteRate(rate, policy).num * BigInt(minutes) * BigInt(policy.overtimeMultiplierBps),
     minuteRate(rate, policy).den * 10_000n,

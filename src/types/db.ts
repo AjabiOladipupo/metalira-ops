@@ -10592,6 +10592,9 @@ isOneToOne: false
 "shift_swap_notice":
 { Args: { "p_claim_id": string,"p_event": string,"p_offer_id": string,"p_organisation_id": string }; Returns: Json
                            },
+"shift_swaps_on":
+{ Args: { "p_organisation_id": string }; Returns: boolean
+                           },
 "sign_letter":
 { Args: { "p_agreed": boolean,"p_letter_id": string,"p_organisation_id": string,"p_pdf_sha256": string,"p_typed_name": string }; Returns: string
                            },

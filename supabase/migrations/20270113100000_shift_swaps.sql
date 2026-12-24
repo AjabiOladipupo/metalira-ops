@@ -1472,3 +1472,22 @@ begin
     public.shift_swap_notice(uuid, uuid, uuid, text) to service_role;
 end;
 $grants$;
+
+-- The worker app's cheap question, so My shifts can offer the way in.
+create function private.shift_swaps_on(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.shift_swap_me(p_organisation_id) is not null and exists (
+    select 1 from public.organisations o
+    where o.id = p_organisation_id and o.shift_swaps_enabled and o.shifts_enabled
+  )
+$$;
+create function public.shift_swaps_on(p_organisation_id uuid)
+returns boolean language sql stable set search_path = '' as $$ select private.shift_swaps_on($1) $$;
+revoke all on function private.shift_swaps_on(uuid), public.shift_swaps_on(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function private.shift_swaps_on(uuid), public.shift_swaps_on(uuid) to authenticated;

@@ -241,6 +241,14 @@ async function RosterPage({
             </Link>
           </Button>
         ) : null}
+        {/* Slice 3.1. */}
+        {(await canOpenPages("/app/roster/swaps"))["/app/roster/swaps"] ? (
+          <Button asChild variant="outline">
+            <Link href="/app/roster/swaps" prefetch={false}>
+              Swaps and open shifts
+            </Link>
+          </Button>
+        ) : null}
         {canPublish && !upToDate ? (
           <Button asChild>
             <Link href={`/app/roster/publish?site=${site.id}&week=${weekStart}`} prefetch={false}>

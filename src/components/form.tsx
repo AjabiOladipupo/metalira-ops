@@ -131,9 +131,12 @@ export function SubmitButton({
   size = "md",
   className,
   disabled = false,
+  variant,
 }: {
   children: React.ReactNode;
   pendingLabel: string;
+  /** A second choice beside the main one (slice 3.1). */
+  variant?: "outline";
   size?: "md" | "lg";
   className?: string;
   /** Not sendable yet (for example, the bank hasn't given the account name). */
@@ -143,6 +146,7 @@ export function SubmitButton({
   return (
     <Button
       type="submit"
+      variant={variant}
       disabled={pending || disabled}
       aria-disabled={pending || disabled}
       className={cn(
