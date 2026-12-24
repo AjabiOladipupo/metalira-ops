@@ -637,6 +637,7 @@ const NO_TRUNCATE = [
   "shift_assignments",
   "shifts",
   "staff_id_corrections",
+  "two_step_rules",
   "worker_certificates",
   "worker_change_requests",
   "worker_consents",

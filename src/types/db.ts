@@ -5965,6 +5965,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"two_step_rules": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"organisation_id": string,"seq": number,"who": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"organisation_id": string,"seq"?: never,"who": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"organisation_id"?: string,"seq"?: never,"who"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "two_step_rules_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"vat_rates": {
                   Row: {
                     "created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"organisation_id": string,"rate_bps": number,"reason": string,"source_label": string | null
@@ -8354,6 +8374,11 @@ isOneToOne: false
               "can_dispute": boolean,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"in_recorded_at": string,"last_correction_reason": string,"last_decision": string,"last_decision_reason": string,"late_minutes": number,"line_id": string,"ot_minutes": number,"out_recorded_at": string,"post_name": string,"scheduled_minutes": number,"site_name": string,"starts_at": string,"status": string,"work_date": string,"worked_minutes": number
             }[]
                            },
+"my_two_step":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "due_at": string,"is_on": boolean,"locked_until": string,"metalira_admin": boolean,"overdue": boolean,"passed": boolean,"required": boolean,"reset_due_at": string,"sees_pay": boolean
+            }[]
+                           },
 "my_worker_incidents":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
@@ -8837,6 +8862,9 @@ isOneToOne: false
 "platform_admin_support_sign_out":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: Json
                            },
+"platform_admin_support_two_step_start":
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: Json
+                           },
 "platform_admin_support_unlock_pin":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
                            },
@@ -9261,6 +9289,9 @@ isOneToOne: false
               "invite_email": string,"invite_expires_at": string,"invite_job_title": string,"invite_role": string,"token": string
             }[]
                            },
+"reset_two_step":
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: undefined
+                           },
 "resolve_suspected_duplicate":
 { Args: { "p_decision": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -9526,6 +9557,9 @@ isOneToOne: false
 "set_staff_part":
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_part": string }; Returns: Json
                            },
+"set_two_step_rule":
+{ Args: { "p_organisation_id": string,"p_who": string }; Returns: undefined
+                           },
 "set_work_week":
 { Args: { "p_days": (number)[],"p_organisation_id": string }; Returns: (number)[]
                            },
@@ -9742,6 +9776,60 @@ isOneToOne: false
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "billable": boolean,"can_decide": boolean,"can_reopen": boolean,"clean": boolean,"contract_type": string,"corrections": number,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"in_accuracy_m": number,"in_device_time": string,"in_distance_m": number,"in_drift_seconds": number,"in_geofence": string,"in_has_selfie": boolean,"in_punch_id": string,"in_received_at": string,"in_recorded_at": string,"in_source": string,"in_time_source": string,"last_correction_reason": string,"last_decision": string,"last_decision_at": string,"last_decision_reason": string,"late_minutes": number,"line_id": string,"needs_review": boolean,"ot_minutes": number,"out_accuracy_m": number,"out_device_time": string,"out_distance_m": number,"out_drift_seconds": number,"out_geofence": string,"out_has_selfie": boolean,"out_punch_id": string,"out_received_at": string,"out_recorded_at": string,"out_source": string,"out_time_source": string,"post_name": string,"post_unit": string,"running": boolean,"scheduled_minutes": number,"shift_assignment_id": string,"site_id": string,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"work_date": string,"work_unit_id": string,"worked_minutes": number,"worker_id": string,"worker_name": string
             }[]
+                           },
+"two_step_apply_my_reset":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"two_step_code_right":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"two_step_code_wrong":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"two_step_lock_notices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "lock_id": string,"locked_until": string,"user_id": string
+            }[]
+                           },
+"two_step_people":
+{ Args: { "p_user_id": string }; Returns: {
+              "email": string,"is_person": boolean,"person_name": string
+            }[]
+                           },
+"two_step_support_reset_cancel":
+{ Args: { "p_cancel_hash": string,"p_reset_id": string }; Returns: string
+                           },
+"two_step_support_reset_confirm":
+{ Args: { "p_cancel_hash": string,"p_confirm_hash": string,"p_reset_id": string }; Returns: {
+              "due_at": string,"email": string,"user_id": string
+            }[]
+                           },
+"two_step_support_reset_issue":
+{ Args: { "p_confirm_hash": string,"p_reset_id": string }; Returns: {
+              "confirm_by": string,"email": string
+            }[]
+                           },
+"two_step_support_reset_lookup":
+{ Args: { "p_hash": string,"p_reset_id": string }; Returns: {
+              "due_at": string,"email": string,"step": string
+            }[]
+                           },
+"two_step_support_resets_due":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"two_step_team":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "can_reset": boolean,"due_at": string,"is_on": boolean,"user_id": string
+            }[]
+                           },
+"two_step_try_code":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"two_step_turn_off":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"two_step_turn_on":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "unbilled_inputs":
 { Args: { "p_client_ids"?: (string)[],"p_organisation_id": string,"p_up_to": string }; Returns: Json
