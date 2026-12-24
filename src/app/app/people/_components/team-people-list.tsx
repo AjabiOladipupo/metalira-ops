@@ -26,6 +26,7 @@ import type { TeamMember } from "@/server/people/team";
 
 import { DepartmentCell } from "./department-cell";
 import { NotSet, plural } from "./display";
+import { OrgChartLink } from "./people-actions";
 import { PeopleBulkActions } from "./people-bulk-actions";
 import { PeopleSearch } from "./people-search";
 
@@ -178,6 +179,7 @@ export async function TeamPeopleList({
         description={say(
           "Only the people who report to you are listed. Open someone to see their {sites} or unlock their phone sign-in.",
         )}
+        actions={<OrgChartLink />}
       />
       <section aria-label={say("{Employees}")} className="flex min-w-0 flex-col gap-3">
         <PeopleSearch query={filters.q} keep={Object.fromEntries(peopleFilterParams(filters))} />

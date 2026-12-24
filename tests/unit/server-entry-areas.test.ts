@@ -29,6 +29,13 @@ const AREA_FREE: Record<string, string> = {
   // Slice ML.1: the person's own morning brief, in either app; the database takes only their own.
   "src/server/brief/actions.ts setWorkerBriefAction": "worker app",
   "src/server/brief/actions.ts markBriefSeenAction": "the person's own mark",
+  // Slice 2.1: one's own papers; and the file behind a 60-second link, where the database checks People
+  // shows for the role, and the paper, again (private.staff_document_way_in).
+  "src/server/people/own-document-actions.ts startOwnDocumentUploadAction": "worker app",
+  "src/server/people/own-document-actions.ts addOwnDocumentAction": "worker app",
+  "src/server/people/own-document-actions.ts openOwnDocumentAction": "worker app",
+  "src/app/m/(app)/me/documents/file/route.ts GET": "worker app",
+  "src/app/app/people/documents/file/route.ts GET": "the database checks the area",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
   "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",
   "src/server/people/id-card-actions.ts removeWorkerIdCardPictureAction": "worker app",

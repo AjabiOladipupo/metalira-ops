@@ -656,7 +656,11 @@ const post3 = async (runId: string) => {
 };
 
 describe("how much work it is to say who can approve", () => {
-  /** How often a function ran since `reset`, by the database's own count. */
+  /**
+   * How often a function ran, by the database's own count. Always compare two of these: the count can still
+   * hold an earlier transaction's calls, a rolled-back one's too, until the database puts them away (once a
+   * second at most).
+   */
   const calls = async (name: string) =>
     Number(
       (
@@ -711,67 +715,103 @@ describe("how much work it is to say who can approve", () => {
     }
   });
 
+  /** 600 people on a new rotation from B, 120 of them on leave, all switched off by the owner. */
+  async function many(setBy: string) {
+    await db.query("set local session_replication_role = replica");
+    const [team, pattern] = [randomUUID(), randomUUID()];
+    await db.query(
+      "insert into public.departments (id, organisation_id, name) values ($1, $2, 'Guards')",
+      [team, org()],
+    );
+    await db.query(
+      "insert into public.rotation_patterns (id, organisation_id, name, cycle) values ($1, $2, 'Every day', 'D')",
+      [pattern, org()],
+    );
+    await db.query(
+      `with people as (
+         insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type,
+           start_date, department_id)
+         select $1, 'MANY-' || n, 'Musa', 'Ibrahim', 'permanent', '2025-01-06', $2
+         from generate_series(1, 600) n returning id, staff_id
+       ),
+       rates as (
+         insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo, housing_kobo,
+           transport_kobo, other_allowances_kobo, effective_from)
+         select $1, id, 'monthly', 20000000, 0, 0, 0, '2025-01-06' from people
+       ),
+       mapped as (
+         insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
+         select $1, id, $3, '2025-01-06' from people
+       ),
+       turns as (
+         insert into public.worker_rotations (organisation_id, worker_id, pattern_id, post_id, anchor_date,
+           effective_from, created_by)
+         select $1, id, $4, $5, $6, $6, ${setBy} from people
+       ),
+       shifts as (
+         insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id,
+           starts_at, ends_at, status, assigned_at)
+         select $1, gen_random_uuid(), $3, d::date, id, d + time '08:00', d + time '17:00', 'assigned', $6::date - 30
+         from people cross join generate_series($6::date, $6::date + 14, interval '1 day') d
+       ),
+       away as (
+         insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year, start_date,
+           end_date, days, status, decided_at)
+         select $1, id, $8, extract(year from $6::date), $6::date + 15, $6::date + 19, 5, 'approved', now()
+         from people where substr(staff_id, 6)::integer <= 120
+       )
+       insert into public.attendance_settings (organisation_id, version, scope, department_id, department_name,
+         attendance, effective_from, created_by)
+       values ($1, 1, 'department', $2, 'Guards', 'off', $6::date + 20, $7)`,
+      [org(), team, place.site, pattern, place.day, B.start, owner.id, unpaid],
+    );
+    await db.query("set local session_replication_role = origin");
+  }
+
   it("compares one person, not 600, when one person gave them all their rotation", async () => {
     await company("many", { finance: "finance" });
     await db.query("begin");
     try {
-      await db.query("set local session_replication_role = replica");
-      const [team, pattern] = [randomUUID(), randomUUID()];
-      await db.query(
-        "insert into public.departments (id, organisation_id, name) values ($1, $2, 'Guards')",
-        [team, org()],
-      );
-      await db.query(
-        "insert into public.rotation_patterns (id, organisation_id, name, cycle) values ($1, $2, 'Every day', 'D')",
-        [pattern, org()],
-      );
-      await db.query(
-        `with people as (
-           insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type,
-             start_date, department_id)
-           select $1, 'MANY-' || n, 'Musa', 'Ibrahim', 'permanent', '2025-01-06', $2
-           from generate_series(1, 600) n returning id, staff_id
-         ),
-         rates as (
-           insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo, housing_kobo,
-             transport_kobo, other_allowances_kobo, effective_from)
-           select $1, id, 'monthly', 20000000, 0, 0, 0, '2025-01-06' from people
-         ),
-         mapped as (
-           insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
-           select $1, id, $3, '2025-01-06' from people
-         ),
-         turns as (
-           insert into public.worker_rotations (organisation_id, worker_id, pattern_id, post_id, anchor_date,
-             effective_from, created_by)
-           select $1, id, $4, $5, $6, $6, $7 from people
-         ),
-         shifts as (
-           insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id,
-             starts_at, ends_at, status, assigned_at)
-           select $1, gen_random_uuid(), $3, d::date, id, d + time '08:00', d + time '17:00', 'assigned', $6::date - 30
-           from people cross join generate_series($6::date, $6::date + 14, interval '1 day') d
-         ),
-         away as (
-           insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year, start_date,
-             end_date, days, status, decided_at)
-           select $1, id, $8, extract(year from $6::date), $6::date + 15, $6::date + 19, 5, 'approved', now()
-           from people where substr(staff_id, 6)::integer <= 120
-         )
-         insert into public.attendance_settings (organisation_id, version, scope, department_id, department_name,
-           attendance, effective_from, created_by)
-         values ($1, 1, 'department', $2, 'Guards', 'off', $6::date + 20, $7)`,
-        [org(), team, place.site, pattern, place.day, B.start, owner.id, unpaid],
-      );
-      await db.query("set local session_replication_role = origin");
+      await many("$7");
       // As for a company the database has no statistics for (20270110143000).
       await db.query("set local track_functions = 'all'");
+      const was = await calls("rotations_known");
       const { rows } = await db.query<{ a: string }>(
         "select private.pay_change_authors($1, null, 'regular', $2, $3, null)::text as a",
         [org(), B.start, B.end],
       );
       expect(rows.map((r) => r.a)).toEqual([owner.id]);
-      expect(await calls("rotations_known")).toBeLessThanOrEqual(3);
+      expect((await calls("rotations_known")) - was).toBeLessThanOrEqual(3);
+    } finally {
+      await db.query("rollback");
+    }
+  }, 60_000);
+
+  it("reads a person's own shifts, not the company's, for each person it compares", async () => {
+    await company("own-shifts", { finance: "finance" });
+    // Rows of shifts read, by the database's own count: compare two, as for calls.
+    const read = async () =>
+      Number(
+        (
+          await db.query<{ n: string }>(
+            `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n
+             from pg_stat_xact_all_tables
+             where schemaname = 'public' and relname = 'shift_assignments'`,
+          )
+        ).rows[0]!.n,
+      );
+    await db.query("begin");
+    try {
+      // Everyone's rotation set by someone else, so each of the 120 on leave is compared.
+      await many("gen_random_uuid()");
+      const was = await read();
+      const { rows } = await db.query<{ a: string }>(
+        "select private.rotation_change_authors($1, null, 'regular', $2, $3, null)::text as a",
+        [org(), B.start, B.end],
+      );
+      expect(rows).toHaveLength(120);
+      // 15 shifts each, looked at twice; read by company it would be 9,000 for each of them.
+      expect((await read()) - was).toBeLessThanOrEqual(120 * 15 * 3);
     } finally {
       await db.query("rollback");
     }

@@ -16,7 +16,9 @@ import { IMPORT_LIMITS } from "../import/limits";
 import type { FileProblem, ImportFormat, ImportResult, RowResult } from "../import/types";
 import { validateImportRecords } from "../import/validate";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { loadOwnFields } from "../own-fields";
 import { loadImportContext } from "./context";
+import { checkOwnFields } from "./own-fields";
 import {
   buildCommitPayload,
   importableCount,
@@ -199,6 +201,9 @@ function fromDbError(error: PostgrestError): never {
     case "MLPR2":
     case "MLPR3":
     case "MLPRG":
+    // Slice 2.5: a field archived or changed since the file was checked.
+    case "MLOF5":
+    case "MLOF7":
       throw new MutationError("invalid", error.message);
     case "23505":
       if (text.includes("workers_staff_id_key")) {
@@ -239,12 +244,16 @@ async function recheck(
   const records = stored.map((row) =>
     recordFromStored(organisationId, row, row.row_number === fix?.rowNumber ? fix.patch : {}),
   );
-  const context = await loadImportContext(supabase, organisationId);
+  const [context, ownFields] = await Promise.all([
+    loadImportContext(supabase, organisationId),
+    loadOwnFields(supabase, organisationId),
+  ]);
   const result = validateImportRecords(records, batch.columns.filter(isColumnKey), context, {
     format: formatOf(batch),
     fileNotes: stringList(batch.file_notes),
   });
   if (!result.ok) throw new Error("A stored import could not be checked again.");
+  await checkOwnFields(supabase, organisationId, result, ownFields);
 
   const byRowNumber = new Map(stored.map((row) => [row.row_number, row]));
   const at = new Date().toISOString();
@@ -432,8 +441,15 @@ export const checkImportSpec: MutationSpec<
     let finished = false;
     try {
       const bytes = new Uint8Array(await download.data.arrayBuffer());
-      const context = await loadImportContext(supabase, organisationId);
-      const result = await validatePeopleImport({ name: batch.file_name, bytes }, context);
+      const [context, ownFields] = await Promise.all([
+        loadImportContext(supabase, organisationId),
+        loadOwnFields(supabase, organisationId),
+      ]);
+      const result = await validatePeopleImport(
+        { name: batch.file_name, bytes },
+        context,
+        ownFields,
+      );
 
       if (!result.ok) {
         const { error } = await supabase
@@ -448,6 +464,7 @@ export const checkImportSpec: MutationSpec<
         return { ok: false, batchId: batch.id, problems: result.problems };
       }
 
+      await checkOwnFields(supabase, organisationId, result, ownFields);
       // Rows a check that stopped part way already stored keep their ids, so they are
       // rewritten rather than skipped (personal data is encrypted for the row id).
       const ids = await storedRowIds(supabase, organisationId, batch.id);
@@ -636,6 +653,10 @@ export const commitImportSpec: MutationSpec<typeof commitImportSchema, Committed
     const payload = buildCommitPayload(
       organisationId,
       fresh.rows.map((r) => ({ rowId: r.stored.id, result: r.result })),
+      randomUUID,
+      // Slice 2.5: only a Lira card sends a pin. Its import leaves the own fields out (the card says
+      // so before Confirm), and the database refuses any that came with one (MLOF0).
+      data.pin === undefined,
     );
     const { data: committed, error } = await supabase.rpc("commit_import_batch", {
       p_organisation_id: organisationId,
@@ -696,6 +717,8 @@ export interface ImportCommitPlan {
   alreadyImported: number;
   withPayRate: number;
   needsPayDetails: number;
+  /** Rows with answers to the company's own fields, which a Lira import leaves out (slice 2.5). */
+  withOwnFields: number;
   /** Rows that carry bank details: they wait for a second approver after a Lira import. */
   withBankDetails: number;
   /** Monthly-paid rows' basic pay, summed in kobo (money review L2 of slice L2.5). */
@@ -727,6 +750,7 @@ function commitPin(rows: Awaited<ReturnType<typeof recheck>>["rows"]): string {
         ]),
       ),
       fixes: readFixes(stored.fixes).map((f) => f.label),
+      own: result.own,
     }))
     .sort((a, b) => a.row - b.row);
   return createHash("sha256").update(JSON.stringify(pinRows)).digest("hex");
@@ -764,6 +788,7 @@ export async function planImportCommit(
     alreadyImported: imported ?? 0,
     withPayRate: open.filter((r) => r.normalised?.payRate).length,
     needsPayDetails: open.filter((r) => r.normalised?.worker.needsPayDetails).length,
+    withOwnFields: open.filter((r) => Object.keys(r.own).length > 0).length,
     withBankDetails: open.filter((r) => r.normalised?.worker.bankAccountNumber).length,
     totalMonthlyBasicKobo: open.reduce(
       (sum, r) =>

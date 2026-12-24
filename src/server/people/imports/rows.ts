@@ -89,6 +89,23 @@ export interface ImportRowDoc {
   status: "ready" | "held" | "fixed";
 }
 
+/** Slice 2.5: where a stored row keeps its own-field answers, beside the template's cells. */
+const OWN_FIELDS = "own_fields";
+const OWN_FIELDS_SKIPPED = "own_fields_skipped";
+
+function readAnswers(value: Json | undefined): Record<string, string> {
+  if (typeof value !== "string" || value === "") return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === "string"),
+    );
+  } catch {
+    return {};
+  }
+}
+
 const COLUMN_SET = new Set<string>(TEMPLATE_COLUMNS);
 
 function isColumnKey(value: string): value is ColumnKey {
@@ -128,6 +145,8 @@ export function recordFromStored(
     if (isColumnKey(key) && typeof value === "string") values[key] = value;
   }
   return {
+    own: readAnswers(raw[OWN_FIELDS]),
+    ownSkipped: readAnswers(raw[OWN_FIELDS_SKIPPED]),
     rowNumber: row.row_number,
     values,
     extraValues: row.extra_values,
@@ -239,6 +258,10 @@ export function toRowDoc(
 ): ImportRowDoc {
   const raw: Record<string, string> = {};
   for (const key of RAW_COLUMNS) raw[key] = result.raw[key];
+  if (Object.keys(result.own).length > 0) raw[OWN_FIELDS] = JSON.stringify(result.own);
+  if (Object.keys(result.ownSkipped).length > 0) {
+    raw[OWN_FIELDS_SKIPPED] = JSON.stringify(result.ownSkipped);
+  }
   const enc = (cell: PiiCell): string | null => {
     const value = result.raw[cell];
     return value === ""
@@ -279,6 +302,8 @@ export interface CommitItem {
   client: NameRef | null;
   site: NameRef | null;
   project: NameRef | null;
+  /** Slice 2.5: answers to the company's own fields, by field id. */
+  own_fields?: Record<string, string>;
 }
 
 function nameRef(name: ResolvedName | null): NameRef | null {
@@ -298,6 +323,8 @@ export function buildCommitPayload(
   organisationId: string,
   rows: readonly { rowId: string; result: RowResult }[],
   newId: () => string = randomUUID,
+  /** False for an import confirmed through Lira: the people are added, their own fields aren't. */
+  ownFields = true,
 ): CommitItem[] {
   const importable = rows.filter(
     (row): row is { rowId: string; result: RowResult & { normalised: NormalisedRow } } =>
@@ -397,6 +424,7 @@ export function buildCommitPayload(
       client: nameRef(n.mapping.client),
       site: n.mapping.client ? nameRef(n.mapping.site) : null,
       project: n.mapping.client ? nameRef(n.mapping.project) : null,
+      ...(ownFields && Object.keys(result.own).length > 0 ? { own_fields: result.own } : {}),
     };
   });
 }

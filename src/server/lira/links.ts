@@ -33,12 +33,16 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "patrols.missed": { href: "/app/attendance/patrols", label: "Patrols" },
   // L2.16: certificates expiring or expired.
   "credentials.expiring": { href: "/app/people/certificates", label: "Certificates" },
+  // Slice 2.1: documents missing or running out.
+  "documents.missing_or_expiring": { href: "/app/people/documents", label: "Documents" },
   // L2.18: probations due for a decision.
   "probation.due": { href: "/app/people/probation", label: "Probation" },
   // L2.17: the incident log.
   "incidents.summary": { href: "/app/incidents", label: "Incidents" },
   "consents.summary": { href: "/app/people", label: "People" },
   // Role parity HR: open change requests are on each employee's page under People.
+  "people.own_fields": { href: "/app/people", label: "People" },
+  "people.reports_to": { href: "/app/people/org-chart", label: "Org chart" },
   "people.change_requests": { href: "/app/people", label: "People" },
   "clients.summary": { href: "/app/clients", label: "Clients" },
   "clients.list": { href: "/app/clients", label: "Clients" },

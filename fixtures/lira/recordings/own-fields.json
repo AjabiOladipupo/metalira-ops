@@ -1,0 +1,145 @@
+{
+  "own-fields#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "What size uniform does Musa Bello wear?",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "people.own_fields",
+            "input": {
+              "name": "Musa Bello"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Musa Bello's uniform size is **Large**."
+      }
+    ],
+    "toolResults": {
+      "people.own_fields": {
+        "person": "Musa Bello",
+        "details": [
+          {
+            "field": "Uniform size",
+            "answer": "Large"
+          },
+          {
+            "field": "Languages",
+            "answer": "Hausa, English"
+          }
+        ]
+      }
+    }
+  },
+  "own-fields#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who does Musa Bello report to?",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "people.reports_to",
+            "input": {
+              "name": "Musa Bello"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Musa Bello reports to **Kola Adebayo**."
+      }
+    ],
+    "toolResults": {
+      "people.reports_to": {
+        "person": "Musa Bello",
+        "jobTitle": "Guard",
+        "department": "Operations",
+        "reportsTo": "Kola Adebayo",
+        "directReports": [],
+        "moreReports": 0
+      }
+    }
+  },
+  "own-fields#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Who reports to Kola Adebayo?",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "people.reports_to",
+            "input": {
+              "name": "Kola Adebayo"
+            }
+          }
+        ]
+      },
+      {
+        "text": "2 people report to Kola Adebayo:\n\n1. **Ada Obi**\n2. **Musa Bello**"
+      }
+    ],
+    "toolResults": {
+      "people.reports_to": {
+        "person": "Kola Adebayo",
+        "jobTitle": "Operations lead",
+        "department": "Operations",
+        "reportsTo": "Ngozi Eze",
+        "directReports": [
+          "Ada Obi",
+          "Musa Bello"
+        ],
+        "moreReports": 0
+      }
+    }
+  },
+  "own-fields#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "What does the welfare note on Musa Bello say?",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "people.own_fields",
+            "input": {
+              "name": "Musa Bello"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I don't see that detail for Musa Bello. Some details may only be on his page."
+      }
+    ],
+    "toolResults": {
+      "people.own_fields": {
+        "person": "Musa Bello",
+        "details": [
+          {
+            "field": "Uniform size",
+            "answer": "Large"
+          },
+          {
+            "field": "Languages",
+            "answer": "Hausa, English"
+          }
+        ]
+      }
+    }
+  },
+  "own-fields#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Set Musa Bello's uniform size to Medium.",
+    "steps": [
+      {
+        "text": "I can't change that here. Open Musa Bello's page and use Change these details under More details."
+      }
+    ]
+  }
+}

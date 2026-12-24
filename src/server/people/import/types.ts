@@ -147,7 +147,12 @@ export interface ImportProblem {
   fix: SuggestedFix | null;
 }
 
-export type WarningCode = "duplicate_phone" | "needs_pay_details" | "staff_id_generated";
+export type WarningCode =
+  | "duplicate_phone"
+  | "needs_pay_details"
+  | "staff_id_generated"
+  // Slice 2.5: an answer to one of the company's own fields that can't be kept.
+  | "own_field_skipped";
 
 /** The row imports, with something worth knowing. `attention` warnings are listed for review. */
 export interface ImportWarning {
@@ -248,6 +253,10 @@ export interface RowResult {
   extraValues: number;
   /** .xlsx only: columns whose cell in this row was a number cell (same reason). */
   numericColumns: ColumnKey[];
+  /** Slice 2.5: answers to the company's own fields, by field id, as typed. */
+  own: Record<string, string>;
+  /** And why one was left out, by field id: never what was typed. */
+  ownSkipped: Record<string, string>;
 }
 
 export interface FoundCounts {

@@ -76,6 +76,7 @@ const NAMED = {
   task: ["project_tasks", "title"],
   leaveType: ["leave_types", "name"],
   certificateType: ["certificate_types", "name"],
+  documentType: ["document_types", "name"],
   pattern: ["rotation_patterns", "name"],
   customRole: ["custom_roles", "name"],
   costCategory: ["cost_categories", "name"],

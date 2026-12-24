@@ -25,6 +25,7 @@ import { PHOTO_REMOVERS, loadPeoplePhotos } from "@/server/people/profile-photos
 
 import { RouteGate } from "../../_shell/slots";
 import { CertificatesSection } from "../_components/certificates-section";
+import { DocumentsSection } from "../_components/documents-section";
 import { IdCardSection } from "../_components/id-card-section";
 import { leaveReadable } from "../_components/person-leave";
 import { PersonMore } from "../_components/person-more";
@@ -127,10 +128,13 @@ async function PersonHeader({
   );
 }
 
-/** Documents: certificates and licences, then the ID card. */
+/** Documents: their papers (slice 2.1), certificates and licences, then the ID card. */
 function PersonDocuments({ ctx, worker }: PersonTabProps) {
   return (
     <>
+      <Suspense fallback={LOADING}>
+        <DocumentsSection ctx={ctx} workerId={worker.id} workerActive={worker.status !== "ended"} />
+      </Suspense>
       <Suspense fallback={LOADING}>
         <CertificatesSection
           ctx={ctx}

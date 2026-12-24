@@ -36,6 +36,10 @@ export const COMPANY_EXPORTS_PER_DAY = 5;
 export const WORKER_EXPORTS_PER_HOUR = 10;
 export const WORKER_EXPORTS_PER_DAY = 30;
 
+/** Slice 2.1: the company's files in parts, for one whose files are more than one export carries. */
+export const EXPORT_PARTS_PER_HOUR = 30;
+export const EXPORT_PARTS_PER_DAY = 100;
+
 /** Months between closing the account and deleting its data (owner decision 13, 11 Dec 2026). */
 export const RETENTION_MONTHS = 12;
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { PageHeader } from "@/components/page-header";
 import { isOwner } from "@/lib/access";
-import { canAccessHref, findNavItem } from "@/lib/nav";
+import { canAccessHref, findNavItem, staffPartForHref } from "@/lib/nav";
 import {
   sectionInWords,
   visibleSettings,
@@ -14,6 +14,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
+import { getStaffParts } from "@/server/identity/staff-parts";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { legalDocumentApproved } from "@/server/legal/approved";
 import { loadDpaView } from "@/server/legal/dpa";
@@ -60,8 +61,17 @@ async function SettingsSections() {
   const inWords = (sections: readonly Section[]) => sections.map((s) => sectionInWords(s, say));
   const access = session?.active?.access;
   // Payroll rules belong to Payroll: hidden when the company has it off.
+  // And a part of the staff file only once the company turned it on (slice 2.1).
+  const parts = company ? await getStaffParts(company.id) : null;
   const { groups, more } = visibleSettings(
-    (href) => access !== undefined && canAccessHref(access, href, company?.modules),
+    (href) => {
+      const part = staffPartForHref(href);
+      return (
+        access !== undefined &&
+        canAccessHref(access, href, company?.modules) &&
+        (part === null || parts?.[part] === true)
+      );
+    },
     company?.appMode,
     company?.sections.billing,
   );

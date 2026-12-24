@@ -33,6 +33,10 @@ All of it stays saved, but none of it is billed or chased while the part is off.
 - The projects people are on, when you change their site or line manager. Only a move to an office ends them.
 - Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.
 
+## Personal files
+
+**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents).
+
 ## What goes when Projects is off
 
 - **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.

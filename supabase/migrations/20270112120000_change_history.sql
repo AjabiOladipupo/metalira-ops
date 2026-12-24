@@ -38,6 +38,8 @@ create table private.audit_rules (
   )),
   -- Counters, copies and rows an event already tells: listed only when asked for.
   background boolean not null default false,
+  -- One of the staff file's parts (2.1): while the company has it off, admins don't read it here either.
+  staff_part text check (staff_part = any (private.staff_parts())),
   primary key (scope, name)
 );
 
@@ -56,6 +58,8 @@ from (values
   ('part', '{people,settings}', true, 'people', false, 'certificate_types certificate_role_requirements probation_policies offboarding_policies id_card_settings departments'),
   ('part', '{people}', false, 'people', false, 'worker_offboardings onboarding_invites worker_detail_links worker_lira_choices worker_data_requests'),
   ('part', '{people}', false, 'people', true, 'import_batches'),
+  -- 2.5's own fields: names and how many, never an answer
+  ('part', '{people}', true, 'people', false, 'person_fields:open person_field_values'),
   ('action', '{people}', true, 'people', false, 'people.query_raised people.query_closed people.query_withdrawn'),
   ('action', '{people}', true, 'people', true, 'worker_invites.insert people.mapping_saved people.department_changed people.line_manager_changed people.query_followed_up worker_invites.resend_claimed'),
   ('action', '{people}', false, 'people', false, 'people.import_committed'),
@@ -122,7 +126,7 @@ from (values
   ('part', '{settings}', true, 'company', true, 'lira_usage manager_emails'),
   ('part', '{settings}', false, 'company', false, 'subscription_invoices subscription_payments subscription_credit_notes'),
   ('part', '{settings}', false, 'company', true, 'company_subscriptions subscription_checkouts subscription_worker_counts lira_question_packs manager_email_preferences morning_brief_people phone_alerts setup_checklist_dismissals'),
-  ('action', '{settings}', true, 'company', true, 'company.app_mode_changed company.brief_changed company.business_type_set company.chat_changed company.chat_groups_changed company.lira_changed company.modules_changed company.project_tools_changed company.words_changed company.alert_hours_changed company.sections_changed company.setup_answers_saved company.account_closed company.account_reopened'),
+  ('action', '{settings}', true, 'company', true, 'company.app_mode_changed company.brief_changed company.business_type_set company.chat_changed company.chat_groups_changed company.lira_changed company.modules_changed company.project_tools_changed company.words_changed company.alert_hours_changed company.sections_changed company.staff_part_changed company.setup_answers_saved company.account_closed company.account_reopened'),
   ('action', '{settings}', false, 'company', false, 'subscription.cancel_requested subscription.cancel_undone subscription.plan_chosen subscription.started_early subscription.trial_extended subscription.lira_pack_invoiced'),
   ('action', '{settings}', false, 'company', true, 'subscription.checkout_started'),
   -- Metalira support
@@ -135,8 +139,8 @@ from (values
   ('action', '{people}', true, 'files', false, 'people.exported people.id_cards_downloaded certificate.file_opened pii.reveal'),
   ('action', '{people}', false, 'files', false, 'data_export.worker_finished'),
   ('action', '{people}', false, 'files', true, 'data_export.worker_started'),
-  ('action', '{settings}', false, 'files', false, 'data_export.company_finished'),
-  ('action', '{settings}', false, 'files', true, 'data_export.company_started'),
+  ('action', '{settings}', false, 'files', false, 'data_export.company_finished data_export.files_part_finished'),
+  ('action', '{settings}', false, 'files', true, 'data_export.company_started data_export.files_part_started'),
   ('action', '{attendance}', true, 'files', false, 'attendance.exported punch.location_viewed'),
   ('action', '{timesheets}', true, 'files', false, 'timesheets.exported'),
   ('action', '{leave}', true, 'files', false, 'leave.exported'),
@@ -152,6 +156,21 @@ from (values
 ) as r (scope, areas, admin_reads, kind, background, names)
 cross join lateral regexp_split_to_table(r.names, ' ') as n (name);
 
+-- 2.1's staff documents. audit_log_staff_documents, its own restrictive policy, still says which of these rows
+-- an admin or a super admin reads: none about their own record, and for an admin only ordinary types. These
+-- rules can only narrow that.
+insert into private.audit_rules (scope, name, areas, admin_reads, kind, staff_part)
+values ('part', 'document_types', '{people}', true, 'people', 'documents'),
+  ('part', 'worker_documents', '{people}', true, 'people', 'documents'),
+  ('part', 'worker_document_requests', '{people}', true, 'people', 'documents'),
+  ('action', 'worker_document.opened', '{people}', true, 'files', 'documents');
+
+-- 2.5's HR-only fields: a set-up that is, or was, HR only, and the row that says one was filled in (it names
+-- no person, field or number). Owners, super admins, and an admin whose role holds HR as well.
+insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind)
+values ('part', 'person_fields:hr', '{people}', false, true, 'people'),
+  ('action', 'person_fields.hr_only_filled_in', '{people}', false, true, 'people');
+
 -- Events only database functions write. public.log_audit takes an event from any manager's session, so from
 -- here on it refuses these: nobody can type "approved a payroll run" into the history. The events the app
 -- itself writes through it stay open, and the page says no more of them than that the login wrote them
@@ -166,6 +185,11 @@ comment on table private.audit_database_events is
 
 insert into private.audit_database_events (name)
 select n from regexp_split_to_table($events$
+worker_document.added worker_document.uploaded worker_document.moved_here worker_document.withdrawn
+worker_document.replaced worker_document.put_back worker_document.rejected worker_document.accepted
+worker_document.opened worker_document_request.asked worker_document_request.answered
+worker_document_request.cancelled worker_document_request.opened_again company.staff_part_changed
+person_fields.set_up person_fields.ordered person_fields.filled_in person_fields.hr_only_filled_in
 attendance.set bank_verification.approved bank_verification.cancelled bank_verification.rejected
 bank_verification.reverted bank_verification.solo_approved bank_verification.solo_notified
 bank_verification.solo_reminded bank_verification.submitted bank_verification.withdrawn billing.accountant_confirmed
@@ -256,6 +280,7 @@ comment on table private.audit_app_events is
 
 insert into private.audit_app_events (name)
 select n from regexp_split_to_table($events$
+data_export.files_part_started data_export.files_part_finished
 attendance.exported bank_verification.document_opened certificate.file_opened clients.exported company.account_closed
 company.account_reopened company.logo_uploaded contract.welcome_sent cost.evidence_opened data_export.company_finished
 data_export.company_started data_export.worker_finished data_export.worker_started invoices.exported leave.exported
@@ -280,7 +305,7 @@ revoke all on function private.audit_event_of_database(text) from public, anon;
 grant execute on function private.audit_event_of_database(text) to authenticated, service_role;
 
 -- Which rule a row falls under: its table, with a client's site and the company's own office apart (and
--- their posts). Pure, so it may run once a row in the policy. No search_path of its own: with one Postgres
+-- their posts, and an own field only HR sees). Pure, so it may run once a row in the policy. No search_path of its own: with one Postgres
 -- calls it for every row instead of writing it into the query (5 seconds more on a million rows). It names
 -- nothing but built-in operators and runs with nobody's rights but the reader's.
 create function private.audit_part(p_entity text, p_before jsonb, p_after jsonb)
@@ -297,6 +322,9 @@ as $$
         when coalesce(p_after, p_before) ? 'contract_id'
           and coalesce(p_after ->> 'contract_id', p_before ->> 'contract_id') is null then ':office'
         else ':client' end
+    when p_entity = 'person_fields' then
+      case when coalesce(p_after ->> 'visibility', '') = 'hr' or coalesce(p_before ->> 'visibility', '') = 'hr'
+        then 'person_fields:hr' else 'person_fields:open' end
     else p_entity
   end
 $$;
@@ -326,6 +354,7 @@ as $$
   ) me
   join private.audit_rules r
     on r.scope = p_scope and (r.admin_reads or (r.with_hr and me.hr)) and (r.areas = '{}' or r.areas && me.shown)
+    and (r.staff_part is null or not private.section_off(me.organisation_id, r.staff_part))
 $$;
 
 create function private.audit_parts_shown()

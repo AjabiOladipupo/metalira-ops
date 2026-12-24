@@ -21,11 +21,20 @@ import {
 
 import { liveClaims, pgClient } from "./helpers/supabase";
 
+/** Read on screen by admins through functions, not the table: a chat's own log, and ordinary staff documents. */
+const ADMINS_READ_OTHERWISE = new Set([
+  "chat_conversations",
+  "worker_documents",
+  "worker_document_requests",
+  "person_field_values",
+]);
+
 let db: pg.Client;
 const org = randomUUID();
 const other = randomUUID();
 const worker = randomUUID();
 const incident = randomUUID();
+const ordinaryType = randomUUID();
 const U: Record<string, string> = {};
 interface Rule {
   scope: string;
@@ -96,8 +105,13 @@ async function seedEveryRule() {
       split && table === "sites"
         ? { kind: split === "office" ? "office" : "client" }
         : split
-          ? { contract_id: split === "office" ? null : randomUUID() }
-          : {};
+          ? table === "person_fields"
+            ? { visibility: split }
+            : { contract_id: split === "office" ? null : randomUUID() }
+          : // 2.1's own policy on the log lets an admin read an ordinary type's rows only.
+            /document/.test(r.name)
+            ? { restricted: "false", document_type_id: ordinaryType }
+            : {};
     await db.query(
       `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after, reason)
        values ($1, $2, $3, $4, $5, $6, 'A reason')`,
@@ -199,6 +213,12 @@ beforeAll(async () => {
      values ($1, $2, 'H-1', 'Musa', 'Bello', 'permanent', '2026-01-05')`,
     [worker, org],
   );
+  await db.query("update public.organisations set documents_enabled = true where id = $1", [org]);
+  await db.query(
+    `insert into public.document_types (id, organisation_id, name, restricted, created_by)
+     values ($1, $2, 'Reference letter', false, $3)`,
+    [ordinaryType, org, U.owner],
+  );
   await seedEveryRule();
 }, 120_000);
 
@@ -283,6 +303,7 @@ describe("complete: a new audited table or event needs a rule and words", () => 
         "deposit_deduction_removed",
       ],
       "payroll.relief_": ["verified", "rejected"],
+      "worker_document_request.": ["asked", "answered", "cancelled", "opened_again"],
     };
     const found = new Set<string>();
     const unknownEndings: string[] = [];
@@ -367,7 +388,7 @@ describe("complete: a new audited table or event needs a rule and words", () => 
     for (const rule of rules.filter((r) => r.scope === "part")) {
       const table = tables.get(rule.name.split(":")[0]!);
       if (!table) continue;
-      if (rule.admin_reads && !["chat_conversations"].includes(rule.name)) {
+      if (rule.admin_reads && !ADMINS_READ_OTHERWISE.has(rule.name)) {
         expect(table.admin, `${rule.name}: admins can't read this table`).toBe(true);
       }
       if (table.areas && rule.areas.length > 0) {
@@ -398,6 +419,74 @@ describe("complete: a new audited table or event needs a rule and words", () => 
         );
       }
     }
+  });
+});
+
+describe("staff documents and own fields (2.1, 2.5)", () => {
+  const log = (rows: string) =>
+    `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after) values ${rows}`;
+  const count = (who: string, action: string, setup: string) =>
+    as(who, async () => (await page()).filter((r) => r.action === action).length, setup);
+
+  it("never widens 2.1's own rule: a restricted type and one's own record stay closed", async () => {
+    const strict = randomUUID();
+    const setup = `insert into public.document_types (id, organisation_id, name, restricted, created_by)
+        values ('${strict}', '${org}', 'ID copy', true, '${U.owner}');
+      insert into public.audit_log (organisation_id, action, entity, entity_id, after, reason) values
+        ('${org}', 'worker_document.withdrawn', 'worker_documents', gen_random_uuid(),
+          '{"worker_id": "${worker}", "document_type_id": "${strict}", "restricted": true}', 'Reason kept with the paper.'),
+        ('${org}', 'worker_document.withdrawn', 'worker_documents', gen_random_uuid(),
+          '{"worker_id": "${worker}", "document_type_id": "${ordinaryType}", "restricted": false}', 'Wrong date')`;
+    expect(await count("owner", "worker_document.withdrawn", setup)).toBe(2);
+    expect(await count("superAdmin", "worker_document.withdrawn", setup)).toBe(2);
+    expect(await count("admin", "worker_document.withdrawn", setup)).toBe(1);
+    expect(await count("hides people", "worker_document.withdrawn", setup)).toBe(0);
+    // Their own record, by a manager's link to it.
+    for (const who of ["superAdmin", "admin", "owner"]) {
+      const own = `set local session_replication_role = replica;
+        insert into public.manager_clock_links (organisation_id, worker_id, manager_user_id, membership_id, requested_by, status, expires_at)
+          select organisation_id, '${worker}', user_id, id, user_id, 'pending', now() + interval '7 days' from public.memberships
+          where organisation_id = '${org}' and user_id = '${U[who]}';
+        update public.manager_clock_links set status = 'accepted', accepted_at = now() where worker_id = '${worker}';
+        update public.memberships set worker_id = '${worker}' where organisation_id = '${org}' and user_id = '${U[who]}';
+        set local session_replication_role = origin; ${setup}`;
+      expect(await count(who, "worker_document.withdrawn", own), who).toBe(who === "owner" ? 2 : 0);
+    }
+  });
+
+  it("closes the documents' history to admins while the part is off, never to owners", async () => {
+    const setup = `update public.organisations set documents_enabled = false where id = '${org}';
+      ${log(`('${org}', '${U.owner}', 'worker_document.opened', 'worker_documents', gen_random_uuid(),
+        '{"worker_id": "${worker}", "document_type_id": "${ordinaryType}", "restricted": false}')`)}`;
+    expect(await count("owner", "worker_document.opened", setup)).toBe(2);
+    expect(await count("superAdmin", "worker_document.opened", setup)).toBe(2);
+    expect(await count("admin", "worker_document.opened", setup)).toBe(0);
+  });
+
+  it("shows open own fields to admins, and what is HR only to those who hold HR", async () => {
+    const setup = log(`
+      ('${org}', '${U.owner}', 'person_fields.set_up', 'person_fields', gen_random_uuid(), '{"name": "Uniform size", "visibility": "open"}'),
+      ('${org}', '${U.owner}', 'person_fields.set_up', 'person_fields', gen_random_uuid(), '{"visibility": "hr"}'),
+      ('${org}', '${U.owner}', 'person_fields.filled_in', 'workers', '${worker}', '{"people": 1, "fields": ["Uniform size"]}'),
+      ('${org}', '${U.owner}', 'person_fields.hr_only_filled_in', 'person_field_values', null, null)`);
+    for (const [who, setUp, hrOnly] of [
+      ["owner", 2, 2],
+      ["superAdmin", 2, 2],
+      ["admin and HR", 2, 2],
+      ["admin", 1, 0],
+      ["everything", 1, 0],
+      ["hides people", 0, 0],
+    ] as const) {
+      expect(await count(who, "person_fields.set_up", setup), who).toBe(setUp);
+      expect(await count(who, "person_fields.filled_in", setup), who).toBe(setUp > 0 ? 1 : 0);
+      // One is the seeded line.
+      expect(await count(who, "person_fields.hr_only_filled_in", setup), who).toBe(hrOnly);
+    }
+    // On the person's own history: the open answers, by field name, and nothing of the HR-only one.
+    const about = await as("owner", () => page({ p_worker_id: worker }), setup);
+    expect(about.map((r) => r.action).filter((a) => a.startsWith("person_fields"))).toEqual([
+      "person_fields.filled_in",
+    ]);
   });
 });
 

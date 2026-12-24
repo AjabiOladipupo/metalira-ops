@@ -27,6 +27,8 @@ export async function shrinkPhoto(
   maxSide: number,
   maxBytes: number,
   qualities: readonly number[] = [0.75, 0.6, 0.45, 0.3],
+  /** JPEG only, where the store takes no WebP (staff documents, slice 2.1). */
+  jpegOnly = false,
 ): Promise<SmallerPhoto | null> {
   const size = scaledSize(bitmap.width, bitmap.height, maxSide);
   if (size.width === 0) return null;
@@ -42,7 +44,7 @@ export async function shrinkPhoto(
   context.drawImage(bitmap, 0, 0, size.width, size.height);
   try {
     for (const quality of qualities) {
-      let blob = await toBlob(canvas, "image/webp", quality);
+      let blob = jpegOnly ? null : await toBlob(canvas, "image/webp", quality);
       // A browser that can't write WebP hands back PNG.
       if (blob?.type !== "image/webp") blob = await toBlob(canvas, "image/jpeg", quality);
       if (!blob || blob.size > maxBytes) continue;

@@ -13,6 +13,7 @@ import {
   companyExportSpec,
   writeCompanyExport,
 } from "./company-export";
+import { filePartSpec, writeFilePart } from "./file-parts";
 import { checkExportLink, type ExportFile } from "./links";
 import { streamFrom } from "./write";
 import { workerExportFileName, workerExportSpec, writeWorkerExport } from "./worker-export";
@@ -43,7 +44,7 @@ function plain(message: string, status: number): Response {
 }
 
 export async function serveDataExport(request: Request, file: ExportFile): Promise<Response> {
-  const from = file.kind === "company" ? "Settings > Data and export" : "the employee's page";
+  const from = file.kind !== "worker" ? "Settings > Data and export" : "the employee's page";
   if (isCrossSiteRequest(request)) return plain(`Start the export from ${from} in Metalira.`, 403);
   const session = await getSession();
   if (!session) return plain("Sign in to export data.", 401);
@@ -79,6 +80,22 @@ export async function serveDataExport(request: Request, file: ExportFile): Promi
         companyExportFileName(plan.companyName, today),
         streamFrom(async (sink) => {
           await writeCompanyExport(
+            { supabase, admin, organisationId: ctx.organisationId, madeBy, plan },
+            sink,
+          );
+        }),
+      );
+    }
+    if (file.kind === "files") {
+      const plan = await runMutation(ctx, filePartSpec, { part: file.part });
+      const admin = createAdminSupabase();
+      return zipResponse(
+        companyExportFileName(plan.companyName, today).replace(
+          "-data-export-",
+          `-files-${plan.part}-`,
+        ),
+        streamFrom(async (sink) => {
+          await writeFilePart(
             { supabase, admin, organisationId: ctx.organisationId, madeBy, plan },
             sink,
           );

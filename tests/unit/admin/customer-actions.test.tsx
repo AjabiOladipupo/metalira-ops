@@ -10,10 +10,12 @@ import {
   CUSTOM_LABEL_PATTERN,
   defaultProvisionModules,
   PLATFORM_MODULE_IDS,
+  PROVISION_MODULE_IDS,
   provisionModulesProblem,
 } from "@/lib/admin/modules";
 import { ADMIN_ACTION_LABELS, ADMIN_ROLES, adminCan } from "@/lib/admin/roles";
 import { companyActionMessage, ADMIN_SOMETHING_WRONG } from "@/lib/admin/refusals";
+import { STAFF_PART_IDS } from "@/lib/staff-parts";
 import { ACCOUNT_CLOSED } from "@/lib/auth/account-closed";
 import {
   percentToBps,
@@ -197,7 +199,19 @@ describe("forms", () => {
       "revenue",
       "costs",
       "stores",
+      ...STAFF_PART_IDS,
     ]);
+    // Slice 2.1 adds the staff file's four parts, in the database's own order.
+    const staffFile = readFileSync(
+      "supabase/migrations/20270112100000_staff_documents.sql",
+      "utf8",
+    );
+    expect(staffFile).toContain(`select array[${STAFF_PART_IDS.map((p) => `'${p}'`).join(", ")}]`);
+    expect(staffFile).toContain("or p_module = any (private.staff_parts()))");
+    // The company turns those on itself, so a new company never starts with them.
+    expect(PROVISION_MODULE_IDS.filter((m) => (STAFF_PART_IDS as string[]).includes(m))).toEqual(
+      [],
+    );
   });
 });
 

@@ -22,6 +22,14 @@ import {
 type Role = Database["public"]["Enums"]["membership_role"];
 
 const RESERVED = [
+  // Slice 2.1.
+  ["worker_document.opened", "worker_documents"],
+  ["worker_document.withdrawn", "workers"],
+  ["worker_document_request.asked", "worker_document_requests"],
+  ["document_type.created", "document_types"],
+  ["document_types.update", "document_types"],
+  ["people.note", "worker_documents"],
+  ["company.staff_part_changed", "organisations"],
   ["payroll.bank_file_downloaded", "payout_batches"],
   ["payroll.supplementary_file_downloaded", "payout_supplements"],
   ["payroll.instalment_not_carried", "payroll_runs"],
@@ -51,6 +59,11 @@ const RESERVED = [
   ["billing.hand_payment_reversed", "payments"],
   // Slice 12.8d.
   ["worker_rotation.no_approver_known", "workers"],
+  // Slice 2.5.
+  ["person_fields.set_up", "person_fields"],
+  ["person_fields.ordered", "person_fields"],
+  ["person_fields.filled_in", "workers"],
+  ["person_fields.hr_only_filled_in", "person_field_values"],
   // Slice 13.7.
   ["contract.started_without_rates", "contracts"],
   ["contract.rates_agreed", "contracts"],

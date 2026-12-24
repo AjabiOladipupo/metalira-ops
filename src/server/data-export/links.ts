@@ -20,7 +20,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SIG = /^[A-Za-z0-9_-]{43}$/;
 
 export type ExportFile =
-  { kind: "company"; withFiles: boolean } | { kind: "worker"; workerId: string };
+  | { kind: "company"; withFiles: boolean }
+  | { kind: "files"; part: string }
+  | { kind: "worker"; workerId: string };
 
 export interface LinkOwner {
   organisationId: string;
@@ -28,7 +30,14 @@ export interface LinkOwner {
 }
 
 function payload(file: ExportFile, owner: LinkOwner, exp: number): string {
-  const what = file.kind === "company" ? (file.withFiles ? "files" : "data") : file.workerId;
+  const what =
+    file.kind === "company"
+      ? file.withFiles
+        ? "files"
+        : "data"
+      : file.kind === "files"
+        ? file.part
+        : file.workerId;
   return `v1|${file.kind}|${owner.organisationId}|${owner.userId}|${what}|${exp}`;
 }
 
@@ -37,13 +46,13 @@ function sign(text: string): string {
 }
 
 function validFile(file: ExportFile): boolean {
-  return file.kind === "company" ? typeof file.withFiles === "boolean" : UUID.test(file.workerId);
+  if (file.kind === "company") return typeof file.withFiles === "boolean";
+  return file.kind === "files" ? /^\d{4}-\d{1,4}$/.test(file.part) : UUID.test(file.workerId);
 }
 
 export function exportPath(file: ExportFile): string {
-  return file.kind === "company"
-    ? "/app/settings/data/export"
-    : `/app/people/${file.workerId}/data-export`;
+  if (file.kind === "worker") return `/app/people/${file.workerId}/data-export`;
+  return file.kind === "files" ? "/app/settings/data/files" : "/app/settings/data/export";
 }
 
 /** A signed link to build `file`, working for `EXPORT_LINK_SECONDS`. */
@@ -55,7 +64,12 @@ export function signedExportLink(
   if (!validFile(file)) throw new RangeError("signedExportLink: bad file");
   const exp = Math.floor(now.getTime() / 1000) + EXPORT_LINK_SECONDS;
   const sig = sign(payload(file, owner, exp));
-  const files = file.kind === "company" ? `files=${file.withFiles ? 1 : 0}&` : "";
+  const files =
+    file.kind === "company"
+      ? `files=${file.withFiles ? 1 : 0}&`
+      : file.kind === "files"
+        ? `part=${file.part}&`
+        : "";
   return {
     href: `${exportPath(file)}?${files}exp=${exp}&sig=${sig}`,
     expiresAt: new Date(exp * 1000).toISOString(),

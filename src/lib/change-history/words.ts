@@ -52,6 +52,7 @@ export type RefKind =
   | "task"
   | "leaveType"
   | "certificateType"
+  | "documentType"
   | "pattern"
   | "customRole"
   | "costCategory"
@@ -77,6 +78,9 @@ export type FieldType =
   | "month"
   | "report"
   | "number_kind"
+  | "names"
+  | "file_part"
+  | "seen_by"
   | RefKind;
 
 /** Every field with a name of its own. Listing it in a part or an event is what shows its value. */
@@ -142,6 +146,18 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   certificate_type_id: ["Certificate", "certificateType"],
   issued_on: ["Issued", "date"],
   expires_on: ["Expires", "date"],
+  document_type_id: ["Document", "documentType"],
+  restricted: ["Restricted", "yes"],
+  hr_only: ["Only HR opens it", "yes"],
+  manager_reads: ["Their line manager opens it", "yes"],
+  needs_expiry: ["Needs an expiry date", "yes"],
+  required_of: ["Who must have it", "choice"],
+  withdrawn_kind: ["What was wrong", "choice"],
+  visibility: ["Who sees it", "seen_by"],
+  archived: ["Archived", "yes"],
+  filter: ["Filters the People list", "yes"],
+  choices: ["Choices", "number"],
+  fields: ["Fields", "names"],
   valid_until: ["Valid until", "date"],
   card_number: ["Card number", "text"],
   needs_file: ["Needs a file", "yes"],
@@ -348,6 +364,10 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   revenue_enabled: ["Revenue", "yes"],
   costs_enabled: ["Costs", "yes"],
   stores_enabled: ["Stores", "yes"],
+  documents_enabled: ["Staff documents", "yes"],
+  letters_enabled: ["Letters", "yes"],
+  checklists_enabled: ["Checklists", "yes"],
+  equipment_enabled: ["Equipment", "yes"],
   modules_locked: ["Locked by Metalira support", "list"],
   pay_cycle_start_day: ["Pay cycle starts on day", "number"],
   pay_day: ["Pay day", "number"],
@@ -386,6 +406,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   hold: ["Hold", "choice"],
   report: ["Report", "report"],
   month: ["Month", "month"],
+  part: ["Part", "file_part"],
   people: ["People", "number"],
   clients: ["Clients", "number"],
   departments: ["Departments", "number"],
@@ -448,6 +469,17 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "a certificate a job role needs",
     "role_label certificate_type_id",
   ),
+  document_types: part(
+    "a type of staff document",
+    "name restricted hr_only manager_reads needs_expiry required_of warn_days status",
+    { named: "name" },
+  ),
+  worker_documents: part("a staff document", "document_type_id expires_on status"),
+  worker_document_requests: part("a request for a staff document", "document_type_id status"),
+  person_fields: part("one of the company's own fields", "name kind visibility", {
+    named: "name",
+  }),
+  person_field_values: part("the company's own fields"),
   worker_consents: part("a notice in the worker app", "kind notice_version", {
     added: "read a notice in the worker app",
   }),
@@ -737,7 +769,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled lira_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -828,6 +860,41 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "people.profile_photo_removed": did("removed a profile picture"),
   "people.profile_photo_expired": did("deleted a profile picture that was no longer needed"),
   "certificate.file_opened": did("opened a certificate's file"),
+  "worker_document.added": did("added a staff document", "document_type_id expires_on"),
+  "worker_document.uploaded": did("sent a staff document", "document_type_id expires_on"),
+  "worker_document.accepted": did("accepted a staff document", "document_type_id expires_on"),
+  "worker_document.rejected": did("turned down a staff document", "document_type_id"),
+  "worker_document.replaced": did(
+    "put a newer staff document in the place of one",
+    "document_type_id",
+  ),
+  "worker_document.put_back": did("put a staff document back in use", "document_type_id"),
+  "worker_document.withdrawn": did(
+    "took off a staff document added by mistake",
+    "document_type_id withdrawn_kind",
+  ),
+  "worker_document.moved_here": did("corrected a staff document", "document_type_id expires_on"),
+  "worker_document.opened": did("opened a staff document", "document_type_id"),
+  "worker_document_request.asked": did("asked someone for a staff document", "document_type_id"),
+  "worker_document_request.answered": did(
+    "answered a request for a staff document",
+    "document_type_id",
+  ),
+  "worker_document_request.cancelled": did(
+    "cancelled a request for a staff document",
+    "document_type_id",
+  ),
+  "worker_document_request.opened_again": did(
+    "opened a request for a staff document again",
+    "document_type_id",
+  ),
+  "person_fields.set_up": did(
+    "set up one of the company's own fields",
+    "name kind visibility filter archived choices",
+  ),
+  "person_fields.ordered": did("changed the order of the company's own fields"),
+  "person_fields.filled_in": did("filled in the company's own fields", "fields people"),
+  "person_fields.hr_only_filled_in": did("filled in a field that only HR sees"),
   "onboarding.invited": did("sent someone a joining form"),
   "onboarding.resent": did("sent a joining form again"),
   "onboarding.submitted": did("filled in a joining form"),
@@ -855,6 +922,8 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "worker_auth.company_throttled": did("slowed worker app sign-ins after many wrong PINs"),
   "data_export.worker_started": did("started a copy of someone's data"),
   "data_export.worker_finished": did("made a copy of someone's data", "files"),
+  "data_export.files_part_started": did("started a part of the company's files", "part"),
+  "data_export.files_part_finished": did("downloaded a part of the company's files", "part files"),
   "data_export.company_started": did("started a copy of the company's data"),
   "data_export.company_finished": did("downloaded a copy of the company's data", "files"),
   "manager_clock_link.sole_owner_self_link": did(
@@ -1224,6 +1293,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
     "switched parts of the app on or off",
     "billing_enabled projects_enabled",
   ),
+  "company.staff_part_changed": did("switched a part of the staff file on or off"),
   "company.words_changed": did("changed the company's own words", "place_word people_word"),
   "company.alert_hours_changed": did(
     "changed the hours for phone alerts",
@@ -1306,6 +1376,8 @@ export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
   "cost.evidence_opened": "own",
   "data_export.company_finished": "own",
   "data_export.company_started": "own",
+  "data_export.files_part_finished": "own",
+  "data_export.files_part_started": "own",
   "data_export.worker_finished": "own",
   "data_export.worker_started": "own",
   "invoices.exported": "own",

@@ -91,6 +91,8 @@ const WARNING_TEXT: Record<WarningCode, string> = {
   duplicate_phone: "The phone number is shared with another employee.",
   needs_pay_details: "Needs pay details before payroll.",
   staff_id_generated: "The staff ID was blank and will be generated.",
+  own_field_skipped:
+    "An answer to one of the company's own fields can't be kept, so it is left out.",
 };
 
 function codeText<T extends string>(table: Record<T, string>, code: unknown): string {
@@ -309,6 +311,10 @@ function namesRow(label: string, names: readonly string[]) {
   };
 }
 
+/** Slice 2.5: said before Confirm, as nothing fills in own fields through Lira. */
+export const OWN_FIELDS_LEFT_OUT =
+  "Your own fields aren't filled in through Lira. Add them on People > Import afterwards.";
+
 /**
  * The import card: counts from the fresh check commit runs, never a stored figure. Bank details
  * from a Lira import always wait for a second approver (decision 1; the database enforces it,
@@ -357,6 +363,9 @@ export function describeImportCommit(plan: ImportCommitPlan): CapabilityPreview 
       label: "Bank details",
       after: `${plan.withBankDetails} wait for a second approver in Bank-detail approvals`,
     });
+  }
+  if (plan.withOwnFields > 0) {
+    changes.push({ label: "Your own fields", after: OWN_FIELDS_LEFT_OUT });
   }
   const { departments, clients, sites, projects } = plan.newNames;
   if (departments.length > 0) changes.push(namesRow("New departments", departments));

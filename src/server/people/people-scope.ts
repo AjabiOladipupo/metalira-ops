@@ -16,6 +16,7 @@ import type { ManagerRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
 import type { PeopleExportRow } from "./export-csv";
+import { loadOwnFilters, type OwnFilters } from "./own-fields";
 import {
   filterOptionsFor,
   loadDepartments,
@@ -101,9 +102,12 @@ export function teamPerson(
 export async function loadTeamPeople(
   supabase: Client,
   organisationId: string,
-): Promise<{ people: ScopedPerson[]; members: TeamMember[] }> {
+  /** Slice 2.5: also the company's own fields to filter by, for the People list. */
+  withOwn = false,
+): Promise<{ people: ScopedPerson[]; members: TeamMember[]; own: OwnFilters | null }> {
   const members = await loadTeamMembers(supabase, organisationId);
-  if (members.length === 0) return { people: [], members };
+  if (members.length === 0) return { people: [], members, own: null };
+  const own = withOwn ? await loadOwnFilters(supabase, organisationId) : null;
   // Slice 12.6: the filters include everything under a department, so each reportee carries the
   // names above theirs. Every manager role already reads the company's department names.
   const paths = departmentPaths(await loadDepartments(supabase, organisationId));
@@ -124,25 +128,35 @@ export async function loadTeamPeople(
     ),
   );
   return {
-    people: members.map((m) =>
-      teamPerson(
+    people: members.map((m) => ({
+      ...teamPerson(
         m,
         loginRole.get(m.id) ?? null,
         leads.has(m.id),
         m.departmentId ? paths.get(m.departmentId) : undefined,
       ),
-    ),
+      ...(own ? { own: own.answersOf(m.id) } : {}),
+    })),
     members,
+    own,
   };
 }
 
 /** The filter choices for a line manager's team. */
-export function teamFilterOptions(people: readonly ScopedPerson[]): PeopleFilterOptions {
+export function teamFilterOptions(
+  people: readonly ScopedPerson[],
+  own: OwnFilters | null = null,
+): PeopleFilterOptions {
   const siteNames = new Map<string, string>();
   for (const p of people) {
     p.siteIds.forEach((id, i) => siteNames.set(id, p.siteNames[i] ?? "Site"));
   }
-  return { ...filterOptionsFor(people, siteNames), payTypes: false, invited: false };
+  return {
+    ...filterOptionsFor(people, siteNames),
+    payTypes: false,
+    invited: false,
+    ...(own ? { own: own.options } : {}),
+  };
 }
 
 /** Every person the caller may read, active and ended, before filters. */
@@ -151,11 +165,19 @@ export async function loadScopedPeople(
   organisationId: string,
   access: Access,
   today: string,
+  /** The filters use one of the company's own fields (slice 2.5). */
+  withOwn = false,
 ): Promise<ScopedPerson[]> {
   if (hasOnlyPacks(access, ["line_manager"])) {
-    return (await loadTeamPeople(supabase, organisationId)).people;
+    return (await loadTeamPeople(supabase, organisationId, withOwn)).people;
   }
-  const directory = await loadPeopleDirectory(supabase, organisationId, today, {}, access);
+  const directory = await loadPeopleDirectory(
+    supabase,
+    organisationId,
+    today,
+    withOwn ? { own: {} } : {},
+    access,
+  );
   return directory.everyone;
 }
 

@@ -140,6 +140,67 @@ describe("one line of the change history", () => {
     });
   });
 
+  it("tells staff documents and own fields in plain words, never an answer", () => {
+    const more = new Map([...names, [nameKey("documentType", id(7)), "Reference letter"]]);
+    const added = describeRow(
+      row({
+        action: "worker_document.added",
+        entity: "worker_documents",
+        entityId: id(8),
+        before: null,
+        after: {
+          worker_id: id(2),
+          document_type_id: id(7),
+          restricted: false,
+          status: "active",
+          expires_on: "2027-06-30",
+        },
+      }),
+      { ...ctx, names: more },
+    );
+    expect(added).toMatchObject({
+      did: "added a staff document",
+      about: [{ name: "Musa Bello", workerId: id(2) }],
+      details: [
+        { label: "Document", text: "Reference letter" },
+        { label: "Expires", text: "30 Jun 2027" },
+      ],
+    });
+    expect(
+      describeRow(
+        row({
+          action: "person_fields.filled_in",
+          before: null,
+          after: { people: 1, changes: 2, fields: ["Uniform size", "Boot size"] },
+        }),
+        ctx,
+      ),
+    ).toMatchObject({
+      did: "filled in the company's own fields",
+      about: [{ name: "Musa Bello" }],
+      details: [
+        { label: "Fields", text: "Uniform size, Boot size" },
+        { label: "People", text: "1" },
+      ],
+    });
+    const hidden = describeRow(
+      row({
+        action: "person_fields.hr_only_filled_in",
+        entity: "person_field_values",
+        entityId: null,
+        before: null,
+        after: null,
+      }),
+      ctx,
+    );
+    expect(hidden).toMatchObject({
+      did: "filled in a field that only HR sees",
+      about: [],
+      details: [],
+      reason: null,
+    });
+  });
+
   it("lets no free text through an event about one's own act, which anybody could type", () => {
     const forged = {
       name: "Musa took 50,000",

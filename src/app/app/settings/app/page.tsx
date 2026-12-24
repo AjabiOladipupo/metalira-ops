@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { hasAnyPack, isOwner } from "@/lib/access";
 import { APP_MODE_SETTERS } from "@/lib/app-mode";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
+import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { suggestedWords, WORD_SETTERS } from "@/lib/words";
 import { alertKey } from "@/server/alerts/keys";
@@ -20,6 +21,7 @@ import {
 import { getActiveCompany } from "@/server/identity/company-data";
 import { pageWords } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
+import { getStaffParts } from "@/server/identity/staff-parts";
 import { loadProjectTools } from "@/server/projects/simple";
 
 import { AlertHoursForm } from "../../_company/alert-hours-form";
@@ -30,6 +32,7 @@ import { ChatGroupsForm } from "../../_company/chat-groups-form";
 import { ModulesForm } from "../../_company/modules-form";
 import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { SectionsForm } from "../../_company/sections-form";
+import { StaffPartsForm } from "../../_company/staff-parts-form";
 import { WordsForm } from "../../_company/words-form";
 import { RouteGate } from "../../_shell/slots";
 import { CompanyTabs } from "../_components/company-tabs";
@@ -52,10 +55,11 @@ async function AppSettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const ownsChat = isOwner(session.active.access);
-  const [projectTools, chatMode, brief] = await Promise.all([
+  const [projectTools, chatMode, brief, staffParts] = await Promise.all([
     loadProjectTools(supabase, company.id),
     loadChatMode(supabase, company.id),
     loadCompanyBrief(supabase, company.id),
+    getStaffParts(company.id),
   ]);
   const [chatPreview, chatSpace, chatGroups, chatGroupsPreview, alertHours] = await Promise.all([
     ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
@@ -91,6 +95,22 @@ async function AppSettings() {
           key={`sections-${JSON.stringify(company.sections)}`}
           sections={company.sections}
           locked={company.modulesLocked}
+        />
+      </Section>
+
+      {/* Phase 12 wave 2: each part is off until the company turns it on. */}
+      <Section
+        id="personal-files"
+        title="Personal files"
+        description="What you keep about each person besides their record. Off until you turn it on."
+      >
+        <StaffPartsForm
+          // Not by the switches: a save would draw it again and lose "Documents: on."
+          key={`parts-${company.id}`}
+          parts={staffParts}
+          canSwitch={hasAnyPack(session.active.access, STAFF_PART_SETTERS)}
+          locked={company.modulesLocked}
+          peopleOn={company.modules.people}
         />
       </Section>
 

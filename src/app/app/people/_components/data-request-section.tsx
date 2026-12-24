@@ -7,6 +7,7 @@ import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { EXPORT_LINK_SECONDS, signedExportLink } from "@/server/data-export/links";
 import { loadWorkerDataRequests } from "@/server/data-export/requests";
 import { getPageSession } from "@/server/identity/session";
+import { hasHrOnlyAnswers } from "@/server/people/own-fields";
 import type { PeoplePageContext } from "@/server/people/page-context";
 
 import { Section } from "./display";
@@ -28,7 +29,11 @@ export async function DataRequestSection({
   const session = await getPageSession();
   if (!session?.active) return null;
   const ownRecord = session.active.linkedWorkerId === workerId && !isOwner(ctx.access);
-  const view = await loadWorkerDataRequests(ctx.supabase, ctx.organisationId, workerId);
+  const [view, hrOnly] = await Promise.all([
+    loadWorkerDataRequests(ctx.supabase, ctx.organisationId, workerId),
+    // Slice 2.5: never said about one's own record.
+    ownRecord ? false : hasHrOnlyAnswers(ctx.supabase, ctx.organisationId, workerId),
+  ]);
   const link = ownRecord
     ? null
     : signedExportLink(
@@ -70,6 +75,12 @@ export async function DataRequestSection({
             This is your own record. Ask another HR person or an owner to make your copy.
           </p>
         )}
+        {hrOnly ? (
+          <p className="m-0 text-sm" data-testid="data-request-hr-only">
+            This copy holds answers from your own fields that are HR only. Read them before you hand
+            it over.
+          </p>
+        ) : null}
         {view.exports.length > 0 ? (
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
             {view.exports.map((e) => (

@@ -2,12 +2,14 @@ import type { Say } from "@/lib/words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
+import { canSeeArea } from "@/lib/access";
 import { addDays } from "@/lib/dates";
 import { formatDayCount } from "@/lib/leave/days";
 import { formatLeaveRange, STATUS_LABELS } from "@/lib/leave/requests";
@@ -21,6 +23,7 @@ import {
 } from "@/lib/my-team";
 import { DEFAULT_REPLY_DAYS, replyByRange } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { getStaffParts } from "@/server/identity/staff-parts";
 import { peoplePageContext } from "@/server/people/page-context";
 import {
   balanceKey,
@@ -31,6 +34,7 @@ import {
 
 import { RouteGate } from "../_shell/slots";
 import { DecideLeaveForm } from "../leave/_components/leave-decision-forms";
+import { DocumentsSection } from "../people/_components/documents-section";
 import { QueryCard, RaiseQueryForm } from "../people/_components/hr-file";
 import { AssignPanel } from "./_components/assign-panel";
 
@@ -85,7 +89,7 @@ function summaryLine(summary: MyTeamSummary, say: Say): string {
   return parts.length > 0 ? parts.join(" · ") : "Nothing needs you right now";
 }
 
-async function ReporteesTable({ board }: { board: TeamBoard }) {
+async function ReporteesTable({ board, documents }: { board: TeamBoard; documents: boolean }) {
   const say = await pageSay();
   const columns: Column<TeamRow>[] = [
     {
@@ -163,6 +167,15 @@ async function ReporteesTable({ board }: { board: TeamBoard }) {
             >
               Query
             </Link>
+            {documents ? (
+              <Link
+                href={`/app/team?docs=${r.member.id}`}
+                aria-label={`Documents of ${name}`}
+                className={SMALL_BUTTON}
+              >
+                Documents
+              </Link>
+            ) : null}
           </span>
         );
       },
@@ -317,6 +330,11 @@ async function TeamPage({
   const raw = first(query.tab);
   const tab: Tab = raw === "leave" || raw === "queries" ? raw : "people";
   const assignId = first(query.assign);
+  // Slice 2.1: their papers of the types line managers may open, whatever other role the viewer has.
+  const documentsOn =
+    canSeeArea(ctx.access, "people") && (await getStaffParts(ctx.organisationId)).documents;
+  const docsId = first(query.docs);
+  const docsOf = documentsOn ? board.rows.find((r) => r.member.id === docsId) : undefined;
   const assigning =
     tab === "people" && assignId && UUID.test(assignId)
       ? board.rows.find((r) => r.member.id === assignId)
@@ -385,7 +403,17 @@ async function TeamPage({
                 }))}
             />
           ) : null}
-          <ReporteesTable board={board} />
+          {docsOf ? (
+            <Suspense fallback={null}>
+              <DocumentsSection
+                ctx={ctx}
+                workerId={docsOf.member.id}
+                workerActive
+                of={`${docsOf.member.firstName} ${docsOf.member.lastName}`}
+              />
+            </Suspense>
+          ) : null}
+          <ReporteesTable board={board} documents={documentsOn} />
           <p className="m-0 text-[13px] text-fg-muted">
             Today comes from clock-ins; hours this week from timesheet days, Monday to today.
             {board.summary.timesheetDaysOpen > 0 ? (

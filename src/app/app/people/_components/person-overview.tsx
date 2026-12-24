@@ -24,6 +24,7 @@ import { isStaffIdCorrector, loadStaffIdCorrections } from "@/server/people/staf
 import { ChangeRequestCard } from "./change-request-card";
 import { DetailsSection } from "./details-section";
 import { DetailList, Section } from "./display";
+import { OwnFieldsSection } from "./own-fields-section";
 import type { PersonTabProps } from "./person-tab";
 import { ProbationPanel } from "./probation-panel";
 import { StaffIdCorrectionCard } from "./staff-id-correction-card";
@@ -148,6 +149,11 @@ export async function PersonOverview({ ctx, worker, viewer }: PersonTabProps) {
           <StaffIdCorrectionForm workerId={worker.id} currentStaffId={worker.staffId} />
         ) : null}
       </Section>
+
+      {/* Slice 2.5: the company's own fields, once it has any. */}
+      <Suspense fallback={null}>
+        <OwnFieldsSection ctx={ctx} workerId={worker.id} own={own} />
+      </Suspense>
 
       {/* A line manager's own read has no next of kin (slice 4.0). */}
       {hasOnlyPacks(access, ["line_manager"]) ? null : (

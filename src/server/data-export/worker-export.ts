@@ -25,6 +25,8 @@ import {
   type StorageObject,
 } from "./company-export";
 import { csvPieces } from "./csv";
+import { loadOwnFields } from "@/server/people/own-fields";
+
 import { buildReadme, type ReadmeFile } from "./readme";
 import {
   loadCatalog,
@@ -258,6 +260,7 @@ export function workerExportFileName(staffId: string, isoDate: string): string {
 
 const FILE_FOLDERS: Record<string, string> = {
   certificate: "certificates",
+  staff_document: "documents",
   set_off_agreement: "agreements",
   relief_proof: "tax-relief-proofs",
   payslip: "payslips",
@@ -320,6 +323,18 @@ export async function writeWorkerExport(
       }
     };
 
+  // Slice 2.5: the company's own fields by name, as the builder may read them (HR-only ones too).
+  const ownFields = new Map<string, string>();
+  try {
+    for (const f of await loadOwnFields(ctx.supabase, organisationId, { archived: true })) {
+      ownFields.set(f.id, f.visibility === "hr" ? `${f.name} (HR only)` : f.name);
+    }
+  } catch {
+    unreadable = true;
+  }
+  const ownField = (row: Record<string, unknown>, column: string): unknown =>
+    column === "field_id" ? (ownFields.get(String(row[column])) ?? row[column]) : row[column];
+
   const catalog = await loadCatalog(ctx.supabase);
   const workers = catalog.find((t) => t.name === "workers");
   const entries: { table: ExportTable; column: string }[] = [];
@@ -357,12 +372,19 @@ export async function writeWorkerExport(
         { column: "organisation_id", value: organisationId },
         { column, value: plan.workerId },
       ],
-      labels: table.columns.map((c) => workerLabel(c.name)),
-      cell: cellFor(table.name),
+      labels: table.columns.map((c) =>
+        table.name === "person_field_values" && c.name === "field_id"
+          ? "field"
+          : workerLabel(c.name),
+      ),
+      cell: table.name === "person_field_values" ? ownField : cellFor(table.name),
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)
-          : undefined,
+          : table.name === "worker_documents"
+            ? // Slice 2.1: put on them by mistake and taken off again. It is somebody else's.
+              (row) => row.status !== "withdrawn"
+            : undefined,
       shouldStop,
       off: plan.off,
     });

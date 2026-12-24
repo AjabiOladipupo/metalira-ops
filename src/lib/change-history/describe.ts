@@ -73,6 +73,7 @@ const REF_KINDS: ReadonlySet<string> = new Set<RefKind>([
   "task",
   "leaveType",
   "certificateType",
+  "documentType",
   "pattern",
   "customRole",
   "costCategory",
@@ -201,7 +202,7 @@ export function valueText(
     case "choice":
       if (typeof value !== "string" || !/^[a-z0-9_ -]{1,60}$/i.test(value)) return null;
       return CHOICES[value] ?? spaced(value);
-    // The three fixed lists a row anybody could type may show: nothing else passes.
+    // The fixed lists and shapes a row anybody could type may show: nothing else passes.
     case "month": {
       const month = typeof value === "string" ? /^20\d{2}-(0[1-9]|1[0-2])$/.exec(value) : null;
       return month ? formatDate(`${month[0]}-01`).replace(/^1 /, "") : null;
@@ -210,6 +211,18 @@ export function valueText(
       return typeof value === "string" && Object.hasOwn(REPORTS, value) ? REPORTS[value]! : null;
     case "number_kind":
       return typeof value === "string" && Object.hasOwn(NUMBERS, value) ? NUMBERS[value]! : null;
+    case "file_part":
+      return typeof value === "string" && /^\d{4}-\d{1,4}$/.test(value) ? value : null;
+    // Names only the database's own events hold.
+    case "names":
+      return Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string")
+        ? value
+            .map((v) => (v as string).slice(0, 60))
+            .join(", ")
+            .slice(0, 300)
+        : null;
+    case "seen_by":
+      return value === "hr" ? "HR only" : value === "open" ? "managers and the person" : null;
     case "yes":
       return typeof value === "boolean" ? (value ? "yes" : "no") : null;
     case "date":
@@ -320,6 +333,9 @@ export function describeRow(
   let onlyShown: { field: string; from: string; to: string } | null = null;
   if (event) {
     for (const field of listed(event.fields)) {
+      // Its name is said above; a new one is told as a change.
+      if (field === words?.named && !own && (before[field] ?? after[field]) === after[field])
+        continue;
       if (!(field in after) && !(field in before)) continue;
       const type = HISTORY_FIELDS[field]![1];
       const to = valueText(type, after[field], names, zone);
