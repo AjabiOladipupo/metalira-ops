@@ -242,7 +242,9 @@ test("a job offer: sent, opened from the email, accepted, then signed for in the
       [owner.orgId, address, owner.userId, worker.data!.id],
     );
   } finally {
-    await db.query("alter table public.onboarding_invites enable always trigger onboarding_invites_guard");
+    await db.query(
+      "alter table public.onboarding_invites enable always trigger onboarding_invites_guard",
+    );
     await db.end();
   }
   await page.reload();

@@ -24,6 +24,7 @@ export type TodayKey =
   | "certificates"
   | "staff_documents"
   | "letters"
+  | "equipment"
   | "payroll_due"
   | "payments_to_match"
   | "hand_payments"
@@ -71,6 +72,8 @@ export interface TodayFacts {
     offersAnswered?: number;
     offersNoAnswer?: number;
   } | null;
+  /** Slice 2.4: things with people who left, and ones somebody says are wrong. */
+  equipment?: { leavers: number; wrong: number } | null;
   payrollDue?: PayrollDueFact | null;
   /**
    * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
@@ -271,6 +274,7 @@ const TITLES: Record<TodayKey, string> = {
   certificates: "Certificates",
   staff_documents: "Documents",
   letters: "Letters",
+  equipment: "Equipment",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
   hand_payments: "Payments entered by hand",
@@ -407,6 +411,24 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
                     href: `/app/people/letters/offers?list=${l.offersToDo ? "todo" : l.offersAnswered ? "all" : "waiting"}`,
                   }
                 : { label: "See whose", href: "/app/people/letters?list=answered" },
+    }),
+  );
+  add(
+    "equipment",
+    facts.equipment,
+    (e) => e.leavers + e.wrong > 0,
+    (e) => ({
+      figure: n(e.leavers + e.wrong),
+      sentence: [
+        e.wrong > 0 ? `${plural(e.wrong, "thing")} somebody says is wrong.` : null,
+        e.leavers > 0 ? `${plural(e.leavers, "thing")} still with people who left.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      action:
+        e.wrong > 0
+          ? { label: "See what", href: "/app/people/equipment?list=wrong" }
+          : { label: "See whose", href: "/app/people/equipment?list=leavers" },
     }),
   );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);

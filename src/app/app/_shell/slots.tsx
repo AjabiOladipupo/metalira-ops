@@ -78,6 +78,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     attendance,
     mine?.documents,
     mine?.letters,
+    mine?.equipment,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));

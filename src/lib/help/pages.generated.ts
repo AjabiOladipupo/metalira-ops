@@ -328,6 +328,35 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Data and export](/app/settings/data).\n\n## Download everything\n\nOwners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.\n\nIf your files come to more than 2 GB, download the data without files, then each part under **Files in parts**. Unzip them all into one folder.\n\n## A person asks for their data\n\nWorkers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.\n\n## Close the account\n\nOnly an owner can close the account.\n\n1. Download the full export first.\n2. Choose **Close the account**, say why, type CLOSE and enter your password.\n\nThe page shows the date your company's data will be deleted. Until then the app keeps working and any owner can **Reopen the account**. Every owner is emailed when it closes, 14 days before the deletion and the day before.\n\nYour company may have to keep payroll, tax and invoice records for longer: check with your accountant or lawyer before you close."
   },
   {
+    "slug": "equipment",
+    "title": "Equipment",
+    "summary": "See who has each laptop, key, radio and uniform, give things out and take them back.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 9,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/equipment",
+      "/app/people/equipment/[id]",
+      "/app/people/equipment/new",
+      "/app/people/equipment/import",
+      "/app/settings/equipment-kinds"
+    ],
+    "updated": "2026-12-24",
+    "body": "Equipment is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add what you hand out\n\n1. Open [People > Equipment](/app/people/equipment) and select **Add equipment**.\n2. Choose the kind: laptop, key, radio, uniform. Add your own in [Settings > Equipment kinds](/app/settings/equipment-kinds).\n3. Give it a tag, such as R-014 or the serial number. No two items share one.\n\nThings like shirts and ID lanyards are handed out **in numbers**. They have a name and no tag.\n\nMany to add? [Import a file](/app/people/equipment/import). It is checked first and says how many people will be asked to confirm. Nothing is confirmed for them.\n\n## Give something\n\n1. Open the person's page and find **Equipment**.\n2. Select **Give something**, find it by tag or name, tap it, then **Give it**.\n\nThe person gets a message in the app, and an email if they have an address. Until they tap **I received this**, it says **Not confirmed**. If they signed a form instead, select **Signed on paper**.\n\n## Take it back\n\nOn the person's page, or the item's, select **Take back**, check the condition and confirm. **More** has the rest: give it to someone else, put it at a site, damaged, lost, write off.\n\n## Recorded by mistake?\n\nSelect **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history. Managers can read the reason; the person sees only that it was undone.\n\n## When someone leaves\n\nWhat they still have shows where you end their employment, on their final-pay run and under **Not returned**. It stays with them in the register until you record it as returned, lost or written off.\n\nIt never holds final pay back.\n\n## Pay is never touched\n\nMarking something lost takes nothing from anyone's pay. If a person signed an agreement about company property, HR records it on their final-pay run in [Payroll](/app/payroll), under Set-off agreements.\n\n## Good to know\n\n- Nobody gives something to themselves or takes back their own. Your own things are in **My equipment** if your login is linked to your employee record.\n- Whoever recorded a hand-over can't confirm it.\n- A line manager gives and takes back for their own team, on [My team](/app/team). Finance reads the register.\n- A person holds up to 50 things. A company keeps up to 5,000 items.\n- What an item cost is for your own reference. Owners, Finance and operations managers see it. It reaches no cost, margin or invoice, and your stores don't change."
+  },
+  {
     "slug": "first-payroll-run",
     "title": "Run payroll for the first time",
     "summary": "HR prepares the run, a second person approves it, then you upload the bank file to your own bank.",
@@ -1002,7 +1031,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/switched-off"
     ],
     "updated": "2026-12-23",
-    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
+    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents).\n\n**Equipment**, the list of who has which laptop, key or uniform, works the same way. See [Equipment](/app/help/equipment).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
   },
   {
     "slug": "team-chat",
@@ -1133,6 +1162,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Open [Me](/m/me), then **My documents**. It shows if your company keeps documents in the app.\n\n## Send a document\n\n1. Under **Your company needs**, choose the type.\n2. Take a photo or choose a file. Lay the paper flat, in good light, with all four corners showing.\n3. Add the expiry date if there is one, then tap **Send**.\n\nIt says **Waiting for a check** until HR looks at it. If it isn't accepted, you see why and can send it again.\n\n## Open one\n\nTap **Open**. The file downloads to your phone. If others use your phone, delete it from your downloads after.\n\n## Something is wrong\n\nIf a paper isn't yours, or a date is wrong, tell HR. They can correct it."
+  },
+  {
+    "slug": "worker-equipment",
+    "title": "Your equipment",
+    "summary": "See what your company gave you, and say you received it.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 10,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/me/equipment"
+    ],
+    "updated": "2026-12-24",
+    "body": "Open [Me](/m/me), then **My equipment**. It shows if your company keeps its equipment list in the app.\n\n## Say you received it\n\nWhen someone gives you a phone, a key or a uniform, you get a message. Check what it says, then tap **I received this**.\n\n## Something is wrong\n\nTap **This is wrong** if you never got it, got a different one, or the number is wrong. Choose the reason and tap **Send**. Your managers see it and put it right.\n\n## Give it back\n\nHand it to your manager. They record it, and it leaves your list. If it stays on your list, ask them.\n\n## Lost or broken\n\nTell your manager. Nothing on this page is taken from your pay."
   },
   {
     "slug": "worker-id-card",

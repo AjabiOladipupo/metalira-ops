@@ -168,6 +168,31 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Download your data or close the account"
   },
   {
+    "screen": "/app/people/equipment",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/people/equipment/[id]",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/people/equipment/new",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/people/equipment/import",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
+    "screen": "/app/settings/equipment-kinds",
+    "slug": "equipment",
+    "title": "Equipment"
+  },
+  {
     "screen": "/app/payroll",
     "slug": "first-payroll-run",
     "title": "Run payroll for the first time"

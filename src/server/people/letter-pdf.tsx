@@ -200,8 +200,9 @@ export function LetterDocument({
           ))}
           <Text style={s.note}>
             The company keeps the PDF as sent as its own file: the same text, stored before they
-            {signature ? "signed" : "accepted"}. They could open it, and didn&apos;t have to. Its fingerprint, worked out again,
-            is the one above while not one character of that file has changed.
+            {signature ? "signed" : "accepted"}. They could open it, and didn&apos;t have to. Its
+            fingerprint, worked out again, is the one above while not one character of that file has
+            changed.
           </Text>
           <DocFooter s={s} left={left} />
         </Page>
@@ -217,6 +218,8 @@ export async function renderLetterPdf(
 ): Promise<Uint8Array> {
   registerPdfFonts();
   return new Uint8Array(
-    await renderToBuffer(<LetterDocument letter={letter} signature={signature} acceptance={acceptance} />),
+    await renderToBuffer(
+      <LetterDocument letter={letter} signature={signature} acceptance={acceptance} />,
+    ),
   );
 }

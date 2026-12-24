@@ -347,6 +347,13 @@ function EndEmploymentSheet({
                         : `Leave after the date: ${p.leaveApproved} approved, ${p.leavePending} pending`}
                     </span>
                     <span className="text-[13px] text-fg-muted">{FINAL_PAY_NOTE}</span>
+                    {p.stillHeld.length > 0 ? (
+                      <span className="text-[13px]">
+                        Still with them: {p.stillHeld.slice(0, 5).join(", ")}
+                        {p.stillHeld.length > 5 ? ` and ${p.stillHeld.length - 5} more` : ""}. It
+                        doesn&apos;t hold final pay back.
+                      </span>
+                    ) : null}
                   </>
                 )}
               </li>

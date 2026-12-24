@@ -1383,6 +1383,166 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"equipment_confirmations": {
+                  Row: {
+                    "answer": string,"created_at": string,"document_id": string | null,"how": string,"id": string,"item_label": string,"kind_id": string,"movement_id": string,"note": string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer": string,"created_at"?: string,"document_id"?: string | null,"how": string,"id"?: string,"item_label": string,"kind_id": string,"movement_id": string,"note"?: string | null,"organisation_id": string,"recorded_by": string,"worker_id": string,"wrong_reason"?: string | null
+                  }
+                  Update: {
+                    "answer"?: string,"created_at"?: string,"document_id"?: string | null,"how"?: string,"id"?: string,"item_label"?: string,"kind_id"?: string,"movement_id"?: string,"note"?: string | null,"organisation_id"?: string,"recorded_by"?: string,"worker_id"?: string,"wrong_reason"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_confirmations_document_fkey"
+      columns: ["organisation_id","document_id"]
+isOneToOne: false
+      referencedRelation: "worker_documents"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_confirmations_kind_fkey"
+      columns: ["organisation_id","kind_id"]
+isOneToOne: false
+      referencedRelation: "equipment_kinds"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_confirmations_movement_fkey"
+      columns: ["organisation_id","movement_id"]
+isOneToOne: false
+      referencedRelation: "equipment_movements"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_confirmations_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "equipment_confirmations_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"equipment_items": {
+                  Row: {
+                    "condition": string,"counted": boolean,"created_at": string,"created_by": string,"id": string,"kind_id": string,"name": string | null,"organisation_id": string,"stopped": boolean,"tag": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "condition"?: string,"counted": boolean,"created_at"?: string,"created_by": string,"id"?: string,"kind_id": string,"name"?: string | null,"organisation_id": string,"stopped"?: boolean,"tag"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "condition"?: string,"counted"?: boolean,"created_at"?: string,"created_by"?: string,"id"?: string,"kind_id"?: string,"name"?: string | null,"organisation_id"?: string,"stopped"?: boolean,"tag"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_items_kind_fkey"
+      columns: ["organisation_id","kind_id","counted"]
+isOneToOne: false
+      referencedRelation: "equipment_kinds"
+      referencedColumns: ["organisation_id","id","counted"]
+    },{
+      foreignKeyName: "equipment_items_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"equipment_kinds": {
+                  Row: {
+                    "counted": boolean,"created_at": string,"created_by": string,"id": string,"name": string,"organisation_id": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "counted"?: boolean,"created_at"?: string,"created_by": string,"id"?: string,"name": string,"organisation_id": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "counted"?: boolean,"created_at"?: string,"created_by"?: string,"id"?: string,"name"?: string,"organisation_id"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_kinds_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"equipment_movements": {
+                  Row: {
+                    "condition": string,"corrects_id": string | null,"created_at": string,"happened_on": string,"held": number,"id": string,"item_id": string,"item_label": string,"kind": string,"organisation_id": string,"quantity": number,"reason": string | null,"recorded_by": string,"request_id": string,"seq": number,"since_seq": number | null,"site_id": string | null,"stands_seq": number | null,"state": string,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "condition": string,"corrects_id"?: string | null,"created_at"?: string,"happened_on": string,"held": number,"id"?: string,"item_id": string,"item_label": string,"kind": string,"organisation_id": string,"quantity"?: number,"reason"?: string | null,"recorded_by": string,"request_id": string,"seq": number,"since_seq"?: number | null,"site_id"?: string | null,"stands_seq"?: number | null,"state": string,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "condition"?: string,"corrects_id"?: string | null,"created_at"?: string,"happened_on"?: string,"held"?: number,"id"?: string,"item_id"?: string,"item_label"?: string,"kind"?: string,"organisation_id"?: string,"quantity"?: number,"reason"?: string | null,"recorded_by"?: string,"request_id"?: string,"seq"?: number,"since_seq"?: number | null,"site_id"?: string | null,"stands_seq"?: number | null,"state"?: string,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_movements_corrects_fkey"
+      columns: ["organisation_id","corrects_id"]
+isOneToOne: false
+      referencedRelation: "equipment_movements"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_movements_item_fkey"
+      columns: ["organisation_id","item_id"]
+isOneToOne: false
+      referencedRelation: "equipment_items"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_movements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "equipment_movements_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_movements_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"equipment_values": {
+                  Row: {
+                    "currency": string,"item_id": string,"organisation_id": string,"set_by": string,"updated_at": string,"value_kobo": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "currency"?: string,"item_id": string,"organisation_id": string,"set_by": string,"updated_at"?: string,"value_kobo"?: number | null
+                  }
+                  Update: {
+                    "currency"?: string,"item_id"?: string,"organisation_id"?: string,"set_by"?: string,"updated_at"?: string,"value_kobo"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "equipment_values_item_fkey"
+      columns: ["organisation_id","item_id"]
+isOneToOne: false
+      referencedRelation: "equipment_items"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "equipment_values_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"hand_payment_events": {
                   Row: {
                     "actor_id": string,"bank_value_date": string | null,"created_at": string,"id": string,"kind": string,"organisation_bank_account_id": string | null,"organisation_id": string,"other_payment_id": string | null,"payment_id": string,"reason": string | null,"statement_line_id": string | null,"undoes": string | null
@@ -7387,6 +7547,9 @@ isOneToOne: false
 "allocate_payment":
 { Args: { "p_allocations": Json,"p_credit_kept_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_reason"?: string }; Returns: string
                            },
+"answer_equipment":
+{ Args: { "p_movement_id": string,"p_note"?: string,"p_organisation_id": string,"p_received": boolean,"p_wrong_reason"?: string }; Returns: undefined
+                           },
 "answer_leave_days":
 { Args: { "p_days": (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason"?: string,"p_request_id": string,"p_run_id"?: string,"p_working"?: (string)[] }; Returns: Json
                            },
@@ -7444,6 +7607,9 @@ isOneToOne: false
                            },
 "archive_document_type":
 { Args: { "p_archive": boolean,"p_organisation_id": string,"p_type_id": string }; Returns: undefined
+                           },
+"archive_equipment_kind":
+{ Args: { "p_archive": boolean,"p_kind_id": string,"p_organisation_id": string }; Returns: undefined
                            },
 "archive_letter_template":
 { Args: { "p_archive": boolean,"p_organisation_id": string,"p_template_id": string }; Returns: undefined
@@ -7885,7 +8051,7 @@ isOneToOne: false
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
                            },
 "claim_offer_email":
-{ Args: { "p_organisation_id": string,"p_platform_cap": number }; Returns: boolean
+{ Args: { "p_kind": string,"p_organisation_id": string,"p_platform_cap": number,"p_ref": string }; Returns: boolean
                            },
 "claim_project_notice_email":
 { Args: { "p_kind": string,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
@@ -8281,6 +8447,27 @@ isOneToOne: false
 "ensure_vat_rate":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
+"equipment_counts":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"equipment_held_by":
+{ Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"equipment_item":
+{ Args: { "p_item_id": string,"p_organisation_id": string }; Returns: Json
+                           },
+"equipment_register":
+{ Args: { "p_kind_id"?: string,"p_limit"?: number,"p_offset"?: number,"p_organisation_id": string,"p_q"?: string,"p_site_id"?: string,"p_view": string }; Returns: Json
+                           },
+"equipment_signed_on_paper":
+{ Args: { "p_document_id"?: string,"p_movement_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
+"equipment_to_do":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"equipment_to_give":
+{ Args: { "p_limit"?: number,"p_organisation_id": string,"p_q"?: string }; Returns: Json
+                           },
 "expire_self_onboarding_submissions":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -8356,6 +8543,9 @@ isOneToOne: false
                            },
 "ignore_statement_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
+                           },
+"import_equipment":
+{ Args: { "p_expected"?: Json,"p_organisation_id": string,"p_request_id": string,"p_rows": Json,"p_save"?: boolean }; Returns: Json
                            },
 "import_payroll_opening_balances":
 { Args: { "p_as_of_month": string,"p_organisation_id": string,"p_reason": string,"p_rows": Json,"p_tax_year": number }; Returns: number
@@ -8676,6 +8866,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
 "my_documents":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"my_equipment":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
 "my_google_sign_in_block":
@@ -9055,6 +9248,9 @@ isOneToOne: false
             }[]
                            },
 "person_documents":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
+                           },
+"person_equipment":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
 "person_field_current":
@@ -9487,6 +9683,9 @@ isOneToOne: false
 "record_crew_punch_on_site":
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_latitude": number,"p_longitude": number,"p_organisation_id": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
+"record_equipment":
+{ Args: { "p_action": string,"p_condition"?: string,"p_happened_on"?: string,"p_items": Json,"p_organisation_id": string,"p_reason"?: string,"p_request_id": string,"p_site_id"?: string,"p_worker_id"?: string }; Returns: Json
+                           },
 "record_hand_payment":
 { Args: { "p_allocations": Json,"p_client_id": string,"p_different_lines"?: (string)[],"p_different_payments"?: (string)[],"p_method": string,"p_note"?: string,"p_organisation_id": string,"p_paid_on": string }; Returns: string
                            },
@@ -9608,6 +9807,9 @@ isOneToOne: false
                            },
 "release_company_closure_notice":
 { Args: { "p_closure_id": string,"p_kind": string }; Returns: undefined
+                           },
+"release_offer_email":
+{ Args: { "p_kind": string,"p_ref": string }; Returns: undefined
                            },
 "release_payroll_run":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
@@ -9804,6 +10006,12 @@ isOneToOne: false
 "save_draft_rate_card":
 { Args: { "p_contract_id": string,"p_effective_from": string,"p_lines": Json,"p_note"?: string,"p_organisation_id": string }; Returns: string
                            },
+"save_equipment_item":
+{ Args: { "p_condition"?: string,"p_item_id"?: string,"p_kind_id": string,"p_name"?: string,"p_organisation_id": string,"p_tag"?: string }; Returns: string
+                           },
+"save_equipment_kind":
+{ Args: { "p_counted"?: boolean,"p_kind_id"?: string,"p_name": string,"p_organisation_id": string }; Returns: string
+                           },
 "save_import_check":
 { Args: { "p_batch_id": string,"p_check": Json,"p_final": boolean,"p_organisation_id": string,"p_rows": Json }; Returns: undefined
                            },
@@ -9930,6 +10138,9 @@ isOneToOne: false
                            },
 "set_daily_email":
 { Args: { "p_on": boolean,"p_organisation_id": string }; Returns: Json
+                           },
+"set_equipment_value":
+{ Args: { "p_item_id": string,"p_organisation_id": string,"p_value_kobo"?: number }; Returns: undefined
                            },
 "set_holiday_pay_multiplier":
 { Args: { "p_effective_from": string,"p_multiplier_bps": number,"p_organisation_id": string,"p_reason": string }; Returns: Json
@@ -10121,6 +10332,9 @@ isOneToOne: false
               "project_id": string,"project_name": string,"site_id": string,"site_name": string
             }[]
                            },
+"stop_equipment_item":
+{ Args: { "p_item_id": string,"p_organisation_id": string,"p_stop": boolean }; Returns: undefined
+                           },
 "stop_id_card":
 { Args: { "p_card_id": string,"p_kind": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
@@ -10234,6 +10448,9 @@ isOneToOne: false
                            },
 "undo_cancel_subscription":
 { Args: { "p_organisation_id": string }; Returns: string
+                           },
+"undo_equipment":
+{ Args: { "p_item_id": string,"p_organisation_id": string,"p_reason": string,"p_seen": number,"p_worker_id"?: string }; Returns: undefined
                            },
 "unlink_hand_payments":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined

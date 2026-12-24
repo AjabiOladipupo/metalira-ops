@@ -42,8 +42,8 @@ export function OfferLinkEmail({
         {senderName} at {organisationName} sent it. Open it to read it, then answer it there.
       </EmailText>
       <EmailText>
-        The page asks you to type this email address, {email}. It never asks for a password, a PIN, a
-        bank account or money.
+        The page asks you to type this email address, {email}. It never asks for a password, a PIN,
+        a bank account or money.
       </EmailText>
       <EmailButton href={url}>Read the letter</EmailButton>
       <EmailText muted>

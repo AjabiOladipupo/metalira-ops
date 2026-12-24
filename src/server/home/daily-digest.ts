@@ -387,6 +387,10 @@ export function digestFacts(
           offersAnswered: num(counts, "offers_answered") ?? 0,
           offersNoAnswer: num(counts, "offers_no_answer") ?? 0,
         };
+  // Slice 2.4: with people who left, and what somebody says is wrong.
+  const left = has("equipment") ? num(counts, "equipment_leavers") : null;
+  const wrong = has("equipment") ? num(counts, "equipment_wrong") : null;
+  const equipment = left === null || wrong === null ? undefined : { leavers: left, wrong };
   return {
     home: {
       payRuns: single("pay_runs"),
@@ -397,6 +401,7 @@ export function digestFacts(
       certificates: single("certificates"),
       staffDocuments,
       letters,
+      equipment,
       handPayments: single("hand_payments"),
       workerInvites: single("worker_invites"),
       managerInvites: single("manager_invites"),

@@ -816,9 +816,9 @@ begin
   perform private.offers_server_only();
   perform pg_advisory_xact_lock(hashtextextended('offer_emails', 0));
   delete from private.offer_emails e where e.at < now() - interval '2 days';
-  if case when p_kind = 'link' then private.offer_emails_left(p_organisation_id) = 0
+  if (case when p_kind = 'link' then private.offer_emails_left(p_organisation_id) = 0
       else (select count(*) from private.offer_emails e where e.organisation_id = p_organisation_id and e.kind = p_kind
-        and e.at > now() - interval '24 hours') >= 20 end
+        and e.at > now() - interval '24 hours') >= 20 end)
     or (select count(*) from private.offer_emails e where e.kind = p_kind and e.at > now() - interval '24 hours')
       >= least(greatest(coalesce(p_platform_cap, 40), 1), 5000) then
     return false;
