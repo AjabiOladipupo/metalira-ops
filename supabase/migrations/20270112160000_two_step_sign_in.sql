@@ -353,7 +353,7 @@ as $$
     ) end
   )) + interval '14 days')
   from public.memberships m
-  where m.user_id = p_user_id and m.role not in ('worker', 'client_approver')
+  where m.user_id = p_user_id and m.packs && private.manager_packs()
     and (p_organisation_id is null or m.organisation_id = p_organisation_id)
     -- A company with no rule: nothing more is read.
     and private.two_step_rule_since(m.organisation_id,
@@ -599,7 +599,7 @@ as $$
   select m.organisation_id, p_actor, p_action, 'memberships', m.id, null,
     jsonb_build_object('user_id', m.user_id, 'membership_id', m.id), p_reason
   from public.memberships m
-  where m.user_id = p_user_id and m.role not in ('worker', 'client_approver')
+  where m.user_id = p_user_id and m.packs && private.manager_packs()
 $$;
 
 -- Whether this very session typed the code sent to the login's own email, in the last hour.
@@ -998,9 +998,10 @@ security definer
 set search_path = ''
 as $$
   select case
-    when a.role is null or not (a.packs && array['owner', 'super_admin']::public.membership_role[])
-      or t.role is null or t.role in ('worker', 'client_approver') then 'MLTW7'
+    when not coalesce(a.packs && array['owner', 'super_admin']::public.membership_role[], false)
+      or not coalesce(t.packs && private.manager_packs(), false) then 'MLTW7'
     when p_actor = p_user_id then 'MLTW8'
+    -- The strict owner, by kind: only an owner takes it off an owner.
     when t.role = 'owner' and a.role <> 'owner' then 'MLTW7'
     -- Someone else's company depends on it too, or Metalira's own portal does. Otherwise anybody could make
     -- a company, invite a person and take their second step away.
@@ -1105,7 +1106,7 @@ as $$
   from public.memberships m
   -- This company's own rule only: another company's is not this one's to know.
   cross join lateral (select private.two_step_due_at(m.user_id, p_organisation_id) as at) d
-  where m.organisation_id = p_organisation_id and m.role not in ('worker', 'client_approver')
+  where m.organisation_id = p_organisation_id and m.packs && private.manager_packs()
     and p_organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'admin']))
     and p_organisation_id not in (select private.hidden_area_org_ids(array['settings']))
 $$;
@@ -1424,7 +1425,7 @@ begin
     perform private.platform_support_audit(m.organisation_id, 'metalira_support.phone_app_removed',
       'memberships', m.id, jsonb_build_object('user_id', p_user_id))
     from public.memberships m
-    where m.user_id = p_user_id and m.role not in ('worker', 'client_approver');
+    where m.user_id = p_user_id and m.packs && private.manager_packs();
   end if;
   return v_count;
 end;
@@ -1464,7 +1465,7 @@ begin
     where u.email is not null and (u.id = p_user_id or u.id in (
       select o.user_id from public.memberships m
       join public.memberships o on o.organisation_id = m.organisation_id and o.role = 'owner'
-      where m.user_id = p_user_id and m.role not in ('worker', 'client_approver')
+      where m.user_id = p_user_id and m.packs && private.manager_packs()
     ))
     order by lower(u.email::text), (u.id = p_user_id) desc;
 end;

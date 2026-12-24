@@ -31,7 +31,13 @@ async function asUser<T>(userId: string, sql: string, params: unknown[]): Promis
   await db.query("begin");
   try {
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      await liveClaims(db, { sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
+      // Past the two-step code, for the logins other suites left with it on (slice 2.6a).
+      await liveClaims(db, {
+        sub: userId,
+        role: "authenticated",
+        aal: "aal2",
+        amr: [{ method: "otp" }, { method: "totp" }],
+      }),
     ]);
     const { rows } = await db.query(sql, params);
     return rows[0]!.v as T;

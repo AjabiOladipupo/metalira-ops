@@ -68,6 +68,11 @@ const ALLOWED: Record<string, string> = {
     "counts manager logins for the Services plan's limit (AP.3, 9.4's check for Metalira support)",
   "private.sole_owner_clock_link_option": "the caller is the only strict owner",
   "private.sole_owner_link_closure": "the strict owner's own start date, as FP.3's solo path",
+  // Slice 2.6a: who may reset is read from packs; only what is about being the owner reads the kind.
+  "private.two_step_reset_refusal":
+    "an owner's two-step sign-in is reset by another strict owner only",
+  "private.two_step_people": "every strict owner of the person's companies is emailed",
+  "private.two_step_owner_emails": "every strict owner is emailed when the rule asks fewer people",
   // Slice 14.0: the row before and after a change goes to private.chat_login_ok with its packs.
   // That asks only "is this a worker's sign-in" of the kind, and decides managers by their packs.
   "private.memberships_end_chat_stays": "hands the kind on to tell a worker's sign-in apart",
