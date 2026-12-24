@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
-import { checkedWithWords, letterStatusLabel } from "@/lib/letters";
+import { canRemindNow, checkedWithWords, letterStatusLabel } from "@/lib/letters";
 import { personHref } from "@/lib/person-tabs";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import { loadLetterFacts } from "@/server/people/letters-data";
@@ -36,9 +36,7 @@ async function LetterPage({ params }: { params: PageProps<"/app/people/letters/[
   const parts = await getStaffParts(ctx.organisationId);
   const waiting = letter.status === "sent";
   const signedInApp = signature?.answer === "signed";
-  const remindFrom = new Date(letter.reminded_at ?? letter.sent_at).getTime() + 3 * 86_400_000;
-  // Server time at the request: this page is never prerendered.
-  const canRemind = waiting && letter.handles && letter.can_sign_in && remindFrom <= Date.now();
+  const canRemind = waiting && letter.handles && letter.can_sign_in && canRemindNow(letter);
 
   return (
     <>

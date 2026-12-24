@@ -15,6 +15,7 @@ import {
   LETTER_KEEPERS,
   LETTER_LISTS,
   LETTER_LIST_LABELS,
+  canRemindNow,
   letterStatusLabel,
   type LetterList,
   type LetterRow,
@@ -84,7 +85,7 @@ async function Letters({
   const going = sends.filter((s) => s.new_joiners && !s.stopped);
   const paused = going.filter((s) => s.paused);
   // Told three days ago or more, so they can be reminded now.
-  const remindable = shown.rows.filter((r) => r.status === "sent" && canRemind(r));
+  const remindable = shown.rows.filter((r) => r.status === "sent" && canRemindNow(r));
 
   return (
     <>
@@ -282,11 +283,6 @@ async function Letters({
   );
 }
 
-function canRemind(r: LetterRow): boolean {
-  const last = new Date(r.reminded_at ?? r.sent_at).getTime();
-  return Date.now() - last >= 3 * 24 * 60 * 60_000;
-}
-
 function Row({ row }: { row: LetterRow }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-line px-4 py-3">
@@ -310,7 +306,7 @@ function Row({ row }: { row: LetterRow }) {
           {row.status === "sent" && !row.can_sign_in ? " · no app sign-in, so on paper only" : ""}
         </span>
       </div>
-      {row.status === "sent" && row.can_sign_in && canRemind(row) ? (
+      {row.status === "sent" && row.can_sign_in && canRemindNow(row) ? (
         <RemindButton letterIds={[row.id]} name={`${row.person} of ${row.name}`} />
       ) : null}
     </li>

@@ -298,6 +298,16 @@ function Preview({
   onBack: () => void;
 }) {
   const example = p.example;
+  const others = [
+    p.waiting > 0
+      ? `${people(p.waiting)} still ${p.waiting === 1 ? "has" : "have"} it to answer`
+      : null,
+    p.has > 0 ? `${people(p.has)} read this version already` : null,
+    p.left > 0 ? `${people(p.left)} no longer ${p.left === 1 ? "works" : "work"} here` : null,
+    p.own > 0 ? "you are left out, because somebody else sends you yours" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const figures =
     p.kind === "sign" && example && example.missing.length === 0
       ? figuresNotTheirPay(example.body, example.pay)
@@ -312,20 +322,7 @@ function Preview({
         <h2 id="preview" className="m-0 type-h3">
           {p.send === 0 ? "Nobody can get it yet" : `${people(p.send)} will get it`}
         </h2>
-        <p className="m-0 text-sm text-fg-muted">
-          {[
-            p.waiting > 0
-              ? `${people(p.waiting)} still ${p.waiting === 1 ? "has" : "have"} it to answer`
-              : null,
-            p.has > 0 ? `${people(p.has)} read this version already` : null,
-            p.left > 0
-              ? `${people(p.left)} no longer ${p.left === 1 ? "works" : "work"} here`
-              : null,
-            p.own > 0 ? "you are left out, because somebody else sends you yours" : null,
-          ]
-            .filter(Boolean)
-            .join(" · ") || "Nobody you chose is left out for another reason."}
-        </p>
+        {others ? <p className="m-0 text-sm text-fg-muted">{others}</p> : null}
       </div>
 
       {p.missing > 0 ? (

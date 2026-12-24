@@ -485,6 +485,14 @@ export const myLetterSchema = z.object({
 });
 export type MyLetter = z.output<typeof myLetterSchema>;
 
+/** Whether a letter can be reminded of now: at most once in 3 days (the database's own rule). */
+export function canRemindNow(
+  letter: { sent_at: string; reminded_at: string | null },
+  now: number = Date.now(),
+): boolean {
+  return now - new Date(letter.reminded_at ?? letter.sent_at).getTime() >= 3 * 86_400_000;
+}
+
 /** "How they signed", in words. */
 export function checkedWithWords(checked: "pin" | "password" | null): string {
   return checked === "pin"

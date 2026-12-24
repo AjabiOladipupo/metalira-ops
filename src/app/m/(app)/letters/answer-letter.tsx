@@ -13,7 +13,7 @@ import {
   type OwnLetterResult,
 } from "@/server/people/own-letter-actions";
 
-import { LetterText } from "./letter-text";
+import { LetterText } from "@/components/letters/letter-text";
 
 const BIG = "h-[52px] rounded-xl text-base";
 

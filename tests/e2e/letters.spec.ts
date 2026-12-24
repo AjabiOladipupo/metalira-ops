@@ -149,7 +149,7 @@ test("letters: written, filled in, sent, signed on a phone, and followed", async
   await expect(templates).toContainText("Employment contract", NAV);
   await expect(templates).toContainText("Private");
   await page.getByRole("button", { name: "Policy", exact: true }).click();
-  await write.getByLabel("Name").fill("Leave policy");
+  await write.getByLabel("Name", { exact: true }).fill("Leave policy");
   await write.getByLabel("The letter").fill("# Leave\nAsk for leave 14 days before.");
   await write.getByRole("button", { name: "Save the letter" }).click();
   await expect(templates).toContainText("Leave policy", NAV);
@@ -289,7 +289,7 @@ test("letters: written, filled in, sent, signed on a phone, and followed", async
   await page.getByTestId("letters-list").getByRole("link", { name: "Ngozi Eze" }).click();
   await page.getByRole("button", { name: "Withdraw", exact: true }).click();
   const back = page.getByRole("form", { name: "Withdraw the letter" });
-  await back.getByLabel("Why").fill("Sent on paper instead");
+  await back.getByLabel("Why", { exact: true }).fill("Sent on paper instead");
   await check(page, "11-withdraw");
   await back.getByRole("button", { name: "Withdraw the letter" }).click();
   await expect(page.getByTestId("letter-status")).toContainText("Withdrawn", NAV);
@@ -334,7 +334,9 @@ test("a manager linked to their own record signs with a password, and never sees
   const client = anonClient();
   await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
   const org = { p_organisation_id: owner.orgId };
-  await client.rpc("set_staff_part", { ...org, p_part: "letters", p_enabled: true });
+  for (const p_part of ["letters", "documents"]) {
+    await client.rpc("set_staff_part", { ...org, p_part, p_enabled: true });
+  }
   const t = await client.rpc("save_letter_template", {
     ...org,
     p_name: "Confirmation letter",
@@ -378,4 +380,21 @@ test("a manager linked to their own record signs with a password, and never sees
   // The same session goes on: the password check opened none in its place.
   await page.goto("/app/people");
   await expect(page).toHaveURL(/\/app\/people/, NAV);
+  // The signed copy is in their own documents, and opens from the manager app (2.1's page).
+  await expect
+    .poll(
+      async () => {
+        await page.goto("/app/my-documents");
+        return page
+          .getByTestId("my-documents")
+          .innerText({ timeout: 2_000 })
+          .catch(() => "");
+      },
+      { timeout: 40_000 },
+    )
+    .toContain("Signed letters");
+  const copy = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Open Signed letters" }).click();
+  expect((await copy).suggestedFilename()).toBe("document.pdf");
+  await expect(page).toHaveURL(/my-documents/);
 });

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { MyLettersView } from "@/components/letters/my-letters";
 import { lagosToday } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -9,6 +8,7 @@ import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadMyLetters } from "@/server/people/letters-data";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { MyLettersView } from "./my-letters";
 
 export const metadata: Metadata = { title: "My letters" };
 

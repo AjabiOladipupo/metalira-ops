@@ -12,7 +12,7 @@ import {
 } from "@/lib/letters";
 
 import { AnswerLetter } from "./answer-letter";
-import { LetterText } from "./letter-text";
+import { LetterText } from "@/components/letters/letter-text";
 
 const day = (at: string) => formatDate(lagosToday(new Date(at)));
 

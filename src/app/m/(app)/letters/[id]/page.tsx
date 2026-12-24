@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { z } from "zod";
 
-import { MyLetterView } from "@/components/letters/my-letters";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadMyLetterToAnswer } from "@/server/people/my-letter-page";
 
 import { WorkerTopBar } from "../../../_components/worker-top-bar";
+import { MyLetterView } from "../my-letters";
 
 export const metadata: Metadata = { title: "Letter" };
 

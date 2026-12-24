@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
-import { MyLetterView } from "@/components/letters/my-letters";
+import { MyLetterView } from "@/app/m/(app)/letters/my-letters";
 import { PageHeader } from "@/components/page-header";
 import { MY_LETTERS_NAV_ITEM } from "@/lib/nav";
 import { createServerSupabase } from "@/lib/supabase/server";

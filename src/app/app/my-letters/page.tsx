@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { MyLettersView } from "@/components/letters/my-letters";
+import { MyLettersView } from "@/app/m/(app)/letters/my-letters";
 import { PageHeader } from "@/components/page-header";
 import { isOwner } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";

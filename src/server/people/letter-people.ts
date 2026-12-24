@@ -32,14 +32,13 @@ export async function loadLetterPeople(
     (w) => w.id,
   );
   if (error) throw new Error(`Could not read people (${error.code})`);
-  return data
+  const key = (w: (typeof data)[number]) => `${w.last_name} ${w.first_name}`.toLowerCase();
+  return [...data]
+    .sort((a, b) => key(a).localeCompare(key(b)) || a.id.localeCompare(b.id))
     .map((w) => ({
       id: w.id,
       name: `${w.first_name} ${w.last_name}`.trim(),
       staffId: w.staff_id,
       departmentId: w.department_id,
-      sort: `${w.last_name} ${w.first_name}`.toLowerCase(),
-    }))
-    .sort((a, b) => a.sort.localeCompare(b.sort) || a.id.localeCompare(b.id))
-    .map(({ sort: _sort, ...p }) => p);
+    }));
 }
