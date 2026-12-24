@@ -6809,14 +6809,14 @@ isOneToOne: false
                   ]
                 },"worker_checklist_tasks": {
                   Row: {
-                    "check_kind": string | null,"checklist_id": string,"document_type_id": string | null,"id": string,"manager_user_id": string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check": string | null,"worker_id": string
+                    "check_kind": string | null,"checklist_id": string,"document_type_id": string | null,"id": string,"manager_user_id": string | null,"not_before": string,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check": string | null,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "check_kind"?: string | null,"checklist_id": string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check"?: string | null,"worker_id": string
+                    "check_kind"?: string | null,"checklist_id": string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"not_before": string,"offset_days": number,"organisation_id": string,"position": number,"responsible": string,"title": string,"was_check"?: string | null,"worker_id": string
                   }
                   Update: {
-                    "check_kind"?: string | null,"checklist_id"?: string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"offset_days"?: number,"organisation_id"?: string,"position"?: number,"responsible"?: string,"title"?: string,"was_check"?: string | null,"worker_id"?: string
+                    "check_kind"?: string | null,"checklist_id"?: string,"document_type_id"?: string | null,"id"?: string,"manager_user_id"?: string | null,"not_before"?: string,"offset_days"?: number,"organisation_id"?: string,"position"?: number,"responsible"?: string,"title"?: string,"was_check"?: string | null,"worker_id"?: string
                   }
                   Relationships: [
                     {

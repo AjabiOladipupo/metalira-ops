@@ -119,8 +119,8 @@ export const tables: TableSpec[] = [
     ...byOrg,
     seed: async ({ admin, side }) => {
       await asOwner(
-        `insert into public.worker_checklist_tasks (organisation_id, checklist_id, worker_id, position, title, responsible, offset_days)
-         select $1, l.id, l.worker_id, 1, 'Order a uniform', 'hr', 0 from public.worker_checklists l where l.id = $2`,
+        `insert into public.worker_checklist_tasks (organisation_id, checklist_id, worker_id, position, title, responsible, offset_days, not_before)
+         select $1, l.id, l.worker_id, 1, 'Order a uniform', 'hr', 0, current_date from public.worker_checklists l where l.id = $2`,
         [side.orgId, await firstId(admin, "worker_checklists", side.orgId)],
       );
     },

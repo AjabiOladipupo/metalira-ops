@@ -477,7 +477,8 @@ tasks become HR's to chase once they are late.
 - Added with a start date ahead or in the last 30 days: a joiner list. Left: the joiner list closes and a leaver list starts.
 - An ending undone: the leaver list is cancelled and kept, and the joiner list goes on with its ticks.
 - Back later with a new start date: a new list. Contracts and clock-ins from before don't count.
-- A start date or last day moved: the dates move. A department moved: only the line manager changes. A changed list touches new lists only.
+- A start date or last day moved: the dates move. No task is due before the day its list started, or before the day a date moved back made it due, so nothing is
+  late on the day it is first asked for. What was late already stays late. A department moved: only the line manager changes. A changed list touches new lists only.
 - The nearest department's list is used, then the staff category's, then everyone's.
 
 **It holds nothing up.** The trigger never raises and waits at most a second for a lock: an addition or an ending goes through whatever happens to the list. A fault is written down, the 05:40 job

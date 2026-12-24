@@ -173,6 +173,22 @@ async function raw(tables: string[], work: () => Promise<unknown>) {
   await db.query("set local session_replication_role = origin");
 }
 
+/** As if their list had started some days ago, so its tasks may be late by now. */
+async function startedAgo(worker: string, days = 30) {
+  const tables = ["worker_checklists", "worker_checklist_tasks"];
+  await raw(tables, async () => {
+    await db.query(
+      "update public.worker_checklists set started_at = now() - make_interval(days => $2) where worker_id = $1",
+      [worker, days],
+    );
+    await db.query(
+      "update public.worker_checklist_tasks set not_before = $2 where worker_id = $1",
+      [worker, day(-days)],
+    );
+  });
+  for (const t of tables) await db.query(`alter table public.${t} enable trigger user`);
+}
+
 /** A manager whose login speaks for the record: linked now, or (`undone`) once. */
 async function link(name: string, worker: string, undone = false) {
   await raw(["manager_clock_links", "memberships"], async () => {
@@ -560,6 +576,81 @@ describe("a list starts by itself, once, and holds nothing up", () => {
       await db.query("update public.workers set end_date = $2 where id = $1", [w, day(40)]);
       expect((await find("hr", w, "Collect the keys"))?.due_on).toBe(day(42));
       expect(await lists(w)).toHaveLength(2);
+    }));
+
+  it("nothing is due before the day it is first asked for: added today, added 20 days late, a date moved back", () =>
+    tx(async () => {
+      await be("hr");
+      const list = [
+        { title: "Desk", days: -3 },
+        { title: "Start", days: 0 },
+        { title: "Week", days: 7 },
+        { title: "Month", days: 30 },
+      ];
+      await save("joiner", list);
+      await save("leaver", list);
+      await be(null);
+      const due = async (w: string, kind = "joiner") => {
+        const l = (await seen("hr", w)).find((x) => x.kind === kind && x.status === "open");
+        return l!.tasks.map((t) => [t.title, t.due_on, t.late]);
+      };
+      const at = (...d: number[]) =>
+        ["Desk", "Start", "Week", "Month"].map((t, i) => [t, day(d[i]!), d[i]! < 0]);
+      expect(await due(await person())).toEqual(at(0, 0, 7, 30));
+      expect(await due(await person({ start_date: day(-20) }))).toEqual(at(0, 0, 0, 10));
+      // In good time: the list's own days.
+      const w = await person({ start_date: day(10) });
+      expect(await due(w)).toEqual(at(7, 10, 17, 40));
+      const start = (d: number) =>
+        db.query("update public.workers set start_date = $2 where id = $1", [w, day(d)]);
+      await start(-15);
+      expect(await due(w)).toEqual(at(0, 0, 0, 15));
+      await start(5);
+      expect(await due(w)).toEqual(at(2, 5, 12, 35));
+      await be("hr");
+      const page = await one<{ counts: { late: number } }>(
+        "select public.checklists_page($1, 'late') as x",
+        [org],
+      );
+      expect(page.counts.late).toBe(0);
+      await be(null);
+
+      // A list from 10 days ago: what is late stays late, and what wasn't yet isn't late at once.
+      const old = await person({ start_date: day(-5) });
+      await startedAgo(old, 10);
+      expect(await due(old)).toEqual(at(-8, -5, 2, 25));
+      // Four days back: a week in was not due yet, and is due today.
+      await db.query("update public.workers set start_date = $2 where id = $1", [old, day(-9)]);
+      expect(await due(old)).toEqual(at(-10, -9, 0, 21));
+
+      // Closed six days ago by a mistaken ending: what fell due meanwhile is due today.
+      const mistake = await person({ start_date: day(-5) });
+      await startedAgo(mistake, 10);
+      await end(mistake);
+      await raw(["worker_checklists"], () =>
+        db.query(
+          "update public.worker_checklists set ended_at = now() - interval '6 days' where worker_id = $1 and status = 'closed'",
+          [mistake],
+        ),
+      );
+      await db.query("alter table public.worker_checklists enable trigger user");
+      await back(mistake);
+      const again = (await due(mistake)).map((t) => t[1]);
+      expect(again).toEqual([day(-8), day(0), day(2), day(25)]);
+
+      // The last day, recorded late.
+      const gone = await person({ start_date: "2024-01-08" });
+      await end(gone, day(-5));
+      expect(await due(gone, "leaver")).toEqual(at(0, 0, 2, 25));
+
+      // The day only ever moves on, and nothing else about a task changes.
+      for (const set of ["not_before = not_before - 1", "offset_days = 1", "title = 'x'"])
+        expect(
+          await refusal(`update public.worker_checklist_tasks set ${set} where worker_id = $1`, [
+            w,
+          ]),
+          set,
+        ).toBe("MLJL1");
     }));
 
   it("picks the nearest department's list, then the category's, then everyone's; a move changes nothing started", () =>
@@ -1547,6 +1638,7 @@ describe("whose task it is, and who may tick", () => {
       ]);
       await be(null);
       const w = await person({ start_date: day(-1), line_manager_membership_id: await lead() });
+      await startedAgo(w);
       for (const [who, sees, ticks, mine] of [
         ["hr", 5, 5, ["For HR", "For them"]],
         ["admin", 5, 5, []],
@@ -1593,6 +1685,7 @@ describe("whose task it is, and who may tick", () => {
       ]);
       await be(null);
       const w = await person({ start_date: day(-1), line_manager_membership_id: await lead() });
+      await startedAgo(w);
       expect(await find("hr", w, "For ops")).toMatchObject({
         who: "manager",
         who_name: "ops",
@@ -1941,7 +2034,9 @@ describe("the daily job, the morning email, off, Lira and copies", () => {
         { title: "For the lead", who: "line_manager" },
       ]);
       await be(null);
-      await person({ start_date: day(-3), line_manager_membership_id: await lead() });
+      await startedAgo(
+        await person({ start_date: day(-3), line_manager_membership_id: await lead() }),
+      );
       for (const [who, count] of [
         ["hr", 2],
         ["lead", 1],

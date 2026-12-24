@@ -113,7 +113,11 @@ function Checklist({ list, seesAll }: { list: PersonChecklist; seesAll: boolean 
           {counted.length > 0
             ? `${done} of ${counted.length}${seesAll ? "" : " you can see"} done · `
             : ""}
-          {CHECKLIST_KIND_LABELS[list.kind].toLowerCase()} {formatDate(list.counts_from)}
+          {/* Not "Joining" twice, under a list of that name. */}
+          {list.name === CHECKLIST_KIND_LABELS[list.kind]
+            ? ""
+            : `${CHECKLIST_KIND_LABELS[list.kind].toLowerCase()} `}
+          {formatDate(list.counts_from)}
         </span>
       </div>
       {list.ended_why ? (

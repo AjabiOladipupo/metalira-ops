@@ -254,6 +254,9 @@ create table public.worker_checklist_tasks (
   responsible text not null,
   manager_user_id uuid,
   offset_days integer not null,
+  -- Its date is never earlier than this: the day the list started, or the day the person's date was moved
+  -- back, so nothing is late on the day it is first asked for.
+  not_before date not null,
   constraint worker_checklist_tasks_one_check check (check_kind is null or was_check is null),
   constraint worker_checklist_tasks_organisation_id_id_key unique (organisation_id, id),
   constraint worker_checklist_tasks_place unique (checklist_id, position),
@@ -269,7 +272,7 @@ create index worker_checklist_tasks_worker_idx on public.worker_checklist_tasks 
 create index worker_checklist_tasks_type_idx on public.worker_checklist_tasks (organisation_id, document_type_id)
   where document_type_id is not null;
 comment on table public.worker_checklist_tasks is
-  'The tasks of a person''s list, as they were when it started (slice 2.3). Never changed. Whether one is done isn''t here: worker_checklist_events, or the record itself for a task the app checks.';
+  'The tasks of a person''s list, as they were when it started (slice 2.3). Never changed, but for the day it can first be due. Whether one is done isn''t here: worker_checklist_events, or the record itself for a task the app checks.';
 
 create table public.worker_checklist_events (
   id uuid primary key default gen_random_uuid(),
@@ -369,6 +372,20 @@ begin
     or (old.status = 'cancelled' and new.status <> 'cancelled')
     or (new.status = 'cancelled' and new.ended_why = 'stayed' and new.kind <> 'leaver')
     or (new.ended_why = 'left' and new.kind <> 'joiner') then
+    raise exception 'Checklists are kept as they were: nothing here is edited or deleted.' using errcode = 'MLJL1';
+  end if;
+  return new;
+end;
+$$;
+
+create function private.worker_checklist_tasks_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' or new.not_before < old.not_before
+    or (to_jsonb(new) - 'not_before') is distinct from (to_jsonb(old) - 'not_before') then
     raise exception 'Checklists are kept as they were: nothing here is edited or deleted.' using errcode = 'MLJL1';
   end if;
   return new;
@@ -476,7 +493,7 @@ create trigger worker_checklists_guard before update or delete on public.worker_
   execute function private.worker_checklists_guard();
 create trigger worker_checklist_tasks_guard before update or delete on public.worker_checklist_tasks
   for each row when (not private.deleting_company_row(old.organisation_id))
-  execute function private.checklist_history();
+  execute function private.worker_checklist_tasks_guard();
 create trigger worker_checklist_events_check before insert on public.worker_checklist_events
   for each row execute function private.worker_checklist_events_check();
 create trigger worker_checklist_events_guard before update or delete on public.worker_checklist_events
@@ -656,7 +673,7 @@ begin
       join public.worker_checklist_tasks k on k.organisation_id = l.organisation_id and k.checklist_id = l.id and k.check_kind = 'equipment'
       where l.organisation_id = p_organisation_id
         and (p_checklist_ids is null or l.id = any (p_checklist_ids)) and (p_worker_ids is null or l.worker_id = any (p_worker_ids))
-        and (not p_open or l.status = 'open') and (p_before is null or l.counts_from + k.offset_days < p_before));
+        and (not p_open or l.status = 'open') and (p_before is null or greatest(l.counts_from + k.offset_days, k.not_before) < p_before));
     if cardinality(v_leavers) > 0 then
       -- The register's own answer to who holds what: a thing marked lost or written off is with nobody.
       v_holding := array(select distinct e.worker_id from private.equipment_now(p_organisation_id, v_leavers) e where e.state = 'with_person');
@@ -709,7 +726,7 @@ begin
     and (p_checklist_ids is null or l.id = any (p_checklist_ids))
     and (p_worker_ids is null or l.worker_id = any (p_worker_ids))
     and (not p_open or l.status = 'open')
-    and (p_before is null or l.counts_from + k.offset_days < p_before);
+    and (p_before is null or greatest(l.counts_from + k.offset_days, k.not_before) < p_before);
 end;
 $$;
 
@@ -782,7 +799,7 @@ begin
   ),
   t as (
     select l.id as list_id, l.kind, l.status as list_status, l.counts_from, l.facts_from, k.*,
-      l.counts_from + k.offset_days as due, w.status as worker_status,
+      greatest(l.counts_from + k.offset_days, k.not_before) as due, w.status as worker_status,
       w.line_manager_membership_id as lm_member, w.line_manager_worker_id as lm_worker,
       coalesce(k.check_kind, k.was_check) as about,
       d.restricted, d.manager_reads, l.worker_id = any (v_own) as is_own,
@@ -796,7 +813,7 @@ begin
       and (p_checklist_ids is null or l.id = any (p_checklist_ids))
       and (p_worker_ids is null or l.worker_id = any (p_worker_ids))
       and (not p_open or l.status = 'open')
-      and (not p_late or l.counts_from + k.offset_days < v_today)
+      and (not p_late or greatest(l.counts_from + k.offset_days, k.not_before) < v_today)
   ),
   seen as (
     select t.* from t
@@ -949,11 +966,11 @@ begin
   values (v_list, v_org.id, v_worker.id, p_kind, v_template.id, v_template.version, v_template.name,
     p_counts_from, p_chosen, p_facts_from, p_by);
   insert into public.worker_checklist_tasks (organisation_id, checklist_id, worker_id, position, title, check_kind,
-    was_check, document_type_id, responsible, manager_user_id, offset_days)
+    was_check, document_type_id, responsible, manager_user_id, offset_days, not_before)
   select v_org.id, v_list, v_worker.id, k.position,
     coalesce(k.title, private.checklist_check_title(k.check_kind, d.name)),
     case when not x.off then k.check_kind end, case when x.off then k.check_kind end, k.document_type_id,
-    k.responsible, k.manager_user_id, k.offset_days
+    k.responsible, k.manager_user_id, k.offset_days, private.org_today(v_org.id)
   from public.checklist_template_tasks k
   left join public.document_types d on d.id = k.document_type_id
   cross join lateral (select coalesce(k.check_kind = 'document' and not private.staff_part_on(v_org, 'documents')
@@ -994,7 +1011,17 @@ volatile
 security definer
 set search_path = ''
 as $$
+declare
+  v_today date := private.org_today(p_list.organisation_id);
+  -- What was late before stays late. For a list opened again, before it was closed.
+  v_since date := case when p_event = 'reopened' then private.local_day(p_list.organisation_id, p_list.ended_at) else v_today end;
 begin
+  if p_event in ('moved', 'reopened') then
+    update public.worker_checklist_tasks k set not_before = v_today
+    where k.organisation_id = p_list.organisation_id and k.checklist_id = p_list.id and k.not_before < v_today
+      and greatest(p_list.counts_from + k.offset_days, k.not_before) >= v_since
+      and coalesce(p_counts_from, p_list.counts_from) + k.offset_days < v_today;
+  end if;
   update public.worker_checklists l
   set status = case p_event when 'closed' then 'closed' when 'cancelled' then 'cancelled' when 'reopened' then 'open' else l.status end,
       ended_why = case when p_event = 'reopened' then null else coalesce(p_why, l.ended_why) end,
@@ -1874,7 +1901,7 @@ begin
       'by', case when x.mark = 'ticked' then (select p.full_name from public.profiles p where p.user_id = x.by_user_id) end)
       order by x.due_on, x.position)
     from (
-      select k.*, l.counts_from + k.offset_days as due_on, e.kind as mark, e.by_user_id,
+      select k.*, greatest(l.counts_from + k.offset_days, k.not_before) as due_on, e.kind as mark, e.by_user_id,
         f.done as fact
       from public.worker_checklists l
       join public.worker_checklist_tasks k on k.checklist_id = l.id and k.responsible = 'person'
@@ -2234,7 +2261,7 @@ declare
     'hidden_final_pay_task_ids', 'leaver_tasks_open', 'local_day', 'mark_checklist_task', 'mark_my_checklist_task',
     'move_checklist', 'my_checklist', 'person_checklists', 'save_checklist_template', 'seed_checklist_templates',
     'sees_every_checklist', 'start_checklist', 'start_checklist_now', 'stop_checklist',
-    'worker_checklist_events_audit', 'worker_checklist_events_check', 'worker_checklists_guard', 'workers_checklists'];
+    'worker_checklist_events_audit', 'worker_checklist_events_check', 'worker_checklist_tasks_guard', 'worker_checklists_guard', 'workers_checklists'];
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace

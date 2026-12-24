@@ -181,8 +181,8 @@ function Row({ row, none }: { row: ChecklistRow; none: string }) {
           {row.person}
         </Link>
         <span className="text-sm break-words text-fg-muted">
-          {row.staff_id} · {CHECKLIST_KIND_LABELS[row.kind]} {formatDate(row.counts_from)} ·{" "}
-          {row.name}
+          {row.staff_id} · {CHECKLIST_KIND_LABELS[row.kind]} {formatDate(row.counts_from)}
+          {row.name === CHECKLIST_KIND_LABELS[row.kind] ? "" : ` · ${row.name}`}
         </span>
         {row.status === "open" ? (
           <Status tone={row.late > 0 ? "action" : row.left > 0 ? "pending" : "done"}>

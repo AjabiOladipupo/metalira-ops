@@ -17,7 +17,7 @@ Checklists is off until an owner or an admin turns it on in [Settings > App and 
 - **Leaving:** when somebody's employment ends, however it is ended.
 - **By hand:** on the person's page, under **Joining and leaving**, select **Start a list**.
 
-If the start date or last day changes, the dates move. If an ending was a mistake and you put the person back, the leaving list is stopped and kept, and their joining list goes on.
+If the start date or last day changes, the dates move. A task is never due before the day its list started, so nobody added late starts out behind. If an ending was a mistake and you put the person back, the leaving list is stopped and kept, and their joining list goes on.
 
 ## Who does what
 
