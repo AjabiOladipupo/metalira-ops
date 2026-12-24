@@ -662,6 +662,8 @@ describe("customers", () => {
         "active_workers",
         "clock_ins_7",
         "ended_workers",
+        "job_offers_30",
+        "job_offers_7",
         "last_clock_in_at",
         "last_manager_action_at",
         "last_sign_in_at",
