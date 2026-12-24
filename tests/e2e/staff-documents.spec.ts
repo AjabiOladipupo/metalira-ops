@@ -9,13 +9,17 @@
  * - A person is asked for a paper, sends it from the worker app, and it counts once somebody checked it.
  * Seeded with the secret key; the worker signs in through a printed invite and a PIN.
  */
+import { createHash } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { addDays, lagosToday } from "../../src/lib/dates";
 import { adminClient, anonClient } from "../rls/helpers/supabase";
 import {
-  NEEDS_SUPABASE,
+  addMembership,
+  createAccount,
   createOwner,
+  NEEDS_SUPABASE,
   signInViaUi,
   supabaseReady,
   uniqueSuffix,
@@ -218,4 +222,76 @@ test("documents: turned on, set up, added, corrected and asked for", async ({
   await w.getByRole("button", { name: "Open ID copy" }).click();
   expect((await theirs).suggestedFilename()).toBe("document.pdf");
   await phone.close();
+});
+
+test("somebody in Finance who is a line manager opens their team's papers from My team", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const { owner, people } = await seed(`docs-team-${testInfo.project.name}`);
+  const admin = adminClient();
+  const finance = await createAccount("docs-finance", "Sade Bello");
+  await addMembership(owner.orgId, finance.userId, "finance");
+  const membership = await admin
+    .from("memberships")
+    .select("id")
+    .eq("organisation_id", owner.orgId)
+    .eq("user_id", finance.userId)
+    .single();
+  const reports = await admin
+    .from("workers")
+    .update({ line_manager_membership_id: membership.data!.id })
+    .eq("id", people.Musa!);
+  expect(reports.error).toBeNull();
+
+  const client = anonClient();
+  await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
+  const org = { p_organisation_id: owner.orgId };
+  await client.rpc("set_staff_part", { ...org, p_part: "documents", p_enabled: true });
+  const type = await client.rpc("save_document_type", {
+    ...org,
+    p_name: "Training note",
+    p_restricted: false,
+    p_hr_only: false,
+    p_manager_reads: true,
+    p_needs_expiry: false,
+    p_required_of: "nobody",
+  });
+  expect(type.error).toBeNull();
+  const onMusa = { ...org, p_worker_id: people.Musa!, p_type_id: type.data! };
+  const started = await client.rpc("start_worker_document_upload", {
+    ...onMusa,
+    p_file_ext: "pdf",
+  });
+  const upload = started.data as { id: string; path: string };
+  await admin.storage
+    .from("staff-documents")
+    .upload(upload.path, PDF, { contentType: "application/pdf" });
+  const checked = await admin.rpc("check_worker_document_upload", {
+    ...org,
+    p_file_id: upload.id,
+    p_actor: owner.userId,
+    p_size_bytes: PDF.length,
+    p_sha256: createHash("sha256").update(PDF).digest("hex"),
+  });
+  expect(checked.error).toBeNull();
+  const added = await client.rpc("add_worker_document", { ...onMusa, p_file_id: upload.id });
+  expect(added.error).toBeNull();
+
+  await signInViaUi(page, finance.email, finance.password);
+  await expect(page).toHaveURL(/\/app/, NAV);
+  await page.goto("/app/team");
+  await page
+    .getByRole("link", { name: "Documents of Musa Ibrahim" })
+    .filter({ visible: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Documents of Musa Ibrahim", exact: true }),
+  ).toBeVisible(NAV);
+  await expect(page.getByTestId("documents-on-file")).toContainText("Training note", NAV);
+  await expect(page.getByTestId("document-upload")).toHaveCount(0);
+  await check(page, "10-my-team");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^Open Training note/ }).click();
+  expect((await download).suggestedFilename()).toBe("document.pdf");
 });

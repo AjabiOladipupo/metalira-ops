@@ -2543,13 +2543,13 @@ begin$l$,
     $l$  v_owner boolean := private.has_role(v_export.organisation_id, array['owner', 'super_admin']);
 begin
   if v_export.part is not null then -- 2.1
-    raise exception 'That download holds files only.' using errcode = 'MLDX6';
+    raise exception 'This export has expired. Start it again.' using errcode = 'MLDX6';
   end if;$l$);
   perform private.patch_once(
     'private.data_export_rows(uuid, text, text, text, uuid, integer, integer)'::regprocedure,
     $l$  if p_table is null or not exists ($l$,
     $l$  if v_export.part is not null then -- 2.1
-    raise exception 'That download holds files only.' using errcode = 'MLDX6';
+    raise exception 'This export has expired. Start it again.' using errcode = 'MLDX6';
   end if;
   if p_table is null or not exists ($l$);
   -- While Documents is off the tables come this way, past their policies.
