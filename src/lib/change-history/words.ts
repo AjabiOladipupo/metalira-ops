@@ -264,6 +264,10 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   signed_on: ["Signed", "date"],
   // Money
   amount_kobo: ["Amount", "naira"],
+  // Expense claims
+  spent_on: ["Spent on", "date"],
+  finance_limit_kobo: ["Second approval above", "naira"],
+  step: ["Step", "choice"],
   total_kobo: ["Total", "naira"],
   subtotal_kobo: ["Before VAT", "naira"],
   vat_kobo: ["VAT", "naira"],
@@ -740,6 +744,15 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Costs, stores and overhead
   cost_categories: part("a cost category", "name kind status", { named: "name" }),
   cost_entries: part("a cost", "category_id amount_kobo entry_date schedule rebillable project_id"),
+  // Slice 3.2. Never what a claim or an answer says.
+  expense_settings: part("the expense claim settings", "enabled finance_limit_kobo"),
+  expense_receipts: part("a receipt for an expense claim"),
+  expense_claims: part("an expense claim", "category amount_kobo spent_on", {
+    added: "sent an expense claim",
+  }),
+  expense_claim_decisions: part("an answer to an expense claim", "step decision", {
+    added: "answered an expense claim",
+  }),
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),

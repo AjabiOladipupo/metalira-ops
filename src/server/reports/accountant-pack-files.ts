@@ -1,4 +1,5 @@
 import type { HandMethod } from "@/lib/billing/hand-payments";
+import { expensesRepaidKobo } from "@/lib/expenses";
 import { koboToMajorString, toKobo, type Kobo } from "@/lib/money";
 import {
   REMITTANCE_KIND_LABELS,
@@ -730,6 +731,15 @@ export function addTotals(rows: readonly PackRunTotals[]): PackRunTotals {
   };
 }
 
+/**
+ * Slice 3.2: a trailing column, only in a pack with expenses repaid, so net pay still reconciles:
+ * gross less PAYE, pension, NHF and other deductions, plus this, is net pay.
+ */
+const REPAID_COLUMN = "Expenses repaid (in net pay)";
+const anyRepaid = (rows: readonly PackRunTotals[]) =>
+  rows.some((r) => expensesRepaidKobo(r) !== 0n);
+const repaidCell = (on: boolean, t: PackRunTotals) => (on ? [naira(expensesRepaidKobo(t))] : []);
+
 export const PAYROLL_MONTH_COLUMNS = ["Month", "Runs", "Payslips", ...PAY_COLUMNS] as const;
 
 /** Released runs by the month of their pay date (regular and off-cycle). */
@@ -739,20 +749,22 @@ export function payrollByMonthFile(runs: readonly PackRun[]): PackFile {
     const m = month(r.payDate);
     groups.set(m, [...(groups.get(m) ?? []), r]);
   }
+  const repaid = anyRepaid(runs.map((r) => r.totals));
   const line = (label: string, list: readonly PackRun[]) => [
     label,
     String(list.length),
     String(list.reduce((n, r) => n + r.workerCount, 0)),
     ...payCells(addTotals(list.map((r) => r.totals))),
+    ...repaidCell(repaid, addTotals(list.map((r) => r.totals))),
   ];
   const months = [...groups.keys()].sort();
   return {
     name: "payroll-by-month.csv",
     rows: months.length,
-    content: csvFile(PAYROLL_MONTH_COLUMNS, [
-      ...months.map((m) => line(m, groups.get(m)!)),
-      line("Total", runs),
-    ]),
+    content: csvFile(
+      [...PAYROLL_MONTH_COLUMNS, ...(repaid ? [REPAID_COLUMN] : [])],
+      [...months.map((m) => line(m, groups.get(m)!)), line("Total", runs)],
+    ),
   };
 }
 
@@ -774,21 +786,35 @@ export function payrollPerWorkerFile(rows: readonly PackPayslip[]): PackFile {
       a.workerName.localeCompare(b.workerName, "en") ||
       a.staffId.localeCompare(b.staffId),
   );
+  const repaid = anyRepaid(rows);
   return {
     name: "payroll-per-worker.csv",
     rows: sorted.length,
-    content: csvFile(PAYSLIP_COLUMNS, [
-      ...sorted.map((r) => [
-        r.payDate,
-        r.periodStart,
-        r.periodEnd,
-        r.runKind === "off_cycle" ? "Off-cycle" : "Regular",
-        r.workerName,
-        r.staffId,
-        ...payCells(r),
-      ]),
-      ["Total", "", "", "", "", "", ...payCells(addTotals(rows))],
-    ]),
+    content: csvFile(
+      [...PAYSLIP_COLUMNS, ...(repaid ? [REPAID_COLUMN] : [])],
+      [
+        ...sorted.map((r) => [
+          r.payDate,
+          r.periodStart,
+          r.periodEnd,
+          r.runKind === "off_cycle" ? "Off-cycle" : "Regular",
+          r.workerName,
+          r.staffId,
+          ...payCells(r),
+          ...repaidCell(repaid, r),
+        ]),
+        [
+          "Total",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ...payCells(addTotals(rows)),
+          ...repaidCell(repaid, addTotals(rows)),
+        ],
+      ],
+    ),
   };
 }
 

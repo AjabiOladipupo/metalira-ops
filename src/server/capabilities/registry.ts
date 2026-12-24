@@ -1046,6 +1046,15 @@ import {
   stopEquipmentItemSpec,
   undoEquipmentSpec,
 } from "@/server/people/equipment";
+import {
+  cancelExpenseSpec,
+  costExpenseSpec,
+  decideExpenseSpec,
+  expenseSettingsSpec,
+  paidOutsideExpenseSpec,
+  submitExpenseSchema,
+  withdrawExpenseSchema,
+} from "@/server/people/expenses";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
 import {
   addDocumentSchema,
@@ -1178,6 +1187,8 @@ const at = (module: string, name: string): ActionRef => ({
   export: name,
 });
 
+const EXPENSES_NOTE =
+  "Expense claims are sent and approved on screen; Lira never approves or pays (slice 3.2).";
 const AUTH = "Sign-in and account flows are never run by the agent.";
 const ADMIN_PORTAL = "Metalira's own admin portal: Lira is never involved (docs/ADMIN_PORTAL.md).";
 const CHAT =
@@ -6638,6 +6649,86 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-letter-actions", "declineOwnLetterAction"),
     agent: false,
     agentNote: LETTERS_NOTE,
+  },
+  // Slice 3.2, expense claims (docs/PHASE_12_WAVE_3.md): nothing through Lira.
+  {
+    name: "expenses.send",
+    description: "Send an expense claim of your own with a photo of the receipt.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: submitExpenseSchema,
+    changes: "one",
+    action: at("people/expense-actions", "sendExpenseAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "expenses.withdraw",
+    description: "Take back your own expense claim while it is waiting.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: withdrawExpenseSchema,
+    changes: "one",
+    action: at("people/expense-actions", "withdrawExpenseAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "expenses.decide",
+    description: "Approve or reject an expense claim.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideExpenseSpec),
+    changes: "one",
+    action: at("people/expense-actions", "decideExpenseAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "expenses.cancel",
+    description: "Cancel an approved expense claim and reverse its cost.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelExpenseSpec),
+    changes: "one",
+    action: at("people/expense-actions", "cancelExpenseAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "expenses.paid_outside",
+    description: "Record an approved expense claim as paid outside payroll.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(paidOutsideExpenseSpec),
+    changes: "one",
+    action: at("people/expense-actions", "paidOutsideExpenseAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "expenses.costing",
+    description: "Move an approved claim's cost to a site or client, or bill it on.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(costExpenseSpec),
+    changes: "one",
+    action: at("people/expense-actions", "costExpenseAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "expenses.settings",
+    description: "Switch expense claims on or off and set the second-approval limit.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(expenseSettingsSpec),
+    changes: "one",
+    action: at("people/expense-actions", "expenseSettingsAction"),
+    agent: false,
+    agentNote: EXPENSES_NOTE,
   },
   // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
   {

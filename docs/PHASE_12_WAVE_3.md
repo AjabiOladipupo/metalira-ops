@@ -1,6 +1,6 @@
 # Wave 3: pay and time for more kinds of work
 
-**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batches B, C and D are not approved. Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2.**
+**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batches B, C and D are not approved. Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
 
 Wave 3 makes the app fit organisations whose pay and time are less standard than "monthly salary, fixed shifts".
 
@@ -88,6 +88,51 @@ How to check: switch it on, publish a week with one person on a shift, sign in a
 - **Records:** an approved claim appears in Costs by itself, tagged to the site, client or project. It can be billed to a client where your contract allows, using what's already built.
 - **Protection:** the same receipt photo can't be claimed twice; a claim can't change after approval (a correction is a new line).
 - **Not included:** cash advances, company cards, mileage rates.
+
+### What 3.2 built (24 Dec 2026)
+
+Migration `20270113110000_expense_claims.sql`. Off until an owner or super admin switches it on (Settings > Expense
+claims); no existing payslip, run or screen changes until then.
+
+**Claim.** One's own only, from the worker app (Me > Expenses) or a linked manager's My expenses: amount, date (today or
+in the last 12 months), kind (fixed list), what for, optionally one's site, and a photo. The photo's type is read from
+its bytes, camera data is removed, and it goes to the private `expense-receipts` bucket. The same photo (by fingerprint)
+can't be on two live claims; a new photo of the same paper receipt is not detected, so approvers are told when another
+claim has the same amount and date.
+
+**Approve.** The line manager (an owner or super admin can stand in); above the limit (₦50,000 by default, fixed when
+the claim is sent) a second, different person: owner, super admin or a Finance access an owner has confirmed. Never
+one's own (employee record, linked login or the record's email). The approver ticks that it was a business expense and
+not more than the receipt; the tick is stored. Claims and answers are never edited.
+
+**Costs.** Final approval writes a one-off cost (category "Expense claims"), tagged to the claimant's site, no site, or,
+for people who log costs, a client or project, with "Bill this to the client" (7.4's rules from there). Cost writers can
+move it later (a reversal and a new cost). Cancelling an approved claim reverses its cost.
+
+**Pay.** On the next regular run, or a final-pay run: one "Expenses repaid" line a claim (`payslips.expenses_kobo`,
+line kind `reimbursement`, source `expense_claim`, one standing payslip a claim). Net pay grows; gross, PAYE, pension,
+NHF, NSITF, ITF, employer cost, the one-third limit and the minimum-wage check don't. A draft takes every approved claim
+no other run holds; a submitted run keeps only its own, so a later approval waits. Discard and reversal free the claim;
+a person left off payroll keeps it waiting. The bank file uses net pay. The payslip (screen and PDF), the run page, the
+accountant pack (an extra column only when there are expenses) and the pay estimate (shown apart) say so.
+
+**Lira** never sends, approves, cancels or pays a claim.
+
+**Review fixes (money and security, 24 Dec 2026).** Someone who left is taken into the next monthly run while an
+approved claim of theirs waits; final-pay and missed-worker runs take their people's claims back from a regular draft
+(marked to be worked out again). An owner or Finance records an approved claim as **Paid outside payroll** (never their
+own, with a reason; the cost stays; no undo), and the card warns those who read payroll when the person has left or is
+left off payroll. The cost says only "Expense claim, <kind>": never a name or the claimant's words, since a rebilled
+cost prints on the client's invoice. A claim's cost can't be reversed on the Costs page. The Submit step says how many
+approved claims aren't on the run. Runs keep `expenses_kobo`, so their net rule stays strict. A receipt photo is deleted
+only when the database refuses it; the switch and the person's record are checked before uploading; a daily sweep
+removes photos with no claim.
+
+**Claude defaults (owner delegation):** the switch and limit are owner and super admin only; a claim up to ₦10,000,000,
+30 a day a person; HR reads all claims but doesn't approve; admins don't read them; the cost is tagged "no site
+(overhead)" when the claimant named none; switching claims off stops new ones only (approved ones are still paid).
+
+**Not covered:** cash advances, cards, mileage; email or push notices to approvers (they see it on Home).
 
 ---
 

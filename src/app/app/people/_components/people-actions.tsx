@@ -37,6 +37,7 @@ export function PeopleActions({
   canLetters,
   canEquipment,
   canChecklists,
+  canExpenses,
 }: {
   canEdit: boolean;
   /** Owner and HR only: the file carries pay (owner decision, 23 Nov 2026). */
@@ -55,6 +56,8 @@ export function PeopleActions({
   canEquipment: boolean;
   /** Slice 2.3: once the company has Checklists on. */
   canChecklists: boolean;
+  /** Slice 3.2: once the company takes expense claims. */
+  canExpenses: boolean;
 }) {
   const ways = addPeopleWays({
     canEdit,
@@ -105,6 +108,11 @@ export function PeopleActions({
             <ListChecks strokeWidth={1.75} aria-hidden />
             Joining and leaving
           </Link>
+        </Button>
+      ) : null}
+      {canExpenses ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/expenses">Expense claims</Link>
         </Button>
       ) : null}
       {canCertificates ? (

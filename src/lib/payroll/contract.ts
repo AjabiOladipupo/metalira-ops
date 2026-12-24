@@ -88,7 +88,9 @@ export type PaySourceRef =
    * Slice L2.19 (review H1): one unapproved day off on a rotation, deducted once; `id` is the
    * rotation version in force that day.
    */
-  | { kind: "rotation_day"; id: string; date: string };
+  | { kind: "rotation_day"; id: string; date: string }
+  /** Slice 3.2: an approved expense claim, repaid once; `on` is the date on its receipt. */
+  | { kind: "expense_claim"; id: string; on: string };
 
 export interface EarningLine {
   code: EarningCode;
@@ -241,7 +243,8 @@ export interface OpeningBalance {
   pensionKobo: bigint;
 }
 
-export type PayslipLineKind = "earning" | "deduction" | "statutory" | "employer";
+/** `reimbursement` (slice 3.2): money paid back, in net pay and outside gross pay. */
+export type PayslipLineKind = "earning" | "deduction" | "statutory" | "employer" | "reimbursement";
 
 export type PayslipLineCode =
   | EarningCode
@@ -253,7 +256,8 @@ export type PayslipLineCode =
   | "leave_arrears"
   | "pension_employer"
   | "nsitf"
-  | "itf";
+  | "itf"
+  | "expense_repaid";
 
 export interface PayslipLine {
   code: PayslipLineCode;
@@ -298,6 +302,8 @@ export interface PayslipResult {
   nsitfKobo: bigint;
   itfKobo: bigint;
   employerCostKobo: bigint;
+  /** Slice 3.2: expenses repaid, already in `netKobo`; left out when there are none. */
+  expensesKobo?: bigint;
   lines: PayslipLine[];
   trace: TraceStep[];
   flags: AnomalyCode[];

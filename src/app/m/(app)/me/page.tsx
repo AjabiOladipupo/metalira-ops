@@ -21,6 +21,7 @@ import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
+import { loadExpenseState } from "@/server/people/expenses";
 import { loadMyOwnFields } from "@/server/people/own-fields";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import {
@@ -304,6 +305,7 @@ async function ProfilePanel() {
       <MeDocumentsLink organisationId={session.organisationId} />
       <MeLettersLink organisationId={session.organisationId} />
       <MeEquipmentLink organisationId={session.organisationId} />
+      <ExpensesLink organisationId={session.organisationId} />
       <Link
         href="/m/me/certificates"
         data-testid="me-certificates-link"
@@ -461,6 +463,25 @@ async function MeLettersLink({ organisationId }: { organisationId: string }) {
         <span className="text-sm text-fg-muted">Contracts to sign and policies to read</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> Expenses (slice 3.2), while the company takes claims or the person has some. */
+async function ExpensesLink({ organisationId }: { organisationId: string }) {
+  const state = await loadExpenseState(await createServerSupabase(), organisationId);
+  if (!state?.enabled && !state?.hasOwnClaims) return null;
+  return (
+    <Link
+      href="/m/expenses"
+      data-testid="me-expenses-link"
+      className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline"
+    >
+      <span className="flex flex-col">
+        <span className="text-[15px] font-semibold">Expenses</span>
+        <span className="text-sm text-fg-muted">Send a receipt and see where it is</span>
+      </span>
+      <ChevronRight aria-hidden className="size-5 text-fg-muted" />
     </Link>
   );
 }

@@ -40,6 +40,7 @@ import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/com
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { getStaffParts } from "@/server/identity/staff-parts";
+import { loadExpenseState } from "@/server/people/expenses";
 import { GoToCode } from "@/app/_two-step/go-to-code";
 import { codeOwed, getTwoStep } from "@/server/identity/two-step";
 import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
@@ -77,6 +78,10 @@ async function roleGroups(): Promise<NavGroup[] | null> {
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
   // Slice 12.5: its labels in the company's own words.
   const mine = linked ? await getStaffParts(session.active.organisationId) : null;
+  // Slice 3.2: My expenses while claims are on, or the person has some.
+  const claims = linked
+    ? await loadExpenseState(await createServerSupabase(), session.active.organisationId)
+    : null;
   const groups = withMyTime(
     // Slice 11.8: Simple mode's shorter menu (hides only; every page still checks its own access).
     navForRole(session.active.access, company?.modules, company?.appMode),
@@ -88,6 +93,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     mine?.equipment,
     // Slice 2.3: only while there is something to do.
     mine?.checklists === true && (await hasOwnChecklist(session.active.organisationId)),
+    claims?.enabled === true || claims?.hasOwnClaims === true,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));

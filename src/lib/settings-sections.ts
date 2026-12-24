@@ -177,6 +177,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "What you hand out: laptops, keys, radios, uniforms and your own.",
   },
   {
+    href: "/app/settings/expenses",
+    title: "Expense claims",
+    body: "Switch claims on, and set the amount above which Finance approves too.",
+  },
+  {
     href: "/app/settings/id-cards",
     title: "ID cards",
     body: "A digital ID card for each person, with a code anyone can scan to check it.",

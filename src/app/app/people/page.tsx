@@ -1,5 +1,6 @@
 import type { Say } from "@/lib/words";
 import { pageSay } from "@/server/identity/company-words";
+import { loadExpenseState } from "@/server/people/expenses";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
@@ -285,6 +286,7 @@ async function PeopleList({
   // Slice 2.5: from here on without a filter this person isn't offered, so no link carries it on.
   const filters = withOfferedOwnFilters(asked, directory.filterOptions);
   const parts = await getStaffParts(ctx.organisationId);
+  const expenses = await loadExpenseState(ctx.supabase, ctx.organisationId);
   const actions = (
     <>
       <BankApprovalsLink count={pendingBankChanges} />
@@ -301,6 +303,7 @@ async function PeopleList({
         canLetters={parts.letters && canAccessHref(ctx.access, "/app/people/letters")}
         canEquipment={parts.equipment && canAccessHref(ctx.access, "/app/people/equipment")}
         canChecklists={parts.checklists && canAccessHref(ctx.access, "/app/people/checklists")}
+        canExpenses={expenses?.enabled === true}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />
     </>

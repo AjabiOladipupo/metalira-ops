@@ -613,4 +613,68 @@ export const CC_DX: RefusalEntries = {
     "A person holds up to 50 things, a company 5,000 items and 40 kinds, and a file 500 rows.",
   ],
   MLEQ9: ["Something else has that tag or name.", "", "Use another, or find it in the list."],
+  MLEX0: [
+    "Expense claims are sent and approved on screen, not through Lira.",
+    "",
+    "Open Expenses in the app.",
+  ],
+  MLEX1: [
+    "A claim and its answers are kept as written.",
+    "",
+    "Send a new claim, or cancel an approved one.",
+  ],
+  MLEX2: [
+    "Expense claims are not switched on for your company.",
+    "",
+    "An owner or super admin switches them on in Settings, Expense claims.",
+  ],
+  MLEX3: [
+    "Your login has no employee record to claim for.",
+    "A claim is repaid with salary, so it belongs to an employee.",
+    "Link your login to your own employee record, or ask HR.",
+  ],
+  MLEX4: [
+    "This receipt photo is already on a claim.",
+    "",
+    "Choose a photo of a different receipt, or check your claims.",
+  ],
+  MLEX5: [
+    "Check the amount, the date and the photo of the receipt.",
+    "",
+    "Use the date on the receipt and take the photo again if needed.",
+  ],
+  MLEX6: ["This claim has moved on.", "", "Refresh the page to see where it is now."],
+  MLEX7: ["This is your own claim.", "Nobody approves their own.", "Someone else decides it."],
+  MLEX8: [
+    "A second person finishes this claim.",
+    "You gave the first approval.",
+    "Ask another owner, super admin or Finance person.",
+  ],
+  MLEX9: ["That's the most claims for one day.", "", "Send the rest tomorrow."],
+  MLEXA: [
+    "The cost can't go there.",
+    "Only someone who logs costs chooses a client, a project or billing.",
+    "Choose a site, or leave it to Finance.",
+  ],
+  MLEXB: ["This claim's cost is on an invoice.", "", "Credit that invoice line first."],
+  MLEXC: [
+    "This claim is in a pay run or already paid.",
+    "",
+    "Return or reverse the run first, or recover the money outside the app.",
+  ],
+  MLEXD: [
+    "An expense claim in this run was cancelled or paid another way.",
+    "",
+    "Recalculate the run, then submit it again.",
+  ],
+  MLEXE: [
+    "The approval needs your confirmation.",
+    "",
+    "Tick that it was a business expense and not more than the receipt.",
+  ],
+  MLEXF: [
+    "This cost belongs to an expense claim.",
+    "",
+    "Cancel the claim, or move its cost, on the Expense claims page.",
+  ],
 };

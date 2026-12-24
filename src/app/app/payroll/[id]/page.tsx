@@ -1,3 +1,4 @@
+import { expensesRepaidKobo } from "@/lib/expenses";
 import { labelInWords } from "@/lib/label-words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
@@ -31,6 +32,7 @@ import {
   type FixLink,
 } from "@/lib/worker-fix-link";
 import { loadHolidaysBefore } from "@/server/payroll/next-pay-day";
+import { loadExpenseClaimsNotOnRun } from "@/server/people/expenses";
 import { loadPayrollTeam, loadRunFinishable } from "@/server/setup/readiness";
 import {
   ANOMALY_KIND_FILTERS,
@@ -896,6 +898,9 @@ async function GrossToNetStep({ d, explain }: StepProps & { explain: string | un
           ? " and a 1% ITF accrual"
           : " (ITF doesn't apply: under 5 in the levy base)"}
         {say(". NHF applies only to {workers} who opted in.")}
+        {expensesRepaidKobo(d.run.totals) > 0n
+          ? ` Net pay includes ${naira(expensesRepaidKobo(d.run.totals))} of expenses repaid, which is not part of gross or employer cost.`
+          : ""}
       </p>
       {explainId ? <ExplainPanel d={d} payslipId={explainId} /> : null}
     </section>
@@ -948,6 +953,12 @@ async function SubmitStep({
           Net pay to {t.workerCount} {t.workerCount === 1 ? say("{worker}") : say("{workers}")}
         </dt>
         <dd className="m-0 text-right font-semibold tabular-nums">{naira(t.netKobo)}</dd>
+        {expensesRepaidKobo(t) > 0n ? (
+          <div className="contents" data-testid="control-expenses">
+            <dt>Of which expenses repaid</dt>
+            <dd className="m-0 text-right tabular-nums">{naira(expensesRepaidKobo(t))}</dd>
+          </div>
+        ) : null}
         {[...byState].map(([state, amount]) => (
           <div key={state ?? ""} className="contents">
             <dt>PAYE to {authorityLabel("paye", state)}</dt>
@@ -1545,6 +1556,15 @@ async function RunPage({
       ]);
   const comparison =
     step === "submit" ? await loadRunComparison(ctx.supabase, ctx.organisationId, d.run) : null;
+  // Slice 3.2: approved claims this run would leave waiting, said before it is submitted.
+  const claimsLeft =
+    step === "submit" &&
+    d.run.status === "draft" &&
+    (d.run.kind === "regular" ||
+      d.run.offCycleReason === "final_pay" ||
+      d.run.offCycleReason === "missed_worker")
+      ? await loadExpenseClaimsNotOnRun(ctx.supabase, ctx.organisationId, d.run.id)
+      : 0;
   const props: StepProps = {
     d,
     team,
@@ -1825,15 +1845,23 @@ async function RunPage({
         <SubmitStep
           {...props}
           compare={
-            comparison ? (
-              <ComparePanel
-                run={d.run}
-                result={comparison}
-                leftOut={d.leftOut}
-                linkPeople={opens["/app/people"]}
-                outOfDate={d.run.needsRecalculation || top?.outOfDate === true}
-              />
-            ) : null
+            <>
+              {claimsLeft > 0 ? (
+                <p className="m-0 text-sm font-medium" data-testid="claims-not-on-run">
+                  {claimsLeft} approved expense {claimsLeft === 1 ? "claim is" : "claims are"} not
+                  on this run. Recalculate to take any that are new; the rest wait.
+                </p>
+              ) : null}
+              {comparison ? (
+                <ComparePanel
+                  run={d.run}
+                  result={comparison}
+                  leftOut={d.leftOut}
+                  linkPeople={opens["/app/people"]}
+                  outOfDate={d.run.needsRecalculation || top?.outOfDate === true}
+                />
+              ) : null}
+            </>
           }
         />
       ) : null}

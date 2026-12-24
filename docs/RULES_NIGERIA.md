@@ -871,3 +871,27 @@ and the pay), their answer and when the link was opened. Each point is open: **c
    signing in the app, and asks them to sign that letter in the app once they join.
 6. **May an accepted offer be taken back, and what follows if it is?** Today the app doesn't let a company withdraw one after it was accepted. It can
    only record that the person isn't joining, and why.
+
+## Expenses repaid to employees (slice 3.2)
+
+**Accountant's answer (24 Dec 2026), as the owner reported it.**
+
+- A reimbursement of a business expense, with a receipt, at exact cost: not employment income, so no PAYE (Nigeria Tax
+  Act 2025). Not pensionable (the Pension Reform Act counts basic, housing and transport only). Not in the NSITF 1%.
+- It is taxable only if the expense is personal or domestic (including travel between home and the regular office), or if
+  the employee keeps more than the receipted amount.
+- Keep the records at least six years (Nigeria Tax Administration Act 2025).
+- A fixed monthly allowance with no receipt (for example, a phone allowance): PAYE applies; not pensionable unless the
+  contract bundles it into basic, housing or transport, or the employer opts to; NSITF applies. This concerns named
+  allowances (slice 3.6, not approved): nothing is built for it.
+
+- A receipted business-expense reimbursement is also left out of ITF, out of NHF, and out of "monthly wages" for the
+  one-third deduction limit (Labour Act s.5(7)). (Follow-up answered the same day, as the owner reported it.)
+
+Claude default, not asked: it is also left out of the minimum-wage check.
+
+**What the app does:** every claim needs a receipt; the approver ticks that it was a business expense and not more than
+the receipt (stored); an approved claim is paid on the next regular or final-pay run as its own "Expenses repaid" line,
+added to net pay and outside gross pay. **Records:** claims and receipts are kept while the company's account is open and
+deleted on the closure schedule (12 months after closing). The six-year rule is the employer's: **open**, whether the
+closure schedule must change (lawyer and accountant).

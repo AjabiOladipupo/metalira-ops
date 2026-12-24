@@ -57,6 +57,12 @@ const AREA_FREE: Record<string, string> = {
   "src/app/app/people/letters/offers/[id]/file/route.ts GET": "the database checks the area",
   // Slice 2.4: one's own answer; and a file of column names, for a role the page opens for.
   "src/server/people/own-equipment-actions.ts answerEquipmentAction": "worker app",
+  // Slice 3.2: one's own expense claim, and a claim's receipt (the database says who reads it).
+  "src/server/people/expense-actions.ts sendExpenseAction": "worker app",
+  "src/app/m/(app)/expenses/receipt/[id]/route.ts GET": "the database checks the area",
+  "src/app/app/expenses/receipt/[id]/route.ts GET": "the database checks the area",
+  "src/app/app/my-expenses/receipt/[id]/route.ts GET": "the database checks the area",
+  "src/server/people/expense-receipt-route.ts openExpenseReceipt": "the database checks the area",
   "src/app/app/people/equipment/import/template/route.ts GET": "holds no company data",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
   "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",

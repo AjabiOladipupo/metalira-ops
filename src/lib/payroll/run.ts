@@ -14,6 +14,7 @@
  * Money is `bigint` kobo throughout; kobo leave this file only as strings of digits.
  */
 
+import { formatDate } from "@/lib/dates";
 import { sumKobo, type Kobo } from "@/lib/money";
 
 import type {
@@ -132,6 +133,55 @@ export function adjustmentLines(adjustments: readonly RunAdjustment[]): {
     }
   }
   return { earnings, deductions };
+}
+
+/** An approved expense claim this payslip repays (slice 3.2). */
+export interface RunExpense {
+  claimId: string;
+  amountKobo: Kobo;
+  /** The date on the receipt. */
+  spentOn: string;
+  /** "Transport". */
+  what: string;
+}
+
+/**
+ * Slice 3.2: adds expenses to a finished payslip. They are not earnings (the accountant's answers of
+ * 24 Dec 2026, docs/RULES_NIGERIA.md): gross pay, PAYE, pension, NHF, NSITF, ITF, the one-third
+ * limit and every other figure are as without them, deductions never come out of them, and only net
+ * pay grows. With none, the payslip is returned as it was.
+ */
+export function withExpenses(slip: PayslipResult, expenses: readonly RunExpense[]): PayslipResult {
+  if (expenses.length === 0) return slip;
+  const total = sumKobo(expenses.map((e) => e.amountKobo));
+  return {
+    ...slip,
+    netKobo: slip.netKobo + total,
+    expensesKobo: total,
+    lines: [
+      ...slip.lines,
+      ...expenses.map((e) => ({
+        code: "expense_repaid" as const,
+        kind: "reimbursement" as const,
+        label: `Expenses repaid: ${e.what}, ${formatDate(e.spentOn)}`,
+        amountKobo: e.amountKobo,
+        pensionable: false,
+        taxable: false,
+        sources: [{ kind: "expense_claim" as const, id: e.claimId, on: e.spentOn }],
+      })),
+    ],
+    trace: [
+      ...slip.trace,
+      traceStep(
+        "expenses_repaid",
+        `${traceNaira(total)} of expenses repaid`,
+        "Business expenses with a receipt, added to net pay. Not part of gross pay, so no PAYE, pension, NHF, NSITF or ITF, and not counted for the one-third limit on deductions. Confirm with a tax adviser.",
+        total,
+        "Accountant 24 Dec 2026, as the owner reported it: reimbursed business expenses",
+        { claims: expenses.length },
+      ),
+    ],
+  };
 }
 
 export interface WorkerPayslipInput {
@@ -652,11 +702,12 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
   if (
     slip &&
     w.previousNetKobo !== null &&
-    netChangeOverTenPercent(w.previousNetKobo, slip.netKobo)
+    // Slice 3.2: expenses repaid are not a change of pay.
+    netChangeOverTenPercent(w.previousNetKobo, slip.netKobo - (slip.expensesKobo ?? 0n))
   ) {
     out.push(
       anomaly("net_change", w.workerId, {
-        percent: percentChange(w.previousNetKobo, slip.netKobo),
+        percent: percentChange(w.previousNetKobo, slip.netKobo - (slip.expensesKobo ?? 0n)),
       }),
     );
   }
@@ -1113,6 +1164,8 @@ function storedSource(ref: PaySourceRef, period: { start: string; end: string })
       return { kind: ref.kind, id: ref.id, from: period.start, to: period.end, off_day: false };
     case "rotation_day":
       return { kind: ref.kind, id: ref.id, from: ref.date, to: ref.date, off_day: false };
+    case "expense_claim":
+      return { kind: ref.kind, id: ref.id, from: ref.on, to: ref.on, off_day: false };
   }
 }
 
@@ -1201,6 +1254,7 @@ export function resultsPayload(
       nhf_kobo: koboText(w.payslip.nhfKobo),
       other_deductions_kobo: koboText(w.payslip.otherDeductionsKobo),
       net_kobo: koboText(w.payslip.netKobo),
+      ...(w.payslip.expensesKobo ? { expenses_kobo: koboText(w.payslip.expensesKobo) } : {}),
       carried_forward_kobo: koboText(w.payslip.carriedForwardKobo),
       pension_employer_kobo: koboText(w.payslip.pensionEmployerKobo),
       nsitf_kobo: koboText(w.payslip.nsitfKobo),

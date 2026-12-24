@@ -3,6 +3,7 @@ import { workerMessages } from "@/lib/messages/worker";
 import type { PayEstimate } from "@/lib/payroll/pay-estimate";
 import { appNaira, lessNaira, signedNaira, workerLineLabel } from "@/lib/payroll/payslip-view";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { loadExpensesWaiting } from "@/server/people/expenses";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { cn } from "@/lib/utils";
 import { lagosTime } from "@/lib/worker-invites";
@@ -173,12 +174,24 @@ export async function PayEstimateCard({ organisationId }: { organisationId: stri
   }
   const time = lagosTime(new Date().toISOString());
   switch (estimate.kind) {
-    case "estimate":
+    case "estimate": {
+      // Slice 3.2: shown apart, never inside the estimate: it isn't pay.
+      const expenses = await loadExpensesWaiting(await createServerSupabase(), organisationId);
       return (
         <Frame>
           <Estimate estimate={estimate} time={time} />
+          {expenses > 0n ? (
+            <p
+              className="m-0 rounded-lg bg-surface px-3 py-2.5 text-[14px]"
+              data-testid="pay-estimate-expenses"
+            >
+              Approved expenses still to be repaid: {appNaira(expenses)}. They are added to your
+              next pay and are not in the figures above.
+            </p>
+          ) : null}
         </Frame>
       );
+    }
     case "released":
       return (
         <Frame>

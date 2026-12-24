@@ -531,6 +531,7 @@ describe("todayPlan", () => {
         "checklists",
         "company_bank",
         "equipment",
+        "expense_claims",
         "leave",
         "letters",
         "manager_invites",
@@ -553,6 +554,7 @@ describe("todayPlan", () => {
   it("gives a line manager their team's decisions and own tasks, never approvals or money", () => {
     expect(plan("line_manager")).toEqual([
       "checklists",
+      "expense_claims",
       "leave",
       "shift_swaps",
       "tasks",
@@ -566,6 +568,7 @@ describe("todayPlan", () => {
         "bank_changes",
         "checklists",
         "company_bank",
+        "expense_claims",
         "no_rates",
         "overdue",
         "pay_runs",

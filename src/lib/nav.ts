@@ -445,6 +445,16 @@ export const MY_PAY_NAV_ITEM: NavItem = {
   empty: "No payslips yet.",
 };
 
+/** Slice 3.2: one's own expense claims, while the company takes them or one has some. */
+export const MY_EXPENSES_NAV_ITEM: NavItem = {
+  label: "My expenses",
+  href: "/app/my-expenses",
+  icon: "payroll",
+  roles: MANAGERS,
+  description: "Send a receipt, and see where each claim is.",
+  empty: "No claims yet.",
+};
+
 /** Slice 2.1: one's own papers, while the company has Documents on. */
 export const MY_DOCUMENTS_NAV_ITEM: NavItem = {
   label: "My documents",
@@ -499,12 +509,14 @@ export function myNavItems(
   letters = false,
   equipment = false,
   checklist = false,
+  expenses = false,
 ): NavItem[] {
   return [
     ...(attendance.clock ? [MY_TIME_NAV_ITEM] : []),
     ...(attendance.hours ? [MY_HOURS_NAV_ITEM] : []),
     MY_LEAVE_NAV_ITEM,
     MY_PAY_NAV_ITEM,
+    ...(expenses ? [MY_EXPENSES_NAV_ITEM] : []),
     ...(documents ? [MY_DOCUMENTS_NAV_ITEM] : []),
     ...(letters ? [MY_LETTERS_NAV_ITEM] : []),
     ...(equipment ? [MY_EQUIPMENT_NAV_ITEM] : []),
@@ -526,12 +538,13 @@ export function withMyTime(
   letters = false,
   equipment = false,
   checklist = false,
+  expenses = false,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
   const mine: NavGroup = {
     label: "Me",
-    items: myNavItems(modules, attendance, documents, letters, equipment, checklist),
+    items: myNavItems(modules, attendance, documents, letters, equipment, checklist, expenses),
   };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
@@ -1231,6 +1244,14 @@ export const EXTRA_PAGES: readonly {
   },
   // After the named pages, which win the tie.
   { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
+  // Slice 3.2: expense claims to approve. The page shows each viewer only the claims the database
+  // lets them read (their team's, or every one for owner, super admin, Finance and HR).
+  { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },
+  {
+    href: "/app/settings/expenses",
+    roles: ["owner", "super_admin"],
+    areas: ["settings"],
+  },
   // Slice 2.3: what is left to do for people joining and leaving. A manager without the whole company sees
   // their team's lists, or the tasks given to them.
   {
@@ -1296,6 +1317,7 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/my-hours", roles: MANAGERS, module: "shifts", areas: [] },
   { href: "/app/my-leave", roles: MANAGERS, areas: [] },
   { href: "/app/my-pay", roles: MANAGERS, areas: [] },
+  { href: "/app/my-expenses", roles: MANAGERS, areas: [] },
   // Slice 2.1: a linked login's own papers, as the worker app has them.
   { href: "/app/my-documents", roles: MANAGERS, areas: [], part: "documents" },
   { href: "/app/my-letters", roles: MANAGERS, areas: [], part: "letters" },

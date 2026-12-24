@@ -26,6 +26,7 @@ export type TodayKey =
   | "staff_documents"
   | "letters"
   | "equipment"
+  | "expense_claims"
   | "checklists"
   | "payroll_due"
   | "payments_to_match"
@@ -78,6 +79,8 @@ export interface TodayFacts {
   } | null;
   /** Slice 2.4: things with people who left, and ones somebody says are wrong. */
   equipment?: { leavers: number; wrong: number } | null;
+  /** Slice 3.2: expense claims waiting for this person's approval. */
+  expenseClaims?: number | null;
   /** Slice 2.3: this person's own joiner and leaver tasks past their date, and for how many people. */
   checklists?: { tasks: number; people: number } | null;
   payrollDue?: PayrollDueFact | null;
@@ -282,6 +285,7 @@ const TITLES: Record<TodayKey, string> = {
   staff_documents: "Documents",
   letters: "Letters",
   equipment: "Equipment",
+  expense_claims: "Expense claims",
   checklists: "Joining and leaving",
   payroll_due: "Payroll due",
   payments_to_match: "Payments to match",
@@ -442,6 +446,16 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
         e.wrong > 0
           ? { label: "See what", href: "/app/people/equipment?list=wrong" }
           : { label: "See whose", href: "/app/people/equipment?list=leavers" },
+    }),
+  );
+  add(
+    "expense_claims",
+    facts.expenseClaims,
+    (count) => count > 0,
+    (count) => ({
+      figure: n(count),
+      sentence: `${plural(count, "expense claim")} waiting for you.`,
+      action: { label: "See claims", href: "/app/expenses" },
     }),
   );
   add(

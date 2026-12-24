@@ -40,7 +40,13 @@ import {
   type LotSlip,
 } from "./overpayment-window";
 import { NTA_2025_V2, type RuleSet } from "./rule-set";
-import { pensionAppliesFor, workerPayslip, type RunAdjustment } from "./run";
+import {
+  pensionAppliesFor,
+  withExpenses,
+  workerPayslip,
+  type RunAdjustment,
+  type RunExpense,
+} from "./run";
 import { offCyclePaysFullPeriod, type OffCycleReason } from "./run-format";
 import { yearToDateFor, type TaxContext, type YearSlip } from "./ytd";
 
@@ -317,9 +323,11 @@ export function workerCalculation(
     finalPayslip: boolean;
     tax: WorkerTax;
     itfApplies: boolean;
+    /** Slice 3.2: approved expense claims to repay, added after everything else. */
+    expenses?: readonly RunExpense[];
   },
 ): PayslipResult {
-  return workerPayslip(
+  const slip = workerPayslip(
     {
       employmentType: a.worker.employmentType as EmploymentType,
       earnings: a.earnings,
@@ -342,4 +350,5 @@ export function workerCalculation(
       finalPayslip: a.finalPayslip,
     },
   );
+  return withExpenses(slip, a.expenses ?? []);
 }
