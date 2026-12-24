@@ -484,6 +484,8 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   letters: part("a letter", "name kind status private", { named: "name" }),
   letter_templates: part("the wording of a letter", "name kind status private", { named: "name" }),
   policy_sends: part("a letter sent to a group", "name audience people new_joiners"),
+  // 2.2b. Never to whom, for which job or for how much.
+  job_offers: part("a job offer", "status"),
   person_fields: part("one of the company's own fields", "name kind visibility", {
     named: "name",
   }),
@@ -914,6 +916,22 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "letter_template.brought_back": did("brought back an archived letter", "name"),
   "letter_policy.sent": did("sent a letter to a group", "name audience people new_joiners"),
   "letter_policy.stopped": did("stopped a letter going to people who join", "name"),
+  // 2.2b. Answered from an emailed link, with nobody signed in: never "signed".
+  "offer.sent": did("sent a job offer"),
+  "offer.accepted": did(
+    "recorded that a job offer was accepted, from the link sent to that address",
+  ),
+  "offer.declined": did(
+    "recorded that a job offer was declined, from the link sent to that address",
+  ),
+  "offer.withdrawn": did("withdrew a job offer"),
+  "offer.closed": did("closed an accepted job offer: they aren't joining"),
+  "offer.filed": did("put an accepted job offer on the person's file"),
+  "offer.link_sent": did("sent a link to a job offer"),
+  "offer.link_locked": did("ended a link to a job offer after 5 wrong addresses"),
+  "offer.joined": did("sent an accepted job offer to an employee, to sign in the app"),
+  "offer.opened": did("opened a job offer's PDF", "copy"),
+  "offer.copied": did("made a copy of what is held about a job offer"),
   "person_fields.set_up": did(
     "set up one of the company's own fields",
     "name kind visibility filter archived choices",

@@ -30,6 +30,8 @@ const RESERVED = [
   ["document_types.update", "document_types"],
   ["people.note", "worker_documents"],
   ["letter.signed", "letters"],
+  ["offer.accepted", "job_offers"],
+  ["people.note", "job_offers"],
   ["letter_template.added", "workers"],
   ["people.note", "letters"],
   ["company.staff_part_changed", "organisations"],

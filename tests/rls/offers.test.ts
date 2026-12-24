@@ -1,0 +1,983 @@
+/**
+ * Slice 2.2b, job offers by an emailed link, against the real database (docs/PHASE_12_WAVE_2.md "2.2b"):
+ * - who knows of offers at all, through every route: tables, lists, log, emails, exports, Home, Lira;
+ * - the public side says null for every reason a link doesn't open, counts wrong addresses, and never uses a
+ *   link up by itself;
+ * - what was accepted never changes, by any writer, and nobody in the company can give a link its secret;
+ * - joining: only the record whose address is proven, by choice, with the very same text;
+ * - the same address twice, somebody who works here, a leaver, taken back while they read, a wrong address;
+ * - off, paused, limits, and a closed company's deletion.
+ */
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+
+import type pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import {
+  adminClient,
+  anonClient,
+  createTenantUser,
+  createTestUser,
+  insertMembership,
+  pgClient,
+  type Client,
+  type TenantUser,
+  type TestUser,
+} from "./helpers/supabase";
+
+const FIGURE = "150,000";
+const sha = (v: Buffer | string) => createHash("sha256").update(v).digest("hex");
+
+let admin: Client;
+let db: pg.Client;
+let owner: TenantUser;
+let other: TenantUser;
+const staff = {} as Record<
+  "superAdmin" | "hr" | "admin" | "ops" | "finance" | "lineManager",
+  TestUser
+>;
+let wording: { id: string; version_id: string };
+let count = 0;
+
+const person = (more: Record<string, unknown> = {}) => ({
+  first_name: "Adébáyọ̀",
+  last_name: "Ọkẹkẹ́",
+  email: `cand-${(count += 1)}-${randomUUID().slice(0, 8)}@example.test`,
+  job_title: "Baker",
+  start_date: "2027-02-01",
+  pay_kobo: "15000000",
+  pay_per: "month",
+  ...more,
+});
+const keys = (id = randomUUID()) => [`ip:${sha(randomUUID())}`, `link:${sha(id)}`];
+
+const send = (client: Client, p: Record<string, unknown>, w = wording, org = owner.orgId) =>
+  client.rpc("send_offer", {
+    p_organisation_id: org,
+    p_template_id: w.id,
+    p_version_id: w.version_id,
+    p_person: p as never,
+  });
+
+interface Offer {
+  id: string;
+  link: string;
+  hash: string;
+  email: string;
+}
+/** Sends one and gives its link a secret, as the server does. */
+async function offer(more: Record<string, unknown> = {}, w = wording): Promise<Offer> {
+  const p = person(more);
+  const { data, error } = await send(staff.hr.client, p, w);
+  expect(error).toBeNull();
+  const made = data as { id: string; link_id: string };
+  const hash = sha(randomBytes(32));
+  const armed = await admin.rpc("arm_offer_link", { p_link_id: made.link_id, p_token_hash: hash });
+  expect(armed.error).toBeNull();
+  return { id: made.id, link: made.link_id, hash, email: p.email };
+}
+
+const open = async (o: Offer, email = o.email, more: { hash?: string; keys?: string[] } = {}) => {
+  const { data, error } = await admin.rpc("open_offer", {
+    p_link_id: o.link,
+    p_token_hash: more.hash ?? o.hash,
+    p_email: email,
+    p_keys: more.keys ?? keys(),
+  });
+  expect(error).toBeNull();
+  return data as null | Record<string, string | null>;
+};
+
+async function makePdf(o: Offer, which: "sent" | "signed" = "sent"): Promise<string> {
+  const bytes = Buffer.from(`%PDF-1.4\n${which} ${o.id}\n%%EOF\n`);
+  await admin.storage
+    .from("staff-letters")
+    .upload(`${owner.orgId}/${o.id}-${which}.pdf`, bytes, { contentType: "application/pdf" });
+  const { data, error } = await admin.rpc("record_offer_pdf", {
+    p_offer_id: o.id,
+    p_which: which,
+    p_sha256: sha(bytes),
+    p_size_bytes: bytes.length,
+  });
+  expect(error).toBeNull();
+  return data!;
+}
+
+async function answer(o: Offer, more: Record<string, unknown> = {}) {
+  const seen = await open(o);
+  const pdf = await makePdf(o);
+  const { data, error } = await admin.rpc("answer_offer", {
+    p_link_id: o.link,
+    p_token_hash: o.hash,
+    p_email: o.email,
+    p_keys: keys(),
+    p_answer: "accepted",
+    p_typed_name: "adebayo okeke",
+    p_agreed: true,
+    p_body_sha256: seen?.body_sha256 ?? "",
+    p_pdf_sha256: pdf,
+    ...more,
+  } as never);
+  expect(error).toBeNull();
+  return data;
+}
+
+const row = async (o: Offer) =>
+  (await db.query("select * from public.job_offers where id = $1", [o.id])).rows[0]!;
+const asHr = (fn: string, args: Record<string, unknown>, client: Client = staff.hr.client) =>
+  client.rpc(
+    fn as never,
+    { p_organisation_id: owner.orgId, ...args } as never,
+  ) as unknown as Promise<{
+    data: unknown;
+    error: { code: string; message: string } | null;
+  }>;
+
+async function addWorker(fields: Record<string, unknown> = {}): Promise<string> {
+  count += 1;
+  const { data, error } = await admin
+    .from("workers")
+    .insert({
+      organisation_id: owner.orgId,
+      staff_id: `OF-${count}`,
+      first_name: "Adebayo",
+      last_name: "Okeke",
+      employment_type: "permanent",
+      start_date: "2025-01-06",
+      ...fields,
+    } as never)
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  return data!.id;
+}
+/** Their PIN was set from an invite emailed (or printed) for that record. */
+async function joinedApp(worker: string, via: "email" | "print" = "email") {
+  const email = `rls-of-${randomUUID()}@example.test`;
+  const password = `${randomUUID()}a1`;
+  const user = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const id = user.data.user!.id;
+  await admin
+    .from("memberships")
+    .insert({ organisation_id: owner.orgId, user_id: id, role: "worker", worker_id: worker });
+  await db.query(
+    `insert into public.worker_invites (organisation_id, worker_id, token_hash, sent_via, created_by, created_at, used_at)
+     values ($1, $2::uuid, encode(extensions.gen_random_bytes(32), 'hex'), $3, $4, now() - interval '1 minute', now())`,
+    [owner.orgId, worker, via, staff.hr.id],
+  );
+  await db.query(
+    `insert into public.worker_credentials (organisation_id, worker_id, auth_user_id, pin_set_at, privacy_notice_accepted_at)
+     select $1, $2::uuid, $3, i.used_at, now() from public.worker_invites i where i.worker_id = $2::uuid`,
+    [owner.orgId, worker, id],
+  );
+  const client = anonClient();
+  await client.auth.signInWithPassword({ email, password });
+  return client;
+}
+const join = (o: Offer, worker: string, client?: Client) =>
+  asHr("join_offer", { p_offer_id: o.id, p_worker_id: worker }, client);
+
+beforeAll(async () => {
+  admin = adminClient();
+  db = await pgClient();
+  owner = await createTenantUser("of-owner", "Offers Org");
+  other = await createTenantUser("of-other", "Other Offers Org");
+  await db.query("update public.profiles set full_name = 'Ada Owner' where user_id = $1", [
+    owner.id,
+  ]);
+  await db.query("update public.organisations set address = '1 Marina Road, Lagos' where id = $1", [
+    owner.orgId,
+  ]);
+  for (const [name, role] of [
+    ["superAdmin", "super_admin"],
+    ["hr", "hr"],
+    ["admin", "admin"],
+    ["ops", "ops_manager"],
+    ["finance", "finance"],
+    ["lineManager", "line_manager"],
+  ] as const) {
+    staff[name] = await createTestUser(`of-${role}`);
+    if (role === "super_admin") {
+      await db.query(
+        "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'super_admin')",
+        [owner.orgId, staff[name].id],
+      );
+    } else {
+      await insertMembership(admin, {
+        organisation_id: owner.orgId,
+        user_id: staff[name].id,
+        role,
+      });
+    }
+    await db.query("update public.profiles set full_name = $2 where user_id = $1", [
+      staff[name].id,
+      `Mgr ${role.replace("_", " ")}`,
+    ]);
+  }
+  for (const o of [owner, other]) {
+    for (const p_part of ["letters", "documents"]) {
+      const on = await o.client.rpc("set_staff_part", {
+        p_organisation_id: o.orgId,
+        p_part,
+        p_enabled: true,
+      });
+      expect(on.error).toBeNull();
+    }
+  }
+  const t = await staff.hr.client.rpc("save_letter_template", {
+    p_organisation_id: owner.orgId,
+    p_name: "Offer of a job",
+    p_kind: "sign",
+    p_private: true,
+    p_is_contract: true,
+    p_body:
+      "Dear {{full_name}}, we offer you work as {{job_title}} from {{start_date}} at {{pay}}.",
+  });
+  expect(t.error).toBeNull();
+  wording = t.data as typeof wording;
+}, 120_000);
+
+afterAll(async () => {
+  await db.end();
+});
+
+describe("sending", () => {
+  it("fills in what was typed, fixes it, and never returns a link", async () => {
+    const o = await offer();
+    const { rows } = await db.query(
+      "select body, body_sha256, person_name from public.job_offer_contents where offer_id = $1",
+      [o.id],
+    );
+    expect(rows[0].body).toBe(
+      `Dear Adébáyọ̀ Ọkẹkẹ́, we offer you work as Baker from 1 February 2027 at ₦${FIGURE} a month.`.normalize(
+        "NFC",
+      ),
+    );
+    expect(rows[0].body_sha256).toBe(sha(rows[0].body));
+    expect(await row(o)).toMatchObject({
+      status: "sent",
+      contains_pay: true,
+      signer_name: "Mgr hr",
+      job_title: "Baker",
+    });
+    const facts = await asHr("offer_facts", { p_offer_id: o.id });
+    expect(facts.error).toBeNull();
+    expect(JSON.stringify(facts.data)).not.toMatch(/hash|token|150,000|15000000/);
+  });
+
+  it("asks for a blank left empty, and shows it filled in first", async () => {
+    const p = person({ job_title: "" });
+    const seen = await asHr("offer_preview", { p_template_id: wording.id, p_person: p });
+    expect(seen.data).toMatchObject({
+      missing: ["job title"],
+      address: null,
+      left_today: expect.any(Number),
+    });
+    const r = await send(staff.hr.client, p);
+    expect(r.error).toMatchObject({
+      code: "MLJF4",
+      message: "The letter gives a job title. Fill it in.",
+    });
+  });
+
+  it.each([
+    [{ email: "аda@example.test" }, "MLJF3"],
+    [{ email: "ada@exämple.test" }, "MLJF3"],
+    [{ email: "ada eze@example.test" }, "MLJF3"],
+    [{ email: "ada\u200b@example.test" }, "MLJF3"],
+    [{ email: "ada@localhost" }, "MLJF3"],
+    [{ first_name: "Li 文" }, "MLJF4"],
+    [{ first_name: "" }, "MLJF3"],
+    [{ first_name: "Go to www.example.test" }, "MLJF3"],
+    [{ job_title: "Chef 😀" }, "MLJF4"],
+    [{ start_date: "soon" }, "MLJF3"],
+    [{ pay_kobo: "-5" }, "MLJF3"],
+    [{ pay_kobo: "1.5" }, "MLJF3"],
+  ])("refuses %j", async (more, code) => {
+    expect((await send(staff.hr.client, person(more))).error?.code).toBe(code);
+  });
+
+  it("keeps the address in one form: capitals and spaces around it make no other person", async () => {
+    const email = `case-${randomUUID().slice(0, 8)}@example.test`;
+    const o = await offer({ email: `  ${email.toUpperCase()} ` });
+    expect((await row(o)).email).toBe(email);
+    const twice = await send(staff.hr.client, person({ email }));
+    expect(twice.error?.code).toBe("MLJF7");
+    expect(twice.error?.message).toContain("still waiting");
+    expect(await open({ ...o, email: ` ${email.toUpperCase()}` })).toMatchObject({
+      status: "sent",
+    });
+  });
+
+  it("refuses the address of somebody who works here or signs in here; says that a leaver used to; says a name twice", async () => {
+    const works = `works-${randomUUID().slice(0, 8)}@example.test`;
+    const w = await addWorker({ email: works.toUpperCase() });
+    expect((await send(staff.hr.client, person({ email: works }))).error?.message).toContain(
+      "belongs to somebody in your company",
+    );
+    expect((await send(staff.hr.client, person({ email: staff.finance.email }))).error?.code).toBe(
+      "MLJF7",
+    );
+    expect((await send(staff.hr.client, person({ email: staff.hr.email }))).error?.code).toBe(
+      "MLJF7",
+    );
+    await db.query(
+      "update public.workers set status = 'ended', end_date = current_date where id = $1",
+      [w],
+    );
+    const seen = await asHr("offer_preview", {
+      p_template_id: wording.id,
+      p_person: person({ email: works }),
+    });
+    expect(seen.data).toMatchObject({ address: "left" });
+    await offer({ email: works });
+    const again = await asHr("offer_preview", { p_template_id: wording.id, p_person: person() });
+    expect(again.data).toMatchObject({ same_name: true });
+  });
+
+  it("takes only a private letter to sign without a staff ID, in the wording that was looked at", async () => {
+    for (const [body, kind, isPrivate] of [
+      ["Staff {{staff_id}}.", "sign", true],
+      ["Rules.", "confirm", true],
+      ["Hello.", "sign", false],
+    ] as const) {
+      const t = await staff.hr.client.rpc("save_letter_template", {
+        p_organisation_id: owner.orgId,
+        p_name: `Other ${kind} ${isPrivate} ${body.length > 8 ? "id" : "none"}`,
+        p_kind: kind,
+        p_private: isPrivate,
+        p_is_contract: false,
+        p_body: body,
+      });
+      expect(t.error).toBeNull();
+      expect((await send(staff.hr.client, person(), t.data as never)).error?.code).toBe("MLJF3");
+    }
+    const old = await send(staff.hr.client, person(), { ...wording, version_id: randomUUID() });
+    expect(old.error?.code).toBe("MLLT5");
+  });
+});
+
+describe("who knows of offers", () => {
+  it("an owner, a super admin and HR; not an admin, ops, Finance, a line manager or another company, by any route", async () => {
+    const o = await offer();
+    await answer(o);
+    for (const who of [owner, staff.superAdmin, staff.hr]) {
+      expect((await who.client.from("job_offers").select("id").eq("id", o.id)).data).toHaveLength(
+        1,
+      );
+      expect((await who.client.from("job_offer_contents").select("offer_id")).data).toEqual([]);
+      expect((await who.client.from("letter_links").select("token_hash" as "id")).error?.code).toBe(
+        "42501",
+      );
+      expect((await asHr("offer_facts", { p_offer_id: o.id }, who.client)).error).toBeNull();
+    }
+    for (const who of [staff.admin, staff.ops, staff.finance, staff.lineManager, other]) {
+      for (const t of [
+        "job_offers",
+        "letter_links",
+        "job_offer_answers",
+        "job_offer_contents",
+      ] as const) {
+        expect((await who.client.from(t).select("organisation_id")).data, t).toEqual([]);
+      }
+      for (const [fn, args] of [
+        ["offers_list", { p_list: "all" }],
+        ["offer_facts", { p_offer_id: o.id }],
+        ["offer_counts", {}],
+        ["open_offer_file", { p_offer_id: o.id, p_which: "sent" }],
+        ["offer_person_copy", { p_offer_id: o.id, p_checked: true }],
+        ["ask_offer_link", { p_offer_id: o.id }],
+        ["withdraw_offer", { p_offer_id: o.id, p_reason: "x" }],
+        ["offer_preview", { p_template_id: wording.id, p_person: person() }],
+      ] as const) {
+        expect((await asHr(fn, args, who.client)).error?.code, fn).toBe("42501");
+      }
+    }
+    const log = await staff.admin.client
+      .from("audit_log")
+      .select("action")
+      .like("action", "offer.%");
+    expect(log.data).toEqual([]);
+    const mine = await owner.client
+      .from("audit_log")
+      .select("action, after, before")
+      .eq("entity_id", o.id);
+    expect(mine.data!.map((r) => r.action).sort()).toEqual([
+      "offer.accepted",
+      "offer.link_sent",
+      "offer.sent",
+    ]);
+    expect(JSON.stringify(mine.data)).not.toMatch(/150|okeke|Baker|example\.test|Offer of/i);
+    const emails = await db.query(
+      "select 1 from public.manager_emails where organisation_id = $1",
+      [owner.orgId],
+    );
+    expect(emails.rowCount).toBe(0);
+  });
+
+  it("lists without pay or text, and Home's counts follow", async () => {
+    const list = await asHr("offers_list", { p_list: "all" });
+    expect(JSON.stringify(list.data)).not.toMatch(/150|a month|body/);
+    expect((list.data as { counts: { all: number } }).counts.all).toBeGreaterThan(3);
+    expect((await asHr("offer_counts", {})).data).toMatchObject({
+      todo: 1,
+      answered: 1,
+      no_answer: 0,
+    });
+  });
+
+  it("nobody through Lira", async () => {
+    await db.query("begin");
+    try {
+      await db.query("select set_config('metalira.audit_channel', 'lira', true)");
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: owner.id, role: "authenticated" }),
+      ]);
+      await expect(
+        db.query("select private.offers_list($1, 'all', 10, 0)", [owner.orgId]),
+      ).rejects.toMatchObject({ code: "MLJF0" });
+    } finally {
+      await db.query("rollback");
+    }
+  });
+});
+
+describe("a link", () => {
+  it("nobody signed in can give one its secret, and one without a secret opens nothing", async () => {
+    const { data } = await send(staff.hr.client, person());
+    const made = data as { id: string; link_id: string };
+    for (const c of [staff.hr.client, owner.client, anonClient()]) {
+      const r = await c.rpc("arm_offer_link", {
+        p_link_id: made.link_id,
+        p_token_hash: "a".repeat(64),
+      });
+      expect(r.error?.code).toBe("42501");
+      const o = await c.rpc("open_offer", {
+        p_link_id: made.link_id,
+        p_token_hash: "a".repeat(64),
+        p_email: "x",
+        p_keys: keys(),
+      });
+      expect(o.error?.code).toBe("42501");
+    }
+    const none = await admin.rpc("open_offer", {
+      p_link_id: made.link_id,
+      p_token_hash: null as never,
+      p_email: "x",
+      p_keys: keys(),
+    });
+    expect(none.data).toBeNull();
+    // Once only, and only while it is fresh.
+    await admin.rpc("arm_offer_link", { p_link_id: made.link_id, p_token_hash: sha("one") });
+    const again = await admin.rpc("arm_offer_link", {
+      p_link_id: made.link_id,
+      p_token_hash: sha("two"),
+    });
+    expect(again.error?.code).toBe("MLJF2");
+  });
+
+  it("opens for the address it went to, as often as they like, and changes nothing", async () => {
+    const o = await offer();
+    for (let i = 0; i < 3; i += 1) {
+      expect(await open(o)).toMatchObject({
+        status: "sent",
+        company_name: "Offers Org",
+        body: expect.stringContaining(FIGURE),
+      });
+    }
+    expect((await row(o)).status).toBe("sent");
+    const { rows } = await db.query(
+      "select failed_checks, opened_at from public.letter_links where id = $1",
+      [o.link],
+    );
+    expect(rows[0]).toMatchObject({ failed_checks: 0, opened_at: expect.any(Date) });
+  });
+
+  it("says the same nothing for every reason it doesn't open", async () => {
+    const o = await offer();
+    expect(await open(o, o.email, { hash: sha("wrong") })).toBeNull();
+    expect(await open({ ...o, link: randomUUID() })).toBeNull();
+    expect(await open(o, "someone@example.test")).toBeNull();
+    expect(await open(o, "")).toBeNull();
+    expect(await open(o, o.email, { keys: [] })).toBeNull();
+    // Only the wrong addresses, with the right secret, were counted.
+    const { rows } = await db.query("select failed_checks from public.letter_links where id = $1", [
+      o.link,
+    ]);
+    expect(rows[0].failed_checks).toBe(2);
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.letter_links set created_at = now() - interval '20 days', expires_at = now() - interval '6 days' where id = $1",
+      [o.link],
+    );
+    await db.query("commit");
+    expect(await open(o)).toBeNull();
+    expect(await answer(o)).toBeNull();
+  });
+
+  it("ends after 5 wrong addresses; a new link from HR opens, and the old one stays shut", async () => {
+    const o = await offer();
+    for (let i = 0; i < 5; i += 1) expect(await open(o, `guess${i}@example.test`)).toBeNull();
+    expect(await open(o)).toBeNull();
+    expect((await asHr("offer_facts", { p_offer_id: o.id })).data).toMatchObject({
+      state: "locked",
+      status: "sent",
+    });
+    const link = (await asHr("ask_offer_link", { p_offer_id: o.id })).data as string;
+    const hash = sha(randomBytes(32));
+    await admin.rpc("arm_offer_link", { p_link_id: link, p_token_hash: hash });
+    expect(await open({ ...o, link, hash })).toMatchObject({ status: "sent" });
+    expect(await open(o)).toBeNull();
+  });
+
+  it("a newer one replaces it only once it has its secret; 5 an offer", async () => {
+    const o = await offer();
+    let link = "";
+    for (let i = 0; i < 4; i += 1) {
+      link = (await asHr("ask_offer_link", { p_offer_id: o.id })).data as string;
+      if (i === 0) expect(await open(o)).not.toBeNull();
+      expect(
+        (await admin.rpc("arm_offer_link", { p_link_id: link, p_token_hash: sha(link) })).error,
+      ).toBeNull();
+    }
+    expect(await open(o)).toBeNull();
+    expect((await asHr("ask_offer_link", { p_offer_id: o.id })).error?.code).toBe("MLJF9");
+  });
+
+  it("20 tries an hour a link, 30 a network address, right ones too", async () => {
+    const o = await offer();
+    const link = `link:${sha(o.link)}`;
+    for (let i = 0; i < 20; i += 1) {
+      expect(await open(o, o.email, { keys: [`ip:${sha(randomUUID())}`, link] })).not.toBeNull();
+    }
+    expect(await open(o, o.email, { keys: [`ip:${sha(randomUUID())}`, link] })).toBeNull();
+    const ip = `ip:${sha(randomUUID())}`;
+    for (let i = 0; i < 30; i += 1)
+      await open({ ...o, link: randomUUID() }, "x", { keys: [ip, `link:${sha(randomUUID())}`] });
+    expect(
+      await open(await offer(), undefined, { keys: [ip, `link:${sha(randomUUID())}`] }),
+    ).toBeNull();
+  });
+
+  it("stops while Letters is off, the company is suspended or read-only, or support paused such links", async () => {
+    const o = await offer();
+    const without = async (sql: string) => {
+      await db.query("begin");
+      try {
+        await db.query("set local session_replication_role = replica");
+        await db.query(sql);
+        await db.query("set local session_replication_role = origin");
+        await db.query(
+          `select set_config('request.jwt.claims', '{"role":"service_role"}', true), set_config('request.jwt.claim.role', 'service_role', true)`,
+        );
+        const { rows } = await db.query("select private.open_offer($1, $2, $3, $4) as v", [
+          o.link,
+          o.hash,
+          o.email,
+          keys(),
+        ]);
+        return rows[0].v;
+      } finally {
+        await db.query("rollback");
+      }
+    };
+    expect(await without("select 1")).not.toBeNull();
+    for (const sql of [
+      `update public.organisations set letters_enabled = false where id = '${owner.orgId}'`,
+      `update public.organisations set people_enabled = false where id = '${owner.orgId}'`,
+      `update public.company_subscriptions set status = 'read_only' where organisation_id = '${owner.orgId}'`,
+      `insert into private.platform_feature_kills (feature, organisation_id, killed, reason, set_by) values ('self_onboarding', '${owner.orgId}', true, 'x', gen_random_uuid())`,
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by) values ('${owner.orgId}', 'suspended', 'x', gen_random_uuid())`,
+      `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on) values ('${owner.orgId}', gen_random_uuid(), current_date, (current_date + interval '12 months')::date)`,
+    ]) {
+      expect(await without(sql), sql).toBeNull();
+    }
+  });
+});
+
+describe("answering", () => {
+  it("accepting keeps the name, the time, the address and both fingerprints; twice is once", async () => {
+    const o = await offer();
+    expect(await answer(o)).toBe("accepted");
+    expect(await answer(o)).toBe("already");
+    const { rows } = await db.query("select * from public.job_offer_answers where offer_id = $1", [
+      o.id,
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      answer: "accepted",
+      typed_name: "adebayo okeke",
+      email: o.email,
+      link_id: o.link,
+      statement: "I accept this offer",
+    });
+    expect(rows[0].pdf_sha256).toMatch(/^[0-9a-f]{64}$/);
+    // The same link still gives them their copy.
+    expect(await open(o)).toMatchObject({ status: "accepted", typed_name: "adebayo okeke" });
+  });
+
+  it("two presses at once make one answer", async () => {
+    const o = await offer();
+    const seen = await open(o);
+    const pdf = await makePdf(o);
+    const press = () =>
+      admin.rpc("answer_offer", {
+        p_link_id: o.link,
+        p_token_hash: o.hash,
+        p_email: o.email,
+        p_keys: keys(),
+        p_answer: "accepted",
+        p_typed_name: "Adebayo Okeke",
+        p_agreed: true,
+        p_body_sha256: seen!.body_sha256!,
+        p_pdf_sha256: pdf,
+      });
+    const got = (await Promise.all([press(), press(), press()])).map((r) => r.data).sort();
+    expect(got).toEqual(["accepted", "already", "already"]);
+  });
+
+  it("needs their name, the tick, and the very text and PDF they were shown", async () => {
+    const o = await offer();
+    expect(await answer(o, { p_typed_name: "Somebody Else" })).toBe("name");
+    expect(await answer(o, { p_agreed: false })).toBe("name");
+    expect(await answer(o, { p_typed_name: "Adebayo Okeke 😀" })).toBe("unprintable");
+    expect(await answer(o, { p_body_sha256: sha("other") })).toBe("changed");
+    expect(await answer(o, { p_pdf_sha256: sha("other") })).toBe("changed");
+    expect(await answer(o, { p_answer: "signed" })).toBeNull();
+    // A stored file that was swapped isn't the one that was sent.
+    await admin.storage.from("staff-letters").remove([`${owner.orgId}/${o.id}-sent.pdf`]);
+    await admin.storage
+      .from("staff-letters")
+      .upload(`${owner.orgId}/${o.id}-sent.pdf`, Buffer.from("%PDF-1.4 other"), {
+        contentType: "application/pdf",
+      });
+    expect(await answer(o)).toBe("changed");
+    expect((await row(o)).status).toBe("sent");
+  });
+
+  it("declining asks for a reason, and HR may offer again", async () => {
+    const o = await offer();
+    expect(await answer(o, { p_answer: "declined", p_reason: "  " })).toBe("reason");
+    expect(await answer(o, { p_answer: "declined", p_reason: "Too\n far <b>" })).toBe("declined");
+    expect((await asHr("offer_facts", { p_offer_id: o.id })).data).toMatchObject({
+      state: "declined",
+      answer: { reason: "Too far b" },
+    });
+    await offer({ email: o.email });
+  });
+
+  it("taken back while they read: said plainly to whoever passed the check; a wrong address says nothing", async () => {
+    const o = await offer();
+    await open(o);
+    expect(
+      (await asHr("withdraw_offer", { p_offer_id: o.id, p_reason: "The post is filled" })).error,
+    ).toBeNull();
+    expect(await answer(o)).toBe("withdrawn");
+    expect(await open(o)).toEqual({ status: "withdrawn" });
+    const w = await offer();
+    await open(w);
+    await asHr("withdraw_offer", {
+      p_offer_id: w.id,
+      p_reason: "Typed wrongly",
+      p_wrong_address: true,
+    });
+    expect(await open(w)).toBeNull();
+    expect(await answer(w)).toBeNull();
+  });
+
+  it("what was accepted is fixed for every writer, and can't be withdrawn", async () => {
+    const o = await offer();
+    await answer(o);
+    expect((await asHr("withdraw_offer", { p_offer_id: o.id, p_reason: "No" })).error?.code).toBe(
+      "MLJF2",
+    );
+    for (const sql of [
+      "update public.job_offers set first_name = 'X' where id = $1",
+      "update public.job_offers set status = 'declined' where id = $1",
+      "update public.job_offers set status = 'sent', answered_at = null where id = $1",
+      "delete from public.job_offers where id = $1",
+      "update public.job_offer_contents set body = 'X' where offer_id = $1",
+      "update public.job_offer_contents set sent_pdf_sha256 = repeat('a', 64) where offer_id = $1",
+      "delete from public.job_offer_contents where offer_id = $1",
+      "update public.job_offer_answers set typed_name = 'X Y' where offer_id = $1",
+      "delete from public.job_offer_answers where offer_id = $1",
+      "update public.letter_links set expires_at = now() + interval '1 year' where offer_id = $1",
+      "update public.letter_links set token_hash = repeat('b', 64) where offer_id = $1",
+      "delete from public.letter_links where offer_id = $1",
+    ]) {
+      await expect(db.query(sql, [o.id]), sql).rejects.toMatchObject({ code: "MLJF1" });
+    }
+    const waits = await offer();
+    await expect(
+      db.query(
+        "update public.job_offers set status = 'accepted', answered_at = now() where id = $1",
+        [waits.id],
+      ),
+    ).rejects.toMatchObject({ code: "MLJF1" });
+    await expect(db.query("truncate public.job_offers cascade")).rejects.toBeTruthy();
+  });
+
+  it("not joining after all: closed with a note, once", async () => {
+    const o = await offer();
+    expect((await asHr("close_offer", { p_offer_id: o.id, p_note: "x" })).error?.code).toBe(
+      "MLJF2",
+    );
+    await answer(o);
+    expect(
+      (await asHr("close_offer", { p_offer_id: o.id, p_note: "Took another job" })).error,
+    ).toBeNull();
+    expect((await asHr("close_offer", { p_offer_id: o.id, p_note: "Again" })).error?.code).toBe(
+      "MLJF2",
+    );
+    expect((await asHr("offer_facts", { p_offer_id: o.id })).data).toMatchObject({
+      state: "closed",
+      closed_note: "Took another job",
+    });
+  });
+});
+
+describe("joining", () => {
+  it("only a record whose address is proven, and the very same text goes to them to sign", async () => {
+    const o = await offer();
+    await answer(o);
+    const typed = await addWorker({ email: o.email });
+    const printed = await addWorker({ email: o.email, first_name: "Ade" });
+    await joinedApp(printed, "print");
+    const stranger = await addWorker({ email: "stranger@example.test" });
+    await joinedApp(stranger);
+    for (const w of [typed, printed, stranger])
+      expect((await join(o, w)).error?.code).toBe("MLJF5");
+    const facts = (await asHr("offer_facts", { p_offer_id: o.id })).data as {
+      people: { worker_id: string; proven: boolean }[];
+    };
+    expect(facts.people.map((p) => p.proven)).toEqual([false, false]);
+    expect(facts.people.map((p) => p.worker_id)).not.toContain(stranger);
+
+    const client = await joinedApp(typed);
+    const made = await join(o, typed);
+    expect(made.error).toBeNull();
+    expect((await join(o, typed)).error?.code).toBe("MLJF2");
+    const { rows } = await db.query(
+      `select l.offer_id, l.private, l.contains_pay, l.is_contract, l.signer_name, c.body_sha256 = x.body_sha256 as same
+       from public.letters l join public.letter_contents c on c.letter_id = l.id join public.job_offer_contents x on x.offer_id = l.offer_id
+       where l.id = $1`,
+      [made.data],
+    );
+    expect(rows[0]).toEqual({
+      offer_id: o.id,
+      private: true,
+      contains_pay: true,
+      is_contract: true,
+      signer_name: "Mgr hr",
+      same: true,
+    });
+    const mine = await client.rpc("my_letters", { p_organisation_id: owner.orgId });
+    expect(mine.data).toMatchObject([{ id: made.data, status: "sent", kind: "sign" }]);
+    expect((await asHr("offer_facts", { p_offer_id: o.id })).data).toMatchObject({
+      state: "joining",
+    });
+    expect(
+      (await db.query("select 1 from public.pay_rates where worker_id = $1", [typed])).rowCount,
+    ).toBe(0);
+  });
+
+  it("an address changed on the record after they joined proves nothing", async () => {
+    const o = await offer();
+    await answer(o);
+    const w = await addWorker({ email: "before@example.test" });
+    await joinedApp(w);
+    await admin.from("workers").update({ email: o.email }).eq("id", w);
+    expect((await join(o, w)).error?.code).toBe("MLJF5");
+  });
+
+  it("an invite sent to that address, and approved, proves it; one's own record never", async () => {
+    const o = await offer();
+    await answer(o);
+    const w = await addWorker({ email: o.email });
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.onboarding_invites (organisation_id, email, role, job_title, on_payroll, token_hash, status, created_by, worker_id, submitted_at, decided_at, decided_by)
+       values ($1, $2, 'staff', 'Baker', true, encode(extensions.gen_random_bytes(32), 'hex'), 'approved', $3, $4, now(), now(), $3)`,
+      [owner.orgId, o.email, staff.hr.id, w],
+    );
+    await db.query("commit");
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query("update public.memberships set worker_id = $1 where user_id = $2", [
+      w,
+      staff.superAdmin.id,
+    ]);
+    await db.query("commit");
+    expect((await join(o, w, staff.superAdmin.client)).error?.code).toBe("MLLTA");
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query("update public.memberships set worker_id = null where user_id = $1", [
+      staff.superAdmin.id,
+    ]);
+    await db.query("commit");
+    expect((await join(o, w)).error).toBeNull();
+  });
+
+  it("they don't agree in the app: nothing is filed, and HR may choose again; the text can't differ", async () => {
+    const o = await offer();
+    await answer(o);
+    const w = await addWorker({ email: o.email });
+    const client = await joinedApp(w);
+    const first = (await join(o, w)).data as string;
+    await makePdf(o, "signed");
+    expect((await admin.rpc("file_accepted_offer", { p_offer_id: o.id })).error?.code).toBe(
+      "MLJF2",
+    );
+    const no = await client.rpc("decline_letter", {
+      p_organisation_id: owner.orgId,
+      p_letter_id: first,
+      p_reason: "Not mine",
+    });
+    expect(no.error).toBeNull();
+    expect((await asHr("offer_facts", { p_offer_id: o.id })).data).toMatchObject({
+      state: "accepted",
+    });
+    expect((await join(o, w)).error).toBeNull();
+    expect(
+      (await db.query("select 1 from public.worker_documents where worker_id = $1", [w])).rowCount,
+    ).toBe(0);
+    await expect(
+      db.query(
+        `insert into public.letter_contents (letter_id, organisation_id, worker_id, body, body_sha256, company_name, person_name, staff_id)
+         select l.id, l.organisation_id, l.worker_id, 'Other', encode(extensions.digest('Other', 'sha256'), 'hex'), 'C', 'P', 'S'
+         from public.letters l where l.offer_id = $1 and l.status = 'sent'`,
+        [o.id],
+      ),
+    ).rejects.toMatchObject({ code: "MLJF1" });
+  });
+
+  it("once they sign it, the accepted offer goes on their file, and in their own copy", async () => {
+    const o = await offer();
+    await answer(o);
+    const w = await addWorker({ email: o.email });
+    await joinedApp(w);
+    const letter = (await join(o, w)).data as string;
+    const signed = await makePdf(o, "signed");
+    // As 2.2a's tests prove it, signing itself is the person's own; here only that it was.
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.letters set status = 'signed', answered_at = now() where id = $1",
+      [letter],
+    );
+    await db.query("commit");
+    const todo = await admin.rpc("offers_to_finish", { p_limit: 500 });
+    expect(todo.data!.find((r) => r.offer_id === o.id)).toMatchObject({ file: true });
+    expect((await admin.rpc("file_accepted_offer", { p_offer_id: o.id })).error?.code).toBe(
+      "MLJF6",
+    );
+    const bytes = Buffer.from(`%PDF-1.4\nsigned ${o.id}\n%%EOF\n`);
+    await admin.storage
+      .from("staff-documents")
+      .upload(`${owner.orgId}/${o.id}.pdf`, bytes, { contentType: "application/pdf" });
+    const filed = await admin.rpc("file_accepted_offer", { p_offer_id: o.id });
+    expect(filed.error).toBeNull();
+    expect((await admin.rpc("file_accepted_offer", { p_offer_id: o.id })).data).toBe(filed.data);
+    const { rows } = await db.query(
+      `select f.sha256, t.for_letters, d.source from public.worker_documents d join public.worker_document_files f on f.id = d.file_id
+       join public.document_types t on t.id = d.document_type_id where d.id = $1`,
+      [filed.data],
+    );
+    expect(rows[0]).toEqual({ sha256: signed, for_letters: true, source: "letter" });
+    const begun = await staff.hr.client.rpc("begin_data_export", {
+      p_organisation_id: owner.orgId,
+      p_kind: "worker",
+      p_worker_id: w,
+    });
+    expect(begun.error).toBeNull();
+    const copy = await staff.hr.client.rpc("data_export_worker_offers", {
+      p_export_id: begun.data!,
+    });
+    expect(JSON.stringify(copy.data)).toContain(FIGURE);
+    const files = await staff.hr.client.rpc("data_export_worker_files", {
+      p_export_id: begun.data!,
+    });
+    expect(JSON.stringify(files.data)).toContain(`${o.id}-signed.pdf`);
+  });
+});
+
+describe("somebody who never joined", () => {
+  it("what is held about them, for HR who says they checked who asks; logged, and nobody else's", async () => {
+    const o = await offer();
+    await answer(o, { p_answer: "declined", p_reason: "No" });
+    const mine = await offer({ email: o.email });
+    await offer();
+    expect(
+      (await asHr("offer_person_copy", { p_offer_id: o.id, p_checked: false })).error?.code,
+    ).toBe("MLJF3");
+    const { data, error } = await asHr("offer_person_copy", { p_offer_id: o.id, p_checked: true });
+    expect(error).toBeNull();
+    const copy = data as { email: string; offers: { id: string; text: string }[] };
+    expect(copy.email).toBe(o.email);
+    expect(copy.offers.map((x) => x.id)).toEqual([o.id, mine.id]);
+    expect(copy.offers[0]!.text).toContain(FIGURE);
+    const log = await db.query(
+      "select 1 from public.audit_log where action = 'offer.copied' and entity_id = $1",
+      [o.id],
+    );
+    expect(log.rowCount).toBe(1);
+  });
+
+  it("offers have their own count of emails, a company's and the platform's", async () => {
+    await db.query("delete from private.offer_emails");
+    const claim = async (cap: number) =>
+      (
+        await admin.rpc("claim_offer_email", {
+          p_organisation_id: owner.orgId,
+          p_platform_cap: cap,
+        })
+      ).data;
+    expect(await claim(2)).toBe(true);
+    expect(await claim(2)).toBe(true);
+    expect(await claim(2)).toBe(false);
+    await db.query(
+      "insert into private.offer_emails (organisation_id) select $1 from generate_series(1, 38)",
+      [owner.orgId],
+    );
+    expect(await claim(5000)).toBe(false);
+    expect(
+      (
+        await db.query("select 1 from public.manager_emails where organisation_id = $1", [
+          owner.orgId,
+        ])
+      ).rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await staff.hr.client.rpc("claim_offer_email", {
+          p_organisation_id: owner.orgId,
+          p_platform_cap: 9,
+        })
+      ).error?.code,
+    ).toBe("42501");
+  });
+});
+
+describe("limits, and the company's end", () => {
+  it("20 offers in 24 hours", async () => {
+    const t = await other.client.rpc("save_letter_template", {
+      p_organisation_id: other.orgId,
+      p_name: "Offer",
+      p_kind: "sign",
+      p_private: true,
+      p_is_contract: false,
+      p_body: "Hello.",
+    });
+    expect(t.error).toBeNull();
+    await db.query("update public.profiles set full_name = 'Other Owner' where user_id = $1", [
+      other.id,
+    ]);
+    const w = t.data as typeof wording;
+    for (let i = 0; i < 20; i += 1)
+      expect((await send(other.client, person(), w, other.orgId)).error).toBeNull();
+    const more = await send(other.client, person(), w, other.orgId);
+    expect(more.error?.code).toBe("MLJF9");
+  });
+});
