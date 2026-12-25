@@ -64,6 +64,8 @@ import { DepartmentCell } from "./_components/department-cell";
 import { DepartmentTiles } from "./_components/department-tiles";
 import { NotSet, plural } from "./_components/display";
 import { MappingPanel, type MappingWorker } from "./_components/mapping-panel";
+import { hasAnyPack } from "@/lib/access";
+import { REPORT_BUILDERS } from "@/server/reports/builder-access";
 import { PeopleActions } from "./_components/people-actions";
 import { PeopleBulkActions } from "./_components/people-bulk-actions";
 import { PeopleSearch } from "./_components/people-search";
@@ -308,6 +310,7 @@ async function PeopleList({
         canDetails={canAccessHref(ctx.access, "/app/people/details")}
         canInviteManagers={canAccessHref(ctx.access, "/app/settings/team")}
         canGroups={canAccessHref(ctx.access, "/app/people/groups")}
+        canReports={hasAnyPack(ctx.access, REPORT_BUILDERS)}
         canIdCards={cardsOn}
         canDocuments={parts.documents && canAccessHref(ctx.access, "/app/people/documents")}
         canLetters={parts.letters && canAccessHref(ctx.access, "/app/people/letters")}

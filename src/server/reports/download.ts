@@ -22,7 +22,7 @@ import type { ReportDownload } from "./specs";
  *    error path logs only the error's name, never the request, the link or the data.
  */
 
-function plain(message: string, status: number): Response {
+export function plain(message: string, status: number): Response {
   return new Response(message, {
     status,
     headers: {
@@ -58,6 +58,14 @@ export async function serveReport<S extends z.ZodType, R extends ReportDownload>
     return plain("This download link isn't valid for you. Make a new one from Reports.", 403);
   }
 
+  return sendReport(spec, input);
+}
+
+/** Runs a download's spec and streams what it made: `no-store`, an attachment, never stored. */
+export async function sendReport<S extends z.ZodType, R extends ReportDownload>(
+  spec: MutationSpec<S, R>,
+  input: z.input<S>,
+): Promise<Response> {
   let result: ReportDownload;
   try {
     result = await mutate(spec, input);

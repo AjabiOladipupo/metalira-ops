@@ -333,11 +333,22 @@ describe("server entry points check areas (CR.4)", () => {
  */
 const AREA_NULL_SPECS: Record<
   string,
-  "worker app" | "lira ask" | "per site" | "own clock-in" | "own record" | "own setting"
+  | "worker app"
+  | "lira ask"
+  | "per site"
+  | "per source"
+  | "own clock-in"
+  | "own record"
+  | "own setting"
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
   "src/server/brief/settings.ts setMyBriefSpec": "own setting", // ML.1
+  // Slice 4.4a: a report's parts depend on its kind. Each kind is checked against the page it
+  // mirrors (reportSourcesFor), and the table has its own area guard.
+  "src/server/reports/builder.ts builtReportSpec": "per source",
+  "src/server/reports/builder.ts saveReportSpec": "per source",
+  "src/server/reports/builder.ts deleteReportSpec": "per source",
   // Slice ID.1: one's own ID card notice, and taking one's own card picture away.
   "src/server/people/id-cards.ts readIdCardNoticeSpec": "own record",
   "src/server/people/id-cards.ts removeMyIdCardPictureSpec": "own record",

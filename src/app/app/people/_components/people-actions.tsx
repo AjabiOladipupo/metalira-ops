@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  FileSpreadsheet,
   FileText,
   IdCard,
   KeyRound,
@@ -48,6 +49,7 @@ export function PeopleActions({
   canChecklists,
   canExpenses,
   canGroups,
+  canReports,
 }: {
   canEdit: boolean;
   /** Owner and HR only: the file carries pay (owner decision, 23 Nov 2026). */
@@ -58,6 +60,8 @@ export function PeopleActions({
   canInviteManagers: boolean;
   /** Slice 4.3a: saved groups, for those who make them. */
   canGroups: boolean;
+  /** Slice 4.4a: build a report of people and time. */
+  canReports: boolean;
   canCertificates: boolean;
   canIdCards: boolean;
   /** Slice 2.1: once the company has Documents on. */
@@ -132,6 +136,14 @@ export function PeopleActions({
           <Link href="/app/people/groups">
             <Users strokeWidth={1.75} aria-hidden />
             Groups
+          </Link>
+        </Button>
+      ) : null}
+      {canReports ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/reports/build">
+            <FileSpreadsheet strokeWidth={1.75} aria-hidden />
+            Build a report
           </Link>
         </Button>
       ) : null}

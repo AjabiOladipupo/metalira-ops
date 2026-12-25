@@ -37,7 +37,7 @@ type Client = SupabaseClient<Database>;
 export const TIMESHEET_DEFAULT_STATUS = ANY_STATUS;
 
 /** The roles that read the whole company's people (the People directory). */
-const DIRECTORY_READERS = ["owner", "super_admin", "admin", "hr", "ops_manager"] as const;
+export const DIRECTORY_READERS = ["owner", "super_admin", "admin", "hr", "ops_manager"] as const;
 
 export interface TimesheetFilterChoices {
   people: ScopedPerson[];

@@ -423,6 +423,7 @@ import { lookupWorkerBankSchema } from "@/server/people/bank-lookups";
 import { CHANGE_REQUEST_HANDLERS, resolveChangeRequestSpec } from "@/server/people/change-requests";
 import { createDepartmentSpec, updateDepartmentSpec } from "@/server/people/departments";
 import { deleteGroupSpec, saveGroupSpec } from "@/server/people/groups";
+import { deleteReportSpec, saveReportSpec } from "@/server/reports/builder";
 import {
   CALENDAR_READERS,
   addEntitlementVersionSpec,
@@ -1288,6 +1289,7 @@ const OFFERS_NOTE =
   "Slice 2.2b: job offers are done on screen only. Lira isn't told of them, and the database refuses it (MLJF0).";
 const CHECKLISTS_NOTE =
   "Lira ticks or skips one ordinary task at a time, as a card, and nothing else (slice 2.3). The database refuses the rest.";
+const REPORTS_NOTE = "Built reports are made on screen. Lira gets nothing new (wave 4).";
 const GROUPS_NOTE = "Saved groups are made on screen. Lira gets nothing new (wave 4).";
 const LETTERS_NOTE =
   "Lira never writes, sends, opens, signs, declines or withdraws a letter, and never reads what one says (slice 2.2a). The database refuses it too.";
@@ -6643,6 +6645,28 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/group-actions", "deleteGroupAction"),
     agent: false,
     agentNote: GROUPS_NOTE,
+  },
+  {
+    name: "reports.save",
+    description: "Save or change a report's layout.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveReportSpec),
+    changes: "one",
+    action: at("reports/builder-actions", "saveReportAction"),
+    agent: false,
+    agentNote: REPORTS_NOTE,
+  },
+  {
+    name: "reports.delete",
+    description: "Delete a saved report.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(deleteReportSpec),
+    changes: "one",
+    action: at("reports/builder-actions", "deleteReportAction"),
+    agent: false,
+    agentNote: REPORTS_NOTE,
   },
   {
     name: "letters.save_template",

@@ -633,6 +633,9 @@ export const QY_SX: RefusalEntries = {
     "",
     "Complete the choice and save again.",
   ],
+  MLSV0: ["Reports are saved on screen, not through Lira.", "", "Do this on screen."],
+  MLSV1: ["This report layout can't be saved.", "", "Choose the columns and filters again."],
+  MLSV2: ["A company keeps at most 200 saved reports.", "", "Delete one you no longer use."],
   MLSX1: [
     "A set-off goes only on a final-pay draft, for a worker on that run.",
     "",
