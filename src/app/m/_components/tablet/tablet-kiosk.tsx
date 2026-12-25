@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CONSENT_NOTICES } from "@/lib/messages/consent";
 import { captureDeviceElapsed, countPending, enqueue, newClientEventId } from "@/lib/offline/queue";
 import { SyncEngine } from "@/lib/offline/sync-engine";
+import { housekeepQueues } from "@/lib/offline/retention";
 import { requestPersistentStorage } from "@/lib/offline/storage";
 import { sealForServer } from "@/lib/tablet/envelope";
 import {
@@ -100,6 +101,12 @@ export function TabletKiosk() {
     void forgetTablet(old);
   }, []);
 
+  // Not recognised (no cookie, or the server has no such tablet): the queue stays, a code is asked for.
+  const unrecognised = useCallback(() => {
+    engine.current?.stop();
+    setScreen({ name: "register", problem: "This tablet isn't recognised. Enter a new code." });
+  }, []);
+
   const checkStatus = useCallback(
     async (current: TabletInfo) => {
       try {
@@ -107,13 +114,14 @@ export function TabletKiosk() {
         if (!response.ok) return;
         const body = (await response.json()) as { state: string; info?: TabletInfo };
         if (body.state === "off") return switchOff(current);
+        if (body.state === "unknown") return unrecognised();
         setPaused(body.state === "paused");
         if (body.info) saveTabletInfo(body.info);
       } catch {
         // No network: carry on with what the tablet knows.
       }
     },
-    [switchOff],
+    [switchOff, unrecognised],
   );
 
   useEffect(() => {
@@ -131,10 +139,13 @@ export function TabletKiosk() {
     const db = tabletQueue(info);
     const sender = tabletSender((id, answer) => {
       if (answer.result === "off") switchOff(info);
+      if (answer.result === "unknown") unrecognised();
       if (waiting.current?.id === id) waiting.current.resolve(answer);
     });
     const running = new SyncEngine({ db, getSender: () => sender });
     engine.current = running;
+    // Old punches go by age even with no network, an earlier tablet's included.
+    void housekeepQueues(db.owner, Date.now()).catch(() => {});
     running.start();
     // A query watched for changes can only read: what was refused is deleted outside it.
     const watch = liveQuery(async () => ({
@@ -157,7 +168,7 @@ export function TabletKiosk() {
       watch.unsubscribe();
       running.stop();
     };
-  }, [info, checkStatus, switchOff]);
+  }, [info, checkStatus, switchOff, unrecognised]);
 
   // Nothing a worker typed stays on the screen.
   useEffect(() => {
@@ -312,7 +323,6 @@ export function TabletKiosk() {
         <WhoForm
           problem={screen.problem}
           onSubmit={(who) => {
-            position.current = locate();
             setScreen({ name: "notice", who });
           }}
         />
@@ -321,6 +331,8 @@ export function TabletKiosk() {
           kind={screen.who.kind}
           onBack={() => setScreen({ name: "ready" })}
           onRead={() => {
+            // The position is asked for only once the notice has been read.
+            position.current = locate();
             if (screen.who.kind === "clock_in") setScreen({ name: "photo", who: screen.who });
             else void record(screen.who, null);
           }}
@@ -330,6 +342,7 @@ export function TabletKiosk() {
           busy={false}
           captureLabel="Take my photo and clock in"
           skipLabel={null}
+          liveOnly
           onPhoto={(photo) => void record(screen.who, photo)}
           onSkip={() => void record(screen.who, null)}
         />

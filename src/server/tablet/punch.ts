@@ -139,10 +139,12 @@ export async function runTabletPunch(
   // The worker app's own PIN check. The tablet stands in for the network address, so each tablet
   // has its own limit on tries and wrong PINs, beside each person's lock and the company's cap.
   let checked = false;
+  let locked = false;
   const counting: WorkerSignInStore = {
     async begin(companyCode, staffId, key) {
       const begun = await store.begin(companyCode, staffId, key);
       checked = begun.outcome === "proceed";
+      locked = begun.outcome === "locked";
       return begun;
     },
     finish: store.finish.bind(store),
@@ -167,6 +169,8 @@ export async function runTabletPunch(
   };
 
   if (result.status === "held") return log("held");
+  // Locked before the PIN was looked at: refused, never kept to be tried after the lock.
+  if (result.status === "locked" && locked) return log("locked");
   if (result.status !== "signed_in") {
     // A PIN that was checked and was wrong is never tried again. One that wasn't checked waits.
     return checked ? log("wrong_pin") : later("too_many");

@@ -106,7 +106,7 @@ provisions on DPIAs to cite.]
 - **On the tablet:** no names and no list of workers. A punch waiting for the network holds the photo and the PIN sealed to the server (the tablet can't read it); it is deleted when the server answers, when refused, and at the latest after 14 days.
 - **Lawful basis (proposed):** performance of the employment contract and legitimate interests (recording attendance, stopping one person clocking in for another). Notice, never consent.
 - **Risks to workers:** a shared or watched PIN lets somebody clock in as another; somebody at the gate can lock a person's PIN by guessing (5 wrong tries, 15 minutes); a photo taken where others stand; a lost or stolen tablet.
-- **Measures:** off by default; a one-time code and a secret stored only as a hash; switch off at once; the PIN's lock and hold as in the worker app, and a limit for each tablet; the photo lets a manager check; photos seen only by managers allowed to see selfies; punches marked as from a tablet.
+- **Measures:** off by default; a one-time code and a secret stored only as a hash; switch off at once; the PIN's 15-minute lock as in the worker app (wrong PINs at a tablet never hold a sign-in), and a limit for each tablet; only a live photo, never one from a file; the photo lets a manager check; photos seen only by managers allowed to see selfies; punches marked as from a tablet.
 - **Not offered:** a worker without a PIN, or who will not use the tablet, is clocked in by a supervisor.
 
 ### 1.4 Lira (AI assistant)

@@ -1049,6 +1049,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
     "locked a worker app sign-in after wrong PINs",
     "failed_attempts locked_until",
   ),
+  "worker_auth.tablet_locked": did(
+    "locked a sign-in after wrong PINs at a shared tablet",
+    "failed_attempts locked_until",
+  ),
   "worker_auth.held": did("held a worker app sign-in until a manager unlocks it"),
   "worker_auth.unlocked": did("unlocked a worker app sign-in"),
   "worker_auth.company_throttled": did("slowed worker app sign-ins after many wrong PINs"),

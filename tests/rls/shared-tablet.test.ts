@@ -275,7 +275,13 @@ async function send(
     id,
     fields,
     photo,
-    answer: await runTabletPunch(admin, device, fields, photo, databaseSignInStore(admin)),
+    answer: await runTabletPunch(
+      admin,
+      device,
+      fields,
+      photo,
+      databaseSignInStore(admin, "tablet"),
+    ),
   };
 }
 
@@ -383,7 +389,7 @@ describe("shared clock-in tablet", () => {
       tablet,
       { ...first.fields, envelope: JSON.stringify({ e: "x", n: "x", c: "x" }) },
       first.photo,
-      databaseSignInStore(admin),
+      databaseSignInStore(admin, "tablet"),
     );
     expect(again).toEqual(first.answer);
     expect(await punchesOf(worker.b.id)).toHaveLength(1);
@@ -396,7 +402,7 @@ describe("shared clock-in tablet", () => {
       tablet,
       { ...good.fields, client_event_id: randomUUID() },
       null,
-      databaseSignInStore(admin),
+      databaseSignInStore(admin, "tablet"),
     );
     expect(moved).toEqual({ result: "refused", reason: "refused" });
   });
@@ -413,7 +419,7 @@ describe("shared clock-in tablet", () => {
       expect(wrong.answer).toEqual({ result: "refused", reason: "wrong_pin" });
     }
     const locked = await send(tablet, worker.d);
-    expect(locked.answer).toEqual({ result: "later", reason: "too_many" });
+    expect(locked.answer).toEqual({ result: "refused", reason: "locked" });
     expect(await punchesOf(worker.d.id)).toHaveLength(0);
     const seen = await ops.client
       .from("tablet_refusals")
@@ -422,12 +428,93 @@ describe("shared clock-in tablet", () => {
       .eq("worker_id", worker.d.id);
     expect(seen.data?.length).toBeGreaterThanOrEqual(4);
     const notTheirs = await other.client.from("tablet_refusals").select("id");
-    expect(notTheirs.data?.filter(Boolean)).toBeDefined();
+    expect(notTheirs.data).toEqual([]);
     const money = await finance.client
       .from("tablet_refusals")
       .select("id")
       .eq("organisation_id", owner.orgId);
     expect(money.data).toEqual([]);
+  });
+
+  it("never holds a person for wrong PINs at a tablet, however many locks pass", async () => {
+    const cred = async () =>
+      (
+        await db.query(
+          "select failed_attempts, locked_until, held_at from public.worker_credentials where worker_id = $1",
+          [worker.d.id],
+        )
+      ).rows[0];
+    const audited = async (action: string) =>
+      Number(
+        (
+          await db.query(
+            "select count(*) from public.audit_log where action = $1 and entity_id = $2",
+            [action, worker.d.id],
+          )
+        ).rows[0].count,
+      );
+    /** The 15 minutes pass, and the windows that cap a tablet and a company start again. */
+    const later = async () => {
+      await db.query(
+        "update public.worker_credentials set locked_until = now() - interval '1 second' where worker_id = $1 and locked_until is not null",
+        [worker.d.id],
+      );
+      await db.query("delete from private.auth_throttle");
+    };
+    for (let round = 0; round < 5; round += 1) {
+      await later();
+      // A queue drained after the lock: 8 guesses, 5 of them checked, the rest refused unchecked.
+      const reasons: string[] = [];
+      for (let i = 0; i < 8; i += 1) {
+        const { answer } = await send(tablet, worker.d, { pin: "000003", photo: false });
+        reasons.push(answer.result === "refused" ? answer.reason : answer.result);
+      }
+      expect(reasons).toEqual([...Array(5).fill("wrong_pin"), ...Array(3).fill("locked")]);
+      expect((await cred()).held_at).toBeNull();
+    }
+    expect(await audited("worker_auth.locked")).toBe(0);
+    expect(await audited("worker_auth.held")).toBe(0);
+    expect(await audited("worker_auth.tablet_locked")).toBeGreaterThanOrEqual(5);
+
+    // Four at the tablet and one on the phone: a lock a tablet helped to set isn't counted either.
+    await later();
+    for (let i = 0; i < 4; i += 1) await send(tablet, worker.d, { pin: "000003", photo: false });
+    const phone = databaseSignInStore(admin);
+    const key = createHash("sha256").update("phone").digest("hex");
+    const wrongOnPhone = async () => {
+      await phone.begin(companyCode, worker.d.staffId, key);
+      return phone.finish(worker.d.id, false, key);
+    };
+    await wrongOnPhone();
+    expect(await audited("worker_auth.locked")).toBe(0);
+    // Locks made on the phone alone are counted as before.
+    await later();
+    for (let i = 0; i < 5; i += 1) await wrongOnPhone();
+    expect(await audited("worker_auth.locked")).toBe(1);
+    await later();
+  });
+
+  it("says when a tablet's list of refusals is full", async () => {
+    await db.query(
+      `insert into public.tablet_refusals (organisation_id, device_id, client_event_id, reason)
+       select $1, $2, gen_random_uuid(), 'refused' from generate_series(1, 199 - (
+         select count(*)::int from public.tablet_refusals where device_id = $2::uuid))`,
+      [owner.orgId, tablet.deviceId],
+    );
+    for (let i = 0; i < 2; i += 1) {
+      await admin.rpc("tablet_log_refusal", {
+        p_device_id: tablet.deviceId,
+        p_secret_hash: tablet.secretHash,
+        p_client_event_id: randomUUID(),
+        p_staff_id: worker.a.staffId,
+        p_reason: "wrong_pin",
+      });
+    }
+    const { rows } = await db.query(
+      "select count(*)::int as all, count(*) filter (where reason = 'limit_reached')::int as full from public.tablet_refusals where device_id = $1",
+      [tablet.deviceId],
+    );
+    expect(rows[0]).toEqual({ all: 200, full: 1 });
   });
 
   it("stops at once when switched off, and nothing was lost from the record", async () => {

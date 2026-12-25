@@ -83,6 +83,7 @@ export interface TabletInfo {
 export type TabletReason =
   | "wrong_pin"
   | "held"
+  | "locked"
   | "not_here"
   | "left"
   | "attendance_off"
@@ -95,11 +96,14 @@ export type TabletAnswer =
   | { result: "recorded"; recordedAt: string }
   | { result: "refused"; reason: TabletReason }
   | { result: "later"; reason: TabletReason }
-  | { result: "off" };
+  | { result: "off" }
+  /** The server doesn't know this tablet: it keeps its queue and asks for a code. */
+  | { result: "unknown" };
 
 export const TABLET_MESSAGES: Record<TabletReason, string> = {
   wrong_pin: "That staff ID and PIN don't match. Try again.",
   held: "PIN sign-in is held for this staff ID. Ask HR for a new PIN.",
+  locked: "Too many wrong tries for this staff ID. Wait 15 minutes, then try again.",
   not_here: "You aren't on the rota or mapped here now. Ask your supervisor.",
   left: "You can't clock in any more. Ask your supervisor.",
   attendance_off: "You don't need to clock in. Your company has switched clocking in off for you.",

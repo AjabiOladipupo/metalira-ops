@@ -27,6 +27,8 @@ const PATH = "/app/settings/tablets";
 const REFUSED: Record<string, string> = {
   wrong_pin: "Wrong staff ID or PIN",
   held: "PIN sign-in held",
+  locked: "Locked after wrong PINs",
+  limit_reached: "Limit reached: more refusals today are not listed",
   not_here: "Not working there then",
   left: "Has left the company",
   attendance_off: "Clocking in is off for them",

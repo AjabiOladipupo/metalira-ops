@@ -33,4 +33,4 @@ A PIN can be shared. Open the photos under **Latest tablet clock-ins**, or on a 
 
 ## Wrong PINs and a lost tablet
 
-Five wrong PINs in a row lock that person for 15 minutes, on the tablet and in the worker app. The third lock in a day holds sign-in until they get a new PIN. If a tablet is lost or stolen, select **Switch off** at once. It stops working, and clock-ins still waiting on it are lost.
+Five wrong PINs in a row lock that person for 15 minutes, on the tablet and in the worker app. Wrong PINs at a tablet never hold their sign-in for longer. A photo is taken only with the tablet's camera; if it fails, the day is flagged **No selfie**. If a tablet is lost or stolen, select **Switch off** at once. It stops working, and clock-ins still waiting on it are lost.

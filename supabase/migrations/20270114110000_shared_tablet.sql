@@ -83,7 +83,8 @@ create table public.tablet_refusals (
   worker_id uuid,
   client_event_id uuid not null,
   reason text not null constraint tablet_refusals_reason_value check (reason in (
-    'wrong_pin', 'held', 'not_here', 'left', 'attendance_off', 'no_login', 'refused')),
+    'wrong_pin', 'held', 'locked', 'not_here', 'left', 'attendance_off', 'no_login', 'refused',
+    'limit_reached')),
   created_at timestamptz not null default now(),
   constraint tablet_refusals_event_key unique (device_id, client_event_id),
   constraint tablet_refusals_device_fkey foreign key (organisation_id, device_id)
@@ -451,15 +452,24 @@ set search_path = ''
 as $$
 declare
   v_org uuid;
+  v_count integer;
 begin
   perform private.tablet_service_only();
   select d.organisation_id into v_org
   from public.tablet_devices d join private.tablet_keys k on k.device_id = d.id
   where d.id = p_device_id and k.secret_hash = p_secret_hash and d.switched_off_at is null;
-  if v_org is null or (
-    select count(*) from public.tablet_refusals r
-    where r.organisation_id = v_org and r.device_id = p_device_id and r.created_at > now() - interval '1 day'
-  ) >= 200 then
+  if v_org is null then
+    return;
+  end if;
+  select count(*) into v_count from public.tablet_refusals r
+  where r.organisation_id = v_org and r.device_id = p_device_id and r.created_at > now() - interval '1 day';
+  if v_count >= 200 then
+    return;
+  end if;
+  -- The 200th says the list is full, so the ones after it aren't missed in silence.
+  if v_count = 199 then
+    insert into public.tablet_refusals (organisation_id, device_id, client_event_id, reason)
+    values (v_org, p_device_id, gen_random_uuid(), 'limit_reached');
     return;
   end if;
   insert into public.tablet_refusals (organisation_id, device_id, worker_id, client_event_id, reason)
@@ -516,6 +526,80 @@ create trigger punches_tablet_mark after insert on public.punches
   when (coalesce(current_setting('metalira.tablet_device', true), '') <> '')
   execute function private.tablet_mark_punch();
 
+-- A wrong PIN typed at a tablet locks sign-in for the usual 15 minutes, but never counts towards the hold:
+-- somebody at a gate could otherwise hold a colleague's sign-in. A lock that any tablet PIN helped to set is
+-- written as worker_auth.tablet_locked, which the hold rule doesn't count.
+create table private.tablet_pin_marks (
+  worker_id uuid primary key references public.workers (id) on delete cascade
+);
+revoke all on table private.tablet_pin_marks from public, anon, authenticated, service_role;
+
+insert into private.audit_rules (scope, name, areas, admin_reads, kind, background) values
+  ('action', 'worker_auth.tablet_locked', '{people}', true, 'team', false);
+insert into private.audit_database_events (name) values ('worker_auth.tablet_locked');
+
+create function private.tablet_pin()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(current_setting('metalira.tablet_pin', true), '') = '1'
+$$;
+revoke all on function private.tablet_pin() from public, anon, authenticated;
+
+create function private.tablet_sign_in_begin(p_company_code text, p_staff_id text, p_ip_key text)
+returns table (
+  outcome text, worker_id uuid, organisation_id uuid, auth_user_id uuid, pin_hash text,
+  locks_on_failure boolean, holds_on_failure boolean, alert_organisation_id uuid, begun_at timestamptz
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.tablet_service_only();
+  perform set_config('metalira.tablet_pin', '1', true);
+  return query select * from private.worker_sign_in_begin_impl(p_company_code, p_staff_id, p_ip_key);
+  perform set_config('metalira.tablet_pin', '', true);
+end;
+$$;
+
+create function private.tablet_sign_in_finish(
+  p_worker_id uuid, p_ok boolean, p_ip_key text, p_begun_at timestamptz
+)
+returns table (outcome text, alert_organisation_id uuid)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.tablet_service_only();
+  perform set_config('metalira.tablet_pin', '1', true);
+  return query select * from private.worker_sign_in_finish_impl(p_worker_id, p_ok, p_ip_key, p_begun_at);
+  perform set_config('metalira.tablet_pin', '', true);
+end;
+$$;
+
+create function public.tablet_sign_in_begin(p_company_code text, p_staff_id text, p_ip_key text)
+returns table (
+  outcome text, worker_id uuid, organisation_id uuid, auth_user_id uuid, pin_hash text,
+  locks_on_failure boolean, holds_on_failure boolean, alert_organisation_id uuid, begun_at timestamptz
+)
+language sql volatile security invoker set search_path = ''
+as $$ select * from private.tablet_sign_in_begin(p_company_code, p_staff_id, p_ip_key) $$;
+
+create function public.tablet_sign_in_finish(
+  p_worker_id uuid, p_ok boolean, p_ip_key text, p_begun_at timestamptz default null
+)
+returns table (outcome text, alert_organisation_id uuid)
+language sql volatile security invoker set search_path = ''
+as $$ select * from private.tablet_sign_in_finish(p_worker_id, p_ok, p_ip_key, p_begun_at) $$;
+
 -- The punch functions read who is acting from the session. For a tablet, it is the worker whose PIN the
 -- server has just checked: these two lines are the only change to them.
 create function private.patch_once(p_function regprocedure, p_line text, p_new text)
@@ -535,10 +619,40 @@ $$;
 
 do $patch$
 declare
+  v_begin constant regprocedure := 'private.worker_sign_in_begin_impl(text, text, text)'::regprocedure;
+  v_finish constant regprocedure :=
+    'private.worker_sign_in_finish_impl(uuid, boolean, text, timestamptz)'::regprocedure;
   v_punch constant regprocedure := 'private.record_punch(uuid, uuid, uuid, text, timestamptz, timestamptz, bigint, uuid, double precision, double precision, double precision, text, text, boolean)'::regprocedure;
   v_mine constant regprocedure := 'private.my_clock_worker_in(uuid)'::regprocedure;
   v_accept constant regprocedure := 'private.accept_worker_consent(uuid, text, text)'::regprocedure;
 begin
+  -- 3.4, begin: an unknown pair's tries at a tablet don't count towards its hold either.
+  perform private.patch_once(v_begin, 'from unnest(v_times || now()) as u (x)',
+    'from unnest(case when private.tablet_pin() then v_times else v_times || now() end) as u (x) /* 3.4 */');
+  perform private.patch_once(v_begin, 'holds_on_failure := v_count >= hold_after_lockouts;',
+    'holds_on_failure := v_count >= hold_after_lockouts and not private.tablet_pin(); -- 3.4');
+  -- 3.4, finish: remember a wrong PIN from a tablet, and don't count the lock it helped to set.
+  perform private.patch_once(v_finish, E'  if p_ok then\n    update public.worker_credentials c\n',
+    E'  if p_ok then\n    delete from private.tablet_pin_marks m where m.worker_id = cred.worker_id; -- 3.4\n'
+    || E'    update public.worker_credentials c\n');
+  perform private.patch_once(v_finish, E'  if cred.held_at is not null then\n',
+    E'  if private.tablet_pin() then -- 3.4\n'
+    || E'    insert into private.tablet_pin_marks (worker_id) values (cred.worker_id) on conflict do nothing;\n'
+    || E'  end if;\n'
+    || E'  if cred.held_at is not null then\n');
+  perform private.patch_once(v_finish, 'where a.action = ''worker_auth.locked''',
+    'where a.action in (''worker_auth.locked'', ''worker_auth.tablet_locked'') /* 3.4 */');
+  perform private.patch_once(v_finish,
+    E'    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)\n'
+    || E'    values (\n      cred.organisation_id,\n      null,\n      ''worker_auth.locked'',',
+    E'    if exists (select 1 from private.tablet_pin_marks m where m.worker_id = cred.worker_id) then -- 3.4\n'
+    || E'      delete from private.tablet_pin_marks m where m.worker_id = cred.worker_id;\n'
+    || E'      insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)\n'
+    || E'      values (cred.organisation_id, null, ''worker_auth.tablet_locked'', ''workers'', cred.worker_id,\n'
+    || E'        jsonb_build_object(''failed_attempts'', cred.failed_attempts, ''locked_until'', cred.locked_until));\n'
+    || E'      outcome := ''locked'';\n      return next;\n      return;\n    end if;\n'
+    || E'    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)\n'
+    || E'    values (\n      cred.organisation_id,\n      null,\n      ''worker_auth.locked'',');
   perform private.patch_once(v_punch, 'v_uid uuid := private.session_uid();',
     'v_uid uuid := coalesce(private.tablet_user(), private.session_uid()); -- 3.4');
   perform private.patch_once(v_mine, '(select private.session_uid())',
@@ -682,6 +796,7 @@ begin
     execute format('grant execute on function private.%s to authenticated', f);
   end loop;
   foreach f in array array[
+    'tablet_sign_in_begin(text, text, text)', 'tablet_sign_in_finish(uuid, boolean, text, timestamptz)',
     'claim_tablet(text, text, text)', 'tablet_context(uuid, text)', 'tablet_punch_seen(uuid, text, uuid)',
     'tablet_log_refusal(uuid, text, uuid, text, text)',
     'record_tablet_punch(uuid, text, uuid, uuid, text, text, uuid, text, timestamptz, timestamptz, bigint, double precision, double precision, double precision, boolean)'

@@ -160,7 +160,7 @@ removes photos with no claim.
 Migration `20270114110000_shared_tablet.sql`. Off until an owner or admin switches it on (Settings > Clock-in tablets); Shifts must be on. A company that leaves it off sees only the Settings card.
 
 - **Set up:** an owner, admin or operations manager adds a tablet to a site and gets a code (once, 30 minutes, 10 tries in 15 minutes from one address). The tablet (`/m/tablet`) gets a 256-bit secret in an HttpOnly cookie; the database keeps its hash. Switching off is immediate and final.
-- **Clocking:** staff ID and PIN, the location and photo notices, a photo (clock-in only), done. The PIN is checked by the worker app's own counting, lock, hold and company cap; each tablet also has its own limit (15 wrong PINs, 100 tries in 15 minutes).
+- **Clocking:** staff ID and PIN, the location and photo notices, a photo (clock-in only), done. The PIN is checked by the worker app's own counting, 15-minute lock and company cap (a tablet never causes a hold); each tablet also has its own limit (15 wrong PINs, 100 tries in 15 minutes).
 - **One set of rules:** the punch is made by `private.record_punch` itself. `record_tablet_punch` (secret key only) names the worker for that one transaction, so no session is ever opened for them. Three lines read that name (`record_punch`, `my_clock_worker_in`, `accept_worker_consent`); keep the "3.4" lines if any of them is redefined.
 - **Only its site:** a punch that would belong to another site (a shift elsewhere, or a clock-out for a clock-in elsewhere) is refused.
 - **No network:** the punch waits in the same queue as on phones. The PIN is sealed to a per-tablet server key (not stored anywhere; derived from the server's key). It is checked when sent, so a wrong PIN typed offline is listed under "Not recorded".
@@ -174,7 +174,7 @@ Claude's defaults (for the owner to confirm or change):
 3. Switching a tablet off loses clock-ins still waiting on it.
 4. The photo is asked at clock-in only (a clock-out keeps no photo, as on phones). If the camera fails the person can clock in without one; the day is flagged "No selfie".
 5. The tablet shows no name after clocking, only the time.
-6. A wrong PIN on the tablet counts towards the same lock as the worker app, so guessing at a gate can lock a person's phone sign-in for 15 minutes.
+6. A wrong PIN on the tablet counts towards the same 15-minute lock as the worker app, so guessing at a gate can lock a person's sign-in for 15 minutes. It never counts towards the day-long hold: a lock that any tablet PIN helped to set isn't counted. A clock-in sent from the queue while the person is locked is refused and listed, not tried again.
 7. A tablet clock-in counts as that person's latest "app sign-in".
 
 How to check: switch it on, add a tablet to a site, open `/m/tablet` on another browser and type the code, clock in a worker who has a PIN and is on the rota or mapped there.

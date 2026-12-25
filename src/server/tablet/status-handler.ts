@@ -12,7 +12,9 @@ export async function tabletStatus(request: Request) {
   if (await updating()) return answer({ error: "updating" }, 503);
   try {
     const context = await deviceContext(createAdminSupabase({ channel: "worker_app" }));
-    if (!context || context.state === "off") return answer({ state: "off" });
+    // Only a tablet the database knows to be switched off clears itself (it keeps the queue otherwise).
+    if (!context) return answer({ state: "unknown" });
+    if (context.state === "off") return answer({ state: "off" });
     await setDeviceCookie(context.deviceId, context.secret);
     return answer({
       state: context.state,

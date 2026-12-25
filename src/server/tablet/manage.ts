@@ -177,7 +177,7 @@ export async function loadTablets(supabase: Client, organisationId: string) {
     })),
     refusals: (refusals.data ?? []).map((r): TabletEvent => ({
       at: r.created_at,
-      who: fullName(r.workers),
+      who: r.reason === "limit_reached" ? "This tablet" : fullName(r.workers),
       tablet: r.tablet_devices?.name ?? "",
       what: r.reason,
       punchId: null,

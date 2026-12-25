@@ -83,13 +83,22 @@ export function tabletSender(
       for (const [key, value] of Object.entries(fields)) form.set(key, value);
       if (item.photo) form.set("photo", item.photo, "photo");
       const response = await tabletFetch("punch", { method: "POST", body: form });
+      // The server failed on this one: the others still go. Anything else stops the run.
+      const own = { ok: false, retryable: true, error: "server_error", skip: true } as const;
+      if (response.status === 500) return own;
+      if (response.status === 400 || response.status === 413) {
+        return { ok: false, retryable: false, error: "invalid" };
+      }
       if (!response.ok) return { ok: false, retryable: true, error: "server_error" };
-      const answer = (await response.json()) as TabletAnswer;
+      const answer = (await response.json().catch(() => null)) as TabletAnswer | null;
+      if (!answer) return own;
       onAnswer(item.client_event_id, answer);
       if (answer.result === "recorded") return { ok: true };
       if (answer.result === "refused") return { ok: false, retryable: false, error: "rejected" };
-      // Switched off: stop here; the screen clears the tablet.
-      if (answer.result === "off") return { ok: false, wrongSession: true };
+      // Switched off or not recognised: stop here, and leave the punch where it is.
+      if (answer.result === "off" || answer.result === "unknown") {
+        return { ok: false, wrongSession: true };
+      }
       return {
         ok: false,
         retryable: true,

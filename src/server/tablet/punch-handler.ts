@@ -20,7 +20,8 @@ export async function tabletPunch(request: Request) {
   try {
     const admin = createAdminSupabase({ channel: "worker_app" });
     const context = await deviceContext(admin);
-    if (!context || context.state === "off") return answer({ result: "off" });
+    if (!context) return answer({ result: "unknown" });
+    if (context.state === "off") return answer({ result: "off" });
     if (context.state === "paused") return answer({ result: "later", reason: "paused" });
     const form = await request.formData();
     const photo = form.get("photo");
@@ -36,7 +37,7 @@ export async function tabletPunch(request: Request) {
       },
       fields,
       photo instanceof Blob ? photo : null,
-      databaseSignInStore(admin),
+      databaseSignInStore(admin, "tablet"),
       (organisationId) => after(() => notifyCompanyThrottled(organisationId)),
     );
     return answer(result);
