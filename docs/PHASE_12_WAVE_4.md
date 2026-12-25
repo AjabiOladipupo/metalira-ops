@@ -226,7 +226,8 @@ download a CSV. Migration `20270116170000_saved_reports.sql`.
   (late days by branch for November).
 - **Who:** owner, super admin, admin, HR, Finance, operations managers. A kind is offered only when its screen already
   opens for the person, and every row is read with their own client, so Finance gets Days and hours only (their own
-  team's). Line managers, supervisors and workers have no builder. Lira gets nothing new.
+  team's; operations managers get no Leave balances). Line managers, supervisors and workers have no builder.
+  Lira gets nothing new.
 - **Saved layouts:** `saved_reports` holds the kind, columns and filters, never a figure. Every builder sees them; only
   the person who saved one, an owner or a super admin changes or deletes it. 200 a company.
 - **Never offered:** ID, bank and pension numbers, phone, addresses, next of kin, birth dates, health plan details,
@@ -236,5 +237,6 @@ download a CSV. Migration `20270116170000_saved_reports.sql`.
 - **Days are as Timesheets has stored them:** a report does not refresh a pay period first.
 - **For 4.4b:** add a source and its columns in `src/lib/reports/builder.ts` (the `money` kind adds up in kobo) and a
   loader branch in `src/server/reports/builder-data.ts`; check each source against the page it mirrors in
-  `builder-access.ts`. No migration is needed; widen `saved_reports_area` to the new source's areas if they differ.
+  `builder-access.ts`. A migration adds the source id (and any new filter key) to what `saved_reports` accepts; widen
+  `saved_reports_area` there to the new source's areas if they differ.
 - **Tests:** `tests/unit/reports/builder.test.ts`, `tests/rls/saved-reports.test.ts`, `tests/e2e/report-builder.spec.ts`.

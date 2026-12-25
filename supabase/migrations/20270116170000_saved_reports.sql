@@ -5,8 +5,8 @@
 -- security lets them read, so sharing a layout shares nothing else (owner answer 7).
 --
 -- Every report builder of the company sees every layout; only the person who saved one, an owner or a
--- super admin changes or deletes it. source, columns and filters are plain names checked for shape, so
--- 4.4b adds money and pay reports with no change here.
+-- super admin changes or deletes it. A new kind of report or a new filter (4.4b) is added to the
+-- saved_reports_source_known check and the guard's list of filter keys by a later migration.
 --
 -- Error codes: MLSV0 never through Lira; MLSV1 the name or layout; MLSV2 200 saved reports a company.
 
@@ -20,7 +20,8 @@ create table public.saved_reports (
       name = btrim(name) and char_length(name) between 1 and 60
       and name !~ '[\x01-\x1f\x7f-\x9f<>]' and not private.has_personal_number(name)
     ),
-  source text not null constraint saved_reports_source_text check (source ~ '^[a-z_]{1,40}$'),
+  source text not null
+    constraint saved_reports_source_known check (source in ('people', 'days', 'leave', 'balances')),
   columns text[] not null constraint saved_reports_columns_count check (
     cardinality(columns) between 1 and 40 and array_position(columns, null) is null
   ),
@@ -64,14 +65,17 @@ begin
     new.created_at := old.created_at;
   end if;
   new.updated_at := now();
-  -- Column and filter names are the app's own; a filter's value is an id, a word, a date or a job
-  -- title, never a number that looks like an ID, phone or account number.
+  -- Only the app's own column and filter names. A value that isn't an id or a date (a job title,
+  -- a word) is never a number that looks like an ID, phone or account number.
   if exists (select 1 from unnest(new.columns) c where c !~ '^[a-z_]{1,40}$')
     or exists (
       select 1 from jsonb_each(new.filters) f
-      where f.key !~ '^[a-z_]{1,20}$' or jsonb_typeof(f.value) <> 'string'
+      where f.key not in ('period', 'from', 'to', 'year', 'site', 'dept', 'title', 'category',
+          'group', 'people', 'status')
+        or jsonb_typeof(f.value) <> 'string'
         or char_length(f.value #>> '{}') > 120
-        or (f.key = 'title' and private.has_personal_number(f.value #>> '{}'))
+        or ((f.value #>> '{}') !~* '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|20[0-9]{2}-[0-9]{2}-[0-9]{2})$'
+          and private.has_personal_number(f.value #>> '{}'))
     ) then
     raise exception 'This report layout can''t be saved.' using errcode = 'MLSV1';
   end if;

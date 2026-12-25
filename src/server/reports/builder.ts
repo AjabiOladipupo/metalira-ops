@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   changedFilters,
   parseLayout,
+  reportDates,
   reportSource,
   type ReportLayout,
   type ReportTable,
@@ -59,7 +60,15 @@ export const builtReportInput = z.object({ query });
 
 export const builtReportSpec: MutationSpec<
   typeof builtReportInput,
-  ReportDownload & { source: string; columns: string[]; rows: number }
+  ReportDownload & {
+    source: string;
+    columns: string[];
+    rows: number;
+    filters: Record<string, string>;
+    from: string | null;
+    to: string | null;
+    year: string | null;
+  }
 > = {
   schema: builtReportInput,
   roles: REPORT_BUILDERS,
@@ -88,12 +97,29 @@ export const builtReportSpec: MutationSpec<
       source: layout.source,
       columns: layout.columns,
       rows: table.rows.length,
+      // What the file covered, for the audit log: a relative period is written out as its dates.
+      filters: changedFilters(layout.filters),
+      ...(reportSource(layout.source)!.time === "period"
+        ? (reportDates(layout.filters, today) ?? { from: null, to: null })
+        : { from: null, to: null }),
+      year:
+        reportSource(layout.source)!.time === "year"
+          ? layout.filters.year || today.slice(0, 4)
+          : null,
     };
   },
   event: ({ result }) => ({
     action: "report.downloaded",
     entity: "organisations",
-    after: { report: result.source, columns: result.columns, rows: result.rows },
+    after: {
+      report: result.source,
+      columns: result.columns,
+      rows: result.rows,
+      filters: result.filters,
+      from: result.from,
+      to: result.to,
+      year: result.year,
+    },
   }),
 };
 

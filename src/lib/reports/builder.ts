@@ -8,8 +8,9 @@
  * (tests/unit/reports/builder.test.ts). The company's own fields are left out for the same reason.
  *
  * Money (slice 4.4b) is a column of kind "money" holding integer kobo (`bigint`): it adds up and
- * writes to the file already. Add a source and its columns here, its loader in
- * src/server/reports/builder-data.ts, and nothing in the database changes.
+ * writes to the file already. Add a source and its columns here and its loader in
+ * src/server/reports/builder-data.ts; a migration adds its id (and any new filter) to what
+ * `saved_reports` accepts.
  */
 
 export type ReportValue = string | number | bigint;
@@ -138,7 +139,7 @@ export const REPORT_SOURCES: readonly ReportSource[] = [
     id: "balances",
     label: "Leave left",
     about: "One row for each person and leave type in the year.",
-    page: "/app/leave",
+    page: "/app/leave/balances",
     unit: "Balances",
     columns: [
       ...PERSON,
@@ -292,6 +293,11 @@ function monthSpan(today: string, months: number): { from: string; to: string } 
   const year = at.getUTCFullYear();
   const month = at.getUTCMonth() + 1;
   return { from: `${year}-${String(month).padStart(2, "0")}-01`, to: lastDay(year, month) };
+}
+
+/** The leave years a report offers: this one and the three before it, newest first. */
+export function leaveYears(today: string): string[] {
+  return [0, 1, 2, 3].map((n) => String(Number(today.slice(0, 4)) - n));
 }
 
 /** The most days one report covers. */

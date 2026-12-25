@@ -64,9 +64,11 @@ describe("report columns", () => {
 
 describe("who builds which reports", () => {
   it("follows the pages each role already opens", () => {
-    for (const role of ["owner", "super_admin", "admin", "hr", "ops_manager"] as const) {
+    for (const role of ["owner", "super_admin", "admin", "hr"] as const) {
       expect(offered(role)).toEqual(["people", "days", "leave", "balances"]);
     }
+    // Operations managers read leave dates, never balances (/app/leave/balances).
+    expect(offered("ops_manager")).toEqual(["people", "days", "leave"]);
     // Finance opens Timesheets (their own team's days), not People or Leave.
     expect(offered("finance")).toEqual(["days"]);
     for (const role of ["line_manager", "worker"] as const) {
