@@ -123,6 +123,7 @@ export async function decideShiftClaimAction(
     if (approved) await notifyShiftSwap(organisationId, "closed", { claimId });
   });
   revalidatePath(PAGE);
+  revalidatePath("/app/inbox");
   revalidatePath("/app/roster");
   return {
     ok: true,

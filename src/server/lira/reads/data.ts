@@ -114,6 +114,11 @@ export async function countPayRunsWaiting(
   organisationId: string,
   userId: string,
 ): Promise<number> {
+  return (await listPayRunsWaiting(supabase, organisationId, userId)).length;
+}
+
+/** The runs `countPayRunsWaiting` counts (the inbox names them). */
+export async function listPayRunsWaiting(supabase: Client, organisationId: string, userId: string) {
   const runs = await listRuns(supabase, organisationId);
   return runs.filter(
     (r) =>
@@ -122,7 +127,7 @@ export async function countPayRunsWaiting(
       r.preparedBy !== userId &&
       r.calculatedBy !== userId &&
       r.submittedBy !== userId,
-  ).length;
+  );
 }
 
 /** Whether the company has a bank account in force for clients to pay into. Never its number. */

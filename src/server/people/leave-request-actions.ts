@@ -60,6 +60,7 @@ async function activeOrganisationId(): Promise<string | null> {
 
 function refresh(requestId?: string): void {
   revalidatePath(LEAVE_PATH);
+  revalidatePath("/app/inbox");
   // My team (slice 4.7) shows the same requests at step 1, in both apps.
   revalidatePath("/app/team");
   revalidatePath("/m/team");

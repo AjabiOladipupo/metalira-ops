@@ -4,17 +4,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
-import { StatusDot } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { todayIn } from "@/lib/dates";
 import {
   claimStatusLine,
-  extraLine,
+  extraLines,
   OFFER_KIND_LABEL,
   shiftLine,
   type BoardOffer,
-  type ExtraShift,
 } from "@/lib/shift-swaps";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -22,27 +20,9 @@ import { loadRosterSettings, loadRosterSites } from "@/server/workforce/roster-d
 import { canSetShiftSwaps, extraShiftCosts, loadSwapBoard } from "@/server/workforce/shift-swaps";
 
 import { RouteGate } from "../../_shell/slots";
-import { DecideForm, PostOpenShiftForm, SwapSettingsForm, TakeDownForm } from "./swap-forms";
+import { ClaimDecision, PostOpenShiftForm, SwapSettingsForm, TakeDownForm } from "./swap-forms";
 
 export const metadata: Metadata = { title: "Swaps and open shifts" };
-
-function ExtraNote({
-  extra,
-  costs,
-}: {
-  extra: readonly ExtraShift[];
-  costs: Record<string, string>;
-}) {
-  return extra.map((e) => {
-    const key = "neutral" in e ? "neutral" : `${e.w}:${e.date}`;
-    return (
-      <p key={key} className="m-0 flex items-start gap-2 text-sm font-medium">
-        <StatusDot tone="action" className="mt-1.5" />
-        <span>{extraLine(e, costs[key])}</span>
-      </p>
-    );
-  });
-}
 
 function Offer({
   offer,
@@ -81,18 +61,11 @@ function Offer({
                 <span className="text-sm text-fg-muted">
                   Someone who can change that rota for both people decides this.
                 </span>
-              ) : c.check?.problem ? (
-                <>
-                  <p className="m-0 text-sm font-medium">
-                    Can&apos;t be approved: {c.check.problem}
-                  </p>
-                  <DecideForm claimId={c.id} name={c.worker_name} />
-                </>
               ) : (
-                <>
-                  <ExtraNote extra={c.check?.extra ?? []} costs={costs} />
-                  <DecideForm claimId={c.id} name={c.worker_name} />
-                </>
+                <ClaimDecision
+                  claim={{ ...c, problem: c.check?.problem ?? null }}
+                  lines={extraLines(c.check?.extra ?? [], costs)}
+                />
               )}
             </li>
           ))}
