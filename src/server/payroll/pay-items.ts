@@ -50,9 +50,14 @@ export async function listActivePayItems(
 
 function fromDbError(error: { code: string; message: string }): never {
   if (error.code === "42501") {
-    throw new MutationError("forbidden", "Only an owner, super admin or HR can change the list.", {}, {
-      cause: error,
-    });
+    throw new MutationError(
+      "forbidden",
+      "Only an owner, super admin or HR can change the list.",
+      {},
+      {
+        cause: error,
+      },
+    );
   }
   if (/^MLPI[0-6]$/.test(error.code)) {
     throw new MutationError("invalid", error.message, {}, { cause: error });
@@ -61,7 +66,11 @@ function fromDbError(error: { code: string; message: string }): never {
 }
 
 export const addPayItemSchema = z.object({
-  name: z.string("Enter a name.").trim().min(2, "Enter a name.").max(40, "Use at most 40 characters."),
+  name: z
+    .string("Enter a name.")
+    .trim()
+    .min(2, "Enter a name.")
+    .max(40, "Use at most 40 characters."),
   /** Part of pensionable pay because the contract says so: off unless ticked. */
   pensionable: z
     .union([z.boolean(), z.string()])

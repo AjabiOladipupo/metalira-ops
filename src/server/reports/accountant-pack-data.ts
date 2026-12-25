@@ -412,13 +412,7 @@ async function loadPayroll(
       names.set(w.id, { name: `${w.first_name} ${w.last_name}`.trim(), staffId: w.staff_id });
     }
   }
-  const allowances = await loadAllowanceLines(
-    supabase,
-    organisationId,
-    slips,
-    runById,
-    names,
-  );
+  const allowances = await loadAllowanceLines(supabase, organisationId, slips, runById, names);
   const kind = (v: string): "regular" | "off_cycle" =>
     v === "off_cycle" ? "off_cycle" : "regular";
   // Money review L1: the remittances of exactly the runs read above (released, paid in the

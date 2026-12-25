@@ -48,12 +48,7 @@ const add = (user: Client, name: string, pensionable = false, org = owner.orgId)
     p_pensionable: pensionable,
   });
 
-const rate = (
-  from: string,
-  items?: unknown,
-  extra: Record<string, unknown> = {},
-  who = workerId,
-) =>
+const rate = (from: string, items?: unknown, extra: Record<string, unknown> = {}, who = workerId) =>
   hr.client.rpc("add_pay_rate", {
     p_organisation_id: owner.orgId,
     p_worker_id: who,
@@ -75,8 +70,8 @@ const inputRates = async (who = workerId) => {
   const { data, error } = await hr.client.rpc("payroll_run_inputs", {
     p_organisation_id: owner.orgId,
     p_period_start: "2026-12-20",
-    p_worker_ids: null,
-    p_run_id: null,
+    p_worker_ids: null as never,
+    p_run_id: null as never,
   });
   expect(error).toBeNull();
   const workers = (data as { workers: { worker_id: string; pay_rates: object[] }[] }).workers;
@@ -95,7 +90,11 @@ beforeAll(async () => {
   hr = await createTestUser("na-hr");
   companyAdmin = await createTestUser("na-admin");
   await insertMembership(admin, { organisation_id: owner.orgId, user_id: hr.id, role: "hr" });
-  await insertMembership(admin, { organisation_id: owner.orgId, user_id: companyAdmin.id, role: "admin" });
+  await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: companyAdmin.id,
+    role: "admin",
+  });
   await giveRuleSetV1(admin, owner.orgId);
   const worker = async (first: string) => {
     const { data, error } = await admin
@@ -139,9 +138,12 @@ describe("the list", () => {
     expect((await add(other.client, "Hazard")).error?.code).toBe("42501");
     const read = await companyAdmin.client.from("pay_items").select("id");
     expect(read.data).toEqual([]);
-    const update = await db.query("update public.pay_items set pensionable = true where id = $1", [
-      night,
-    ]).then(() => null, (e: { code: string }) => e.code);
+    const update = await db
+      .query("update public.pay_items set pensionable = true where id = $1", [night])
+      .then(
+        () => null,
+        (e: { code: string }) => e.code,
+      );
     expect(update).toBe("MLPI5");
   });
 });
@@ -169,7 +171,10 @@ describe("amounts", () => {
     expect(direct.error?.code).toBe("42501");
     const edit = await db
       .query("update public.pay_rate_items set amount_kobo = 1 where id = $1", [rows![0]!.id])
-      .then(() => null, (e: { code: string }) => e.code);
+      .then(
+        () => null,
+        (e: { code: string }) => e.code,
+      );
     expect(edit).toBe("MLPI5");
     for (const client of [companyAdmin.client, other.client]) {
       expect((await client.from("pay_rate_items").select("id")).data).toEqual([]);

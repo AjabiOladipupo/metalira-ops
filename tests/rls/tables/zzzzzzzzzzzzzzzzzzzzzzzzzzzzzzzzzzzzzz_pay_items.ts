@@ -44,9 +44,10 @@ export const tables: TableSpec[] = [
     table: "pay_items",
     ...byOrg,
     seed: async ({ side }) =>
-      asOwner(`insert into public.pay_items (organisation_id, name) values ($1, 'Night allowance')`, [
-        side.orgId,
-      ]),
+      asOwner(
+        `insert into public.pay_items (organisation_id, name) values ($1, 'Night allowance')`,
+        [side.orgId],
+      ),
     rowOf: ({ admin, side }) => firstId(admin, "pay_items", side.orgId),
     attackInsert: ({ victim }) => ({ organisation_id: victim.orgId, name: "Hazard allowance" }),
     patch: { retired_at: "2026-01-01T00:00:00Z" },

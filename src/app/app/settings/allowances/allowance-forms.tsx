@@ -44,11 +44,7 @@ export function RetireAllowanceForm({
     <form action={action} onReset={keepForm(state)} className="flex flex-col items-end gap-1">
       <input type="hidden" name="itemId" value={itemId} />
       <input type="hidden" name="retired" value={retired ? "false" : "true"} />
-      <SubmitButton
-        pendingLabel="Saving…"
-        className="w-auto px-4"
-        variant="outline"
-      >
+      <SubmitButton pendingLabel="Saving…" className="w-auto px-4" variant="outline">
         {retired ? "Bring back" : "Retire"}
         <span className="sr-only"> {name}</span>
       </SubmitButton>

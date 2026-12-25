@@ -87,8 +87,8 @@ export function PayChangeForm({
       />
       {dropped?.length && payType === "monthly" ? (
         <p className="m-0 text-sm font-medium">
-          {dropped.join(", ")} {dropped.length === 1 ? "is" : "are"} retired and won&apos;t be on the
-          new pay rate.
+          {dropped.join(", ")} {dropped.length === 1 ? "is" : "are"} retired and won&apos;t be on
+          the new pay rate.
         </p>
       ) : null}
       <FormAlert message={state && !state.ok ? state.formError : undefined} />

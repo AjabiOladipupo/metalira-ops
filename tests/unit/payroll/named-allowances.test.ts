@@ -48,7 +48,8 @@ function rate(over: Partial<PayRateInput> = {}, pensionable = false): PayRateInp
 }
 
 function plain(over: Partial<PayRateInput> = {}): PayRateInput {
-  const { items: _items, ...r } = rate(over);
+  const r = rate(over);
+  delete r.items;
   return r;
 }
 

@@ -244,11 +244,7 @@ export const PA_PX: RefusalEntries = {
     "Use 2 to 40 characters without commas, and not Basic, Housing, Transport or another pay word.",
   ],
   MLPI2: ["An allowance with that name is already on the list.", "", "Choose another name."],
-  MLPI3: [
-    "That allowance isn't in use any more.",
-    "",
-    "Reload the page and choose from the list.",
-  ],
+  MLPI3: ["That allowance isn't in use any more.", "", "Reload the page and choose from the list."],
   MLPI4: ["Only monthly pay has named allowances.", "", "Choose monthly pay, or leave them blank."],
   MLPI5: [
     "An allowance on someone's pay is kept as it was written.",

@@ -840,9 +840,7 @@ const leaveWeights = (
     [...perRate.values()].reduce(
       (sum, e) =>
         sum +
-        (componentAmounts(e.rate, components)[i] ?? 0n) *
-          BigInt(e.days) *
-          BigInt(100 - percent),
+        (componentAmounts(e.rate, components)[i] ?? 0n) * BigInt(e.days) * BigInt(100 - percent),
       0n,
     ),
   );
@@ -1581,8 +1579,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     // run: recorded as a source of the salary line, so it doesn't come back every month.
     if (owed.length === 0 && !countsShift(day) && rate.payType === "monthly") {
       const salary = lines.find(
-        (l) =>
-          SALARY_CODES.has(l.code) && l.sources.some((s) => s.kind === "pay_rate"),
+        (l) => SALARY_CODES.has(l.code) && l.sources.some((s) => s.kind === "pay_rate"),
       );
       if (salary) {
         for (const id of day.lineIds) {
