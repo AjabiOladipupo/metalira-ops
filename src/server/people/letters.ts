@@ -153,6 +153,8 @@ const whoFields = {
   departmentIds: ids(100),
   categories: z.preprocess(listOf, z.array(z.string().refine(isWorkerCategory)).default([])),
   officeIds: ids(100),
+  /** The saved group, for audience `group` (slice 4.3a). */
+  groupId: optionalId,
 };
 
 const whoArgs = (d: {
@@ -161,12 +163,19 @@ const whoArgs = (d: {
   departmentIds: string[];
   categories: string[];
   officeIds: string[];
+  groupId: string | null;
 }) => ({
   p_audience: d.audience,
   p_worker_ids: d.audience === "people" ? d.workerIds : undefined,
   p_department_ids: d.audience === "departments" ? d.departmentIds : undefined,
   p_categories: d.audience === "categories" ? (d.categories as never) : undefined,
-  p_office_ids: d.audience === "offices" ? d.officeIds : undefined,
+  // For a saved group the database reads the group's id here (slice 4.3a).
+  p_office_ids:
+    d.audience === "offices"
+      ? d.officeIds
+      : d.audience === "group" && d.groupId
+        ? [d.groupId]
+        : undefined,
 });
 
 export const previewLetterSchema = z.object({ ...whoFields, showWorkerId: optionalId });

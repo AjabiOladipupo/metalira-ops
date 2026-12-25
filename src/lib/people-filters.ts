@@ -21,6 +21,7 @@ import {
  *   status   active (the default), ended or invited (active, invited, not signed in yet); "any"
  *            leaves status out (the default on Timesheets, slice TS.1: a leaver's last days
  *            still need deciding)
+ *   group    a saved group (slice 4.3a). The People list only
  *   own_<id> one of the company's own fields (slice 2.5, up to 5): the answer, or "none". The People
  *            list only
  *
@@ -71,6 +72,8 @@ export interface FilterOption {
 
 /** The choices the filters offer, from the employees the caller can see. */
 export interface PeopleFilterOptions {
+  /** Saved groups (slice 4.3a), for the People list; none until the company makes one. */
+  groups?: FilterOption[];
   sites: FilterOption[];
   lineManagers: FilterOption[];
   jobTitles: FilterOption[];
@@ -105,6 +108,8 @@ export interface PeopleFilters {
   status: PeopleStatusFilter;
   /** Own field to answer (slice 2.5). Only the People list has it; elsewhere it is left out. */
   own?: Readonly<Record<string, string>>;
+  /** A saved group's id (slice 4.3a). Only the People list has it; elsewhere it is left out. */
+  group?: string;
 }
 
 /** A status filter: one status, or "any" (no status filter). */
@@ -190,6 +195,21 @@ export function parseOwnFilters(params: RawParams): Record<string, string> {
   return own;
 }
 
+/** The saved group in a URL's search params (slice 4.3a), for the People list. */
+export function parseGroupFilter(params: RawParams): string | undefined {
+  const value = first(params.group);
+  return ID.test(value) ? value.toLowerCase() : undefined;
+}
+
+/** The filters without a group the viewer isn't offered, as `withOfferedOwnFilters` below. */
+export function withOfferedGroup<F extends Pick<PeopleFilters, "group">>(
+  filters: F,
+  options: Pick<PeopleFilterOptions, "groups">,
+): F {
+  if (!filters.group || options.groups?.some((g) => g.value === filters.group)) return filters;
+  return { ...filters, group: undefined };
+}
+
 /**
  * The filters without any own field the viewer isn't offered (slice 2.5): a shared link that filters
  * by an HR-only field does nothing for somebody who can't read it, as if the field didn't exist. A
@@ -221,6 +241,7 @@ export function peopleFilterParams(
   if (filters.category) search.set("category", filters.category);
   if (filters.role) search.set("role", filters.role);
   if (filters.type) search.set("type", filters.type);
+  if (filters.group) search.set("group", filters.group);
   if (filters.status !== defaultStatus) search.set("status", filters.status);
   for (const [id, value] of Object.entries(filters.own ?? {})) {
     if (value) search.set(ownFilterName(id), value);
@@ -242,6 +263,7 @@ export function activeFilterCount(
       filters.category,
       filters.role,
       filters.type,
+      filters.group,
       ...Object.values(filters.own ?? {}),
     ].filter(Boolean).length + (filters.status !== defaultStatus ? 1 : 0)
   );
@@ -278,6 +300,8 @@ export interface FilterablePerson {
   invited: boolean;
   /** Answers to the own fields the caller may filter by, "" when there is none (slice 2.5). */
   own?: Readonly<Record<string, string>>;
+  /** The saved group asked for, when they are in it (slice 4.3a). */
+  groups?: readonly string[];
 }
 
 /** Does this person pass every filter? */
@@ -314,6 +338,8 @@ export function matchesPeopleFilters(person: FilterablePerson, filters: PeopleFi
   if (filters.category && (person.category ?? NONE) !== filters.category) return false;
   if (filters.role && person.appRole !== filters.role) return false;
   if (filters.type && person.payType !== filters.type) return false;
+  // Unread or removed, a group matches nobody, so a bulk change is never wider than shown.
+  if (filters.group && !person.groups?.includes(filters.group)) return false;
   for (const [id, wanted] of Object.entries(filters.own ?? {})) {
     // A field the caller can't filter by matches nobody, so a bulk change is never wider than shown.
     const answer = person.own?.[id];

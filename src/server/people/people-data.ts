@@ -16,6 +16,7 @@ import {
   appRoleOf,
   matchesPeopleFilters,
   normaliseTitle,
+  withOfferedGroup,
   withOfferedOwnFilters,
   type AppRole,
   type FilterOption,
@@ -39,6 +40,7 @@ import type { Kobo } from "@/lib/money";
 import { clientSitesOffered } from "@/server/sites/billing-scope";
 import type { Database } from "@/types/db";
 
+import { groupWorkerIds, loadGroups } from "./groups";
 import { loadOwnFilters } from "./own-fields";
 import { listPayRates, koboFromText, type PayRateVersion } from "./pay-rates";
 import { loadTeamMember } from "./team";
@@ -443,29 +445,44 @@ export async function loadPeopleDirectory(
 ): Promise<PeopleDirectory> {
   const seePay = access ? canReadPay(access) : false;
   const seeInvites = access ? hasAnyPack(access, INVITE_READERS) : false;
-  const [workers, departments, sites, projects, assignments, managers, payTypes, invited, own] =
-    await Promise.all([
-      readAll<WorkerListRow>("employees", (from, to) =>
-        supabase
-          .from("workers")
-          .select(
-            "id, staff_id, first_name, last_name, job_title, category, department_id, line_manager_worker_id, line_manager_membership_id, status, employment_type, start_date, end_date",
-          )
-          .eq("organisation_id", organisationId)
-          .order("id")
-          .range(from, to),
-      ),
-      loadDepartments(supabase, organisationId),
-      loadNames(supabase, "sites", organisationId),
-      loadNames(supabase, "projects", organisationId),
-      loadCurrentAssignments(supabase, organisationId, today),
-      loadManagerUsers(supabase, organisationId),
-      seePay
-        ? loadPayTypes(supabase, organisationId, today)
-        : Promise.resolve(new Map<string, PayType>()),
-      seeInvites ? loadInvitedIds(supabase, organisationId) : Promise.resolve(new Set<string>()),
-      filters.own !== undefined ? loadOwnFilters(supabase, organisationId) : Promise.resolve(null),
-    ]);
+  const [
+    workers,
+    departments,
+    sites,
+    projects,
+    assignments,
+    managers,
+    payTypes,
+    invited,
+    own,
+    groups,
+  ] = await Promise.all([
+    readAll<WorkerListRow>("employees", (from, to) =>
+      supabase
+        .from("workers")
+        .select(
+          "id, staff_id, first_name, last_name, job_title, category, department_id, line_manager_worker_id, line_manager_membership_id, status, employment_type, start_date, end_date",
+        )
+        .eq("organisation_id", organisationId)
+        .order("id")
+        .range(from, to),
+    ),
+    loadDepartments(supabase, organisationId),
+    loadNames(supabase, "sites", organisationId),
+    loadNames(supabase, "projects", organisationId),
+    loadCurrentAssignments(supabase, organisationId, today),
+    loadManagerUsers(supabase, organisationId),
+    seePay
+      ? loadPayTypes(supabase, organisationId, today)
+      : Promise.resolve(new Map<string, PayType>()),
+    seeInvites ? loadInvitedIds(supabase, organisationId) : Promise.resolve(new Set<string>()),
+    filters.own !== undefined ? loadOwnFilters(supabase, organisationId) : Promise.resolve(null),
+    // Slice 4.3a: only for the lists that filter by group. None for a role that can't read them.
+    "group" in filters ? loadGroups(supabase, organisationId) : Promise.resolve([]),
+  ]);
+  const inGroup = new Set(
+    filters.group ? await groupWorkerIds(supabase, organisationId, filters.group) : [],
+  );
 
   const workerName = new Map(
     workers.map((w) => [w.id, fullName({ firstName: w.first_name, lastName: w.last_name })]),
@@ -532,6 +549,7 @@ export async function loadPeopleDirectory(
       payType: payTypes.get(w.id) ?? null,
       invited: w.status === "active" && invited.has(w.id),
       ...(own ? { own: own.answersOf(w.id) } : {}),
+      ...(filters.group && inGroup.has(w.id) ? { groups: [filters.group] } : {}),
     };
   });
   const all = everyone.filter((r) => r.status === "active");
@@ -543,7 +561,11 @@ export async function loadPeopleDirectory(
     for (const d of row.departmentPath) totals.set(d.id, (totals.get(d.id) ?? 0) + 1);
   }
 
-  const wanted = withOfferedOwnFilters(withDefaults(filters), { own: own?.options });
+  const groupOptions = groups.map((g) => ({ value: g.id, label: g.name }));
+  const wanted = withOfferedGroup(
+    withOfferedOwnFilters(withDefaults(filters), { own: own?.options }),
+    { groups: groupOptions },
+  );
   const rows = everyone
     .filter((r) => matchesPeopleFilters(r, wanted))
     .sort(
@@ -575,6 +597,7 @@ export async function loadPeopleDirectory(
       payTypes: seePay,
       invited: seeInvites,
       ...(own ? { own: own.options } : {}),
+      ...(groupOptions.length > 0 ? { groups: groupOptions } : {}),
     },
     everyone,
   };
@@ -593,6 +616,7 @@ export function withDefaults(filters: Partial<PeopleFilters>): PeopleFilters {
     type: filters.type ?? EMPTY_FILTERS.type,
     status: filters.status ?? EMPTY_FILTERS.status,
     ...(filters.own ? { own: filters.own } : {}),
+    ...(filters.group ? { group: filters.group } : {}),
   };
 }
 

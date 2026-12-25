@@ -6,8 +6,8 @@ group: First steps
 order: 3
 roles: owner, super_admin, admin, hr
 industries: all
-screens: /app/people, /app/people/new, /app/people/import, /app/people/onboarding
-updated: 2026-12-23
+screens: /app/people, /app/people/new, /app/people/import, /app/people/onboarding, /app/people/groups
+updated: 2026-12-25
 ---
 On [People](/app/people), **Add or invite** has every way in, with a line on when to use each.
 
@@ -43,6 +43,16 @@ A job title is up to 60 characters, with no web addresses or phone numbers, and 
 **Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, pension, leave or probation. Pay details and the employment type still decide those.
 
 Set it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.
+
+## Save a group
+
+A group is a saved rule, such as every cashier at one branch. It keeps itself up to date: a new cashier there joins it on their own. Owners, super admins, admins and HR make groups.
+
+1. On [People](/app/people), choose **Groups**, then **New group**.
+2. Name it and tick the places, departments, job titles or categories. A person needs one tick from each list you use.
+3. Use it as the **Group** filter on People, or as **A saved group** when you send a letter.
+
+A group never changes pay, clock-in or what anyone can see.
 
 ## Map them to a site
 

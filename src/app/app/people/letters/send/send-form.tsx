@@ -24,6 +24,8 @@ import { previewLetterAction, sendLetterAction } from "@/server/people/letter-ac
 import type { LetterPerson } from "@/server/people/letter-people";
 
 type Option = { value: string; label: string };
+/** A saved group (slice 4.3a) with who is in it now. */
+type Group = Option & { members: readonly string[] };
 interface Template {
   id: string;
   name: string;
@@ -45,6 +47,7 @@ export function SendLetterForm({
   chosen,
   departments,
   offices,
+  groups,
   replaces,
 }: {
   templates: readonly Template[];
@@ -53,6 +56,7 @@ export function SendLetterForm({
   chosen: readonly string[];
   departments: readonly Option[];
   offices: readonly Option[];
+  groups: readonly Group[];
   replaces: { id: string; workerId: string; label: string } | null;
 }) {
   const router = useRouter();
@@ -65,6 +69,7 @@ export function SendLetterForm({
     categories: [],
     offices: [],
   });
+  const [groupId, setGroupId] = useState(groups[0]?.value ?? "");
   const [dueDays, setDueDays] = useState("7");
   const [joiners, setJoiners] = useState(false);
   const [preview, setPreview] = useState<LetterPreview | null>(null);
@@ -81,6 +86,7 @@ export function SendLetterForm({
           "departments",
           "categories",
           ...(offices.length > 0 ? (["offices"] as const) : []),
+          ...(groups.length > 0 ? (["group"] as const) : []),
         ]
       : ["people"];
   const to = audiences.includes(audience) ? audience : "people";
@@ -100,6 +106,7 @@ export function SendLetterForm({
     departmentIds: lists.departments,
     categories: lists.categories,
     officeIds: lists.offices,
+    groupId: to === "group" ? groupId : "",
   };
 
   function change(run: () => void) {
@@ -225,10 +232,22 @@ export function SendLetterForm({
         <PeoplePicker
           everyone={everyone}
           departments={departments}
+          groups={groups}
           picked={picked}
           onChange={(next) => change(() => setPicked(next))}
         />
-      ) : to === "everyone" ? null : (
+      ) : to === "everyone" ? null : to === "group" ? (
+        <div className="max-w-sm">
+          <SelectField
+            label="Saved group"
+            name="group"
+            value={groupId}
+            onChange={(e) => change(() => setGroupId(e.target.value))}
+            options={groups}
+            hint="Whoever is in it when you send."
+          />
+        </div>
+      ) : (
         <Ticks
           legend={labelInWords(LETTER_AUDIENCE_LABELS[to], say)}
           hint={to === "departments" ? "Each with the departments under it." : undefined}
@@ -490,24 +509,29 @@ function Ticks({
 function PeoplePicker({
   everyone,
   departments,
+  groups,
   picked,
   onChange,
 }: {
   everyone: readonly LetterPerson[];
   departments: readonly Option[];
+  groups: readonly Group[];
   picked: ReadonlySet<string>;
   onChange: (next: ReadonlySet<string>) => void;
 }) {
   const [text, setText] = useState("");
   const [department, setDepartment] = useState("");
+  const [group, setGroup] = useState("");
   const found = useMemo(() => {
+    const members = group ? new Set(groups.find((g) => g.value === group)?.members) : null;
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     return everyone.filter(
       (p) =>
+        (!members || members.has(p.id)) &&
         (!department || p.departmentId === department) &&
         words.every((w) => `${p.name} ${p.staffId}`.toLowerCase().includes(w)),
     );
-  }, [everyone, text, department]);
+  }, [everyone, text, department, group, groups]);
   // Those already ticked stay in sight, first.
   const shown = [
     ...found.filter((p) => picked.has(p.id)),
@@ -544,6 +568,16 @@ function PeoplePicker({
           placeholder="Any department"
           options={departments}
         />
+        {groups.length > 0 ? (
+          <SelectField
+            label="Saved group"
+            name="savedGroup"
+            value={group}
+            onChange={(e) => setGroup(e.target.value)}
+            placeholder="Any group"
+            options={groups}
+          />
+        ) : null}
       </div>
       <div className="max-h-80 overflow-y-auto rounded-xl border border-line px-4 py-1">
         {shown.length === 0 ? (
