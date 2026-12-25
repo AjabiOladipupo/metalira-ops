@@ -146,7 +146,7 @@ create policy pay_rate_items_select on public.pay_rate_items for select to authe
 
 insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
 values
-  ('pay_items', '{people,payroll}', '{people}', null, false, null),
+  ('pay_items', '{people,payroll}', '{payroll}', null, false, null),
   ('pay_rate_items', '{people,payroll}', '{people}', 'worker_id', false, null);
 
 -- Amounts are pay: an admin doesn't read them in the audit log, as with pay rates.
@@ -167,7 +167,7 @@ end;
 $$;
 
 insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind) values
-  ('part', 'pay_items', '{payroll}', true, false, 'payroll'),
+  ('part', 'pay_items', '{payroll}', false, false, 'payroll'),
   ('part', 'pay_rate_items', '{payroll}', false, false, 'payroll');
 
 -- ---------------------------------------------------------------------------------------------
@@ -188,7 +188,7 @@ begin
     raise exception 'Only an owner, super admin or HR can change the allowance list.'
       using errcode = '42501';
   end if;
-  perform private.assert_area_visible(p_organisation_id, 'people');
+  perform private.assert_area_visible(p_organisation_id, 'payroll');
   perform pg_advisory_xact_lock(hashtextextended('pay_items:' || p_organisation_id::text, 0));
 end;
 $$;
@@ -286,8 +286,9 @@ begin
     return;
   end if;
   select * into r from public.pay_rates p where p.id = p_pay_rate_id;
-  -- Only the version this very transaction wrote: an old one never gains an allowance.
-  if not found or r.created_at <> transaction_timestamp() or r.created_by is distinct from auth.uid() then
+  -- Only the version this very transaction wrote (stamped after it began): an old one never gains
+  -- an allowance.
+  if not found or r.created_at < transaction_timestamp() or r.created_by is distinct from auth.uid() then
     raise exception 'Allowances are saved with a new pay rate.' using errcode = '42501';
   end if;
   if private.from_lira_card() then

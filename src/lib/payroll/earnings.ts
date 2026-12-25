@@ -1801,6 +1801,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
           payRates: worker.payRates,
         }),
         percent,
+        componentsOf(worker.payRates),
       ).reduce((x, y) => x + y, 0n);
     return { joins, earlier, base, weightOf };
   };

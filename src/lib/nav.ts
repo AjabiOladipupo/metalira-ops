@@ -1264,7 +1264,7 @@ export const EXTRA_PAGES: readonly {
   {
     href: "/app/settings/allowances",
     roles: ["owner", "super_admin", "hr"],
-    areas: ["people"],
+    areas: ["payroll"],
   },
   {
     href: "/app/settings/expenses",

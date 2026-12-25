@@ -70,7 +70,7 @@ export const addPayItemSchema = z.object({
 });
 
 export const addPayItemSpec: MutationSpec<typeof addPayItemSchema, null> = {
-  area: "people",
+  area: "payroll",
   module: "payroll",
   schema: addPayItemSchema,
   roles: PAY_ITEM_SETTERS,
@@ -91,7 +91,7 @@ export const retirePayItemSchema = z.object({
 });
 
 export const retirePayItemSpec: MutationSpec<typeof retirePayItemSchema, null> = {
-  area: "people",
+  area: "payroll",
   module: "payroll",
   schema: retirePayItemSchema,
   roles: PAY_ITEM_SETTERS,
