@@ -1,7 +1,7 @@
 /** Slice 3.5: a day with its unpaid break taken off isn't "short", so Lira never fills it back up. */
 import { describe, expect, it } from "vitest";
 
-import { classifyFillDay, type FillDay } from "@/lib/timesheets/fill";
+import { billingText, classifyFillDay, selectFillDays, type FillDay } from "@/lib/timesheets/fill";
 
 const day = (over: Partial<FillDay>): FillDay => ({
   id: "d",
@@ -49,5 +49,40 @@ describe("filling in auto mode", () => {
       kind: "fill",
       afterMinutes: 660,
     });
+  });
+});
+
+describe("a fill never lowers a day or replaces a manager's record", () => {
+  it("leaves 340 minutes on a 6 h shift, where the net target is 300", () => {
+    const d = day({ scheduledMinutes: 360, workedMinutes: 340, autoBreakMinutes: 60 });
+    expect(classifyFillDay({ ...d, outPunch: null, exceptions: ["no_clock_out"] })).toEqual({
+      kind: "left",
+      reason: "other",
+    });
+  });
+
+  it('leaves a day recorded as "not taken" with 450 of 480 minutes', () => {
+    const d = day({
+      scheduledMinutes: 480,
+      workedMinutes: 450,
+      autoBreakMinutes: 60,
+      managerBreak: true,
+      exceptions: ["early_out"],
+    });
+    expect(classifyFillDay(d)).toEqual({ kind: "left", reason: "other" });
+  });
+
+  it("shows the billed figure with the break under on-site billing", () => {
+    const missing = day({
+      workedMinutes: 0,
+      outPunch: null,
+      exceptions: ["no_clock_out"],
+      autoBreakMinutes: 60,
+      billedBreakMinutes: 60,
+      contractType: "manned_post",
+    });
+    const [row] = selectFillDays([missing]).billing;
+    expect(row).toMatchObject({ billedMinutes: 720, addedMinutes: 660, breakMinutes: 60 });
+    expect(billingText(row!)).toContain("1 h of it break billed as time on site");
   });
 });

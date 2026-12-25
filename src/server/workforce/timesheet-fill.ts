@@ -330,26 +330,32 @@ export async function reviewRunDaysOf(
   return new Set((data ?? []).map((d) => String(d)));
 }
 
-/** Slice 3.5: the unpaid break minutes taken off each day in the range, read as the person. */
+/**
+ * Slice 3.5: each day in the range with a break taken off or a manager's record of it, read as the
+ * person.
+ */
 async function breakMinutesOf(
   ctx: ReadCtx,
   range: { from: string; to: string },
-): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+): Promise<Map<string, { minutes: number; managed: boolean }>> {
+  const out = new Map<string, { minutes: number; managed: boolean }>();
   for (let start = 0; ; start += 1000) {
     const { data, error } = await ctx.supabase
       .from("timesheet_lines")
-      .select("id, break_minutes")
+      .select("id, break_minutes, break_state")
       .eq("organisation_id", ctx.organisationId)
       .gte("work_date", range.from)
       .lte("work_date", range.to)
-      .gt("break_minutes", 0)
+      .or("break_minutes.gt.0,break_state.in.(taken,not_taken)")
       .order("id")
       .range(start, start + 999);
     if (error) {
       throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause: error });
     }
-    for (const l of data ?? []) out.set(l.id, l.break_minutes);
+    for (const l of data ?? []) {
+      const managed = l.break_state === "taken" || l.break_state === "not_taken";
+      out.set(l.id, { minutes: l.break_minutes, managed });
+    }
     if ((data ?? []).length < 1000) return out;
   }
 }
@@ -358,9 +364,14 @@ async function breakMinutesOf(
 function breakFlags(
   rules: WorkRules | null,
   scheduledMinutes: number,
-): Pick<FillDay, "autoBreakMinutes" | "breakUnchecked"> {
+): Pick<FillDay, "autoBreakMinutes" | "billedBreakMinutes" | "breakUnchecked"> {
   if (!rules || rules.breakPaid || scheduledMinutes < rules.breakAfterMinutes) return {};
-  if (rules.breakMode === "auto") return { autoBreakMinutes: rules.breakMinutes };
+  if (rules.breakMode === "auto") {
+    return {
+      autoBreakMinutes: rules.breakMinutes,
+      ...(rules.breakBilling === "on_site" ? { billedBreakMinutes: rules.breakMinutes } : {}),
+    };
+  }
   return rules.breakMode === "off" ? {} : { breakUnchecked: true };
 }
 
@@ -376,6 +387,7 @@ export function toFillDay(
     posted: boolean;
     halfLeave?: boolean;
     breakMinutes?: number;
+    managerBreak?: boolean;
     rules?: WorkRules | null;
   },
 ): FillDay {
@@ -411,6 +423,7 @@ export function toFillDay(
     posted: extra.posted,
     ...(extra.halfLeave ? { halfLeave: true } : {}),
     ...(extra.breakMinutes ? { breakMinutes: extra.breakMinutes } : {}),
+    ...(extra.managerBreak ? { managerBreak: true } : {}),
     ...breakFlags(extra.rules ?? null, day.scheduledMinutes),
   };
 }
@@ -503,7 +516,8 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
       own: ownIds.has(r.worker_id),
       posted: postedDays.has(r.work_date),
       halfLeave: halves.has(`${r.worker_id}|${r.work_date}`),
-      breakMinutes: breaks.get(r.line_id),
+      breakMinutes: breaks.get(r.line_id)?.minutes,
+      managerBreak: breaks.get(r.line_id)?.managed,
       rules: workRulesOn(rules, r.work_date),
     });
   });

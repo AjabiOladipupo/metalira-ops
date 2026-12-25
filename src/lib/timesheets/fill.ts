@@ -60,6 +60,10 @@ export interface FillDay {
   breakMinutes?: number;
   /** Slice 3.5, "auto" mode: the break a filled day leaves out. */
   autoBreakMinutes?: number;
+  /** Slice 3.5, "on site" billing: that break is billed to the client all the same. */
+  billedBreakMinutes?: number;
+  /** Slice 3.5: a manager recorded whether a break was taken: the day stays for the screen. */
+  managerBreak?: boolean;
   /** Slice 3.5: breaks are clocked or asked here, so a filled day has none taken off. */
   breakUnchecked?: boolean;
   otMinutes: number;
@@ -161,6 +165,8 @@ export function classifyFillDay(d: FillDay): DayOutcome {
   if (d.exceptions.some((e) => !FILLABLE_FLAGS.has(e))) return left("other");
   if (d.scheduledMinutes <= 0 || d.scheduledMinutes > 1440) return left("other");
 
+  // Slice 3.5: a manager's record of the break decides the day's minutes; a fill would replace it.
+  if (d.managerBreak) return left("other");
   // Slice 3.5: a day with its break taken off was worked in full.
   const onSite = d.workedMinutes + (d.breakMinutes ?? 0);
   if (d.exceptions.length === 0 && present.length === 2) {
@@ -169,7 +175,9 @@ export function classifyFillDay(d: FillDay): DayOutcome {
   const missingPunch = present.length === 1;
   const short = onSite < d.scheduledMinutes;
   if (missingPunch || short) {
-    return { kind: "fill", afterMinutes: d.scheduledMinutes - (d.autoBreakMinutes ?? 0) };
+    const afterMinutes = d.scheduledMinutes - (d.autoBreakMinutes ?? 0);
+    // Slice 3.5: a fill only ever adds minutes.
+    return afterMinutes > d.workedMinutes ? { kind: "fill", afterMinutes } : left("other");
   }
   return left("other");
 }
@@ -195,6 +203,8 @@ export interface ClientBilling {
   /** Billable filled days by the post's unit (shift, hour, visit). */
   byUnit: Record<string, number>;
   /** Filled days on contracts billed by the month or the job: not billed by the day. */
+  /** Slice 3.5: break time inside `billedMinutes` (on-site billing). */
+  breakMinutes?: number;
   notBilledDays: number;
 }
 
@@ -261,7 +271,9 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
     });
     if (unit && workUnitBillable(f.day.contractType)) {
       row.billedDays += 1;
-      row.billedMinutes += f.afterMinutes;
+      const back = f.day.billedBreakMinutes ?? 0;
+      row.billedMinutes += f.afterMinutes + back;
+      if (back > 0) row.breakMinutes = (row.breakMinutes ?? 0) + back;
       row.addedMinutes += f.afterMinutes - f.day.workedMinutes;
       const key = f.day.postUnit ?? "shift";
       row.byUnit[key] = (row.byUnit[key] ?? 0) + 1;
@@ -317,7 +329,7 @@ export function billingText(b: ClientBilling): string {
       .sort(([a], [c]) => a.localeCompare(c))
       .map(([unit, n]) => `${n} ${UNIT_WORDS[unit] ?? unit}`);
     parts.push(
-      `${days(b.billedDays)} billed (${units.join(", ")}): ${formatMinutes(b.billedMinutes)}, ${formatMinutes(b.addedMinutes)} of it filled`,
+      `${days(b.billedDays)} billed (${units.join(", ")}): ${formatMinutes(b.billedMinutes)}, ${formatMinutes(b.addedMinutes)} of it filled${b.breakMinutes ? `, ${formatMinutes(b.breakMinutes)} of it break billed as time on site` : ""}`,
     );
   }
   if (b.notBilledDays > 0) {
