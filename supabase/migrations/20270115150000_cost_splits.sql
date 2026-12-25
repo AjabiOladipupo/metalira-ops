@@ -606,21 +606,28 @@ begin
     select o.worker_id as w, o.day as d, o.site_id as s, o.site_kind as k, o.minutes as m
     from private.labour_off_days(p_organisation_id, v_lo, v_hi) o
   ),
+  -- Each payslip's days gathered in one join each, not one search per payslip.
+  slip_days as (
+    select sl.sid, jsonb_agg(jsonb_build_object(
+      'workDate', d.d, 'siteId', d.s, 'siteKind', d.k, 'contractId', d.c, 'minutes', d.m)) as j
+    from slips sl join days d on d.w = sl.w and d.d between sl.ps and sl.pe
+    group by sl.sid
+  ),
+  slip_off as (
+    select sl.sid, jsonb_agg(jsonb_build_object(
+      'workDate', f.d, 'siteId', f.s, 'siteKind', f.k, 'minutes', f.m, 'off', true)) as j
+    from slips sl join off_days f on f.w = sl.w and f.d between sl.ps and sl.pe
+    group by sl.sid
+  ),
   months as materialized (
     select sl.sid, sl.w, sl.ps, sl.pe, x.month as mo, sum(x.cost_kobo)::bigint as kobo
     from slips sl
+    left join slip_days sd on sd.sid = sl.sid
+    left join slip_off so on so.sid = sl.sid
     cross join lateral private.labour_cost_split(
       sl.cost,
       date_trunc('month', sl.pe)::date,
-      coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'workDate', d.d, 'siteId', d.s, 'siteKind', d.k, 'contractId', d.c, 'minutes', d.m))
-        from days d where d.w = sl.w and d.d between sl.ps and sl.pe
-      ), '[]'::jsonb) || coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'workDate', f.d, 'siteId', f.s, 'siteKind', f.k, 'minutes', f.m, 'off', true))
-        from off_days f where f.w = sl.w and f.d between sl.ps and sl.pe
-      ), '[]'::jsonb)
+      coalesce(sd.j, '[]'::jsonb) || coalesce(so.j, '[]'::jsonb)
     ) x
     group by sl.sid, sl.w, sl.ps, sl.pe, x.month
   ),

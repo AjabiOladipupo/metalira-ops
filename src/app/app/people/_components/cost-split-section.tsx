@@ -28,7 +28,7 @@ export async function CostSplitSection({
     <Section
       id="cost-split"
       title="Cost split"
-      description="For funders and budgets: share this person's labour cost across grants, projects or sites in reports. Their pay does not change."
+      description="For funders and budgets: share this person's labour cost across grants or projects in reports. Their pay does not change."
     >
       <p className="m-0 text-sm" data-testid="cost-split-state">
         {view.current ? `This month: ${view.current}.` : "No split: their cost follows their days."}

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
-import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
+import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { errorTag } from "@/server/payroll/error-tag";
 
@@ -15,15 +15,15 @@ import { saveCostGrantSpec, setCostSplitSpec } from "./cost-splits";
 
 const FAILED = "That was not saved. Try again in a minute.";
 
-async function run<S extends Parameters<typeof mutate>[0]>(
-  spec: S,
+async function run(
+  save: (fields: Record<string, string>) => Promise<unknown>,
   formData: FormData,
   message: string,
   event: string,
 ): Promise<CompanyFormState> {
   const fields = formFields(formData);
   try {
-    await mutate(spec as MutationSpec<S["schema"], unknown>, fields);
+    await save(fields);
   } catch (error) {
     if (error instanceof MutationError) {
       if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
@@ -55,7 +55,7 @@ export async function setCostSplitAction(
   formData: FormData,
 ): Promise<CompanyFormState> {
   return run(
-    setCostSplitSpec,
+    (fields) => mutate(setCostSplitSpec, fields),
     formData,
     "Saved. Reports use this split. Pay is unchanged.",
     "revenue.cost_split_failed",
@@ -66,5 +66,6 @@ export async function saveCostGrantAction(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
-  return run(saveCostGrantSpec, formData, "Grant added.", "revenue.cost_grant_failed");
+  const save = (fields: Record<string, string>) => mutate(saveCostGrantSpec, fields);
+  return run(save, formData, "Grant added.", "revenue.cost_grant_failed");
 }

@@ -205,4 +205,65 @@ describe("cost splits", () => {
     const rows = (totals.data as { rows: { costKobo: string | null }[] }).rows;
     expect(rows.every((r) => r.costKobo === null)).toBe(true);
   });
+
+  it("keeps the days worked for a payslip's months before the split starts", async () => {
+    expect((await split(owner, "2026-09-01", [])).error).toBeNull();
+    await asReplica(async () => {
+      const timesheet = randomUUID();
+      await db.query(
+        `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
+         values ($1, $2, $3, '2026-09-20', '2026-10-19')`,
+        [timesheet, owner.orgId, workerA],
+      );
+      for (const day of ["2026-09-25", "2026-10-05"]) {
+        const line = randomUUID();
+        const site = randomUUID();
+        await db.query(
+          `insert into public.timesheet_lines
+             (id, organisation_id, timesheet_id, worker_id, work_date, no_shift_punch_id, site_id,
+              worked_minutes, status)
+           values ($1, $2, $3, $4, $5, $6, $7, 480, 'pending')`,
+          [line, owner.orgId, timesheet, workerA, day, randomUUID(), site],
+        );
+        await db.query("update public.timesheet_lines set status = 'approved' where id = $1", [
+          line,
+        ]);
+        await db.query(
+          `insert into public.work_units
+             (organisation_id, contract_id, site_id, post_id, shift_id, timesheet_line_id,
+              worker_id, kind, work_date, unit, quantity_minutes, ot_minutes, contract_type,
+              billable, approved_decision_id, project_id)
+           values ($1, $2, $3, $4, $5, $6, $7, 'shift_post', $8, 'shift', 480, 0, 'manned_post',
+             true, $9, $10)`,
+          [
+            owner.orgId,
+            randomUUID(),
+            site,
+            randomUUID(),
+            randomUUID(),
+            line,
+            workerA,
+            day,
+            randomUUID(),
+            project,
+          ],
+        );
+      }
+    });
+    const whole = await reads();
+    const sep = whole.all
+      .filter((l) => l.workerId === workerA && l.month === "2026-09-01")
+      .reduce((n, l) => n + l.costKobo, 0n);
+    expect(sep > 0n && sep < costA).toBe(true);
+    expect(whole.budget).toBe(String(costA));
+
+    const all = [{ kind: "grant", id: grant, bps: 10_000 }];
+    expect((await split(owner, "2026-10-01", all)).error).toBeNull();
+    const after = await reads();
+    expect(after.budget).toBe(String(sep));
+    expect(after.total).toBe(String(sep));
+    expect(
+      after.all.filter((l) => l.workerId === workerA).reduce((n, l) => n + l.costKobo, 0n),
+    ).toBe(costA);
+  });
 });
