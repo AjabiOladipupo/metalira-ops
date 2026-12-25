@@ -263,3 +263,5 @@ Costs, Invoices or Payroll). No new table, pay or tax rule. Lira gets nothing ne
   the rest. A claim list that changes while it is read refuses the report.
 - Invoices show "Returned as credit" and the "By hand" note; Pay shows "Expenses repaid".
 - **Tests:** `tests/rls/reports-money.test.ts`, `tests/unit/reports/builder.test.ts`.
+
+Accepted limit (4.4b review): a role without pay can still read a saved pay report's name, columns and filter ids through the API (never a figure); the app hides it.
