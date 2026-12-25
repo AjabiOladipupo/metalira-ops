@@ -76,6 +76,11 @@ export function describeAnomaly(
         title: `No tax state · ${name}`,
         body: "PAYE goes to the worker's tax state. Add it on their page, then recalculate. This blocks the run.",
       };
+    case "weekly_left_off":
+      return {
+        title: `Left off this week's run · ${name}`,
+        body: `${str(detail, "reason") ?? "Their pay couldn't be worked out."} Nothing is paid to them on this run, and their approved days still show as unpaid. The others can be paid.`,
+      };
     case "calculation_failed":
       if (detail.deduction_cut === true && detail.carry_settled_later === true) {
         // Slice 5.8: a later posted run already carried this worker on, so a new carry is lost.

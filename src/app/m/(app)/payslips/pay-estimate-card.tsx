@@ -210,6 +210,12 @@ export async function PayEstimateCard({ organisationId }: { organisationId: stri
           <Plain text={copy.notPaidHere} testId="pay-estimate-not-paid-here" />
         </Frame>
       );
+    case "weekly":
+      return (
+        <Frame>
+          <Plain text={copy.weekly} testId="pay-estimate-weekly" />
+        </Frame>
+      );
     case "no_pay_rate":
       return (
         <Frame>

@@ -972,6 +972,45 @@ Built the same as "Other allowances", not separately answered (**gaps**):
 5. **Night, hazard, meal or call-out pay that varies with days worked.** Not built; record it as a one-off or recurring
    adjustment and ask which bases it counts for.
 
+## Weekly pay (slice 3.9, the tax adviser's answer of 25 Dec 2026, as the owner confirmed it)
+
+The answer:
+
+- **PAYE.** Annualise the week's gross × 52, less pension 8%, NHF 2.5% of basic and rent relief, apply the app's versioned
+  2026 bands, then divide by 52. Cumulative year to date if pay varies. Remit monthly, by the 10th of the following month,
+  to the State IRS.
+- **Pension.** 18% (10% employer, 8% employee) of the week's basic, housing and transport, within 7 working days of each
+  payday.
+- **NHF.** 2.5% of basic, to FMBN within 1 month (the month's total).
+- **NSITF.** 1%, monthly.
+- A month may hold 4 or 5 paydays: work out each run, total by calendar month for PAYE, NHF and NSITF, and track the
+  pension clock per payday.
+
+**Conflict, recorded as a gap (the owner has been told).** The answer puts NSITF on total gross. The earlier recorded rule
+leaves out pension, bonus, overtime and irregular pay. The app keeps the earlier rule for weekly and monthly runs alike.
+Confirm which applies.
+
+**Not answered, so the app reuses the existing rule or refuses (confirm with the adviser and the employment lawyer):**
+
+1. **Who.** Only people paid by the day or the hour. A monthly salary or a named (monthly) allowance is refused; no rule
+   was given for splitting a month into weeks.
+2. **The week.** Monday to Sunday, paid in the week or up to 14 days after it.
+3. **PAYE year.** The year so far counts the distinct weeks paid in the calendar year, this one included (a week run
+   again counts once, 52 at most). A year partly paid by the month, or with an opening balance, is refused: someone can
+   move to weekly pay only from 1 January after that. Going back to monthly pay waits for a pay cycle paid the next year,
+   one no weekly payslip or open weekly run reaches.
+4. **Minimum wage exemption.** The yearly comparison uses the week × 52.
+5. **One-third limit.** Applied to each week's payslip. A leaver's last week is not treated as a final payslip.
+6. **Daily pay bases.** Pension and NHF follow the monthly rule for daily pay (no basic, so no NHF on it).
+7. **ITF, NSITF.** The existing rule on each run.
+8. **Not on a weekly run.** Arrears, leave corrections, the rotation deduction, expense claims, and loan or recurring
+   instalments (they pause while the person is weekly). Only one-off items can be added.
+9. **Final pay.** A weekly-paid person has no final-pay run and no final pay items (leave in lieu, notice); their last
+   days go through the weekly run. The person page and the weekly run warn when they have a last day.
+10. **Remittances.** One line per run with its own due date, not one combined line a month.
+11. **Expense claims.** Nobody moves to weekly pay with an approved claim unpaid. A claim approved later isn't paid by a
+    weekly run; the monthly run warns, and it can be marked paid outside payroll.
+
 ## Withholding tax on contractor payments (slice 3.10, 25 Dec 2026)
 
 The accountant's answer (25 Dec 2026, confirmed by the owner):

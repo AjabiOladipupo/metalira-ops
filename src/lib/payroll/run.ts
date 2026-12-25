@@ -427,7 +427,9 @@ export type AnomalyCode =
    */
   | "overpayment_window_passed"
   /** Slice PS.2: salary was paid past the last day of somebody who left. */
-  | "paid_after_leaving";
+  | "paid_after_leaving"
+  /** Slice 3.9: the engine refused a weekly-paid person, so the week's run leaves them off. */
+  | "weekly_left_off";
 
 /** Blocking anomalies are fixed, never acknowledged (MUST 4: no_rostered_days blocks). */
 export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
@@ -481,6 +483,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   leaver_carry_unrecoverable: "warning",
   overpayment_window_passed: "warning",
   paid_after_leaving: "warning",
+  weekly_left_off: "warning",
 };
 
 export type AnomalyDetail = Record<string, string | number | boolean | string[]>;
@@ -883,7 +886,7 @@ export interface CarryRun {
   offCycleReason: string | null;
 }
 
-const CARRYING_REASONS = new Set(["final_pay", "missed_worker"]);
+const CARRYING_REASONS = new Set(["final_pay", "missed_worker", "weekly"]);
 
 /**
  * Slice 5.8 (phase review, money): a full-pay off-cycle run for an earlier period than a posted

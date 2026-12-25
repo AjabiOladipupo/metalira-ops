@@ -224,9 +224,11 @@ describe("off-cycle reasons and names", () => {
     expect(offCyclePaysFullPeriod("correction")).toBe(false);
     expect(offCyclePaysFullPeriod("one_off")).toBe(false);
     expect(offCyclePaysFullPeriod(null)).toBe(false);
+    // Slice 3.9: a week's days, not a whole monthly cycle.
+    expect(offCyclePaysFullPeriod("weekly")).toBe(false);
     expect(isOffCycleReason("bonus")).toBe(false);
     expect(Object.keys(OFF_CYCLE_REASONS).sort()).toEqual(
-      ["correction", "final_pay", "missed_worker", "one_off"].sort(),
+      ["correction", "final_pay", "missed_worker", "one_off", "weekly"].sort(),
     );
   });
 

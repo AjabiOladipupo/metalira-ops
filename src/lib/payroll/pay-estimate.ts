@@ -85,7 +85,7 @@ const closedSchema = z.object({
   version: z.literal(2),
   worker_id: z.uuid(),
   today: isoDate,
-  state: z.enum(["released", "preparing", "not_paid_here"]),
+  state: z.enum(["released", "preparing", "not_paid_here", "weekly"]),
   period: periodSchema,
 });
 
@@ -188,6 +188,8 @@ export type PayEstimate =
   | { kind: "preparing"; period: EstimatePeriod }
   /** Slice 12.4: the company pays them outside Metalira this cycle. */
   | { kind: "not_paid_here"; period: EstimatePeriod }
+  /** Slice 3.9: paid by the week, so there is no monthly estimate. */
+  | { kind: "weekly"; period: EstimatePeriod }
   /** No pay version in force in the cycle: not on payroll yet. */
   | { kind: "no_pay_rate"; period: EstimatePeriod }
   /** The engine refused the worker (a record HR must fix); a plain message. */

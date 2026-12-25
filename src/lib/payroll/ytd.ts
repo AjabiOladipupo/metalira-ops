@@ -109,6 +109,9 @@ export interface YearSlip {
    * later rule set never taxes months a dated rule exempted (money review H1).
    */
   exempt?: boolean;
+  /** Slice 3.9: a payslip of a weekly run, and that week's Monday. */
+  weekly?: boolean;
+  week?: string;
 }
 
 const ym = (date: string): { y: number; m: number } => ({
@@ -135,6 +138,8 @@ export interface YearToDateArgs {
   worker: TaxWorker | null;
   /** The worker's standing payslips of the tax year (other runs). */
   slips: readonly YearSlip[];
+  /** Slice 3.9: the Monday of the week a weekly run pays. */
+  week?: string;
 }
 
 /** The worker's tax year so far, as the engine takes it (see the file header). */
@@ -216,4 +221,38 @@ export function overpaymentTooOld(paidOn: string, deductedOn: string, maxMonths:
   const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
   const limit = `${monthText(ty, tm)}-${String(Math.min(day, last)).padStart(2, "0")}`;
   return paidOn < limit;
+}
+
+/**
+ * Slice 3.9 weekly pay (tax adviser, 25 Dec 2026): cumulative year to date in weeks, the week's
+ * gross annualised x 52. It counts the distinct weeks paid in the tax year, this one included, 52 at most (a 53rd payday pays the tax on the year's actual income).
+ * Nothing gives a rule for a year paid partly by month, so that case is refused.
+ */
+export function weeklyYearToDateFor(a: YearToDateArgs): YearToDate {
+  const year = a.payDate.slice(0, 4);
+  if (a.worker?.opening || a.slips.some((s) => !s.weekly)) {
+    throw new PayrollInputError(
+      "Paid by the month or with an opening balance this tax year, so weekly PAYE can't be worked out. Move them to weekly pay from 1 January.",
+    );
+  }
+  // A week a dated rule exempted (a daily worker under NTA 2025 v1) is left out, as by month.
+  const counted = a.slips.filter((s) => !s.exempt);
+  const dates = [a.payDate, ...counted.map((s) => s.payDate)]
+    .filter((d) => d.startsWith(year))
+    .sort();
+  const first = dates[0]!;
+  // Distinct weeks paid, this one included: a week run again counts once, a week unpaid not at all.
+  const weeks = new Set([a.week ?? a.payDate, ...counted.map((s) => s.week ?? s.payDate)]).size;
+  const sum = (pick: (s: YearSlip) => Kobo) => counted.reduce((n, s) => n + pick(s), 0n);
+  return {
+    weekly: true,
+    monthsElapsed: Math.min(52, weeks),
+    fromMonth: first.slice(0, 7),
+    payslips: counted.length,
+    grossKobo: sum((s) => s.grossKobo),
+    chargeableKobo: sum((s) => s.chargeableKobo),
+    payeKobo: sum((s) => s.payeKobo),
+    opening: null,
+    reliefIds: (a.worker?.reliefs ?? []).map((r) => r.id).sort(),
+  };
 }

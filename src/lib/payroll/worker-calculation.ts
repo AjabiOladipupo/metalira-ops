@@ -23,6 +23,7 @@
 import { sumKobo, type Kobo } from "@/lib/money";
 
 import type { EmploymentType, PayslipResult, YearToDate } from "./contract";
+import { PayrollInputError } from "./gross-to-net";
 import {
   computeEarnings,
   holidayMultiplierOn,
@@ -49,7 +50,15 @@ import {
   type RunExpense,
 } from "./run";
 import { offCyclePaysFullPeriod, type OffCycleReason } from "./run-format";
-import { yearToDateFor, type TaxContext, type YearSlip } from "./ytd";
+import { weeklyYearToDateFor, yearToDateFor, type TaxContext, type YearSlip } from "./ytd";
+
+const MONTHLY_PAY: ReadonlySet<string> = new Set([
+  "basic",
+  "housing",
+  "transport",
+  "other_allowances",
+  "named_allowance",
+]);
 
 /** A dated rule set version, as the run reads `tax_rule_sets`. */
 export interface RuleVersion {
@@ -216,12 +225,15 @@ export function workerTax(
   const taxWorker = ctx.tax.workers.get(worker.workerId) ?? null;
   // Cumulative year-to-date PAYE (slice 5.9a, tax adviser): the worker's standing payslips of the
   // tax year, the opening balance in force and the verified reliefs (src/lib/payroll/ytd.ts).
-  const yearToDate = yearToDateFor({
+  // Slice 3.9: a weekly run counts weeks.
+  const toDate = ctx.kind === "weekly" ? weeklyYearToDateFor : yearToDateFor;
+  const yearToDate = toDate({
     payDate: ctx.payDate,
     startDate: worker.startDate,
     firstPayMonth: taxWorker?.firstPayMonth ?? null,
     worker: taxWorker,
     slips,
+    week: ctx.period.start,
   });
   // Rent relief needs verified proof under the adviser's rules (else the declared rent, as v1).
   const adviser = ctx.rules.rules.adviser;
@@ -236,7 +248,12 @@ export function workerTax(
   // Slice 5.9a (money review M3): the proof rule applies from the rule set's effective date. For
   // the months of the year so far before it, the declared rent keeps its relief.
   let rentBeforeProof: WorkerTax["rentBeforeProof"];
-  if (adviser?.reliefs.rentProofRequired && ctx.runVersion && rentUnverified) {
+  if (
+    adviser?.reliefs.rentProofRequired &&
+    ctx.runVersion &&
+    rentUnverified &&
+    !yearToDate.weekly
+  ) {
     const from = Number(yearToDate.fromMonth.slice(5, 7));
     const effYear = Number(ctx.runVersion.effectiveFrom.slice(0, 4));
     const effMonth = Number(ctx.runVersion.effectiveFrom.slice(5, 7));
@@ -332,6 +349,12 @@ export function workerCalculation(
     expenses?: readonly RunExpense[];
   },
 ): PayslipResult {
+  // Slice 3.9: no rule says what a week of a monthly salary is, so weekly pay is days and hours only.
+  if (ctx.kind === "weekly" && a.earnings.lines.some((l) => MONTHLY_PAY.has(l.code))) {
+    throw new PayrollInputError(
+      "Weekly pay is for people paid by the day or the hour. This person has a monthly salary.",
+    );
+  }
   const slip = workerPayslip(
     {
       employmentType: a.worker.employmentType as EmploymentType,

@@ -371,6 +371,62 @@ export const TA_YA: RefusalEntries = {
     "An owner, a super admin or an admin.",
     "Open Settings, App and features and choose your words under Words.",
   ],
+  MLWK1: [
+    "Weekly pay is off for this company.",
+    "The owner or a super admin.",
+    "Ask them to switch it on under Weekly pay on the Payroll page.",
+  ],
+  MLWK2: [
+    "Weekly pay is for people paid by the day or the hour.",
+    "The owner or HR sets pay rates.",
+    "Set a daily or hourly pay rate first.",
+  ],
+  MLWK3: [
+    "They've been paid by the week this tax year, so monthly pay can't restart until next year.",
+    "",
+    "Choose a pay cycle paid next year.",
+  ],
+  MLWK4: [
+    "A week starts on a Monday, and its pay date is in the week or up to 14 days after it.",
+    "",
+    "Choose the dates again.",
+  ],
+  MLWK5: [
+    "Nobody is paid by the week in that week, or more than 500 people are.",
+    "",
+    "Check who is paid by the week.",
+  ],
+  MLWK6: [
+    "That week already has a run that isn't approved.",
+    "",
+    "Open it and finish or discard it first.",
+  ],
+  MLWK7: [
+    "Someone on this run isn't paid by the week.",
+    "",
+    "Discard the run and prepare the week again.",
+  ],
+  MLWK8: [
+    "People are still paid by the week, or have weekly days not yet paid.",
+    "The owner or HR.",
+    "Pay those weeks and move everyone to monthly pay first.",
+  ],
+  MLWKA: [
+    "They have an approved expense claim waiting to be paid.",
+    "Whoever prepares payroll.",
+    "Pay the claim first, then move them to weekly pay.",
+  ],
+  MLWKB: [
+    "They've been paid by the month, or have an opening balance, in that tax year.",
+    "",
+    "Choose a pay cycle paid from 1 January.",
+  ],
+  MLWKC: [
+    "Weekly pay already covers days from that date.",
+    "",
+    "Choose a later pay cycle, or discard the open weekly run.",
+  ],
+  MLWK9: ["A weekly run takes one-off items only.", "", "Add each week's amount on its own run."],
   MLYA1: [
     "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",
     "",

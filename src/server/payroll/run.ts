@@ -98,7 +98,7 @@ import {
   readAllById,
   readParts,
 } from "@/server/supabase/read-all";
-import { nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
+import { DETAILS_ONLY, nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
@@ -353,6 +353,7 @@ async function runHistory(
   const carrying = posted.filter(
     (r) =>
       r.kind === "regular" ||
+      r.off_cycle_reason === "weekly" || // slice 3.9
       (r.kind === "off_cycle" &&
         isOffCycleReason(r.off_cycle_reason) &&
         offCyclePaysFullPeriod(r.off_cycle_reason)),
@@ -687,6 +688,7 @@ async function yearPayslips(
   runId: string | null,
   /** Rule set versions that exempt daily workers (NTA 2025 v1). */
   exemptSets: ReadonlySet<string>,
+  forWeekly = false,
 ): Promise<Map<string, YearSlip[]>> {
   const out = new Map<string, YearSlip[]>();
   if (workerIds.length === 0) return out;
@@ -715,6 +717,20 @@ async function yearPayslips(
   }
   if (runs.length === 0) return out;
   const payDates = new Map(runs.map((r) => [r.id, r.pay_date] as const));
+  // Slice 3.9: a weekly run marks the weekly payslips, so PAYE never mixes weeks and months.
+  const weeklyRuns = new Map<string, string>(); // run id to its Monday
+  if (forWeekly) {
+    const { data, error } = await supabase
+      .from("payroll_runs")
+      .select("id, period_start")
+      .eq("organisation_id", organisationId)
+      .eq("off_cycle_reason", "weekly")
+      .gte("pay_date", `${year}-01-01`)
+      .lte("pay_date", `${year}-12-31`)
+      .limit(1000);
+    if (error) throw new Error(`Could not read the year's weekly runs (${error.code})`);
+    for (const r of data ?? []) weeklyRuns.set(r.id, r.period_start);
+  }
   const exemptRuns = new Set(
     runs.filter((r) => r.rule_set_id !== null && exemptSets.has(r.rule_set_id)).map((r) => r.id),
   );
@@ -763,6 +779,7 @@ async function yearPayslips(
       payeKobo: toKobo(sl.paye_kobo),
       // A daily worker's payslip under a rule set that exempted them (money review H1).
       exempt: sl.employment_type === "daily" && exemptRuns.has(sl.run_id),
+      ...(weeklyRuns.has(sl.run_id) ? { weekly: true, week: weeklyRuns.get(sl.run_id)! } : {}),
     });
     out.set(sl.worker_id, list);
   }
@@ -1052,7 +1069,8 @@ export async function calculateRun(
 ): Promise<RunCalculation> {
   const offCycle = await runScope(supabase, organisationId, target);
   const fullPay = offCycle !== null && offCyclePaysFullPeriod(offCycle.reason);
-  const adjustmentsOnly = offCycle !== null && !fullPay;
+  // Slice 3.9: a weekly run isn't a whole monthly cycle, but pays its people's days.
+  const adjustmentsOnly = offCycle !== null && !fullPay && offCycle.reason !== "weekly";
   // A correction also pays approved days and leave no standing payslip has paid (money review M2).
   const correction = offCycle?.reason === "correction";
   // An off-cycle run reads its chosen workers only (and a preview's worker within them).
@@ -1123,14 +1141,17 @@ export async function calculateRun(
       ? (await paidOffCycle(supabase, organisationId, target.periodStart)).map((x) => x.workerId)
       : [],
   );
-  const paidDays = correction
-    ? await paidElsewhere(
-        supabase,
-        organisationId,
-        parsedRaw.workers.map((w) => w.workerId),
-        target.runId,
-      )
-    : new Set<string>();
+  // Slice 3.9: a week run again pays only what no payslip has paid.
+  const weekly = offCycle?.reason === "weekly";
+  const paidDays =
+    correction || weekly
+      ? await paidElsewhere(
+          supabase,
+          organisationId,
+          parsedRaw.workers.map((w) => w.workerId),
+          target.runId,
+        )
+      : new Set<string>();
   const parsed: PayrollInputs = correction
     ? {
         ...parsedRaw,
@@ -1145,6 +1166,12 @@ export async function calculateRun(
         })),
       }
     : parsedRaw;
+  if (weekly) {
+    parsed.workers = parsed.workers.map((w) => ({
+      ...w,
+      lines: w.lines.filter((l) => !paidDays.has(l.id)),
+    }));
+  }
   // A regular run leaves out workers a final-pay or missed-worker run of the period pays.
   const leftOut = new Set(excluded);
   const inputs: PayrollInputs =
@@ -1276,13 +1303,22 @@ export async function calculateRun(
   // A correction or one-off run pays only workers with an item on it (or, for a correction, an
   // unpaid timesheet day or leave).
   const withItems = new Set(adjustments.map((a) => a.workerId));
-  const runWorkers = adjustmentsOnly
+  // Slice 3.9: nobody gets an empty weekly payslip.
+  const runWorkers = weekly
     ? inputs.workers.filter(
         (w) =>
           withItems.has(w.workerId) ||
-          (correction && (w.lines.length > 0 || w.arrears.length > 0 || w.leave.length > 0)),
+          w.leave.length > 0 ||
+          w.arrears.length > 0 ||
+          w.lines.some((l) => l.workDate >= period.start && l.workDate <= period.end),
       )
-    : inputs.workers;
+    : adjustmentsOnly
+      ? inputs.workers.filter(
+          (w) =>
+            withItems.has(w.workerId) ||
+            (correction && (w.lines.length > 0 || w.arrears.length > 0 || w.leave.length > 0)),
+        )
+      : inputs.workers;
   const workerIds = runWorkers.map((w) => w.workerId);
   const [history, bank, openDays, carried, regulars, year, settledLater, taxContext] =
     await Promise.all([
@@ -1307,6 +1343,7 @@ export async function calculateRun(
         workerIds,
         target.runId,
         new Set(versions.filter((v) => v.set.rules.dailyWorkersExempt).map((v) => v.id)),
+        weekly,
       ),
       // Slice 5.8: only a final-pay or missed-worker run takes a carry for an earlier period.
       fullPay
@@ -1371,10 +1408,22 @@ export async function calculateRun(
   const byId = new Map(runWorkers.map((w) => [w.workerId, w] as const));
   // Worked out once per worker (money re-review L4): the year-to-date sums are read three times.
   const taxCache = new Map<string, ReturnType<typeof workerTax>>();
+  // Slice 3.9: a year the engine refuses fails only that worker (blocking), never the run.
+  const taxRefused = new Set<string>();
+  const refusals = new Map<string, string>(); // the engine's own words, by worker
   const taxOf = (workerId: string) => {
     let tax = taxCache.get(workerId);
     if (!tax) {
-      tax = workerTax(ctx, byId.get(workerId)!, yearSlipsOf(workerId));
+      try {
+        tax = workerTax(ctx, byId.get(workerId)!, yearSlipsOf(workerId));
+      } catch (e) {
+        if (!(e instanceof PayrollInputError)) throw e;
+        taxRefused.add(workerId);
+        refusals.set(workerId, e.message);
+        // Never paid from: only the run's other readers of the tax year see this.
+        const bare = { ...ctx, kind: "regular" as const, tax: { ...ctx.tax, workers: new Map() } };
+        tax = workerTax(bare, byId.get(workerId)!, []);
+      }
       taxCache.set(workerId, tax);
     }
     return tax;
@@ -1398,6 +1447,11 @@ export async function calculateRun(
     const out = new Map<string, PayslipResult | null>();
     for (const w of runWorkers) {
       try {
+        taxOf(w.workerId);
+        if (taxRefused.has(w.workerId)) {
+          out.set(w.workerId, null);
+          continue;
+        }
         out.set(
           w.workerId,
           workerCalculation(ctx, {
@@ -1418,6 +1472,7 @@ export async function calculateRun(
         );
       } catch (e) {
         if (!(e instanceof PayrollInputError)) throw e;
+        refusals.set(w.workerId, e.message);
         out.set(w.workerId, null);
       }
     }
@@ -1535,6 +1590,20 @@ export async function calculateRun(
         ),
       ),
     );
+  }
+  if (weekly) {
+    for (const [id, reason] of refusals) {
+      if (slips.get(id) || adjustments.some((x) => x.workerId === id)) continue;
+      const i = anomalies.findIndex((x) => x.workerId === id && x.code === "calculation_failed");
+      if (i >= 0) {
+        anomalies[i] = {
+          workerId: id,
+          code: "weekly_left_off",
+          severity: "warning",
+          detail: { reason },
+        };
+      }
+    }
   }
   for (const p of paidAfter) {
     if (p.handled) continue;
@@ -1707,7 +1776,10 @@ export async function calculateRun(
   anomalies.push(...runAnomalies(openDays, bank.shared));
   if (!options.workerIds) {
     // A correction or one-off run carries nothing from the period before.
-    if (!adjustmentsOnly) anomalies.push(...previousPeriodAnomalies(history.previous));
+    // Slice 3.9: the period before is a monthly one, so a weekly run isn't compared with it.
+    if (!adjustmentsOnly && offCycle?.reason !== "weekly") {
+      anomalies.push(...previousPeriodAnomalies(history.previous));
+    }
     // Recurring instalments belong to the regular run.
     if (!offCycle) {
       anomalies.push(
@@ -1838,23 +1910,41 @@ export async function calculateRun(
   const leftIds = new Set(
     offCycle || options.workerIds
       ? []
-      : runWorkers
-          .filter((w) =>
-            nothingDue({
-              endDate: w.endDate,
-              periodStart: period.start,
-              payslip: slips.get(w.workerId) ?? null,
-              earnings: earnings.get(w.workerId)!,
-              adjustments: adjustments.filter((a) => a.workerId === w.workerId).length,
-              carriedKobo: historyOf(w.workerId).carriedKobo,
-              leaveCorrections: corrections.parsed.byWorker.has(w.workerId),
-              warnings: anomalies.flatMap((a) => (a.workerId === w.workerId ? [a.code] : [])),
-            }),
-          )
-          .map((w) => w.workerId),
+        : runWorkers
+            .filter((w) =>
+              nothingDue({
+                endDate: w.endDate,
+                periodStart: period.start,
+                payslip: slips.get(w.workerId) ?? null,
+                earnings: earnings.get(w.workerId)!,
+                adjustments: adjustments.filter((a) => a.workerId === w.workerId).length,
+                carriedKobo: historyOf(w.workerId).carriedKobo,
+                leaveCorrections: corrections.parsed.byWorker.has(w.workerId),
+                warnings: anomalies.flatMap((a) => (a.workerId === w.workerId ? [a.code] : [])),
+              }),
+            )
+            .map((w) => w.workerId),
   );
-  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId));
-  const onRunAnomalies = anomalies.filter((a) => a.workerId === null || !leftIds.has(a.workerId));
+  // Slice 3.9: a weekly run has no "nothing due" list (that is the monthly run's). It only makes no
+  // ₦0 payslip (a week of unpaid leave, say), and never hides a problem a person must see.
+  const noSlip = new Set(
+    weekly
+      ? workers
+          .filter(
+            (w) =>
+              w.payslip.grossKobo === 0n &&
+              w.payslip.netKobo === 0n &&
+              w.payslip.carriedForwardKobo === 0n &&
+              !adjustments.some((a) => a.workerId === w.workerId) &&
+              anomalies.every((a) => a.workerId !== w.workerId || DETAILS_ONLY.has(a.code)),
+          )
+          .map((w) => w.workerId)
+      : [],
+  );
+  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId) && !noSlip.has(w.workerId));
+  const onRunAnomalies = anomalies.filter(
+    (a) => a.workerId === null || (!leftIds.has(a.workerId) && !noSlip.has(a.workerId)),
+  );
   const totals = runTotals(onRunWorkers.map((w) => w.payslip));
   return {
     period,

@@ -531,6 +531,8 @@ export async function loadExcludedWorkerIds(
 
 export interface PayExclusionVersion extends ExclusionVersion {
   id: string;
+  /** Slice 3.9: left to weekly runs, not paid outside Metalira. */
+  weekly: boolean;
   reason: string;
   createdAt: string;
   byName: string | null;
@@ -584,7 +586,9 @@ export async function loadPayExclusionView(
   const [rows, cycle, open, settled] = await Promise.all([
     supabase
       .from("worker_pay_exclusions")
-      .select("id, worker_id, version, excluded, effective_from, reason, created_at, created_by")
+      .select(
+        "id, worker_id, version, excluded, effective_from, reason, created_at, created_by, weekly",
+      )
       .eq("organisation_id", organisationId)
       .eq("worker_id", workerId)
       .order("version", { ascending: false })
@@ -624,6 +628,7 @@ export async function loadPayExclusionView(
     excluded: r.excluded,
     effectiveFrom: r.effective_from,
     reason: r.reason,
+    weekly: r.weekly,
     createdAt: r.created_at,
     byName: names.get(r.created_by) ?? null,
   }));

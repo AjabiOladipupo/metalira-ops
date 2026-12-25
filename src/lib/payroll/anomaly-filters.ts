@@ -25,6 +25,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   no_rostered_days: "No working days on the rota",
   no_tax_state: "No tax state",
   calculation_failed: "Pay can't be worked out",
+  weekly_left_off: "Left off this week's run",
   previous_not_posted: "Period before not posted",
   roster_pattern_unknown: "Working week guessed",
   leave_pay_missing: "Leave without a pay record",

@@ -99,6 +99,12 @@ describe("a carried deduction is taken once (slice 5.8)", () => {
     ]).toEqual([[W, OCT]]);
   });
 
+  it("counts a later weekly run as carrying too (slice 3.9)", () => {
+    const week = run("oct-week", OCT, { kind: "off_cycle", offCycleReason: "weekly" });
+    const got = carrySettledLater(SEP, [week], [{ runId: "oct-week", workerId: W }]);
+    expect([...got]).toEqual([[W, OCT]]);
+  });
+
   it("shows the skipped carry and blocks a new carry nobody would take", () => {
     expect(carrySettledLaterAnomalies(W, OCT, X, 0n)).toEqual([
       {

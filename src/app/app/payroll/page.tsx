@@ -45,6 +45,7 @@ import { CarriedPanel } from "./_components/carried-panel";
 import { PayOverview, runWords } from "./_components/pay-overview";
 import { latePeriodsText } from "@/lib/payroll/period-choice";
 import { readAllById } from "@/server/supabase/read-all";
+import { WeeklyPanel } from "./_components/weekly-panel";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
 import { RunTurnCard } from "./_components/run-top";
 import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
@@ -448,16 +449,22 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
           <div className="mt-4">
             <OffCycleRunForm
               periods={offCyclePeriods}
-              reasons={Object.entries(OFF_CYCLE_REASONS).map(([value, r]) => ({
-                value,
-                label: labelInWords(r.label, say),
-                hint: labelInWords(r.hint, say),
-              }))}
+              reasons={Object.entries(OFF_CYCLE_REASONS)
+                .filter(([value]) => value !== "weekly")
+                .map(([value, r]) => ({
+                  value,
+                  label: labelInWords(r.label, say),
+                  hint: labelInWords(r.hint, say),
+                }))}
               workers={offCycleWorkers}
               defaultPayDate={ctx.today}
             />
           </div>
         </details>
+      ) : null}
+
+      {canPrepare ? (
+        <WeeklyPanel ctx={ctx} workers={offCycleWorkers} cycles={offCyclePeriods} />
       ) : null}
 
       {runs.length === 0 ? (

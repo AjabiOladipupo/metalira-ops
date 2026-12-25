@@ -37,6 +37,20 @@ export async function PayExclusionSection({
   if (!canSeeArea(ctx.access, "payroll")) return null;
   const view = await loadPayExclusionView(ctx.supabase, ctx.organisationId, workerId, ctx.today);
   const { current, next, versions, cycle, settlements } = view;
+  // Slice 3.9: weekly-paid people are changed on Payroll, never from here.
+  if (current?.weekly) {
+    return (
+      <Section
+        id="paid-here"
+        title="Paid by the week"
+        description="The monthly run leaves them out. Change this under Weekly pay on the Payroll page."
+      >
+        <p className="m-0 text-sm">
+          Since the pay cycle starting {formatDate(current.effectiveFrom)}.
+        </p>
+      </Section>
+    );
+  }
   const out = current?.excluded === true;
   const canEdit = hasAnyPack(ctx.access, PAY_EXCLUSION_WRITERS);
   const cycles = view.cycles.filter((c) => leftBefore === null || c.start <= leftBefore);
