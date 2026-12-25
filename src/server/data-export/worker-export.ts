@@ -244,6 +244,7 @@ export function decryptionContext(
     case "workers.rsa_pin_enc":
     case "payroll_nhf_numbers.nhf_number_enc":
     case "worker_certificates.number_enc":
+    case "worker_hmo_enrolments.member_number_enc":
       return own();
     // A bank change holds the new (and the previous) account sealed for the worker's own column
     // (slice 1.7); a payslip's PIN snapshot is the worker row's ciphertext (slice 5.7a).
@@ -412,6 +413,21 @@ export async function writeWorkerExport(
           ? (payItems.get(String(row[column])) ?? row[column])
           : cell(row, column);
 
+  // Slice 3.8: a health plan by name, not its id.
+  const healthPlans = new Map<string, string>();
+  const plans = await ctx.admin
+    .from("hmo_plans")
+    .select("id, provider_name, plan_name")
+    .eq("organisation_id", organisationId);
+  if (plans.error) unreadable = true;
+  for (const p of plans.data ?? []) healthPlans.set(p.id, `${p.provider_name} · ${p.plan_name}`);
+  const withHealthPlan =
+    (cell: (row: Record<string, unknown>, column: string) => unknown) =>
+    (row: Record<string, unknown>, column: string): unknown =>
+      column === "plan_id"
+        ? (healthPlans.get(String(row[column])) ?? row[column])
+        : cell(row, column);
+
   // Slice 2.4: why a mistake was undone may name whoever it was meant for. The line stays, without it.
   const undoWithoutReason = (row: Record<string, unknown>, column: string): unknown =>
     column === "reason" && row.kind === "corrected" ? "Kept by the company" : row[column];
@@ -469,7 +485,9 @@ export async function writeWorkerExport(
           ? ownField
           : table.name === "equipment_movements"
             ? undoWithoutReason
-            : withDocumentType(cellFor(table.name)),
+            : table.name === "worker_hmo_enrolments"
+              ? withHealthPlan(cellFor(table.name))
+              : withDocumentType(cellFor(table.name)),
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)

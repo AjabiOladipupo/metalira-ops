@@ -323,6 +323,15 @@ async function RemittancesPage({
         description={`${all.length} ${all.length === 1 ? "remittance" : "remittances"} · ${overdue} overdue${pastPenalty > 0 ? ` · ${pastPenalty} past the PAYE penalty date` : ""} · ${formatNaira(outstanding, { whole: true })} still to pay. You pay each authority from your own bank account; record each payment here with its receipt.`}
       />
 
+      <p className="m-0 text-sm">
+        <Link
+          href="/app/payroll/pension-files"
+          className="inline-flex min-h-11 items-center underline"
+        >
+          Pension file columns
+        </Link>
+      </p>
+
       <div
         className="flex flex-col gap-1 rounded-xl border border-foreground bg-surface px-4 py-3"
         data-testid="adviser-line"

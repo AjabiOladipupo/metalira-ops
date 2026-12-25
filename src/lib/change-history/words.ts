@@ -405,6 +405,11 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   letters_enabled: ["Letters", "yes"],
   checklists_enabled: ["Checklists", "yes"],
   equipment_enabled: ["Equipment", "yes"],
+  health_plans_enabled: ["Health plan register", "yes"],
+  provider_name: ["Provider", "text"],
+  plan_name: ["Plan name", "text"],
+  columns: ["Columns", "list"],
+  totals_row: ["Totals row", "yes"],
   modules_locked: ["Locked by Metalira support", "list"],
   pay_cycle_start_day: ["Pay cycle starts on day", "number"],
   pay_day: ["Pay day", "number"],
@@ -794,6 +799,9 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   cost_categories: part("a cost category", "name kind status", { named: "name" }),
   cost_entries: part("a cost", "category_id amount_kobo entry_date schedule rebillable project_id"),
   // Slice 3.2. Never what a claim or an answer says.
+  hmo_plans: part("a health plan", "provider_name plan_name retired_at", { named: "plan_name" }),
+  worker_hmo_enrolments: part("a person's health plan entry", "starts_on ends_on"),
+  pension_file_layouts: part("a pension file's columns", "columns totals_row"),
   expense_settings: part("the expense claim settings", "enabled finance_limit_kobo"),
   expense_receipts: part("a receipt for an expense claim"),
   expense_claims: part("an expense claim", "category amount_kobo spent_on", {
@@ -868,7 +876,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -924,6 +932,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "workers.personal_data": did("changed someone's personal numbers", "changes"),
   "pii.reveal": did("looked at a personal number in full", "field"),
   "people.exported": did("downloaded a list of people", "count"),
+  "people.health_plans_downloaded": did("downloaded the health plan register", "count"),
   "people.mapping_saved": did("changed where someone works"),
   "people.bulk_mapping_saved": did("changed where several people work", "count"),
   "people.department_changed": did("moved someone to another department"),
@@ -1602,6 +1611,7 @@ export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
   "payroll.schedule_downloaded": "own",
   "payroll.set_off_scan_opened": "own",
   "people.exported": "own",
+  "people.health_plans_downloaded": "own",
   "people.id_cards_downloaded": "own",
   "pii.reveal": "own",
   "report.downloaded": "own",

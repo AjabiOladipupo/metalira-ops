@@ -1076,6 +1076,12 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "hr", "finance"],
     module: "payroll",
   },
+  // Slice 3.8: the columns of each pension administrator's schedule.
+  {
+    href: "/app/payroll/pension-files",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    module: "payroll",
+  },
   // Slice 5.2: a payroll run's page (owner, hr, finance; hr and owner prepare, finance decides).
   {
     href: "/app/payroll/[id]",
@@ -1261,6 +1267,17 @@ export const EXTRA_PAGES: readonly {
   // Slice 3.2: expense claims to approve. The page shows each viewer only the claims the database
   // lets them read (their team's, or every one for owner, super admin, Finance and HR).
   { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },
+  // Slice 3.8: the health plan register and its plans (owner, super admin, HR; names and numbers only).
+  {
+    href: "/app/people/health-plans",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+  },
+  {
+    href: "/app/settings/health-plans",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["settings", "people"],
+  },
   {
     href: "/app/settings/allowances",
     roles: ["owner", "super_admin", "hr"],
