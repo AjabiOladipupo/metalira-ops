@@ -252,3 +252,28 @@ download a CSV. Migration `20270116170000_saved_reports.sql`.
   `builder-access.ts`. A migration adds the source id (and any new filter key) to what `saved_reports` accepts; widen
   `saved_reports_area` there to the new source's areas if they differ.
 - **Tests:** `tests/unit/reports/builder.test.ts`, `tests/rls/saved-reports.test.ts`, `tests/e2e/report-builder.spec.ts`.
+
+## What 4.4b built
+
+Four more kinds in the 4.4a builder: Expense claims, Costs, Invoices and Pay. Migration
+`20270116180000_saved_reports_money_areas.sql` only lets their layouts be saved (and seen by roles showing
+Costs, Invoices or Payroll). No new table, pay or tax rule. Lira gets nothing new.
+
+| Kind | A row | As on | Who |
+|---|---|---|---|
+| Expense claims | a claim, by the date spent | Expense claims (the same database list, so team or everyone) | builders who open that page |
+| Costs | a cost in a month it counts, 12 months at most | Costs | owner, super admin, admin, Finance, operations manager |
+| Invoices | a posted invoice issued in the dates, as it stands today | Invoices | the same |
+| Pay | a released payslip, month of the period's end | Pay staff | owner, super admin, HR, Finance, with Payroll shown |
+
+- Money stays in kobo to the file. Tests compare each kind's totals with its screen's reader.
+- Pay leaves out drafts, runs waiting and reversed runs, and is refused when a run's payslips don't add up to
+  it. Department and the other person filters are as the person stands today.
+- Claims and pay are refused, rather than shortened, if a row's person can't be read.
+- Claim notes, cost descriptions and receipts are not columns.
+- A claims report always shows the status, so an added-up total never mixes rejected or taken-back money with
+  the rest. A claim list that changes while it is read refuses the report.
+- Invoices show "Returned as credit" and the "By hand" note; Pay shows "Expenses repaid".
+- **Tests:** `tests/rls/reports-money.test.ts`, `tests/unit/reports/builder.test.ts`.
+
+Accepted limit (4.4b review): a role without pay can still read a saved pay report's name, columns and filter ids through the API (never a figure); the app hides it.

@@ -7,11 +7,13 @@
  * detail, leave reason, note or any other private field, and there must never be one
  * (tests/unit/reports/builder.test.ts). The company's own fields are left out for the same reason.
  *
- * Money (slice 4.4b) is a column of kind "money" holding integer kobo (`bigint`): it adds up and
- * writes to the file already. Add a source and its columns here and its loader in
- * src/server/reports/builder-data.ts; a migration adds its id (and any new filter) to what
- * `saved_reports` accepts.
+ * Money (slice 4.4b) is a column of kind "money" holding integer kobo (`bigint`). The money kinds
+ * (claims, costs, invoices, pay) show figures as their own screens do; their loaders are in
+ * src/server/reports/builder-money.ts. A migration adds a new kind's id (and any new filter) to
+ * what `saved_reports` accepts.
  */
+
+import { EXPENSE_STATUS_TEXT } from "@/lib/expenses";
 
 export type ReportValue = string | number | bigint;
 
@@ -23,9 +25,20 @@ export interface ReportColumn {
   /** May hold the company's words in braces ("{Site}"): run it through say(). */
   label: string;
   kind: ColumnKind;
+  /** In every report of its kind, so adding up never mixes what it tells apart. */
+  always?: true;
 }
 
-export const REPORT_SOURCE_IDS = ["people", "days", "leave", "balances"] as const;
+export const REPORT_SOURCE_IDS = [
+  "people",
+  "days",
+  "leave",
+  "balances",
+  "claims",
+  "costs",
+  "invoices",
+  "pay",
+] as const;
 export type ReportSourceId = (typeof REPORT_SOURCE_IDS)[number];
 
 export interface ReportSource {
@@ -40,6 +53,8 @@ export interface ReportSource {
   columns: readonly ReportColumn[];
   /** The columns ticked on a new report. */
   starts: readonly string[];
+  /** False where a row isn't about one person: no person columns or person filters. */
+  person?: false;
   /** Filtered by dates, by a leave year, or neither. */
   time: "period" | "year" | "none";
   /** "Who": active, ended or everybody. Sources of dated records always take everybody. */
@@ -51,6 +66,8 @@ export interface ReportSource {
 const text = (id: string, label: string): ReportColumn => ({ id, label, kind: "text" });
 const date = (id: string, label: string): ReportColumn => ({ id, label, kind: "date" });
 const count = (id: string, label: string): ReportColumn => ({ id, label, kind: "count" });
+
+const money = (id: string, label: string): ReportColumn => ({ id, label, kind: "money" });
 
 const PERSON: readonly ReportColumn[] = [
   text("staff_id", "Staff ID"),
@@ -154,6 +171,111 @@ export const REPORT_SOURCES: readonly ReportSource[] = [
     peopleStatus: true,
     statuses: [],
   },
+  {
+    id: "claims",
+    label: "Expense claims",
+    about: "One row for each claim, by the date the money was spent.",
+    page: "/app/expenses",
+    unit: "Claims",
+    columns: [
+      ...PERSON,
+      date("date", "Spent on date"),
+      text("month", "Month"),
+      text("spent_for", "Spent on"),
+      { ...text("claim_status", "Status"), always: true },
+      date("pay_date", "Pay date"),
+      money("amount", "Amount"),
+    ],
+    starts: ["date", "name", "spent_for", "claim_status", "amount"],
+    time: "period",
+    peopleStatus: false,
+    statuses: Object.entries(EXPENSE_STATUS_TEXT).map(([value, label]) => ({ value, label })),
+  },
+  {
+    id: "costs",
+    label: "Costs",
+    about:
+      "One row for each cost in each month it counts, as on Costs. Dates take in their whole months; 12 at most.",
+    page: "/app/costs",
+    unit: "Entries",
+    person: false,
+    columns: [
+      text("month", "Month"),
+      text("cost_category", "Category"),
+      text("cost_for", "For"),
+      text("cost_name", "Which one"),
+      text("rebillable", "To bill the client"),
+      money("amount", "Amount"),
+    ],
+    starts: ["month", "cost_category", "cost_for", "cost_name", "amount"],
+    time: "period",
+    peopleStatus: false,
+    statuses: [],
+  },
+  {
+    id: "invoices",
+    label: "Invoices",
+    about: "One row for each posted invoice issued in the dates, as it stands today.",
+    page: "/app/invoices",
+    unit: "Invoices",
+    person: false,
+    columns: [
+      text("number", "Number"),
+      text("client", "Client"),
+      text("contract", "Contract"),
+      date("issue_date", "Issue date"),
+      date("due_date", "Due date"),
+      text("month", "Month"),
+      text("invoice_status", "Status"),
+      money("total", "Total"),
+      money("paid", "Paid"),
+      money("wht", "WHT withheld"),
+      money("vat_withheld", "VAT withheld"),
+      money("credited", "Credited"),
+      money("released", "Returned as credit"),
+      money("outstanding", "Outstanding"),
+      text("by_hand", "By hand"),
+    ],
+    starts: ["number", "client", "issue_date", "invoice_status", "total", "outstanding"],
+    time: "period",
+    peopleStatus: false,
+    statuses: [
+      { value: "unpaid", label: "Unpaid" },
+      { value: "part_paid", label: "Part paid" },
+      { value: "overdue", label: "Overdue" },
+      { value: "paid", label: "Paid" },
+      { value: "credited", label: "Credited" },
+    ],
+  },
+  {
+    id: "pay",
+    label: "Pay",
+    about:
+      "One row for each released payslip, as on Pay staff: a run belongs to the month its pay period ends in, and dates take in their whole months. Departments are today's.",
+    page: "/app/payroll",
+    unit: "Payslips",
+    columns: [
+      text("month", "Month"),
+      date("pay_date", "Pay date"),
+      text("run", "Run"),
+      ...PERSON,
+      money("gross", "Gross pay"),
+      money("paye", "PAYE"),
+      money("pension_employee", "Employee pension"),
+      money("pension_employer", "Employer pension"),
+      money("nhf", "NHF"),
+      money("other_deductions", "Other deductions"),
+      money("expenses_repaid", "Expenses repaid"),
+      money("net", "Take-home"),
+      money("nsitf", "NSITF"),
+      money("itf", "ITF"),
+      money("employer_cost", "Employer cost"),
+    ],
+    starts: ["month", "name", "department", "gross", "net"],
+    time: "period",
+    peopleStatus: false,
+    statuses: [],
+  },
 ];
 
 export function reportSource(id: string): ReportSource | undefined {
@@ -232,6 +354,12 @@ function all(value: string | string[] | undefined): string[] {
   return (Array.isArray(value) ? value : value === undefined ? [] : [value]).map((v) => v.trim());
 }
 
+/** The ticked columns in the source's order, with those every report of the kind holds. */
+function withAlways(source: ReportSource, asked: ReadonlySet<string>): string[] {
+  const ticked = source.columns.some((c) => asked.has(c.id));
+  return source.columns.filter((c) => asked.has(c.id) || (ticked && c.always)).map((c) => c.id);
+}
+
 /**
  * The layout in a URL's search params, or null without a known kind of report. Unknown columns and
  * malformed filters are dropped; `columns` is empty when none was ticked.
@@ -244,22 +372,23 @@ export function parseLayout(params: RawParams): ReportLayout | null {
   const id = (v: string) => (v === "none" || ID.test(v) ? v.toLowerCase() : "");
   const day = (v: string) => (DATE.test(v) ? v : "");
   const period = PERIODS.find((p) => p.value === one("period"))?.value ?? "last_month";
+  const person = source.person !== false;
   const filters: ReportFilters = {
     period,
     from: source.time === "period" && period === "custom" ? day(one("from")) : "",
     to: source.time === "period" && period === "custom" ? day(one("to")) : "",
     year: source.time === "year" && YEAR.test(one("year")) ? one("year") : "",
-    site: id(one("site")),
-    dept: id(one("dept")),
-    title: one("title").replace(/\s+/g, " ").slice(0, 120),
-    category: /^[a-z_]{1,40}$/.test(one("category")) ? one("category") : "",
-    group: ID.test(one("group")) ? one("group").toLowerCase() : "",
+    site: person ? id(one("site")) : "",
+    dept: person ? id(one("dept")) : "",
+    title: person ? one("title").replace(/\s+/g, " ").slice(0, 120) : "",
+    category: person && /^[a-z_]{1,40}$/.test(one("category")) ? one("category") : "",
+    group: person && ID.test(one("group")) ? one("group").toLowerCase() : "",
     people: PEOPLE_CHOICES.find((p) => p.value === one("people"))?.value ?? "active",
     status: source.statuses.find((s) => s.value === one("status"))?.value ?? "",
   };
   return {
     source: source.id,
-    columns: source.columns.filter((c) => asked.has(c.id)).map((c) => c.id),
+    columns: withAlways(source, asked),
     filters,
     addUp: one("addup") === "1",
   };
@@ -348,7 +477,7 @@ export function buildTable(
   layout: Pick<ReportLayout, "columns" | "addUp">,
   records: readonly Readonly<Record<string, ReportValue>>[],
 ): ReportTable {
-  const columns = source.columns.filter((c) => layout.columns.includes(c.id));
+  const columns = source.columns.filter((c) => c.always || layout.columns.includes(c.id));
   const cells = (r: Readonly<Record<string, ReportValue>>) =>
     columns.map((c) => r[c.id] ?? (adds(c.kind) ? (c.kind === "money" ? 0n : 0) : ""));
   if (!layout.addUp) return { columns, rows: records.map(cells) };

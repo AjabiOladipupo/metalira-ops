@@ -4,7 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { hasAnyPack, type Access } from "@/lib/access";
 import { todayIn } from "@/lib/dates";
+import { departmentPaths } from "@/lib/departments";
 import { EMPLOYMENT_TYPE_LABELS, WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
+import { canReadPay } from "@/lib/pay-access";
 import { EMPTY_FILTERS, matchesPeopleFilters, type PeopleFilters } from "@/lib/people-filters";
 import {
   buildTable,
@@ -12,6 +14,7 @@ import {
   reportDates,
   reportSource,
   type ReportLayout,
+  type ReportSourceId,
   type ReportTable,
   type ReportValue,
 } from "@/lib/reports/builder";
@@ -20,13 +23,15 @@ import { LINE_STATUS_TEXT } from "@/lib/timesheets/approval";
 import type { Say } from "@/lib/words";
 import { MutationError } from "@/server/identity/mutate";
 import { GROUP_READERS, loadGroups } from "@/server/people/groups";
-import { loadPeopleDirectory, type PeopleRow } from "@/server/people/people-data";
+import { loadDepartments, loadPeopleDirectory, type PeopleRow } from "@/server/people/people-data";
 import {
   DIRECTORY_READERS,
   loadTimesheetFilterChoices,
 } from "@/server/workforce/timesheet-filters";
 import { loadTimesheetLines } from "@/server/workforce/timesheets-data";
 import type { Database } from "@/types/db";
+
+import { claimRows, costRows, invoiceRows, payRows } from "./builder-money";
 
 /**
  * The rows of a built report (slice 4.4a). Everything is read with the signed-in person's own
@@ -215,6 +220,14 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
     refuse("Choose one of the leave years offered.");
   }
   if (f.group) await assertGroup(viewer, f.group);
+  // Invoices and costs aren't about one person, so no directory is read for them.
+  if (layout.source === "invoices" || layout.source === "costs") {
+    const rows =
+      layout.source === "invoices"
+        ? await invoiceRows(viewer, f.status, dates!)
+        : await costRows(viewer, dates!);
+    return buildTable(source, layout, rows);
+  }
 
   const [directory, places] = await Promise.all([
     loadPeopleDirectory(supabase, organisationId, today, f.group ? { group: f.group } : {}, access),
@@ -222,8 +235,22 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
   ]);
   const people = chosenPeople(directory.everyone, layout);
   const records: Row[] = [];
+  /**
+   * A money row's person. A row is never dropped because its person can't be read: the totals would
+   * then differ from the screen's, so the report is refused. Null: the filters leave them out.
+   */
+  const everyone = new Set(directory.everyone.map((p) => p.id));
+  const moneyPerson = (workerId: string): Row | null => {
+    if (!everyone.has(workerId)) refuse("Your role can't see everyone this report would add up.");
+    const person = people.get(workerId);
+    return person ? personCells(person, places) : null;
+  };
 
-  if (layout.source === "people") {
+  if (layout.source === "claims") {
+    records.push(...(await claimRows(viewer, f.status, dates!, moneyPerson)));
+  } else if (layout.source === "pay") {
+    records.push(...(await payRows(viewer, dates!, moneyPerson)));
+  } else if (layout.source === "people") {
     for (const p of directory.everyone) {
       if (!people.has(p.id)) continue;
       records.push({
@@ -283,7 +310,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
         leave_status: isLeaveStatus(r.status) ? STATUS_LABELS[r.status] : "",
       });
     }
-  } else {
+  } else if (layout.source === "balances") {
     const year = Number(f.year || today.slice(0, 4));
     const [balances, types] = await Promise.all([
       balanceList(viewer, year, [...people.keys()]),
@@ -313,8 +340,8 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
         String(a.leave_type).localeCompare(String(b.leave_type)),
     );
   }
-  if (layout.source === "days" || layout.source === "leave") {
-    const key = layout.source === "days" ? "date" : "from";
+  if (["days", "leave", "claims", "pay"].includes(layout.source)) {
+    const key = layout.source === "leave" ? "from" : layout.source === "pay" ? "month" : "date";
     records.sort(
       (a, b) =>
         String(a[key]).localeCompare(String(b[key])) ||
@@ -330,7 +357,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
  * screen's own lists: the whole company for those who read the People directory, their own team for
  * anyone else (Finance). Every place is offered to the former, as a day may be worked anywhere.
  */
-export async function loadReportChoices(viewer: ReportViewer) {
+export async function loadReportChoices(viewer: ReportViewer, sourceId: ReportSourceId) {
   const { supabase, organisationId, access, today } = viewer;
   const [choices, places, groups] = await Promise.all([
     loadTimesheetFilterChoices(supabase, organisationId, access, today),
@@ -339,7 +366,28 @@ export async function loadReportChoices(viewer: ReportViewer) {
   ]);
   const byLabel = (a: { label: string }, b: { label: string }) =>
     a.label.localeCompare(b.label, "en", { sensitivity: "base" });
-  const wholeCompany = hasAnyPack(access, DIRECTORY_READERS);
+  // Claims and pay follow their own screens: whoever sees pay sees everybody's there (Finance too).
+  const money = (sourceId === "claims" || sourceId === "pay") && canReadPay(access);
+  const wholeCompany = money || hasAnyPack(access, DIRECTORY_READERS);
+  if (money && !hasAnyPack(access, DIRECTORY_READERS)) {
+    const [directory, departments] = await Promise.all([
+      loadPeopleDirectory(supabase, organisationId, today, {}, access),
+      loadDepartments(supabase, organisationId),
+    ]);
+    const paths = departmentPaths(departments);
+    return {
+      sites: [...places].map(([value, label]) => ({ value, label })).sort(byLabel),
+      departments: departments
+        .map((d) => ({
+          value: d.id,
+          label: (paths.get(d.id) ?? []).map((p) => p.name).join(" › "),
+        }))
+        .sort(byLabel),
+      jobTitles: directory.filterOptions.jobTitles,
+      categories: directory.filterOptions.categories,
+      groups: groups.map((g) => ({ value: g.id, label: g.name })),
+    };
+  }
   return {
     sites: wholeCompany
       ? [...places].map(([value, label]) => ({ value, label })).sort(byLabel)

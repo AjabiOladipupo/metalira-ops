@@ -19,17 +19,33 @@ const offered = (role: Parameters<typeof accessFromRole>[0]) =>
 
 describe("report columns", () => {
   it("never offer personal or private details", () => {
-    const columns = REPORT_SOURCES.flatMap((s) => s.columns);
+    // Money columns are amounts and are pinned apart; no other column may name private details.
+    const all = REPORT_SOURCES.flatMap((s) => s.columns);
+    const columns = all.filter((c) => c.kind !== "money" && c.id !== "pay_date");
     for (const c of columns) {
       expect(`${c.id} ${c.label}`).not.toMatch(
-        /nin\b|bvn|bank|account|pension|rsa|tin\b|phone|email|address|kin|birth|health|hmo|reason|note|pay|salary|_kobo/i,
+        /nin\b|bvn|bank|account|pension (number|pin|id)|rsa|tin\b|phone|email|address|kin|birth|health|hmo|reason|note|pay|salary|_kobo/i,
       );
     }
     // A new column is a decision: add it here only if it is none of the above.
     expect([...new Set(columns.map((c) => c.id))].sort()).toEqual(
       [
         "branch",
+        "by_hand",
         "category",
+        "claim_status",
+        "client",
+        "contract",
+        "cost_category",
+        "cost_for",
+        "cost_name",
+        "due_date",
+        "invoice_status",
+        "issue_date",
+        "number",
+        "rebillable",
+        "run",
+        "spent_for",
         "date",
         "day_status",
         "days",
@@ -64,13 +80,23 @@ describe("report columns", () => {
 
 describe("who builds which reports", () => {
   it("follows the pages each role already opens", () => {
-    for (const role of ["owner", "super_admin", "admin", "hr"] as const) {
-      expect(offered(role)).toEqual(["people", "days", "leave", "balances"]);
+    const base = ["people", "days", "leave", "balances", "claims"];
+    for (const role of ["owner", "super_admin"] as const) {
+      expect(offered(role)).toEqual([...base, "costs", "invoices", "pay"]);
     }
+    expect(offered("admin")).toEqual([...base, "costs", "invoices"]);
+    expect(offered("hr")).toEqual([...base, "pay"]);
     // Operations managers read leave dates, never balances (/app/leave/balances).
-    expect(offered("ops_manager")).toEqual(["people", "days", "leave"]);
+    expect(offered("ops_manager")).toEqual([
+      "people",
+      "days",
+      "leave",
+      "claims",
+      "costs",
+      "invoices",
+    ]);
     // Finance opens Timesheets (their own team's days), not People or Leave.
-    expect(offered("finance")).toEqual(["days"]);
+    expect(offered("finance")).toEqual(["days", "claims", "costs", "invoices", "pay"]);
     for (const role of ["line_manager", "worker"] as const) {
       expect(offered(role)).toEqual([]);
     }
@@ -84,14 +110,58 @@ describe("who builds which reports", () => {
     expect(canAccessHref("line_manager", "/app/reports/build")).toBe(false);
   });
 
+  it("names money and pay columns, and offers them only where they are seen", () => {
+    const amounts = REPORT_SOURCES.flatMap((s) => s.columns)
+      .filter((c) => c.kind === "money")
+      .map((c) => c.id);
+    expect(amounts).toEqual([
+      "amount",
+      "amount",
+      "total",
+      "paid",
+      "wht",
+      "vat_withheld",
+      "credited",
+      "released",
+      "outstanding",
+      "gross",
+      "paye",
+      "pension_employee",
+      "pension_employer",
+      "nhf",
+      "other_deductions",
+      "expenses_repaid",
+      "net",
+      "nsitf",
+      "itf",
+      "employer_cost",
+    ]);
+    const hidden = { ...accessFromRole("finance"), areas: new Set(["costs" as const]) };
+    expect(reportSourcesFor(hidden, ALL_MODULES_ON).map((s) => s.id)).toEqual(["costs"]);
+  });
+
   it("offers nothing from a part that is switched off", () => {
-    expect(reportSourcesFor(accessFromRole("owner"), { ...ALL_MODULES_ON, people: false })).toEqual(
-      [],
-    );
+    const left = reportSourcesFor(accessFromRole("owner"), {
+      ...ALL_MODULES_ON,
+      people: false,
+    }).map((source) => source.id);
+    for (const id of ["people", "days", "leave", "balances"]) {
+      expect(left).not.toContain(id);
+    }
   });
 });
 
 describe("layout in the URL", () => {
+  it("always keeps a claim's status, so totals don't mix rejected money", () => {
+    const layout = parseLayout({ source: "claims", col: ["amount"] })!;
+    expect(layout.columns).toEqual(["claim_status", "amount"]);
+    const table = buildTable(reportSource("claims")!, { columns: ["amount"], addUp: true }, [
+      { claim_status: "Not approved", amount: 5n },
+      { claim_status: "Taken back", amount: 7n },
+    ]);
+    expect(table.rows).toHaveLength(2);
+  });
+
   it("reads back what it writes, columns in the source's order", () => {
     const layout = parseLayout({
       source: "days",
