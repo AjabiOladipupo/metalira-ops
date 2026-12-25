@@ -838,6 +838,10 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   expense_claim_decisions: part("an answer to an expense claim", "step decision", {
     added: "answered an expense claim",
   }),
+  approval_extra_steps: part(
+    "an extra approval step",
+    "kind enabled approver_role over_days over_kobo",
+  ),
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),

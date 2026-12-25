@@ -53,6 +53,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Add your people"
   },
   {
+    "screen": "/app/settings/approvals",
+    "slug": "approval-steps",
+    "title": "Extra approval steps"
+  },
+  {
     "screen": "/app/timesheets",
     "slug": "approve-timesheets",
     "title": "Approve timesheets"

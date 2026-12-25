@@ -5,16 +5,18 @@ import { Suspense } from "react";
 
 import { ReviewCard } from "@/app/app/expenses/_components/review";
 import { DecideLeaveForm } from "@/app/app/leave/_components/leave-decision-forms";
+import { ExtraDecision } from "@/app/app/inbox/_components/extra-decision";
 import { ClaimDecision } from "@/app/app/roster/swaps/swap-forms";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
+import { formatNaira, toKobo } from "@/lib/money";
 import { couldntCheck, type TodayList } from "@/lib/home/today";
 import { INBOX_KIND_LABEL, isInboxKey } from "@/lib/manager-inbox";
 import { formatDayCount } from "@/lib/leave/days";
-import { formatLeaveSpan } from "@/lib/leave/requests";
+import { formatLeaveSpan, toLeaveHalf } from "@/lib/leave/requests";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { pageSay } from "@/server/identity/company-words";
 import { getActiveCompany } from "@/server/identity/company-data";
@@ -86,6 +88,29 @@ function ItemBody({ item, inbox }: { item: InboxItem; inbox: Inbox }) {
           />
         </ul>
       );
+    case "extra_approvals": {
+      const r = item.request;
+      return (
+        <>
+          <p className="m-0 text-sm break-words">
+            {r.kind === "leave"
+              ? `${r.leave_type} · ${formatLeaveSpan(r.start_date, r.end_date, toLeaveHalf(r.half))} · ${formatDayCount(r.days, r.counting === "calendar_days" ? "calendar_days" : "working_days")}${r.reason ? ` · ${r.reason}` : ""}`
+              : `Expense claim · ${formatNaira(toKobo(r.amount_kobo))} · ${formatDate(r.spent_on)} · ${r.note}`}
+          </p>
+          {r.kind === "expense" ? (
+            <a
+              href={`/app/expenses/receipt/${r.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-11 self-start py-2.5 text-sm font-medium underline"
+            >
+              See the receipt
+            </a>
+          ) : null}
+          <ExtraDecision kind={r.kind} id={r.id} />
+        </>
+      );
+    }
     case "shift_swaps":
       return (
         <>

@@ -165,7 +165,12 @@ function Decide({
           </>
         ) : (
           <>
-            <Button type="submit" name="approve" value="true" disabled={pending}>
+            <Button
+              type="submit"
+              name="approve"
+              value="true"
+              disabled={pending || (last && !!claim.extraWaiting)}
+            >
               Approve
             </Button>
             <Button type="button" variant="outline" onClick={() => setRefusing(true)}>
@@ -174,6 +179,13 @@ function Decide({
           </>
         )}
       </div>
+      {claim.extraWaiting ? (
+        <p className="m-0 text-sm font-medium">
+          {last
+            ? `Waiting for ${claim.extraWaiting} to approve first.`
+            : `${claim.extraWaiting} also approves this claim.`}
+        </p>
+      ) : null}
       <Message state={state} />
     </form>
   );

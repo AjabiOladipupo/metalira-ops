@@ -1,3 +1,4 @@
+import { loadExtraWaiting } from "@/server/people/extra-approvals";
 import type { Say } from "@/lib/words";
 import "server-only";
 
@@ -110,6 +111,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   letters: "/app/people/letters",
   equipment: "/app/people/equipment/new",
   expense_claims: "/app/expenses",
+  extra_approvals: "/app/inbox",
   checklists: "/app/people/checklists",
   payroll_due: "/app/payroll",
   payments_to_match: "/app/collections",
@@ -749,6 +751,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     letters,
     equipment,
     expenseClaims,
+    extraApprovals,
     checklists,
     payrollDue,
     paymentsToMatch,
@@ -808,6 +811,8 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       if (error) throw new Error(`Could not count the claims (${error.code})`);
       return data;
     }),
+    // Slice 4.2a: no row unless a request waits for this person's extra approval.
+    read("extra_approvals", async () => (await loadExtraWaiting(supabase, org)).length),
     // Slice 2.3: likewise while Checklists is off.
     read("checklists", async () =>
       (await readStaffParts(supabase, org)).checklists
@@ -861,6 +866,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       letters,
       equipment,
       expenseClaims,
+      extraApprovals,
       checklists,
       payrollDue,
       paymentsToMatch,

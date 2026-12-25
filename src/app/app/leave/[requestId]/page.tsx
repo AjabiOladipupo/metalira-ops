@@ -17,6 +17,7 @@ import {
   previewHrDecision,
   type StepDecision,
 } from "@/server/people/leave-data";
+import { loadLeaveWaitingFor } from "@/server/people/extra-approvals";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -106,6 +107,10 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
     ["pending_line_manager", "pending_hr", "approved"].includes(request.status);
   const balance = balances.find((b) => b.leaveTypeId === request.leaveTypeId);
   const yours = request.canDecideStep1 || request.canDecideStep2;
+  // Slice 4.2a: who the company's extra approval waits for.
+  const extraWaiting = (
+    await loadLeaveWaitingFor(ctx.supabase, ctx.organisationId, [request.id])
+  ).get(request.id);
   // Slice 3.3: a half day counts half of each date.
   const counted = (count?.days ?? 0) * (request.half ? 0.5 : 1);
 
@@ -240,6 +245,11 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
                 certificateSeen={request.certificateSeen}
               />
             </section>
+          ) : null}
+          {extraWaiting ? (
+            <p data-testid="extra-waiting" className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm font-medium">
+              HR can approve after {extraWaiting} has approved.
+            </p>
           ) : null}
           {request.canDecideStep2 ? (
             <section

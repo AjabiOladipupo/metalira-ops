@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { formatNaira, toKobo } from "@/lib/money";
 import { describeOwnerChange, isOwnerChangeKind } from "@/lib/owners";
 import { ROLE_LABELS, isRole } from "@/lib/roles";
 import { emailDisplayName, sendOwnerChangeEmail } from "@/server/email/team";
@@ -310,6 +311,104 @@ export async function sendRoleGrantNotices(
     }
   } catch (error) {
     logFailure("grant_notices_failed", error);
+  }
+  return sent;
+}
+
+/** "Leave now also needs an HR approver, for more than 5 days." */
+function describeStep(
+  row: {
+    kind: string;
+    enabled: boolean;
+    approver_role: string | null;
+    over_days: number | null;
+    over_kobo: number | null;
+  },
+  person: string | null,
+): string {
+  const what = row.kind === "leave" ? "Leave" : "Expense claims";
+  if (!row.enabled) return `${what}: the extra approval step is off.`;
+  const who =
+    row.approver_role && isRole(row.approver_role)
+      ? `the ${ROLE_LABELS[row.approver_role]} role`
+      : (person ?? "a named manager");
+  const size =
+    row.over_days !== null
+      ? ` for requests over ${row.over_days} days`
+      : row.over_kobo !== null
+        ? ` for claims over ${formatNaira(toKobo(row.over_kobo))}`
+        : " for every request";
+  return `${what}: an extra approval by ${who}${size}.`;
+}
+
+/**
+ * Slice 4.2a: emails every owner about each change to the extra approval step not yet told, and
+ * marks it. The action sends straight after saving; the daily job retries for 7 days. Never throws.
+ */
+export async function sendApprovalStepNotices(deps?: Partial<OwnerNoticeDeps>): Promise<number> {
+  let sent = 0;
+  try {
+    const all: OwnerNoticeDeps = {
+      admin: deps?.admin ?? createAdminSupabase(),
+      send: deps?.send ?? sendOwnerChangeEmail,
+    };
+    const { data: due, error } = await all.admin
+      .from("approval_extra_steps")
+      .select(
+        "id, organisation_id, kind, enabled, approver_role, approver_membership_id, over_days, over_kobo, set_by",
+      )
+      .is("notified_at", null)
+      .gt("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+      .order("created_at")
+      .limit(100);
+    if (error) throw new Error(`Could not read approval changes: ${error.code}`);
+    for (const row of due ?? []) {
+      const failures = { count: 0 };
+      try {
+        const { data: org, error: orgError } = await all.admin
+          .from("organisations")
+          .select("name")
+          .eq("id", row.organisation_id)
+          .single();
+        if (orgError) throw new Error(`Could not read the company: ${orgError.code}`);
+        const member = row.approver_membership_id
+          ? await all.admin
+              .from("memberships")
+              .select("user_id")
+              .eq("id", row.approver_membership_id)
+              .maybeSingle()
+          : null;
+        const [actorName, person] = await Promise.all([
+          nameOf(all.admin, row.set_by),
+          nameOf(all.admin, member?.data?.user_id ?? null),
+        ]);
+        sent += await sendAll(
+          all,
+          await ownerIds(all.admin, row.organisation_id),
+          (to, recipientId) => ({
+            to,
+            idempotencyKey: `approval-steps/${row.id}/${recipientId}`,
+            organisationName: org.name,
+            event: "approval_steps",
+            summary: describeStep(row, person),
+            actorName,
+            singleOwner: false,
+          }),
+          failures,
+        );
+      } catch (error) {
+        logFailure("approval_step_notice_failed", error);
+        continue;
+      }
+      if (failures.count > 0) continue;
+      const { error: markError } = await all.admin
+        .from("approval_extra_steps")
+        .update({ notified_at: new Date().toISOString() })
+        .eq("id", row.id);
+      if (markError) logFailure("approval_step_mark_failed", markError);
+    }
+  } catch (error) {
+    logFailure("approval_step_notices_failed", error);
   }
   return sent;
 }

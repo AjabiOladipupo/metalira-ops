@@ -55,6 +55,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "On [People](/app/people), **Add or invite** has every way in, with a line on when to use each.\n\n## Import a file (fastest for more than a few people)\n\nOwners, super admins and HR can import.\n\n1. Choose **Add or invite**, then [Import a list](/app/people/import).\n2. **Fill the template**: download it and put one row per employee, with who they report to and which client and project they work on.\n3. **Upload it** as CSV or Excel (.xlsx), up to 5 MB.\n4. Fix any **Rows that need attention** in your file and upload it again, or import the rows that are ready.\n\nBank details in an import wait for a second person to approve them in Bank-detail approvals. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Add one person\n\nChoose **Add or invite**, then [Add one person](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, and choose where they work, then save. They are at that place from the next day, or from their start date if that is later. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).\n\n## Let someone fill in their own details\n\nOwners, super admins and HR can email a person a link instead of typing everything.\n\n1. Choose **Add or invite**, then [Onboard someone new](/app/people/onboarding), and type their email.\n2. Owners and super admins choose **Phone app** or **Manager app**. HR invites to the phone app only.\n3. For the phone app, type their **Job title**: Cashier, Machine operator, Store keeper or anything else. For someone who leads a crew, choose **Crew supervisor**. For the manager app, choose the **Role**, which decides what they can see and do.\n4. Choose **Send invite**. The link works once, for 7 days.\n5. When their details arrive, open **Review**, check them and approve.\n\nA job title is up to 60 characters, with no web addresses or phone numbers, and it is only a title: it never gives access to anything. It can't change once the invite is sent. To correct it, cancel the invite and send a new one, or change the job title on the person's page after you approve them.\n\n## Give someone a category\n\n**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, pension, leave or probation. Pay details and the employment type still decide those.\n\nSet it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.\n\n## Save a group\n\nA group is a saved rule, such as every cashier at one branch. It keeps itself up to date: a new cashier there joins it on their own. Owners, super admins, admins and HR make groups.\n\n1. On [People](/app/people), choose **Groups**, then **New group**.\n2. Name it and tick the places, departments, job titles or categories. A person needs one tick from each list you use.\n3. Use it as the **Group** filter on People, or as **A saved group** when you send a letter.\n\nA group never changes pay, clock-in or what anyone can see.\n\n## Map them to a site\n\nA worker can be put on the rota at a site only when they are mapped to it. The Add form asks for their site. For someone already on the list, **Not set: site, line manager** says what is missing: select it to open the right box. You can also open their page and choose **Change department, line manager or site**. For several people, tick them on [People](/app/people) and choose **Map to a site**, or **Map to site and project** if you run projects. An import maps people to a client's site for you; put people at your own offices or branches from People. A new place starts the next day.\n\n## Next\n\n[Get workers onto the worker app](/app/help/invite-workers)."
   },
   {
+    "slug": "approval-steps",
+    "title": "Extra approval steps",
+    "summary": "Ask for one more approval on leave or expense claims.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 11,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/approvals"
+    ],
+    "updated": "2026-12-25",
+    "body": "Off until an owner or a super admin sets it in [Settings > Approval steps](/app/settings/approvals).\n\nYou can add one step to leave and one to expense claims. It never removes a step you have today.\n\n## Set it\n\n1. Switch on **Ask for an extra approval**.\n2. Choose a role or one person.\n3. Optional: only for leave over a number of days, or claims over an amount. Leave it empty for every request.\n4. Select **Save**. Every owner is emailed.\n\nIt needs at least three different approvers, because each step of a request is a different person.\n\n## Approve\n\nThe extra approver finds the request in the [Inbox](/app/inbox). For leave, it shows after the line manager has approved; HR can approve once it is given. For a claim above your limit, it comes between the line manager and Finance. For a smaller claim, it comes before the line manager.\n\nIf the chosen approver has left, is the person asking, or already approved another step, an owner or super admin gives it. Nobody approves their own, and nobody approves one request twice.\n\n## Changes\n\nRequests already waiting keep the steps they were made under. To change a waiting request's steps, cancel it and ask again."
+  },
+  {
     "slug": "approve-timesheets",
     "title": "Approve timesheets",
     "summary": "Approved days are what payroll pays and what you bill clients for.",
