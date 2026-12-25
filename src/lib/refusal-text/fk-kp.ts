@@ -207,6 +207,20 @@ export const FK_KP: RefusalEntries = {
     "",
     "Choose the post's own contract.",
   ],
+  MLHP0: ["The health plan register is kept on screen, not through Lira.", "", "Open People."],
+  MLHP1: [
+    "The health plan register is switched off.",
+    "An owner, a super admin or HR switches it on.",
+    "Open Settings, Health plans.",
+  ],
+  MLHP2: ["That provider and plan are already on the list.", "", "Use the one that is there."],
+  MLHP3: ["The end date is before the start date.", "", "Check both dates."],
+  MLHP4: ["That plan is retired.", "", "Choose another plan."],
+  MLHP5: [
+    "This person is already on that plan for some of those dates.",
+    "",
+    "Change the entry that is there, or choose other dates.",
+  ],
   MLIB1: [
     "Inbox items are never deleted or changed, and each is emailed once.",
     "",

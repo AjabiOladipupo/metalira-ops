@@ -710,9 +710,24 @@ describe("the worker export, end to end", () => {
         key_columns: ["id"],
         worker_columns: ["worker_id"],
       },
+      {
+        table_name: "pay_rate_items",
+        area: "people",
+        columns: [
+          { name: "id", type: "uuid" },
+          { name: "organisation_id", type: "uuid" },
+          { name: "worker_id", type: "uuid" },
+          { name: "pay_item_id", type: "uuid" },
+        ],
+        key_columns: ["id"],
+        worker_columns: ["worker_id"],
+      },
     ];
     const fake = fakeSupabase({
       tables: {
+        // Slice 3.6: the person's copy names their allowance.
+        pay_items: [{ id: "a1", organisation_id: ORG, name: "Night allowance" }],
+        pay_rate_items: [{ id: "r1", organisation_id: ORG, worker_id: WORKER, pay_item_id: "a1" }],
         document_types: [
           { id: "t1", organisation_id: ORG, name: "Guarantor form" },
           { id: "t2", organisation_id: "another", name: "Not theirs" },
@@ -783,11 +798,15 @@ describe("the worker export, end to end", () => {
       "README.txt",
       "data/audit-log.csv",
       "data/incidents-reporter-worker-id.csv",
+      "data/pay_rate_items.csv",
       "data/person_field_values.csv",
       "data/punch-locations.csv",
       "data/worker_documents.csv",
       "data/workers.csv",
     ]);
+    const pay = back.get("data/pay_rate_items.csv")!.toString("utf8");
+    expect(pay).toContain("id,organisation_id,worker_id,allowance\r\n");
+    expect(pay).toContain("Night allowance\r\n");
     // Wave 2 sign-off: a document's type by its name, never another company's.
     const documents = back.get("data/worker_documents.csv")!.toString("utf8");
     expect(documents).toContain("id,organisation_id,worker_id,document_type,status\r\n");

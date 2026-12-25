@@ -217,6 +217,8 @@ export interface AccountantPackInput {
   allocations: readonly PackAllocation[] | null;
   receipts: readonly PackReceipt[] | null;
   runs: readonly PackRun[] | null;
+  /** Slice 3.6; absent or empty when none was paid. */
+  allowances?: readonly PackAllowance[] | null;
   payslips: readonly PackPayslip[] | null;
   remittances: readonly PackRemittance[] | null;
   /** Slice 3.11: absent unless someone's released cost in the year is split. */
@@ -869,6 +871,44 @@ export function costSplitFile(rows: readonly PackCostSplit[]): PackFile {
   };
 }
 
+/** Slice 3.6: what one payslip paid under one named allowance, unpaid leave taken off. */
+export interface PackAllowance {
+  payDate: string;
+  periodStart: string;
+  periodEnd: string;
+  workerName: string;
+  staffId: string;
+  allowance: string;
+  amountKobo: Kobo;
+}
+
+/** Only for a company that paid named allowances in the year, so other packs are unchanged. */
+export function allowancesFile(rows: readonly PackAllowance[]): PackFile {
+  const sorted = [...rows].sort(
+    (a, b) =>
+      a.payDate.localeCompare(b.payDate) ||
+      a.workerName.localeCompare(b.workerName, "en") ||
+      a.staffId.localeCompare(b.staffId) ||
+      a.allowance.localeCompare(b.allowance, "en"),
+  );
+  return {
+    name: "allowances-per-worker.csv",
+    rows: sorted.length,
+    content: csvFile(
+      ["Pay date", "Period from", "Period to", "Worker", "Staff ID", "Allowance", "Amount"],
+      sorted.map((r) => [
+        r.payDate,
+        r.periodStart,
+        r.periodEnd,
+        r.workerName,
+        r.staffId,
+        r.allowance,
+        naira(r.amountKobo),
+      ]),
+    ),
+  };
+}
+
 export const REMITTANCE_COLUMNS = [
   "Pay date",
   "Period from",
@@ -984,6 +1024,7 @@ export function accountantPackFiles(input: AccountantPackInput): PackFile[] {
   if (input.runs) files.push(payrollByMonthFile(input.runs));
   if (input.payslips) files.push(payrollPerWorkerFile(input.payslips));
   if (input.costSplit) files.push(costSplitFile(input.costSplit));
+  if (input.allowances?.length) files.push(allowancesFile(input.allowances));
   if (input.remittances) files.push(remittancesFile(input.remittances));
   const notes = readme(input, files);
   return [{ name: "README.txt", content: notes, rows: 0 }, ...files];

@@ -36,6 +36,11 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "a paper a person was asked to send (slice 2.1); nothing worked or paid",
   equipment_movements:
     "what the company gave a person and got back (slice 2.4); things, nothing worked or paid",
+  hmo_plans: "the names of health plans (slice 3.8); nothing worked or paid",
+  worker_hmo_enrolments:
+    "who is on which health plan (slice 3.8); a list, nothing worked or paid through the app",
+  pension_file_layouts:
+    "the columns of a pension schedule (slice 3.8); how a file looks, nothing worked or paid",
   expense_receipts:
     "a receipt photo of an expense claim (slice 3.2); money to repay, nothing worked or paid",
   expense_claims:
@@ -98,6 +103,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   manager_clock_links:
     "a manager login's link to its own employee record (slice MC.1); punches made after it are the work records",
   pay_rates: "rates of pay, not payments",
+  pay_rate_items: "rates of pay, not payments",
+  pay_grade_assignments: "which grade wrote a rate of pay, not a payment",
   payroll_adjustments:
     "earnings and deductions on a payroll run (slice 5.2); each is paid through a payslip, which is the work record",
   payroll_anomalies:

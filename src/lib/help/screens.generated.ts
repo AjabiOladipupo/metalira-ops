@@ -243,6 +243,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Sign in with Google"
   },
   {
+    "screen": "/app/people/health-plans",
+    "slug": "health-plans",
+    "title": "Health plan register"
+  },
+  {
+    "screen": "/app/settings/health-plans",
+    "slug": "health-plans",
+    "title": "Health plan register"
+  },
+  {
     "screen": "/app/people/id-cards",
     "slug": "id-cards",
     "title": "ID cards"
@@ -333,6 +343,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Lira's morning brief"
   },
   {
+    "screen": "/app/settings/allowances",
+    "slug": "named-allowances",
+    "title": "Named allowances"
+  },
+  {
     "screen": "/app/people/org-chart",
     "slug": "org-chart",
     "title": "Org chart"
@@ -358,9 +373,19 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Patrol rounds and checkpoints"
   },
   {
+    "screen": "/app/settings/pay-grades",
+    "slug": "pay-grades",
+    "title": "Pay grades"
+  },
+  {
     "screen": "/app/payroll/[id]/payslips",
     "slug": "payslips",
     "title": "Payslips"
+  },
+  {
+    "screen": "/app/payroll/pension-files",
+    "slug": "pension-files",
+    "title": "Pension file columns"
   },
   {
     "screen": "/app/settings/account",

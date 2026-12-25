@@ -170,6 +170,7 @@ function Extras({
  * the browser after a refusal.
  */
 export function WorkerForm({
+  allowances,
   mode,
   options,
   worker,
@@ -177,6 +178,8 @@ export function WorkerForm({
   companyWeekLabel,
   canSetPay = false,
 }: {
+  /** Slice 3.6: named allowances in use, on a new person's first pay. */
+  allowances?: readonly { id: string; name: string }[];
   mode: "create" | "update";
   options: {
     departments: Option[];
@@ -444,7 +447,12 @@ export function WorkerForm({
             ) : null}
           </div>
           {payType ? (
-            <PayAmountFields payType={payType as PayType} defaults={typed ?? {}} errors={errors} />
+            <PayAmountFields
+              payType={payType as PayType}
+              defaults={typed ?? {}}
+              errors={errors}
+              allowances={allowances}
+            />
           ) : null}
         </Fieldset>
       ) : null}

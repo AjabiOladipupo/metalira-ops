@@ -187,9 +187,24 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "What you hand out: laptops, keys, radios, uniforms and your own.",
   },
   {
+    href: "/app/settings/allowances",
+    title: "Named allowances",
+    body: "Pay items of your own, such as Night allowance, shown by name on payslips.",
+  },
+  {
+    href: "/app/settings/pay-grades",
+    title: "Pay grades",
+    body: "A grade and step table. Put people on a step; a raise needs a second person.",
+  },
+  {
     href: "/app/settings/expenses",
     title: "Expense claims",
     body: "Switch claims on, and set the amount above which Finance approves too.",
+  },
+  {
+    href: "/app/settings/health-plans",
+    title: "Health plans",
+    body: "Keep the list of who is on which HMO plan. Off until you switch it on.",
   },
   {
     href: "/app/settings/id-cards",

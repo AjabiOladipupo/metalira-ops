@@ -505,6 +505,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
   },
   {
+    "slug": "health-plans",
+    "title": "Health plan register",
+    "summary": "Keep the list of who is on which HMO plan.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 11,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/health-plans",
+      "/app/settings/health-plans"
+    ],
+    "updated": "2026-12-25",
+    "body": "The register is off until an owner, a super admin or HR switches it on in [Settings > Health plans](/app/settings/health-plans). Only those three see it.\n\nIt is a list only. You still enrol people with the health plan provider. Record the plan's name, the person's member number and the dates. Don't write anything about anyone's health.\n\n## Add your plans\n\nIn [Settings > Health plans](/app/settings/health-plans), add each provider and plan name you use. Retire a plan nobody new should join: people already on it stay listed.\n\n## Add people\n\n1. Open the [register](/app/people/health-plans).\n2. Under **Add someone**, choose the person and the plan, and enter the start date. The member number can wait until the provider sends it.\n3. Select **Add**.\n\nWhen someone leaves a plan, open their line and set the end date. Use **Remove** only for a line added by mistake.\n\n**Download CSV** gives the whole register, with member numbers in full. The download is recorded in the change history. Keep the file safe."
+  },
+  {
     "slug": "id-cards",
     "title": "ID cards",
     "summary": "Give each person a digital ID card that anyone can scan to check they work for you today.",
@@ -741,6 +763,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "An owner turns it on in [Settings > App and features](/app/settings/app), under **Morning brief**, for managers only or for everyone, and chooses the time. It is off until then.\n\n## Read it\n\n1. On the days you work, Home says **Your brief for today is ready**. Press **Read it**, or **Dismiss**.\n2. Each line opens the screen it came from.\n3. If you use Chat, Lira's brief is also the first line of the chat list.\n\nYou get what your role already lets you see: what needs you on Home, who is on leave, open shifts, late people, the last safe day for bank details and certificates to renew. On the last day before your days off, open shifts cover those days too.\n\n## People on the phone app\n\nWhen it is on for everyone, they see their shift today and the next one, days waiting for approval or rejected, leave decided, tasks, unread notices and pay day when it is near.\n\n## Good to know\n\n- The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.\n- It never shows pay, bank details or why someone is on leave.\n- \"Couldn't check\" means just that. Reload the page.\n- With [phone alerts](/app/settings/account) on, your phone or computer tells you once when it is ready, inside your hours. Untick **Tell me when my morning brief is ready** to leave that out.\n- Nobody can see whether you read yours.\n- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account)."
   },
   {
+    "slug": "named-allowances",
+    "title": "Named allowances",
+    "summary": "Pay items of your own, such as Night allowance, shown by name on payslips.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 60,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/allowances"
+    ],
+    "updated": "2026-12-25",
+    "body": "Besides basic, housing, transport and other allowances, you can name your own, such as **Night allowance** or **Hazard allowance**. Nothing changes until you add one.\n\n## Add a name\n\n1. Open [Settings > Named allowances](/app/settings/allowances).\n2. Type the name. Tick **Part of pensionable pay** only if the employment contract says so.\n3. Select **Add allowance**.\n\n## Give one to a person\n\nOpen the person's **Pay** tab, choose **Change pay**, enter the monthly amount next to the allowance's name and the date it applies from. The current amounts are filled in already. A new person gets theirs on the form that adds them.\n\nOnly monthly pay has allowances.\n\n## How they are treated\n\n- Shown by name on the payslip and in the accountant pack.\n- Part of gross pay: taxed, and counted for NSITF and ITF, the minimum wage and the one-third limit on deductions.\n- Never in the NHF base, which is basic only. In pensionable pay only if you ticked it.\n- Reduced like the rest of salary for a part month and for unpaid leave, and counted in the hourly rate for overtime and days off.\n- Not part of pay in lieu of leave or notice, which use basic pay.\n\nConfirm unusual cases with a tax adviser.\n\n## Change or stop one\n\nA name and its pension setting can't change. **Retire** it and add another. Retiring does not stop anyone's pay: save a new pay rate without it for each person who has it."
+  },
+  {
     "slug": "org-chart",
     "title": "Org chart",
     "summary": "See who reports to whom, find a person, and print it.",
@@ -811,6 +854,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at."
   },
   {
+    "slug": "pay-grades",
+    "title": "Pay grades",
+    "summary": "A grade and step table. Put people on a step, and raise a step with a second person's approval.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 61,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/pay-grades"
+    ],
+    "updated": "2026-12-25",
+    "body": "A pay grade table holds amounts such as **Grade 4 step 2: ₦180,000 a month**. It is off until an owner or super admin switches it on.\n\n## Set up the table\n\n1. Open [Settings > Pay grades](/app/settings/pay-grades).\n2. Switch it on, add a grade, then add its steps with their monthly basic, housing, transport and other allowances, and the date each starts.\n\n## Put a person on a step\n\nOpen the person's **Pay** tab, choose the grade and step under **Put on a pay grade**, and the date. It saves a new monthly pay rate; other named allowances still in use stay. While new amounts for a step wait for approval, you can't put someone on it from that date or later. An owner or HR can do this. You can't do it for yourself.\n\n## Raise a step\n\n1. Choose **Propose new amounts** under the step, and the date they start (today or later).\n2. A second person opens the same page, checks who is affected and approves. An owner, super admin, HR or Finance can approve. Nobody approves their own proposal.\n3. Approve before the start date passes. A passed date is rejected and proposed again.\n4. On approval, everyone still on the step gets a new dated pay rate. If anyone can't get it, nobody does.\n\nPeople whose pay was changed by hand since they were put on the step are left as they are and listed. Past pay and payslips never change. Nobody on the step may be the person proposing or approving.\n\nLira can't change pay grades."
+  },
+  {
     "slug": "payslips",
     "title": "Payslips",
     "summary": "Workers see their payslips in the worker app once the run is released.",
@@ -831,6 +896,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents)."
+  },
+  {
+    "slug": "pension-files",
+    "title": "Pension file columns",
+    "summary": "Choose and order the columns of each pension schedule.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 20,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/payroll/pension-files"
+    ],
+    "updated": "2026-12-25",
+    "body": "Each pension schedule you download from [Statutory remittances](/app/payroll/remittances) has six columns: staff ID, name, RSA PIN, employee share, employer share and total.\n\nIf a pension fund administrator asks for something else, open [Pension file columns](/app/payroll/pension-files), choose the administrator, then add, remove and reorder the columns. Select **Save columns**. The next download for that administrator uses them. The other administrators keep theirs.\n\nOnly the columns change. The people and amounts are the same. **Use the standard file** goes back.\n\nNo administrator's own template is built in. Check the file against what they ask for before you send it.\n\nBasic pay, housing and transport are the run's own lines. Arrears are not added into them."
   },
   {
     "slug": "profile-picture",

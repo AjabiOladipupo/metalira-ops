@@ -27,7 +27,7 @@ export function koboFromText(value: string | null): Kobo | null {
 
 /** The pay_rates columns, with every amount cast to text for `koboFromText`. */
 export const PAY_RATE_SELECT =
-  "id, worker_id, pay_type, currency, effective_from, effective_to, basic_kobo::text, housing_kobo::text, transport_kobo::text, other_allowances_kobo::text, daily_rate_kobo::text, hourly_rate_kobo::text" as const;
+  "id, worker_id, pay_type, currency, effective_from, effective_to, basic_kobo::text, housing_kobo::text, transport_kobo::text, other_allowances_kobo::text, daily_rate_kobo::text, hourly_rate_kobo::text, pay_rate_items(pay_item_id, amount_kobo::text, pay_items(name, pensionable))" as const;
 
 export interface PayRateVersion {
   id: string;
@@ -40,6 +40,8 @@ export interface PayRateVersion {
   housing: Kobo | null;
   transport: Kobo | null;
   otherAllowances: Kobo | null;
+  /** Slice 3.6: named allowances, by name; absent when there are none. */
+  items?: { id: string; name: string; amount: Kobo; pensionable: boolean }[];
   dailyRate: Kobo | null;
   hourlyRate: Kobo | null;
 }
@@ -57,6 +59,13 @@ interface PayRateTextRow {
   other_allowances_kobo: string | null;
   daily_rate_kobo: string | null;
   hourly_rate_kobo: string | null;
+  pay_rate_items?:
+    | {
+        pay_item_id: string;
+        amount_kobo: string;
+        pay_items: { name: string; pensionable: boolean } | null;
+      }[]
+    | null;
 }
 
 export function toPayRateVersion(row: PayRateTextRow): PayRateVersion {
@@ -74,6 +83,18 @@ export function toPayRateVersion(row: PayRateTextRow): PayRateVersion {
     otherAllowances: koboFromText(row.other_allowances_kobo),
     dailyRate: koboFromText(row.daily_rate_kobo),
     hourlyRate: koboFromText(row.hourly_rate_kobo),
+    ...(row.pay_rate_items?.length
+      ? {
+          items: row.pay_rate_items
+            .map((i) => ({
+              id: i.pay_item_id,
+              name: i.pay_items?.name ?? "Allowance",
+              amount: toKobo(i.amount_kobo),
+              pensionable: i.pay_items?.pensionable ?? false,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name, "en")),
+        }
+      : {}),
   };
 }
 

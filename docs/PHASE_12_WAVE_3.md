@@ -1,6 +1,6 @@
 # Wave 3: pay and time for more kinds of work
 
-**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); C and D are not approved. Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
+**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); Batches C and D (3.6 to 3.11) approved with merging, 25 Dec 2026 ("Start wave 3c and 3d", "Approve and merge"). Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
 
 Wave 3 makes the app fit organisations whose pay and time are less standard than "monthly salary, fixed shifts".
 
@@ -305,9 +305,61 @@ Timesheets and a draft pay run.
 - For each item the company says whether it counts for pension and tax, from the accountant's answer.
 - **This changes the pay engine.** Before release, past months are worked out both ways and must match to the kobo.
 
+#### What 3.6 built (25 Dec 2026)
+
+Migration `20270115100000_named_allowances.sql`. Nothing changes until a company adds a name in Settings > Named
+allowances (owner, super admin, HR; never through Lira; at most 12 in use). With none, the pay-run inputs have no new
+key and payslips, packs and screens are as before.
+
+**Amounts** are set with a monthly pay rate (Change pay, Add employee, onboarding approval), so they are dated and never
+edited (`pay_rate_items`, written only by `add_pay_rate`). A new rate carries what is filled in; the current amounts
+are prefilled. A name and its pensionable setting never change: retire it and add another. Retiring stops new use only.
+
+**Pay.** Each is an earning line by name (`named_allowance`): taxable, counted for NSITF and ITF, never in the NHF base,
+pensionable only if ticked. Part of monthly gross: proration, unpaid leave, rotation deduction, hourly rate (overtime,
+off day, holiday), arrears, refunds, minimum wage and the one-third limit. Not in pay in lieu of leave or notice
+(basic only). The accountant pack gains `allowances-per-worker.csv` only when some were paid; salary letters include them.
+
+Claude's defaults (for the owner to confirm or change): at most 12 names in use; pensionability is per name, fixed;
+monthly pay only; finance and HR read amounts, admins don't; the import file has no allowance columns (add them on the
+Pay tab); Lira's worker answers call the line "Allowance".
+
+Not built: allowances for daily or hourly pay, per-day or per-night amounts, bulk setting for many people.
+
+How to check: add "Night allowance", change a person's pay with ₦5,000, open a draft run and the payslip.
+
 ### 3.7 Pay grades
 
 **Example:** Grade 4 Step 2 is ₦180,000. Raise the table once and everyone on that step gets a new dated pay rate, after a second person approves.
+
+#### What 3.7 built (25 Dec 2026)
+
+Migration `20270115125000_pay_grades.sql`. Off until an owner or super admin switches it on (Settings > Pay grades).
+Pay runs read only pay rates, so a company that leaves it off is paid exactly as before.
+
+**Table.** `pay_grades`, and `pay_grade_steps`: insert-only dated amounts (basic, housing, transport, other, named
+allowances) for a grade's step. **On a step:** from the person's Pay tab (owner, super admin, HR), which writes a new
+monthly pay rate through `add_pay_rate` and records it in `pay_grade_assignments`. A person is on a step while their
+latest pay version is one the grade wrote and still pays what the step said.
+
+**Raise.** A later amount is a proposal (`pay_grade_changes`; owner, super admin, HR; today or later). A second person
+(owner, super admin, HR or Finance; an unconfirmed HR or Finance grant waits for an owner) sees each person's pay now and
+after, and approves: the new amounts and one pay rate a person are written together, or nothing is. The list they saw is
+checked (MLPG6). Pay changed by hand, or already dated on or after the start, is left and listed. Never through Lira.
+
+**Own pay.** Assigning yourself, or a raise that includes the proposer's or approver's own record, is refused (MLPOW,
+MLPG9). The MC.1 tick on payroll approval is unchanged.
+
+Claude's defaults (for the owner to confirm or change): the approver list above; a new step needs one person, only a
+later amount needs two; the person's other named allowances stay unless retired, ones only the old step gave go; grades can't be renamed
+or removed; at most 40 grades and 50 steps. About 12 ms a person on approval (1,500 people: 18 s; the limit on that call
+is 60 s).
+
+Not built: bulk putting people on steps (import), step progression by date, a solo approval path for a company with one
+pay editor and no Finance user.
+
+How to check: switch it on, add Grade 4 step 2 at ₦180,000, put two people on it, propose ₦200,000, approve as a second
+user, and look at their Pay tabs.
 
 ### 3.8 Health plan register and pension files
 
@@ -316,6 +368,34 @@ Timesheets and a draft pay run.
 - Enrolment stays with the insurer; the app only keeps the list.
 - Plan names only. No medical information.
 - I need real sample files from two or three pension managers.
+
+#### What 3.8 built (25 Dec 2026)
+
+Migration `20270115120000_health_register_pension_layouts.sql`. Nothing changes for a company that doesn't use it, and
+the pay engine is not touched.
+
+**Health plan register.** Off until an owner, super admin or HR switches it on (Settings > Health plans). Plans are a
+provider name and a plan name (retired, never deleted). People > Health plan register (`/app/people/health-plans`):
+person, plan, member number, start and end date; an entry made by mistake can be removed. Only owner, super admin and HR
+read or write (RLS and the database functions). No medical information. The member number is encrypted for its own row,
+shown masked, in full only in the register's CSV download (recorded in the change history) and in the person's own data
+copy. Changes are in the change history without the number; admins don't see them unless they also hold HR. Never Lira.
+
+**Pension file columns.** Payroll > Statutory remittances > Pension file columns: per pension fund administrator, choose
+and order columns from staff ID, name, first name, last name, RSA PIN, PFA, month, gross, basic, housing, transport,
+employee, employer, total, with or without a totals row (owner, HR, Finance; never Lira). With nothing saved the file is
+byte for byte as before. Workers and amounts never change with the columns. Headings are the app's; they can't be renamed.
+
+No administrator's own template is built in. **Needed from the owner: real sample schedule files (or blank upload
+templates) from two or three pension fund administrators**, to see their headings, order, date and amount formats and
+whether they want a totals row. Renamed headings or fixed-value columns (an employer code) would be a small follow-up.
+
+Claude's defaults (for the owner to confirm or change): the three roles switch the register on; one person can be on two
+different plans at once, not twice on the same plan for the same dates; basic, housing and transport are the run's own
+lines, arrears not added.
+
+Open (confirm with an adviser): the Worker Privacy Notice and the DPIA should name the health plan register before a
+company uses it.
 
 ---
 

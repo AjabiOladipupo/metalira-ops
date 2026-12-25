@@ -29,6 +29,9 @@ import { CancelPayButton } from "./cancel-pay-button";
 import { CostSplitSection } from "./cost-split-section";
 import { DetailList, NotSet, Section } from "./display";
 import { PayChangeForm } from "./pay-change-form";
+import { PayGradeForm } from "./pay-grade-card";
+import { gradeOfPayRate, gradeTotal, listGrades, payGradesOn } from "@/server/payroll/pay-grades";
+import { listActivePayItems } from "@/server/payroll/pay-items";
 import { PayExclusionSection } from "./pay-exclusion-section";
 import type { PersonTabProps } from "./person-tab";
 import { RevealValue } from "./reveal-value";
@@ -45,6 +48,7 @@ function payBreakdown(rate: PayRateVersion): string {
   if (rate.housing) parts.push(`${formatNaira(rate.housing)} housing`);
   if (rate.transport) parts.push(`${formatNaira(rate.transport)} transport`);
   if (rate.otherAllowances) parts.push(`${formatNaira(rate.otherAllowances)} other`);
+  for (const i of rate.items ?? []) parts.push(`${formatNaira(i.amount)} ${i.name}`);
   return parts.join(" + ");
 }
 
@@ -122,6 +126,9 @@ function amountsForForm(rate: PayRateVersion | null): Partial<Record<string, str
     otherAllowances: str(rate.otherAllowances),
     dailyRate: str(rate.dailyRate),
     hourlyRate: str(rate.hourlyRate),
+    ...Object.fromEntries(
+      (rate.items ?? []).map((i) => [`allowance.${i.id}`, koboToMajorString(i.amount)]),
+    ),
   };
 }
 
@@ -160,13 +167,33 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
   const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
   const own = viewer.ownWorkerIds.includes(worker.id);
-  const [bankChanges, payFloor] = await Promise.all([
+  const [bankChanges, payFloor, allowances] = await Promise.all([
     canViewBankChanges(access)
       ? loadBankChanges(ctx.supabase, ctx.organisationId, { workerId: worker.id, limit: 5 })
       : Promise.resolve([]),
     canEditPay ? loadPayRateEarliestStart(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
+    canEditPay ? listActivePayItems(ctx.supabase, ctx.organisationId) : Promise.resolve([]),
   ]);
+  // Slice 3.7: nothing at all unless the company switched pay grades on.
+  const grades =
+    canSeePay && (await payGradesOn(ctx.supabase, ctx.organisationId))
+      ? await listGrades(ctx.supabase, ctx.organisationId)
+      : null;
   const current = currentPayVersion(worker.payRates, today);
+  const onGrade =
+    grades && current ? await gradeOfPayRate(ctx.supabase, ctx.organisationId, current.id) : null;
+  const gradeOptions = (grades ?? []).flatMap((g) =>
+    g.steps.map((s) => {
+      const inForce = s.versions.filter((v) => v.effectiveFrom <= today).at(-1);
+      const shown = inForce ?? s.versions[0]!;
+      return {
+        value: `${g.id}:${s.step}`,
+        label: `${g.name}, step ${s.step}: ${formatNaira(gradeTotal(shown))}${
+          inForce ? "" : ` from ${formatDate(shown.effectiveFrom)}`
+        }`,
+      };
+    }),
+  );
   const latest = worker.payRates.at(-1) ?? null;
   // A new version starts after the latest one, and never before the floor: today until payroll
   // posts, then back to the day after the latest posted pay period (Phase 1 decision 17).
@@ -204,6 +231,14 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
                     label: "Pay type",
                     value: current ? PAY_TYPE_LABELS[current.payType] : null,
                   },
+                  ...(onGrade
+                    ? [
+                        {
+                          label: "Pay grade",
+                          value: `${grades?.find((g) => g.id === onGrade.gradeId)?.name ?? ""}, step ${onGrade.step}`,
+                        },
+                      ]
+                    : []),
                   {
                     label: "In force since",
                     value: current ? formatDate(current.effectiveFrom) : null,
@@ -218,6 +253,22 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
               workerId={worker.id}
               defaultPayType={(current ?? latest)?.payType ?? "monthly"}
               defaultAmounts={amountsForForm(current ?? latest)}
+              allowances={allowances}
+              dropped={((current ?? latest)?.items ?? [])
+                .filter((i) => !allowances.some((a) => a.id === i.id))
+                .map((i) => i.name)}
+              defaultFrom={
+                worker.payRates.length === 0 && worker.startDate > today
+                  ? worker.startDate
+                  : defaultFrom
+              }
+              minFrom={worker.payRates.length === 0 ? worker.startDate : minFrom}
+            />
+          ) : null}
+          {canEditPay && active && !own && gradeOptions.length > 0 ? (
+            <PayGradeForm
+              workerId={worker.id}
+              options={gradeOptions}
               defaultFrom={
                 worker.payRates.length === 0 && worker.startDate > today
                   ? worker.startDate
