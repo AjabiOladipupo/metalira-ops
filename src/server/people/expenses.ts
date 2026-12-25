@@ -456,13 +456,13 @@ export async function loadMyExpenseSites(supabase: Client, organisationId: strin
 export async function loadExpenseClaims(
   supabase: Client,
   organisationId: string,
-  options: { group: ExpenseGroup; page: number },
+  options: { group: ExpenseGroup; page: number; size?: number },
 ): Promise<{ total: number; costWriter: boolean; finance: boolean; rows: ReviewClaim[] }> {
   const { data, error } = await supabase.rpc("expense_claims_list", {
     p_organisation_id: organisationId,
     p_group: options.group,
-    p_limit: EXPENSE_PAGE_SIZE,
-    p_offset: (options.page - 1) * EXPENSE_PAGE_SIZE,
+    p_limit: options.size ?? EXPENSE_PAGE_SIZE,
+    p_offset: (options.page - 1) * (options.size ?? EXPENSE_PAGE_SIZE),
   });
   if (error) throw new Error(`Could not read the claims (${error.code})`);
   const read = z

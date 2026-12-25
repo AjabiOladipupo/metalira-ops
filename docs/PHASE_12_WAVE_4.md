@@ -208,6 +208,18 @@ Search, with no migration and no new permission.
 - **Code:** `src/lib/search.ts`, `src/server/search/search.ts`, `src/app/app/search/page.tsx`.
 - **Tests:** `tests/unit/search.test.ts`, `tests/rls/search.test.ts`, `tests/e2e/search.spec.ts`.
 
+## What 4.1b built
+
+The manager inbox at `/app/inbox`, linked from Home's "Needs you today". No new permission and no new approval path.
+
+- **What it lists:** leave, expense claims, shift requests, pay runs, worker and company bank changes, and hours (one line for each person and pay period), oldest first, with names. Home's other rows show under "Also needs you" as counts with their button.
+- **Approving in the list:** leave, expense claims and shift requests only, with the same forms, server actions and checks as their own pages (HR's preview included). Pay runs, bank changes and hours open their own page.
+- **Who sees what:** the same rule as Home (`todayPlan`: role, areas, switched-off parts, the owner's confirmation), read under the person's own row-level security, and only what they may decide. Never their own request.
+- **Limits:** the oldest 25 of each kind, then a link to the kind's page.
+- **Migration:** `20270116160000` adds only when a shift was asked to what the rota already reads.
+- **Code:** `src/server/home/inbox.ts`, `src/lib/manager-inbox.ts`, `src/app/app/inbox/page.tsx`.
+- **Tests:** `tests/rls/inbox.test.ts`, one case in `tests/rls/shift-swaps.test.ts`, `tests/e2e/inbox.spec.ts`.
+
 ## What 4.3a built
 
 People > Groups: saved groups by place, department (with sub-departments), job title and staff category, made by the

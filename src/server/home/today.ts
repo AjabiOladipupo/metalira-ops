@@ -180,6 +180,26 @@ function counted(result: { count: number | null; error: { code: string } | null 
 
 const CHUNK = 100;
 
+/** Whose timesheet days the person may decide (also the inbox's, ./inbox.ts). */
+export async function timesheetScope(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  access: Access,
+): Promise<{ kind: "all"; notIn: string | null } | { kind: "ids"; ids: string[] }> {
+  if (hasAnyPack(access, ["owner", "admin", "ops_manager"])) {
+    return {
+      kind: "all",
+      notIn: notInFilter(await ownWorkerIds(supabase, organisationId, userId)),
+    };
+  }
+  const { data, error } = await supabase.rpc("my_reportees", {
+    p_organisation_id: organisationId,
+  });
+  if (error) throw new Error(`Could not read your team (${error.code})`);
+  return { kind: "ids", ids: (data ?? []).map((r) => r.id) };
+}
+
 /**
  * Timesheet days the person may decide, open (pending or disputed) before today, in this pay
  * period and the last. As private.timesheet_can_decide: owner, admin and ops manager decide
@@ -196,21 +216,7 @@ async function timesheetFact(
   const { payCycleStartDay } = await loadTimesheetSettings(supabase, organisationId);
   const current = periodFor(today, payCycleStartDay);
   const previous = periodFor(addDays(current.start, -1), payCycleStartDay);
-  const decidesAll = hasAnyPack(access, ["owner", "admin", "ops_manager"]);
-
-  let scope: { kind: "all"; notIn: string | null } | { kind: "ids"; ids: string[] };
-  if (decidesAll) {
-    scope = {
-      kind: "all",
-      notIn: notInFilter(await ownWorkerIds(supabase, organisationId, userId)),
-    };
-  } else {
-    const { data, error } = await supabase.rpc("my_reportees", {
-      p_organisation_id: organisationId,
-    });
-    if (error) throw new Error(`Could not read your team (${error.code})`);
-    scope = { kind: "ids", ids: (data ?? []).map((r) => r.id) };
-  }
+  const scope = await timesheetScope(supabase, organisationId, userId, access);
 
   const days = async (from: string, to: string): Promise<number> => {
     if (to < from) return 0;
@@ -542,7 +548,7 @@ export interface TodayInput {
 }
 
 /** The person's membership standing for approvals, from their own row. */
-async function loadStanding(
+export async function loadStanding(
   supabase: Client,
   organisationId: string,
   userId: string,
@@ -560,7 +566,7 @@ async function loadStanding(
 }
 
 const APPROVAL_KEYS = ["pay_runs", "bank_changes", "company_bank"] as const;
-const NOT_CONFIRMED: ApprovalStanding = {
+export const NOT_CONFIRMED: ApprovalStanding = {
   payrollConfirmationPending: true,
   bankApprovalPending: true,
 };

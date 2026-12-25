@@ -832,6 +832,9 @@ export const EXTRA_PAGES: readonly {
   // Slice 4.1a: search results, for every manager. No area: each kind of result is read only when
   // the page it opens would let the person in (src/server/search/search.ts).
   { href: "/app/search", roles: MANAGERS, areas: [] },
+  // Slice 4.1b: the inbox, for every manager. No area: each kind of item is read only when the
+  // page it opens would let the person in (src/server/home/inbox.ts, as Home's todayPlan).
+  { href: "/app/inbox", roles: MANAGERS, areas: [] },
   // Slice 14.6: chat messages people reported. The database leaves out any about the person looking.
   { href: "/app/chat/reports", roles: ["owner", "super_admin", "hr"], areas: ["people"] },
   // Slice 12.0: the first setup's two billing steps go with Clients and billing.
