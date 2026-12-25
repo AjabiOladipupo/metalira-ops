@@ -64,7 +64,7 @@ const reads = async () => {
     lines: labour.lines
       .map((l) => `${l.workerId}|${l.month}|${l.bucket}|${l.costTag ?? ""}|${l.costKobo}`)
       .sort(),
-    budget: (budget.data as { actuals: { labour_kobo: string } }).actuals.labour_kobo,
+    budget: (budget.data as { actual: { labour_kobo: string } }).actual.labour_kobo,
     total: of.find((p) => p.project_id === project)!.labour_kobo,
     all: labour.lines,
   };
