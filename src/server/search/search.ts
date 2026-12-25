@@ -173,7 +173,7 @@ async function invoices(supabase: Client, viewer: SearchViewer, words: string[])
     .eq("organisation_id", viewer.organisationId)
     .not("number", "is", null);
   for (const w of words) query = query.ilike("number", `%${w}%`);
-  const { data, error } = await query.order("number", { ascending: false }).limit(LIMIT);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(LIMIT);
   if (error) failed("invoices", error.code);
   const rows = data ?? [];
 
