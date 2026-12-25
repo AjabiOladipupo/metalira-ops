@@ -1,6 +1,7 @@
 import { hasAnyPack, type Access } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
+import { canReadPay } from "@/lib/pay-access";
 import { REPORT_SOURCES, type ReportSource } from "@/lib/reports/builder";
 import type { ManagerRole } from "@/lib/roles";
 
@@ -21,5 +22,8 @@ export const REPORT_BUILDERS = [
 
 export function reportSourcesFor(access: Access, modules: Modules): ReportSource[] {
   if (!hasAnyPack(access, REPORT_BUILDERS)) return [];
-  return REPORT_SOURCES.filter((s) => canAccessHref(access, s.page, modules));
+  return REPORT_SOURCES.filter(
+    // Pay: only for roles that see pay on screen, and only while their role shows Payroll (the page).
+    (s) => (s.id !== "pay" || canReadPay(access)) && canAccessHref(access, s.page, modules),
+  );
 }
