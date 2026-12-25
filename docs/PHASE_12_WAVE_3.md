@@ -419,5 +419,5 @@ Claude defaults and the gaps behind them are in `docs/RULES_NIGERIA.md` "Weekly 
 
 - Days still unapproved or unpaid when someone goes back to monthly pay are not picked up: run their weeks first.
 - A second run of the same week does not recount weekly overtime against the days the first run paid.
-- The worker app's "Pay so far this cycle" estimate still works by the month for a weekly person.
+- A weekly person's "Pay so far this cycle" says they are paid by the week; there is no weekly estimate.
 - At most 500 people on one week's run.

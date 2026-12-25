@@ -414,6 +414,17 @@ begin
 end;
 $$;
 
+-- The worker app says they're paid by the week, not that they're paid outside Metalira.
+do $$
+begin
+  perform pg_temp.patch('private.my_pay_estimate_inputs(uuid)'::regprocedure,
+    'elsif private.pay_excluded(p_organisation_id, v_worker.id, v_start)',
+    'elsif private.pay_weekly(p_organisation_id, v_worker.id, v_start) then -- 3.9
+    v_state := ''weekly'';
+  elsif private.pay_excluded(p_organisation_id, v_worker.id, v_start)');
+end;
+$$;
+
 -- Approval counts a weekly payslip's year in weeks, as the server did (src/lib/payroll/ytd.ts).
 create function private.payroll_ytd_weeks(
   p_organisation_id uuid, p_worker_id uuid, p_pay_date date, p_run_id uuid

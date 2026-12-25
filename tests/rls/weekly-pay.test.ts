@@ -240,6 +240,13 @@ describe("weekly pay", () => {
     });
     expect(await slipOf(month.runId, daily)).toBeNull();
     expect(await slipOf(month.runId, salaried)).not.toBeNull();
+    // Named as left out, with no days counted as waiting to be paid outside.
+    const { data: left } = await hr.client.rpc("payroll_left_out", {
+      p_organisation_id: owner.orgId,
+      p_period_start: "2026-11-20",
+      p_run_id: month.runId,
+    });
+    expect(left).toMatchObject([{ reason: "Paid by the week", approved_days: 0 }]);
   });
 
   it("pays a week's approved days, with PAYE on the week x 52", async () => {
