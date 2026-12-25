@@ -70,7 +70,8 @@ export const finalPayItemSchema = z
       .transform((v, ctx): number | null => {
         if (v === undefined || v === "") return null;
         const n = Number(v);
-        if (!Number.isInteger(n) || n < 1 || n > 366) {
+        // Slice 3.3: untaken leave can end in half a day; notice is whole days (checked below).
+        if (!Number.isInteger(n * 2) || n < 0.5 || n > 366) {
           ctx.addIssue({ code: "custom", message: daysMessage });
           return z.NEVER;
         }
@@ -111,6 +112,9 @@ export const finalPayItemSchema = z
     if (FINAL_PAY_ITEMS[v.itemType].byDays && v.days === null) {
       ctx.addIssue({ code: "custom", message: daysMessage, path: ["days"] });
     }
+    if (v.itemType !== "leave_in_lieu" && v.days !== null && !Number.isInteger(v.days)) {
+      ctx.addIssue({ code: "custom", message: daysMessage, path: ["days"] });
+    }
     if (!FINAL_PAY_ITEMS[v.itemType].byDays && v.days !== null) {
       ctx.addIssue({
         code: "custom",
@@ -132,10 +136,11 @@ const prefillRow = z.object({
     .object({
       entitlement_days: z.number().int(),
       months_in_year: z.number().int(),
-      taken_days: z.number().int(),
+      taken_days: z.number().multipleOf(0.5),
       service_months: z.number().int(),
-      paid_elsewhere_days: z.number().int().min(0).optional(),
-      days: z.number().int(),
+      paid_elsewhere_days: z.number().multipleOf(0.5).min(0).optional(),
+      days: z.number().multipleOf(0.5),
+      borrowed_days: z.number().multipleOf(0.5).optional(),
       year: z.number().int(),
     })
     .nullable(),
@@ -174,6 +179,7 @@ export async function loadFinalPayPrefill(
               serviceMonths: r.leave.service_months,
               paidElsewhereDays: r.leave.paid_elsewhere_days ?? 0,
               days: r.leave.days,
+              ...(r.leave.borrowed_days ? { borrowedDays: r.leave.borrowed_days } : {}),
               year: r.leave.year,
             }
           : null,

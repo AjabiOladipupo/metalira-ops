@@ -208,7 +208,7 @@ export function AdjustBalanceForm({
         <Field
           label="Days"
           name="days"
-          inputMode="numeric"
+          inputMode="text"
           required
           hint="2 adds two days; -1 takes one away"
           error={errors?.days}

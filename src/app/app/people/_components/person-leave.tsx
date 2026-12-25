@@ -3,7 +3,7 @@ import Link from "next/link";
 import { StatusDot } from "@/components/status";
 import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { formatDayCount } from "@/lib/leave/days";
-import { formatLeaveRange, isLeaveStatus, STATUS_LABELS, statusTone } from "@/lib/leave/requests";
+import { formatLeaveSpan, isLeaveStatus, STATUS_LABELS, statusTone } from "@/lib/leave/requests";
 import { loadBalances } from "@/server/people/leave-data";
 import { loadLeaveSetup } from "@/server/people/leave-setup-data";
 import type { PeoplePageContext } from "@/server/people/page-context";
@@ -37,7 +37,7 @@ export async function PersonLeave({ ctx, workerId }: { ctx: PeoplePageContext; w
     loadBalances(supabase, organisationId, year, [workerId]).catch(() => []),
     supabase
       .from("leave_requests")
-      .select("id, start_date, end_date, days, status, leave_types ( name, counting )")
+      .select("id, start_date, end_date, days, half, status, leave_types ( name, counting )")
       .eq("organisation_id", organisationId)
       .eq("worker_id", workerId)
       .order("start_date", { ascending: false })
@@ -85,12 +85,12 @@ export async function PersonLeave({ ctx, workerId }: { ctx: PeoplePageContext; w
                       className="text-signal no-underline hover:underline"
                     >
                       {r.leave_types?.name ?? "Leave"} ·{" "}
-                      {formatLeaveRange(r.start_date, r.end_date)}
+                      {formatLeaveSpan(r.start_date, r.end_date, r.half)}
                     </Link>
                   ) : (
                     <span>
                       {r.leave_types?.name ?? "Leave"} ·{" "}
-                      {formatLeaveRange(r.start_date, r.end_date)}
+                      {formatLeaveSpan(r.start_date, r.end_date, r.half)}
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1.5 text-fg-muted">

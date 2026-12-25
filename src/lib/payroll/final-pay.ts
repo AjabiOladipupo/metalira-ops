@@ -155,12 +155,13 @@ export function leaveInLieuAmount(
   basicMonthlyKobo: Kobo,
   annualWorkingDays: number,
 ): Kobo {
-  if (!Number.isInteger(days) || days < 1) throw new RangeError("days must be a whole number");
+  // Slice 3.3: untaken leave can end in half a day.
+  if (!Number.isInteger(days * 2) || days < 0.5) throw new RangeError("days must be whole or half");
   if (!Number.isInteger(annualWorkingDays) || annualWorkingDays < 200 || annualWorkingDays > 366) {
     throw new RangeError("bad annual working days");
   }
   if (basicMonthlyKobo < 0n) throw new RangeError("basic can't be negative");
-  return roundHalfUp(BigInt(days) * basicMonthlyKobo * 12n, BigInt(annualWorkingDays));
+  return roundHalfUp(BigInt(days * 2) * basicMonthlyKobo * 12n, BigInt(annualWorkingDays) * 2n);
 }
 
 /**
@@ -236,6 +237,8 @@ export interface LeaveInLieuPrefill {
    * pre-fill so the same days aren't paid twice.
    */
   paidElsewhereDays?: number;
+  /** Slice 3.3: days of a monthly year taken before they were earned. Shown, never deducted. */
+  borrowedDays?: number;
   days: number;
   year: number;
 }
@@ -287,10 +290,23 @@ export function finalPayLabel(
   return part === "whole" ? base : `${base}, ${part} part`;
 }
 
+/** Slice 3.3: what HR is told about leave taken before it was earned, or null when there is none. */
+export function borrowedLeaveText(
+  prefill: Pick<FinalPayPrefill, "leave" | "basicMonthlyKobo" | "annualWorkingDays">,
+): string | null {
+  const days = prefill.leave?.borrowedDays ?? 0;
+  if (days <= 0) return null;
+  const value =
+    prefill.basicMonthlyKobo === null
+      ? ""
+      : `, worth ${formatNaira(leaveInLieuAmount(days, prefill.basicMonthlyKobo, prefill.annualWorkingDays))} of basic pay`;
+  return `${days} ${days === 1 ? "day" : "days"} taken before being earned${value}. Nothing is deducted by itself: recovering it needs a recorded written agreement.`;
+}
+
 /** Works out an item as the database will store it (see the file header). */
 export function planFinalPayItem(prefill: FinalPayPrefill, input: FinalPayItemInput): FinalPayPlan {
   const rule = FINAL_PAY_ITEMS[input.type];
-  if (rule.byDays && (input.days === null || input.days < 1)) {
+  if (rule.byDays && (input.days === null || input.days <= 0)) {
     throw new RangeError("days are needed for this item");
   }
   const computedKobo = rule.byDays ? finalPayDaysAmount(input.type, input.days!, prefill) : null;

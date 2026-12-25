@@ -2,7 +2,7 @@ import { StatusDot } from "@/components/status";
 import { formatDate } from "@/lib/dates";
 import { formatDayCount } from "@/lib/leave/days";
 import { formatMonths } from "@/lib/leave/entitlements";
-import { formatLeaveRange, serviceMonths, STATUS_LABELS, statusTone } from "@/lib/leave/requests";
+import { formatLeaveSpan, serviceMonths, STATUS_LABELS, statusTone } from "@/lib/leave/requests";
 import type { MyLeave } from "@/server/people/leave-data";
 
 import {
@@ -45,6 +45,7 @@ export function MyLeaveView({
       counting: t.counting,
       needsCertificate: t.needsCertificate,
       available: t.daysPerYear > 0 ? (b?.available ?? 0) : null,
+      toCome: b?.toCome ?? 0,
       opensOn: opens ? `on ${opens}, after ${formatMonths(t.minServiceMonths)}' service` : null,
     };
   });
@@ -64,9 +65,13 @@ export function MyLeaveView({
               data-testid={`balance-${b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
               className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-surface p-3"
             >
-              <span className="font-display text-[25px] font-bold tabular-nums">{b.available}</span>
+              <span className="font-display text-[25px] font-bold tabular-nums">
+                {Math.max(b.available, 0)}
+              </span>
               <span className="text-[13px] text-fg-muted">
                 {b.name} left of {b.entitled}
+                {b.toCome > 0 ? ` earned so far, ${b.toCome} more to come` : ""}
+                {b.available < 0 ? `, ${-b.available} booked ahead` : ""}
               </span>
             </div>
           ))}
@@ -86,7 +91,7 @@ export function MyLeaveView({
             >
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span>
-                  {r.leaveTypeName} · {formatLeaveRange(r.startDate, r.endDate, false)}
+                  {r.leaveTypeName} · {formatLeaveSpan(r.startDate, r.endDate, r.half, false)}
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[13px] text-fg-muted">
                   <StatusDot tone={statusTone(r.status)} />
@@ -101,6 +106,7 @@ export function MyLeaveView({
 
       <LeaveRequestForm
         types={types}
+        halfDays={leave.halfDays}
         lineManagerName={leave.lineManagerName}
         variant={variant}
         calendar={{
@@ -130,7 +136,7 @@ export function MyLeaveView({
             >
               <span className="flex items-center justify-between gap-3">
                 <span className="min-w-0">
-                  {r.leaveTypeName} · {formatLeaveRange(r.startDate, r.endDate, false)}
+                  {r.leaveTypeName} · {formatLeaveSpan(r.startDate, r.endDate, r.half, false)}
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1.5">
                   <StatusDot tone={statusTone(r.status)} />

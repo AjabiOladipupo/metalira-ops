@@ -903,3 +903,35 @@ the receipt (stored); an approved claim is paid on the next regular or final-pay
 added to net pay and outside gross pay. **Records:** claims and receipts are kept while the company's account is open and
 deleted on the closure schedule (12 months after closing). The six-year rule is the employer's: **open**, whether the
 closure schedule must change (lawyer and accountant).
+
+## Half days and leave that builds up (slice 3.3, 25 Dec 2026)
+
+**Employment lawyer's answer (25 Dec 2026), as the owner reported it:**
+
+1. **Monthly accrual.** Annual leave may accrue month by month; the law only needs at least 6 working days after 12
+   months. Taking leave before it is earned is allowed if company policy says so (the law is silent). Normal practice is
+   a capped negative balance, for example 3 to 5 days, recoverable from final pay.
+2. **Rest.** A rest break is required: at least 1 hour in total when working 6 hours or more a day. Weekly rest is
+   required: 24 consecutive hours in every 7 days (or time off in lieu within 14 days, or overtime pay). There is no
+   statutory cap on shift length or weekly hours, night and security work included; companies set their own (typically
+   8 hours for a day shift, 12 for security or night).
+3. **Overtime rate** is only what the contract says. Normal practice is 1.25 to 1.5 times on weekdays, 1.5 to 2.0 times
+   at weekends, on rest days and public holidays.
+4. **Automatic unpaid break deduction:** the law is silent. Don't make it the default; prefer clocking out and in for
+   breaks, or a question at clock-out ("Did you take your 1-hour break?") with a manager exception flag.
+
+Points 2 to 4 are for slice 3.5.
+
+**What 3.3 does with point 1** (every part off unless the company switches it on):
+
+- Leave all at once each year stays the default. "A share each month" credits on the 1st (a joiner's first share on the
+  start date), whole days rounded down, reaching the year's full figure in December.
+- Days may be booked up to what will be earned by the day the leave starts, plus the company's own cap on days taken
+  before they are earned (none by default), never past the year's days.
+- At final pay HR sees the days taken before they were earned and their value at basic pay. **Nothing is deducted by
+  itself.** Recovery needs a recorded written agreement (the lawyer's 4 Dec 2026 answer on set-off).
+- Half days: a company setting. Half a day of unpaid or part-paid leave takes half a day's pay. A rotation worker's day
+  with approved half-day leave is never deducted as a day off, even if the other half was not worked.
+
+**Not covered by the answer; open for the lawyer:** whether a month's share is earned at its start or its end; whether the existing set-off
+agreement (which names a loan or property) can cover leave taken early; the rotation day with half-day leave.

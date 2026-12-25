@@ -103,6 +103,7 @@ export function countLeaveDays(
 /** "3 working days", "1 working day", "84 calendar days". */
 export function formatDayCount(days: number, counting: LeaveCounting): string {
   const unit = counting === "working_days" ? "working" : "calendar";
+  if (days === 0.5) return `half a ${unit} day`;
   return `${days} ${unit} ${days === 1 ? "day" : "days"}`;
 }
 

@@ -62,9 +62,20 @@ export const requestLeaveSchema = z
     startDate: isoDate("Choose the first day"),
     endDate: isoDate("Choose the last day"),
     reason: optionalText,
+    /** Slice 3.3: a half day, one date only. Empty or left out: whole days. */
+    half: z
+      .union([z.enum(["morning", "afternoon"]), z.literal("")], {
+        error: "Choose morning or afternoon",
+      })
+      .nullish()
+      .transform((v) => v || null),
   })
   .refine((v) => v.endDate >= v.startDate, {
     message: "Choose a last day on or after the first",
+    path: ["endDate"],
+  })
+  .refine((v) => v.half === null || v.endDate === v.startDate, {
+    message: "A half day is one date",
     path: ["endDate"],
   });
 
@@ -112,16 +123,17 @@ export const adjustLeaveSchema = z.object({
       z
         .string()
         .trim()
-        .regex(/^[+-]?\d{1,3}$/, "A whole number of days, such as 2 or -1"),
+        // Slice 3.3: ".5" where the company offers half days (the database says).
+        .regex(/^[+-]?\d{1,3}(\.5)?$/, "A number of days, such as 2, -1 or 0.5"),
     ])
-    .transform((v) => (typeof v === "number" ? v : Number.parseInt(v, 10)))
+    .transform((v) => (typeof v === "number" ? v : Number(v)))
     .pipe(
       z
         .number()
-        .int("A whole number of days")
+        .multipleOf(0.5, "Whole or half days")
         .min(-366, "At most 366 days")
         .max(366, "At most 366 days")
-        .refine((n) => n !== 0, "Add or take away at least 1 day"),
+        .refine((n) => n !== 0, "Add or take away at least half a day"),
     ),
   reason: requiredText("Give a reason"),
 });

@@ -8,7 +8,7 @@ import { Status } from "@/components/status";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatDayCount, formatShiftCover } from "@/lib/leave/days";
 import { MATERNITY_LEAVE_CODE, NURSING_BREAK_NOTE } from "@/lib/leave/maternity";
-import { formatLeaveRange, STATUS_LABELS, managerStatusTone } from "@/lib/leave/requests";
+import { formatLeaveSpan, STATUS_LABELS, managerStatusTone } from "@/lib/leave/requests";
 import { describeHrDecision } from "@/server/capabilities/leave-previews";
 import {
   loadBalances,
@@ -106,6 +106,8 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
     ["pending_line_manager", "pending_hr", "approved"].includes(request.status);
   const balance = balances.find((b) => b.leaveTypeId === request.leaveTypeId);
   const yours = request.canDecideStep1 || request.canDecideStep2;
+  // Slice 3.3: a half day counts half of each date.
+  const counted = (count?.days ?? 0) * (request.half ? 0.5 : 1);
 
   return (
     <>
@@ -113,7 +115,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
         back={{ href: "/app/leave", label: "Leave" }}
         eyebrow={request.leaveTypeName}
         title={request.workerName}
-        description={`${formatDayCount(request.days, request.counting)} · ${formatLeaveRange(request.startDate, request.endDate)}`}
+        description={`${formatDayCount(request.days, request.counting)} · ${formatLeaveSpan(request.startDate, request.endDate, request.half)}`}
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <section
@@ -140,8 +142,8 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               <div className="flex flex-col gap-0.5 sm:col-span-2">
                 <dt className="type-label text-fg-muted">Counted now</dt>
                 <dd className="m-0 text-sm" data-testid="leave-recount">
-                  {formatDayCount(count.days, request.counting)}. {formatShiftCover(count)}
-                  {count.days !== request.days
+                  {formatDayCount(counted, request.counting)}. {formatShiftCover(count)}
+                  {counted !== request.days
                     ? ` The request says ${request.days}; approving uses the new count.`
                     : ""}
                 </dd>

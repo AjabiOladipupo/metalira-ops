@@ -109,6 +109,8 @@ export interface LeaveSpan {
   startDate: string;
   endDate: string;
   status: "approved" | "pending";
+  /** Slice 3.3: a half day doesn't take the worker off a shift. */
+  half?: string | null;
 }
 
 /** The span covering `date` for the worker with the given status, or null. */
@@ -121,7 +123,11 @@ export function leaveOn(
   return (
     spans.find(
       (s) =>
-        s.workerId === workerId && s.status === status && s.startDate <= date && date <= s.endDate,
+        s.workerId === workerId &&
+        s.status === status &&
+        !(status === "approved" && s.half) &&
+        s.startDate <= date &&
+        date <= s.endDate,
     ) ?? null
   );
 }
@@ -132,6 +138,19 @@ export function onLeaveLabel(span: Pick<LeaveSpan, "startDate" | "endDate">): st
 }
 
 /** "Leave waiting for a decision 4 to 6 Nov". */
-export function pendingLeaveLabel(span: Pick<LeaveSpan, "startDate" | "endDate">): string {
-  return `Leave waiting for a decision ${formatLeaveRange(span.startDate, span.endDate, false)}`;
+export function pendingLeaveLabel(span: Pick<LeaveSpan, "startDate" | "endDate" | "half">): string {
+  const half = span.half ? `, ${span.half} only` : "";
+  return `Leave waiting for a decision ${formatLeaveRange(span.startDate, span.endDate, false)}${half}`;
+}
+
+/** Slice 3.3: "Half day off, morning" for an approved half day on `date`, or null. */
+export function halfDayOn(
+  spans: readonly LeaveSpan[],
+  workerId: string,
+  date: string,
+): string | null {
+  const span = spans.find(
+    (s) => s.workerId === workerId && s.status === "approved" && s.half && s.startDate === date,
+  );
+  return span ? `Half day off, ${span.half}` : null;
 }

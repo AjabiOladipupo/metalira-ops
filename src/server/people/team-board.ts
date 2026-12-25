@@ -287,7 +287,8 @@ export async function loadTeamBoard(
       });
     }
   }
-  const onLeaveIds = new Set(onLeave.map((r) => r.workerId));
+  // Slice 3.3: someone on a half day still works today.
+  const onLeaveIds = new Set(onLeave.filter((r) => !r.half).map((r) => r.workerId));
   const teamLines = lines.filter((l) => ids.has(l.workerId));
   const weekMinutes = minutesByWorker(teamLines.filter((l) => l.workDate >= weekStart));
   const available = new Map<string, number>();

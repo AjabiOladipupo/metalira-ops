@@ -278,6 +278,7 @@ export const exportLeaveSpec = spec({
           startDate: r.startDate,
           endDate: r.endDate,
           days: r.days,
+          half: r.half,
           status: r.status,
           lineManagerStep: r.lineManagerStep?.decision ?? null,
           hrStep: r.hrStep?.decision ?? null,

@@ -10,6 +10,7 @@ import {
   applyPresetAction,
   createLeaveTypeAction,
   saveLeaveTypeAction,
+  setLeaveRulesAction,
 } from "@/server/people/leave-setup-actions";
 import { keepForm, useFormKey } from "@/lib/keep-form";
 
@@ -332,6 +333,63 @@ export function CreateLeaveTypeForm() {
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <SubmitButton pendingLabel="Adding…" className="sm:w-auto sm:self-start sm:px-5">
         Add leave type
+      </SubmitButton>
+    </form>
+  );
+}
+
+/** Slice 3.3: half days, and leave given all at once or a share each month. */
+export function LeaveRulesForm({
+  halfDays,
+  accrual,
+  borrowDays,
+}: {
+  halfDays: boolean;
+  accrual: string;
+  borrowDays: number | null;
+}) {
+  const [state, action] = useActionState(setLeaveRulesAction, null);
+  return (
+    <form
+      key={useFormKey(state, JSON.stringify([halfDays, accrual, borrowDays]))}
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Half days and how leave is given"
+      className="flex flex-col gap-4"
+    >
+      <Checkbox
+        name="halfDays"
+        label="Allow half-day leave"
+        hint="One date, morning or afternoon, on leave counted in working days. The shift stays on the rota."
+        defaultChecked={halfDays}
+      />
+      <SelectField
+        label="How leave is given"
+        name="accrual"
+        defaultValue={accrual}
+        options={[
+          { value: "yearly", label: "All at once each year" },
+          { value: "monthly", label: "A share each month" },
+        ]}
+      />
+      <Field
+        label="Days that can be taken before they are earned (optional)"
+        name="borrowDays"
+        inputMode="numeric"
+        defaultValue={borrowDays ?? ""}
+        hint="Only for a share each month. Empty: none. Nothing is ever taken from pay by itself."
+        error={state && !state.ok ? state.fieldErrors?.borrowDays : undefined}
+      />
+      <p className="m-0 text-[13px] text-fg-muted">
+        A share each month is added on the 1st (a joiner&apos;s first on the day they start) and
+        adds up to the same total by December. Days can be booked up to what will be earned by the
+        day the leave starts. Balances already given don&apos;t change. Confirm with an adviser that
+        your contracts allow this.
+      </p>
+      <FormAlert message={state && !state.ok ? state.formError : undefined} />
+      <Message state={state} />
+      <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
+        Save leave rules
       </SubmitButton>
     </form>
   );

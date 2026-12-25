@@ -6,7 +6,7 @@ import { z } from "zod";
 import { addDays } from "@/lib/dates";
 import type { LeaveCalendar } from "@/lib/leave/days";
 import type { LeaveCounting } from "@/lib/leave/presets";
-import { isLeaveStatus, type LeaveStatus } from "@/lib/leave/requests";
+import { isLeaveStatus, toLeaveHalf, type LeaveHalf, type LeaveStatus } from "@/lib/leave/requests";
 import { liraPerson, peopleList, SUMMARY_LIST_CAP, type NamedList } from "@/lib/payroll/checks";
 import { toOpenedShifts, type OpenedShift } from "@/lib/leave/roster";
 import type { Database, Json } from "@/types/db";
@@ -36,6 +36,8 @@ export interface LeaveRequestRow {
   endDate: string;
   leaveYear: number;
   days: number;
+  /** Slice 3.3: morning or afternoon for a half day, else null. */
+  half: LeaveHalf | null;
   /** Null for an ops manager who doesn't decide it. */
   reason: string | null;
   status: LeaveStatus;
@@ -90,6 +92,7 @@ function toRow(r: ListRow): LeaveRequestRow {
     endDate: r.end_date,
     leaveYear: r.leave_year,
     days: r.days,
+    half: toLeaveHalf(r.half),
     reason: r.reason,
     status: isLeaveStatus(r.status) ? r.status : "cancelled",
     certificateSeen: r.certificate_seen,
@@ -155,6 +158,8 @@ export interface BalanceRow {
   balance: number;
   /** Balance less pending. */
   available: number;
+  /** Slice 3.3: days a monthly year has yet to earn by 31 December (0 otherwise). */
+  toCome: number;
 }
 
 export async function loadBalances(
@@ -179,6 +184,7 @@ export async function loadBalances(
     pending: b.pending,
     balance: b.balance,
     available: b.available,
+    toCome: b.to_come,
   }));
 }
 
@@ -319,6 +325,7 @@ export interface MyBalance {
   balance: number;
   pending: number;
   limited: boolean;
+  toCome: number;
 }
 
 export interface MyRequest {
@@ -328,6 +335,7 @@ export interface MyRequest {
   startDate: string;
   endDate: string;
   days: number;
+  half: LeaveHalf | null;
   status: LeaveStatus;
   createdAt: string;
   /** The latest decision's note, if any (a decline says why). */
@@ -340,6 +348,8 @@ export interface MyLeave {
   year: number;
   startDate: string;
   lineManagerName: string | null;
+  /** Slice 3.3: the company offers half days. */
+  halfDays: boolean;
   types: MyLeaveType[];
   balances: MyBalance[];
   requests: MyRequest[];
@@ -408,7 +418,7 @@ export async function loadMyLeave(
     supabase
       .from("leave_requests")
       .select(
-        "id, leave_type_id, start_date, end_date, days, status, created_at, cancel_reason, leave_types ( name, counting )",
+        "id, leave_type_id, start_date, end_date, days, half, status, created_at, cancel_reason, leave_types ( name, counting )",
       )
       .eq("organisation_id", organisationId)
       .eq("worker_id", workerId)
@@ -471,6 +481,7 @@ export async function loadMyLeave(
           available: b.available,
           balance: b.balance,
           pending: b.pending,
+          toCome: b.toCome,
           limited: days(t) > 0,
         },
       ];
@@ -482,11 +493,13 @@ export async function loadMyLeave(
       startDate: r.start_date,
       endDate: r.end_date,
       days: r.days,
+      half: toLeaveHalf(r.half),
       status: isLeaveStatus(r.status) ? r.status : "cancelled",
       createdAt: r.created_at,
       note: latestNote.get(r.id) ?? null,
       cancelReason: r.cancel_reason,
     })),
+    halfDays: cal.half_days === true,
     calendar: {
       workDays,
       lastRostered: typeof cal.last_rostered === "string" ? cal.last_rostered : null,

@@ -63,8 +63,8 @@ type Input = z.output<typeof leaveDaysSchema>;
 const resultSchema = z
   .object({
     no_approver: z.boolean(),
-    taken_days: z.number().int().nullable(),
-    counted_days: z.number().int().nullable(),
+    taken_days: z.number().multipleOf(0.5).nullable(),
+    counted_days: z.number().multipleOf(0.5).nullable(),
   })
   .and(leaveAnswerEffectSchema);
 

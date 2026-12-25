@@ -338,6 +338,7 @@ export function toFillDay(
     clientName: string | null;
     own: boolean;
     posted: boolean;
+    halfLeave?: boolean;
   },
 ): FillDay {
   const punch = (p: ReviewDay["inPunch"]) =>
@@ -370,6 +371,7 @@ export function toFillDay(
     outPunch: punch(day.outPunch),
     own: extra.own,
     posted: extra.posted,
+    ...(extra.halfLeave ? { halfLeave: true } : {}),
   };
 }
 
@@ -408,7 +410,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
   } catch {
     refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
   }
-  const [review, own, posted, person, offices] = await Promise.all([
+  const [review, own, posted, person, offices, halves] = await Promise.all([
     // Every day in the range, past the 1,000 rows one answer holds (slice 13.10).
     loadReviewRows(ctx.supabase, org, { start: from, end: to }, (cause) => {
       throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause });
@@ -425,6 +427,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
     }),
     personName(ctx),
     loadOfficeSiteIds(ctx.supabase, org),
+    halfLeaveDaysOf(ctx, { from, to }),
   ]);
   if (own.error) {
     throw new MutationError("failed", "Could not read your membership.", {}, { cause: own.error });
@@ -457,6 +460,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
       clientName: client?.name ?? null,
       own: ownIds.has(r.worker_id),
       posted: postedDays.has(r.work_date),
+      halfLeave: halves.has(`${r.worker_id}|${r.work_date}`),
     });
   });
   return {
@@ -465,6 +469,22 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
     days,
     person,
   };
+}
+
+/** Slice 3.3: "worker|date" for each approved half-day leave in the range, read as the person. */
+export async function halfLeaveDaysOf(
+  ctx: ReadCtx,
+  range: { from: string; to: string },
+): Promise<Set<string>> {
+  const { data, error } = await ctx.supabase.rpc("half_leave_days", {
+    p_organisation_id: ctx.organisationId,
+    p_from: range.from,
+    p_to: range.to,
+  });
+  if (error) {
+    throw new MutationError("failed", "Could not read the leave days.", {}, { cause: error });
+  }
+  return new Set((data ?? []).map((d) => `${d.worker_id}|${d.leave_date}`));
 }
 
 /** Plans the card as the person: the days, what it does to each, and the totals. */
@@ -914,6 +934,10 @@ export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise
   const row = rows[0]!;
   if ((posted.data ?? []).map(String).includes(row.work_date)) {
     refuse("That day is in a posted pay period. It can't be adjusted.");
+  }
+  const halves = await halfLeaveDaysOf(ctx, { from: data.date, to: data.date });
+  if (halves.has(`${worker.id}|${row.work_date}`)) {
+    refuse("That day has half-day leave. Check it by hand and adjust it on the Timesheets screen.");
   }
   const clients = row.site_id ? await clientsOf(ctx, [row.site_id]) : new Map();
   const client = row.site_id ? clients.get(row.site_id) : undefined;
