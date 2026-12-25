@@ -160,6 +160,9 @@ const page = async (args: Record<string, unknown> = {}) => {
     p_organisation_id: org,
     p_from: null,
     p_to: null,
+    // The whole log, not the first 50 lines: the seed writes a line for every rule, and there are more
+    // rules than a page holds.
+    p_limit: 1000,
     ...args,
   };
   const dates = { p_from: "current_date - 89", p_to: "current_date + 1" } as Record<string, string>;
