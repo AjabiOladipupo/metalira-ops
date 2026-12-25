@@ -151,6 +151,30 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.\n\n## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits in [Ready to bill](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\nWork that started before a price was agreed is listed apart as **No rate agreed yet**, in days and never as an amount. Choose **Agree rates** there. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## New invoice\n\n**New invoice** on [Invoices](/app/invoices) lists each way to make one and when to use it: from approved work, a finished job, a cost to pass on and, for services companies, a deposit. You see the ones your role and company can use.\n\n## Draft, post, send\n\n1. In [Ready to bill](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## Find an invoice\n\n[Invoices](/app/invoices) can be narrowed by month (the issue date), client and status. The figures above the list follow the month and the client; the status changes the list only. See [Record money in](/app/help/money-in) for what each figure counts.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes)."
   },
   {
+    "slug": "breaks-and-overtime",
+    "title": "Breaks and overtime",
+    "summary": "Record breaks, warn about rest and long shifts, and set your own overtime rates.",
+    "audience": "manager",
+    "group": "Rota and attendance",
+    "order": 7,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager",
+      "hr",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/working-time"
+    ],
+    "updated": "2026-12-25",
+    "body": "Everything here is off until an owner, super admin or HR sets it in [Settings > Breaks and overtime](/app/settings/working-time). Each save is a new set of rules from a date, tomorrow at the earliest. Days already worked and past pay never change.\n\n## Breaks\n\nChoose how breaks are recorded:\n\n- **Clock out and in for breaks.** Workers tap **Start break** and **End break** on the clock screen.\n- **Ask at clock-out.** After a shift of 6 hours or more, the app asks \"Did you take your 1-hour break?\" Nothing comes off unless they answer yes.\n- **Take off automatically.** The break comes off every long shift. Confirm with an adviser first.\n\nAn unpaid break comes off the hours on Timesheets. Workers see it under **My hours**. Clients billed by the hour still pay for the time on site, unless you choose **Paid time only**.\n\nIf a record is wrong, open [Timesheets](/app/timesheets), find the day under **Working time checks** and choose **Record the break**, with a reason. Your record decides.\n\n## Rest and long shifts\n\nThe rota and Timesheets warn when someone gets no 24 hours off in 7 days, or a shift is longer than your limit. They only warn. You can choose to refuse shifts over your limit.\n\n## Overtime\n\nWithout your own rules, overtime is time past the end of the rota shift, at the rate in Payroll rules. You can instead start overtime after a number of hours in a day, and set rates for working days, rest days and public holidays.\n\nNo Nigerian law sets an overtime rate. Use what your contracts say."
+  },
+  {
     "slug": "cancel-your-plan",
     "title": "Cancel your plan",
     "summary": "Stop paying at the end of what you have paid for. You keep everything until then and nothing is deleted.",
