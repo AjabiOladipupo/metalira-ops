@@ -1010,3 +1010,36 @@ Confirm which applies.
 10. **Remittances.** One line per run with its own due date, not one combined line a month.
 11. **Expense claims.** Nobody moves to weekly pay with an approved claim unpaid. A claim approved later isn't paid by a
     weekly run; the monthly run warns, and it can be marked paid outside payroll.
+
+## Withholding tax on contractor payments (slice 3.10, 25 Dec 2026)
+
+The accountant's answer (25 Dec 2026, confirmed by the owner):
+
+| Payee | Consultancy, professional, technical, management, commission, agency, brokerage | Construction, supply of goods (not by the manufacturer), other services |
+|---|---|---|
+| Resident | 5% | 2% |
+| Non-resident | 10% | 5% |
+
+- The rate is doubled when the payee has no valid TIN.
+- The base is the amount before VAT, after discounts.
+- Tax withheld from a person, a business name or a partnership goes to the State Internal Revenue Service of the
+  State they live or are based in; from a limited company, to the Nigeria Revenue Service. The payee gets a withholding tax credit certificate.
+- It is due by the 21st of the following month.
+- Rates are kept as dated versions.
+
+Claude defaults and gaps. The answer doesn't give these; confirm with the accountant:
+
+1. The rates apply from 1 January 2025. The answer gave no start date, so earlier payments are refused.
+2. Companies are taken at the same rates as individuals. Rates for rent, interest, dividends and royalties are not
+   offered.
+3. Doubling also applies to non-residents, capped at 20%.
+4. Any TIN entered counts as valid. Nothing checks it with a tax authority.
+5. A non-resident individual's tax goes to the Nigeria Revenue Service.
+6. No small-payment threshold or exemption is applied, including any for small companies or small suppliers.
+7. VAT is typed in and paid to the contractor in full. VAT withholding is not handled.
+8. The rate is the one in force on the payment's date; the month it is counted in is the month the bank file is
+   marked paid.
+9. The certificate is Metalira's own layout, not an official form, and is not the authority's receipt. Nothing
+   records that the tax was sent.
+10. A payment the bank didn't pay is recorded as such and leaves the tax list and certificate. If its tax was
+    already sent to the authority, getting it back is between the company and the authority.

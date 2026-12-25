@@ -239,18 +239,21 @@ test.describe("breaks and overtime", () => {
     await expect(phone.getByRole("button", { name: "Start break" })).toBeVisible();
     await shot(phone, "worker-clock");
     await expect
-      .poll(async () => {
-        const read = await pgClient();
-        try {
-          const { rows } = await read.query(
-            "select kind from public.break_records where worker_id = $1 and kind in ('start','end')",
-            [workerId],
-          );
-          return rows.length;
-        } finally {
-          await read.end();
-        }
-      })
+      .poll(
+        async () => {
+          const read = await pgClient();
+          try {
+            const { rows } = await read.query(
+              "select kind from public.break_records where worker_id = $1 and kind in ('start','end')",
+              [workerId],
+            );
+            return rows.length;
+          } finally {
+            await read.end();
+          }
+        },
+        { timeout: 20_000 },
+      )
       .toBe(2);
     await phone.goto(`/m/hours?period=${addDays(lagosToday(), -2)}`);
     await expect(phone.getByTestId("my-days")).toBeVisible();

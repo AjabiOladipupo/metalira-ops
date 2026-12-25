@@ -605,4 +605,55 @@ export const PA_PX: RefusalEntries = {
     "",
     "Try again later.",
   ],
+  MLPY0: [
+    "Contractor payments aren't handled through Lira.",
+    "",
+    "Open Pay staff, Contractor payments.",
+  ],
+  MLPY1: [
+    "Contractor payments are switched off.",
+    "An owner or Finance switches them on.",
+    "Open Settings, Contractor payments.",
+  ],
+  MLPY2: [
+    "Choose the State they live or are based in.",
+    "Their tax is paid to it.",
+    "Set the State.",
+  ],
+  MLPY3: [
+    "An account is already waiting for approval.",
+    "",
+    "Approve, reject or withdraw it first.",
+  ],
+  MLPY4: ["This was already decided or used.", "", "Reload the page."],
+  MLPY5: ["You entered this, so someone else must decide.", "", "Ask an owner or Finance."],
+  MLPY6: ["There is no withholding tax rate for that date.", "", "Choose a date from 2025."],
+  MLPY7: [
+    "The contractor's details changed after this payment was entered.",
+    "",
+    "Cancel the payment and enter it again.",
+  ],
+  MLPY8: ["The payments or accounts changed while the file was made.", "", "Make the file again."],
+  MLPY9: ["Contractor records are kept as history.", "", "Cancel or void instead."],
+  MLPYA: [
+    "The file was downloaded.",
+    "Voiding it is safe only if it never reached the bank.",
+    "Confirm it was not uploaded.",
+  ],
+  MLPYB: [
+    "The file hasn't been downloaded.",
+    "A payment is marked paid only after the file reached your bank.",
+    "Download it first.",
+  ],
+  MLPYC: [
+    "This file is already paid.",
+    "Uploading it again would pay twice.",
+    "Say why you need it again.",
+  ],
+  MLPYD: ["A contractor bank file is still open.", "", "Mark it paid or void it first."],
+  MLPYE: [
+    "They have approved payments.",
+    "Those were approved for the old name and kind.",
+    "Cancel or finish them first.",
+  ],
 };

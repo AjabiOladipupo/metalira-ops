@@ -197,6 +197,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "A grade and step table. Put people on a step; a raise needs a second person.",
   },
   {
+    href: "/app/settings/contractors",
+    title: "Contractor payments",
+    body: "Pay contractors, with withholding tax. Off until you switch it on.",
+  },
+  {
     href: "/app/settings/expenses",
     title: "Expense claims",
     body: "Switch claims on, and set the amount above which Finance approves too.",

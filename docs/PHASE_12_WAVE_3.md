@@ -509,3 +509,34 @@ Claude defaults and the gaps behind them are in `docs/RULES_NIGERIA.md` "Weekly 
 - A second run of the same week does not recount weekly overtime against the days the first run paid.
 - A weekly person's "Pay so far this cycle" says they are paid by the week; there is no weekly estimate.
 - At most 500 people on one week's run.
+
+### What 3.10 built
+
+Contractor payments, off until an owner or Finance switches them on (Settings > Contractor payments). Migration
+`20270115160000_contractor_payments.sql`, codes MLPY0 to MLPYE. No pay run reads any of it, so a company that
+leaves it off changes by nothing.
+
+- `/app/payroll/contractors`: contractors (person or business, resident or not, State, TIN), kept apart from
+  employees. Bank account numbers are encrypted and shown as their last four digits.
+- A second person (owner or confirmed Finance) approves each bank account, which is paid 72 hours later, and each
+  payment. Nobody approves their own.
+- Withholding tax is worked out by the database from the rates in RULES_NIGERIA.md "Withholding tax on contractor
+  payments". The net is the amount plus VAT less the tax.
+- An owner or Finance makes a bank file (generic CSV) from approved payments, downloads it by a short-lived link,
+  then marks it paid or voids it. Metalira never moves money.
+- `/app/payroll/contractors/tax`: tax withheld each month by authority, its due date (the 21st), a CSV download and
+  a certificate PDF for each paid payment.
+- Read by owner, super admin, HR and Finance (Payroll area). Admins see none of it. Lira reads and does nothing.
+- A read-only company can't add payments.
+
+After review (25 Dec 2026): download, void and mark paid need a confirmed payroll approver; a file is marked paid
+only after download, and a paid file downloads again only with a reason; a paid payment the bank didn't pay is
+recorded once, with a reason; changing a contractor's name or kind cancels the approved account; owners and Finance
+are emailed when an account is entered and approved; the bank code must match the name; unused bank files are swept
+daily; approvers are warned of a possible repeat or their own name.
+
+Claude defaults (owner to confirm): HR may enter contractors, accounts and payments but not approve them or make
+files; files hold at most 500 payments.
+
+Gaps: no account-name lookup; nothing on Home; contractor costs don't reach Costs or Revenue; the repeat and
+own-name warnings are advice only; the privacy texts don't name contractors (docs/legal/README.md item 14).
