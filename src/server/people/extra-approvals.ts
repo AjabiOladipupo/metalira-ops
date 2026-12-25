@@ -180,7 +180,7 @@ export async function loadLeaveWaitingFor(
 export interface ExtraDecisionRow {
   decision: "approved" | "declined";
   note: string | null;
-  at: string | null;
+  at: string;
   by: string | null;
 }
 
@@ -202,7 +202,7 @@ export async function loadLeaveExtraDecisions(
       {
         decision: r.decision === "approved" ? "approved" : "declined",
         note: r.note,
-        at: r.decided_at,
+        at: r.decided_at ?? "",
         by: r.actor_name,
       },
     ]),
