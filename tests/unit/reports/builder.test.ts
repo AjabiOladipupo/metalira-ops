@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { accessFromRole } from "@/lib/access";
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { canAccessHref } from "@/lib/nav";
 import {
   DEFAULT_REPORT_FILTERS,
   REPORT_SOURCES,
@@ -71,6 +72,14 @@ describe("who builds which reports", () => {
     for (const role of ["line_manager", "worker"] as const) {
       expect(offered(role)).toEqual([]);
     }
+  });
+
+  it("opens the builder to admin and HR without opening the Reports page", () => {
+    for (const role of ["admin", "hr"] as const) {
+      expect(canAccessHref(role, "/app/reports/build")).toBe(true);
+      expect(canAccessHref(role, "/app/reports")).toBe(false);
+    }
+    expect(canAccessHref("line_manager", "/app/reports/build")).toBe(false);
   });
 
   it("offers nothing from a part that is switched off", () => {

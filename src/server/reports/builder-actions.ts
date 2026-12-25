@@ -12,7 +12,7 @@ export type ReportActionResult = { ok: true; id: string } | { ok: false; message
 async function run(change: () => Promise<{ id: string }>): Promise<ReportActionResult> {
   try {
     const { id } = await change();
-    revalidatePath("/app/reports");
+    revalidatePath("/app/reports", "layout");
     return { ok: true, id };
   } catch (error) {
     if (error instanceof MutationError) {

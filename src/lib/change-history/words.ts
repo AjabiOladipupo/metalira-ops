@@ -606,8 +606,8 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   departments: part("a department", "name parent_id head_worker_id", { named: "name" }),
   // Slice 4.3a. The places and departments of a rule are ids, so they show only as changed.
   people_groups: part("a saved group", "name job_titles categories", { named: "name" }),
-  // Slice 4.4a. A layout only: the kind, columns and filters show only as changed.
-  saved_reports: part("a saved report", "name source", { named: "name" }),
+  // Slice 4.4a: a layout only, never figures.
+  saved_reports: part("a saved report", "name", { named: "name" }),
 
   // Rota and attendance
   shifts: part("a shift", "shift_date starts_at ends_at required_count status"),

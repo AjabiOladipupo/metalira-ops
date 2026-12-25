@@ -9,6 +9,7 @@ import { actsAsOwner } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatNaira, toKobo } from "@/lib/money";
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { canAccessHref } from "@/lib/nav";
 import {
   DEFAULT_REPORT_FILTERS,
   PEOPLE_CHOICES,
@@ -105,9 +106,12 @@ async function Builder({
   const today = await companyToday(supabase, organisationId);
 
   const savedId = first(params.saved);
-  const saved = savedId
-    ? (await loadSavedReports(supabase, organisationId, sources)).find((r) => r.id === savedId)
-    : undefined;
+  const layouts = await loadSavedReports(supabase, organisationId, sources);
+  const saved = savedId ? layouts.find((r) => r.id === savedId) : undefined;
+  // Admin and HR have no Reports page: they come from People.
+  const back = canAccessHref(access, "/app/reports", company?.modules ?? ALL_MODULES_ON)
+    ? { href: "/app/reports", label: "Reports" }
+    : { href: "/app/people", label: "People" };
   const asked = saved?.layout ?? parseLayout(params);
   const source = sources.find((s) => s.id === asked?.source) ?? sources[0]!;
   // A first visit ticks the kind's usual columns and shows nothing until asked.
@@ -145,11 +149,26 @@ async function Builder({
   return (
     <>
       <PageHeader
-        back={{ href: "/app/reports", label: "Reports" }}
+        back={back}
         eyebrow="Reports"
         title={saved ? saved.name : "Build a report"}
         description="Pick columns and filters. You see only what your role already shows you."
       />
+      {layouts.length > 0 ? (
+        <nav aria-label="Saved reports" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-fg-muted">Saved:</span>
+          {layouts.map((r) => (
+            <Link
+              key={r.id}
+              href={`${PATH}?saved=${r.id}`}
+              aria-current={r.id === saved?.id || undefined}
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-sm break-words aria-[current]:border-signal"
+            >
+              {r.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       <nav aria-label="Kind of report" className="flex flex-wrap gap-2">
         {sources.map((s) => (
           <Button

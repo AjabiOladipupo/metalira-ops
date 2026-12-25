@@ -15,7 +15,6 @@ import {
   type ReportTable,
   type ReportValue,
 } from "@/lib/reports/builder";
-import { siteLabel } from "@/lib/office-sites";
 import { STATUS_LABELS, isLeaveStatus } from "@/lib/leave/requests";
 import { LINE_STATUS_TEXT } from "@/lib/timesheets/approval";
 import type { Say } from "@/lib/words";
@@ -70,12 +69,12 @@ async function loadPlaces(viewer: ReportViewer): Promise<Map<string, string>> {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await viewer.supabase
       .from("sites")
-      .select("id, name, kind")
+      .select("id, name")
       .eq("organisation_id", viewer.organisationId)
       .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw new Error(`Could not read places (${error.code})`);
-    for (const s of data ?? []) names.set(s.id, siteLabel(s, true));
+    for (const s of data ?? []) names.set(s.id, s.name);
     if ((data ?? []).length < PAGE) return names;
   }
 }
@@ -84,13 +83,18 @@ function category(value: WorkerCategory | null): string {
   return value ? WORKER_CATEGORY_LABELS[value] : "";
 }
 
-function personCells(person: PeopleRow): Row {
+/** Places by their plain names, so every kind of report adds up by the same words. */
+function personCells(person: PeopleRow, places: ReadonlyMap<string, string>): Row {
   return {
     staff_id: person.staffId,
     name: person.name,
     job_title: person.jobTitle ?? "",
     department: person.departmentPath.map((d) => d.name).join(" › "),
-    branch: person.siteNames.join("; "),
+    branch: person.siteIds
+      .map((id) => places.get(id) ?? "")
+      .filter(Boolean)
+      .sort()
+      .join("; "),
     category: category(person.category),
   };
 }
@@ -174,13 +178,10 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
   }
   if (f.group) await assertGroup(viewer, f.group);
 
-  const directory = await loadPeopleDirectory(
-    supabase,
-    organisationId,
-    today,
-    f.group ? { group: f.group } : {},
-    access,
-  );
+  const [directory, places] = await Promise.all([
+    loadPeopleDirectory(supabase, organisationId, today, f.group ? { group: f.group } : {}, access),
+    loadPlaces(viewer),
+  ]);
   const people = chosenPeople(directory.everyone, layout);
   const records: Row[] = [];
 
@@ -188,7 +189,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
     for (const p of directory.everyone) {
       if (!people.has(p.id)) continue;
       records.push({
-        ...personCells(p),
+        ...personCells(p, places),
         employment: EMPLOYMENT_TYPE_LABELS[p.employmentType],
         status: p.status === "ended" ? "Ended" : "Active",
         start_date: p.startDate ?? "",
@@ -196,12 +197,19 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
         line_manager: p.lineManagerName ?? "",
       });
     }
-    // The directory is already by name.
+    records.sort(
+      (a, b) =>
+        String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base" }) ||
+        String(a.staff_id).localeCompare(String(b.staff_id)),
+    );
   } else if (layout.source === "days") {
-    const [lines, places] = await Promise.all([
-      loadTimesheetLines(supabase, organisationId, dates!.from, dates!.to, MAX_REPORT_DAYS + PAGE),
-      loadPlaces(viewer),
-    ]);
+    const lines = await loadTimesheetLines(
+      supabase,
+      organisationId,
+      dates!.from,
+      dates!.to,
+      MAX_REPORT_DAYS + PAGE,
+    );
     if (lines.length > MAX_REPORT_DAYS) {
       refuse("That is too many days for one report. Choose a shorter time.");
     }
@@ -211,7 +219,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
       if (f.status && line.status !== f.status) continue;
       if (f.site && (f.site === "none" ? line.siteId !== null : line.siteId !== f.site)) continue;
       records.push({
-        ...personCells(person),
+        ...personCells(person, places),
         branch: line.siteId ? (places.get(line.siteId) ?? viewer.say("Another {site}")) : "",
         date: line.workDate,
         month: line.workDate.slice(0, 7),
@@ -229,7 +237,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
       const person = people.get(r.worker_id);
       if (!person || r.end_date < dates!.from || r.start_date > dates!.to) continue;
       records.push({
-        ...personCells(person),
+        ...personCells(person, places),
         leave_type: r.leave_type_name,
         from: r.start_date,
         to: r.end_date,
@@ -253,7 +261,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
       const person = people.get(b.worker_id);
       if (!person) continue;
       records.push({
-        ...personCells(person),
+        ...personCells(person, places),
         leave_type: typeNames.get(b.leave_type_id) ?? "Leave",
         entitled: b.granted + b.carried + b.adjusted,
         taken: b.taken,

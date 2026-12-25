@@ -83,7 +83,7 @@ export function SaveReport({
               if (!window.confirm(`Delete the report "${saved.name}"?`)) return;
               run(
                 () => deleteReportAction({ reportId: saved.id }),
-                () => router.push(LIST),
+                () => router.push(`${LIST}/build`),
               );
             }}
           >

@@ -17,7 +17,7 @@ import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "@/server/reports/access";
 import { loadSavedReports } from "@/server/reports/builder";
-import { REPORT_BUILDERS, reportSourcesFor } from "@/server/reports/builder-access";
+import { reportSourcesFor } from "@/server/reports/builder-access";
 import { REPORT_LINK_SECONDS, signedReportLink } from "@/server/reports/links";
 
 import { RouteGate } from "../_shell/slots";
@@ -83,11 +83,7 @@ async function ReportsPage({
   if (
     !session ||
     !active ||
-    !hasAnyPack(active.access, [
-      ...SERVICE_REPORT_MAKERS,
-      ...ACCOUNTANT_PACK_MAKERS,
-      ...REPORT_BUILDERS,
-    ])
+    !hasAnyPack(active.access, [...SERVICE_REPORT_MAKERS, ...ACCOUNTANT_PACK_MAKERS])
   ) {
     redirect(NO_ACCESS_PATH);
   }
