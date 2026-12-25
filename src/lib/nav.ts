@@ -1368,6 +1368,13 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "ops_manager", "finance"],
     areas: [],
   },
+  // Slice 4.4a: built reports, so admin and HR open the builder too (from People). Each kind of
+  // report is offered only when the page it mirrors opens for the person.
+  {
+    href: "/app/reports/build",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "finance"],
+    areas: [],
+  },
   // Slice MC.1: My time (own shifts and clock-in) for any manager login linked to their own
   // employee record; the page itself shows nothing to a login that isn't linked. The link screen
   // is where a manager accepts or declines a link waiting for them. Both belong to no area: a

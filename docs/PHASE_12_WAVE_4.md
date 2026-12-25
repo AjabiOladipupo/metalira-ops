@@ -239,3 +239,28 @@ Six reminders, all off. An owner, super admin or admin switches each in Settings
 - **Migration:** `20270116190000_ready_made_reminders.sql` (`organisations.reminders_on`, `document_expiry_reminders`).
 - **Code:** `src/lib/reminders.ts`, `src/server/home/reminders.ts`, `src/server/home/today.ts`, `src/server/home/daily-digest.ts`, `src/server/people/document-expiry-reminders.ts`.
 - **Tests:** `tests/rls/ready-made-reminders.test.ts`, `tests/unit/home/daily-digest.test.ts`, `tests/e2e/reminders.spec.ts`.
+
+## What 4.4a built
+
+Build a report (a button on People, and on Reports for those who open that page): pick columns and filters, see the first 50 rows, save the layout,
+download a CSV. Migration `20270116170000_saved_reports.sql`.
+
+- **Four kinds:** People, Days and hours, Leave requests, Leave balances. Filters: dates or leave year, status, who
+  (active, ended), place, department, job title, category, saved group. "Add up rows that read the same" gives totals
+  (late days by branch for November).
+- **Who:** owner, super admin, admin, HR, Finance, operations managers. A kind is offered only when its screen already
+  opens for the person, and every row is read with their own client, so Finance gets Days and hours only (their own
+  team's; operations managers get no Leave balances). Line managers, supervisors and workers have no builder.
+  Lira gets nothing new.
+- **Saved layouts:** `saved_reports` holds the kind, columns and filters, never a figure. Every builder sees them; only
+  the person who saved one, an owner or a super admin changes or deletes it. 200 a company.
+- **Never offered:** ID, bank and pension numbers, phone, addresses, next of kin, birth dates, health plan details,
+  private notes, leave reasons. A unit test pins the whole column list.
+- **Downloads:** built on click, never stored or emailed; audited `report.downloaded`; the same per-person limit as the
+  other reports. At most 60,000 timesheet days a report.
+- **Days are as Timesheets has stored them:** a report does not refresh a pay period first.
+- **For 4.4b:** add a source and its columns in `src/lib/reports/builder.ts` (the `money` kind adds up in kobo) and a
+  loader branch in `src/server/reports/builder-data.ts`; check each source against the page it mirrors in
+  `builder-access.ts`. A migration adds the source id (and any new filter key) to what `saved_reports` accepts; widen
+  `saved_reports_area` there to the new source's areas if they differ.
+- **Tests:** `tests/unit/reports/builder.test.ts`, `tests/rls/saved-reports.test.ts`, `tests/e2e/report-builder.spec.ts`.

@@ -176,6 +176,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Everything here is off until an owner, super admin or HR sets it in [Settings > Breaks and overtime](/app/settings/working-time). Each save is a new set of rules from a date, tomorrow at the earliest. Days already worked and past pay never change.\n\n## Breaks\n\nChoose how breaks are recorded:\n\n- **Clock out and in for breaks.** Workers tap **Start break** and **End break** on the clock screen.\n- **Ask at clock-out.** After a shift of 6 hours or more, the app asks \"Did you take your 1-hour break?\" Nothing comes off unless they answer yes.\n- **Take off automatically.** The break comes off every long shift. Confirm with an adviser first.\n\nAn unpaid break comes off the hours on Timesheets. Workers see it under **My hours**. Clients billed by the hour still pay for the time on site, unless you choose **Paid time only**.\n\nIf a record is wrong, open [Timesheets](/app/timesheets), find the day under **Working time checks** and choose **Record the break**, with a reason. Your record decides.\n\n## Rest and long shifts\n\nThe rota and Timesheets warn when someone gets no 24 hours off in 7 days, or a shift is longer than your limit. They only warn. You can choose to refuse shifts over your limit.\n\n## Overtime\n\nWithout your own rules, overtime is time past the end of the rota shift, at the rate in Payroll rules. You can instead start overtime after a number of hours in a day, and set rates for working days, rest days and public holidays.\n\nNo Nigerian law sets an overtime rate. Use what your contracts say."
   },
   {
+    "slug": "build-a-report",
+    "title": "Build a report",
+    "summary": "Pick columns and filters for people, timesheets and leave, save the layout and download it.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 30,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [],
+    "updated": "2026-12-25",
+    "body": "Choose your own columns about people, days worked and leave. For example, late days by branch for November.\n\n## Make a report\n\n1. Choose **Build a report** on [People](/app/people). Owners, Finance and operations managers also find it under [Reports](/app/reports).\n2. Choose what it is about: **People**, **Days and hours**, **Leave requests** or **Leave balances**.\n3. Tick the columns, set the filters and choose **Show report**.\n4. Choose **Download CSV** to open it in a spreadsheet.\n\nTick **Add up rows that read the same** for totals. Choose only the branch and late days to get one row for each branch.\n\n## Save and share\n\nGive it a name and choose **Save report**. Other managers who build reports can open it.\n\nOnly the layout is shared. Each person sees the figures their own role allows. Only the person who saved it, an owner or a super admin can change or delete it.\n\n## What is left out\n\nID, bank and pension numbers, phone numbers, home addresses, next of kin, birth dates, health plan details and private notes can't be picked. Nothing is emailed.\n\nDays come from [Timesheets](/app/timesheets) as they stand. Open the pay period there first to bring them up to date."
+  },
+  {
     "slug": "cancel-your-plan",
     "title": "Cancel your plan",
     "summary": "Stop paying at the end of what you have paid for. You keep everything until then and nothing is deleted.",
