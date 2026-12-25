@@ -142,6 +142,9 @@ create trigger people_groups_area_upd after update on public.people_groups
   for each statement execute function private.area_write_guard();
 create trigger people_groups_area_del after delete on public.people_groups referencing old table as old_rows
   for each statement when (not private.deleting_company()) execute function private.area_write_guard();
+alter table public.people_groups enable always trigger people_groups_area_ins;
+alter table public.people_groups enable always trigger people_groups_area_upd;
+alter table public.people_groups enable always trigger people_groups_area_del;
 
 alter table public.people_groups enable row level security;
 revoke all on table public.people_groups from anon, authenticated, service_role;
