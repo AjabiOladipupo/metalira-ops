@@ -373,6 +373,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   shift_swaps_enabled: ["Shift swaps and open shifts", "yes"],
   shift_swap_notice_hours: ["Hours of notice for a swap", "number"],
   tablet_clock_in_enabled: ["Clock-in on a shared tablet", "yes"],
+  switched_off_at: ["Switched off", "time"],
+  registered_at: ["Set up", "time"],
   payroll_enabled: ["Payroll", "yes"],
   billing_enabled: ["Clients and billing", "yes"],
   projects_enabled: ["Projects", "yes"],
