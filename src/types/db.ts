@@ -11088,13 +11088,13 @@ isOneToOne: false
 "unlock_worker_sign_in":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string
                            },
+"unmark_expense_paid_outside":
+{ Args: { "p_claim_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
 "unpriced_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "client_id": string,"contract_id": string,"month": string,"site_id": string,"waiting_days": number,"written_off_days": number
             }[]
-                           },
-"unmark_expense_paid_outside":
-{ Args: { "p_claim_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
 "update_custom_role":
 { Args: { "p_areas"?: (string)[],"p_custom_role_id": string,"p_lira_enabled"?: boolean,"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: undefined
