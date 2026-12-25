@@ -24,6 +24,9 @@ import { formatPublicationStatus, type PublicationStatus } from "@/lib/roster-pu
 import { createServerSupabase } from "@/lib/supabase/server";
 import { MutationError } from "@/server/identity/mutate";
 import { loadRosterCertificateNotes } from "@/server/people/certificates-data";
+import { workRuleVersions } from "@/server/payroll/work-rules";
+import { rotaWarnings } from "@/server/workforce/work-warnings";
+import { WorkWarnings } from "@/components/work-warnings";
 import { getPageSession } from "@/server/identity/session";
 import { loadOwnWorkerIds } from "@/server/people/own-records";
 import { canEditRoster } from "@/server/workforce/roster";
@@ -159,6 +162,17 @@ async function RosterPage({
     week.posts.flatMap((p) => p.cells.flatMap((c) => c.assigned)),
     await loadRotationsBetween(supabase, organisationId, weekStart, addDays(weekStart, 6)),
   );
+  // Slice 3.5: rest and shift length warnings for the people on this week's rota.
+  const weekPeople = week.posts.flatMap((p) => p.cells.flatMap((c) => c.assigned));
+  const workNames = new Map(weekPeople.map((a) => [a.workerId, a.workerName]));
+  const workChecks = await rotaWarnings(
+    supabase,
+    organisationId,
+    await workRuleVersions(supabase, organisationId),
+    [...workNames.keys()],
+    weekStart,
+    addDays(weekStart, 6),
+  );
   // Slice HO.2: every site listed is one the person rosters; the database narrows each change.
   const canEdit = !site.archived;
   const canStartRota = (await canOpenPages("/app/roster/start"))["/app/roster/start"];
@@ -290,6 +304,15 @@ async function RosterPage({
           ) : null}
         </p>
       ) : null}
+
+      <WorkWarnings
+        rows={workChecks.map((w, n) => ({
+          key: `${w.workerId}-${w.kind}-${w.date}-${n}`,
+          name: workNames.get(w.workerId) ?? "",
+          date: w.date,
+          text: w.text,
+        }))}
+      />
 
       {week.posts.length === 0 ? (
         <EmptyState

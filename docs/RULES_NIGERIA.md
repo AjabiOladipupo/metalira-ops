@@ -935,3 +935,25 @@ Points 2 to 4 are for slice 3.5.
 
 **Not covered by the answer; open for the lawyer:** whether a month's share is earned at its start or its end; whether the existing set-off
 agreement (which names a loan or property) can cover leave taken early; the rotation day with half-day leave.
+
+## Breaks, rest, shift length and overtime (slice 3.5, 25 Dec 2026)
+
+The employment lawyer's answers are points 2 to 4 under "Half days and leave that builds up" above (25 Dec 2026, as the
+owner reported it). What the app does with them, every part off unless the company sets it in Settings > Breaks and
+overtime (dated, from tomorrow at the earliest):
+
+- **Rest break.** Clock out and in, or a clock-out question, or automatic deduction (only if chosen; the screen says to
+  confirm with an adviser). Default break 1 hour on days of 6 hours or more. A day long enough with no record is flagged.
+- **Weekly rest.** A warning when someone works more than 6 days with no 24 hours off. Time off in lieu within 14 days
+  and overtime pay for a missed rest day are named in the warning; the app does not track or pay them by itself.
+- **Shift length.** The company's own day and night caps, warnings only unless it chooses to refuse longer rota shifts.
+- **Overtime.** Threshold and rates are the company's (contracts); today's rule is the default.
+
+Open, confirm with the adviser:
+
+1. Is "night shift" (starts at 6pm or later, before 5am, or ends the next day) a fair reading for the two caps?
+2. When a company deducts breaks automatically, is a manager's correction enough protection for a worker who could not
+   take one, or must the worker be able to say so?
+3. Does time off in lieu or overtime pay for a missed rest day need recording in the app?
+4. A company's own holiday rate replaces "overtime rate x holiday pay" from that date: is that what contracts mean?
+

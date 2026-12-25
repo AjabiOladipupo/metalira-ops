@@ -109,6 +109,17 @@ export interface PayPolicy {
    * out: 10000 (1.0×), today's rule.
    */
   holidayMultiplierBps?: number;
+  /**
+   * Slice 3.5 (`work_rules`, dated; all left out: today's rule). Overtime starts after this many
+   * minutes worked in a day instead of after the rostered shift.
+   */
+  otAfterMinutes?: number;
+  /** Slice 3.5: overtime on a working day, instead of `overtimeMultiplierBps`. */
+  weekdayOvertimeBps?: number;
+  /** Slice 3.5: overtime and off-day work on a rest day (else the weekday rate). */
+  restDayOvertimeBps?: number;
+  /** Slice 3.5: holiday work at this many times the normal rate, instead of overtime x holiday. */
+  holidayAbsoluteBps?: number;
 }
 
 /**
@@ -120,7 +131,16 @@ export const POLICY_DEFAULTS = { overtimeMultiplierBps: 10_000, offDayPaidMinute
 
 /** The policy figures that can change by day (a dated rule set version). */
 export type DayPolicy = Partial<
-  Pick<PayPolicy, "overtimeMultiplierBps" | "offDayPaidMinutes" | "holidayMultiplierBps">
+  Pick<
+    PayPolicy,
+    | "overtimeMultiplierBps"
+    | "offDayPaidMinutes"
+    | "holidayMultiplierBps"
+    | "otAfterMinutes"
+    | "weekdayOvertimeBps"
+    | "restDayOvertimeBps"
+    | "holidayAbsoluteBps"
+  >
 >;
 
 /** The company's holiday multiplier when none is set (1.0×). */
@@ -402,6 +422,14 @@ const holidayBps = (policy: PayPolicy): bigint =>
  * (slice 5.9c). At the default 1.0x it is exactly `overtimeValue`.
  */
 function holidayValue(rate: PayRateInput, minutes: number, policy: PayPolicy): Fraction {
+  // Slice 3.5: a company's own holiday rate is the whole multiplier on the normal minute.
+  if (policy.holidayAbsoluteBps !== undefined) {
+    const normal = minuteRate(rate, policy);
+    return frac(
+      normal.num * BigInt(minutes) * BigInt(policy.holidayAbsoluteBps),
+      normal.den * 10_000n,
+    );
+  }
   const ot = overtimeValue(rate, minutes, policy);
   return frac(ot.num * holidayBps(policy), ot.den * 10_000n);
 }
@@ -419,8 +447,14 @@ function hourlyLabel(
   holiday = false,
 ): string {
   const r = minuteRate(rate, policy);
-  const mult = overtime ? BigInt(policy.overtimeMultiplierBps) : 10_000n;
-  const hol = holiday ? holidayBps(policy) : 10_000n;
+  const absolute = holiday ? policy.holidayAbsoluteBps : undefined;
+  const mult =
+    absolute !== undefined
+      ? BigInt(absolute)
+      : overtime
+        ? BigInt(policy.overtimeMultiplierBps)
+        : 10_000n;
+  const hol = holiday && absolute === undefined ? holidayBps(policy) : 10_000n;
   return `${formatNaira(roundHalfUp(r.num * 60n * mult * hol, r.den * 10_000n * 10_000n))} an hour`;
 }
 
@@ -519,6 +553,24 @@ interface Contribution {
   value: Fraction;
   minutes: number;
   days: number;
+  /** Slice 3.5: the policy this part was priced by, when a company rule changed its rate. */
+  policy?: PayPolicy;
+}
+
+/** Slice 3.5: overtime after so many minutes worked in the day, instead of after the shift. */
+function splitByHours(day: DayLines, after: number | undefined): DayLines {
+  if (after === undefined) return day;
+  const total = day.worked + day.ot;
+  const ot = Math.max(0, total - after);
+  return { ...day, worked: total - ot, ot };
+}
+
+/** Slice 3.5: the policy with the company's weekday or rest-day overtime rate, if it has one. */
+function withOvertimeRate(policy: PayPolicy, restDay: boolean): PayPolicy {
+  const bps = restDay
+    ? (policy.restDayOvertimeBps ?? policy.weekdayOvertimeBps)
+    : policy.weekdayOvertimeBps;
+  return bps === undefined ? policy : { ...policy, overtimeMultiplierBps: bps };
 }
 
 /**
@@ -526,17 +578,23 @@ interface Contribution {
  * worked out by the caller (it needs the ISO week).
  */
 function dayContributions(
-  day: DayLines,
+  clocked: DayLines,
   rate: PayRateInput,
   offDay: boolean,
   holiday: boolean,
   policy: PayPolicy,
 ): Contribution[] {
   const out: Contribution[] = [];
+  // A public holiday's minutes are never split by hours: each is paid once either way, and moving
+  // them to overtime would cut hourly pay.
+  const day = holiday ? clocked : splitByHours(clocked, policy.otAfterMinutes);
+  const otPolicy = withOvertimeRate(policy, offDay);
+  // Only when a company rule changed the rate, so other payslips are exactly as they were.
+  const priced = otPolicy === policy ? {} : { policy: otPolicy };
   const holidayMinutes = day.worked + day.ot;
   if (rate.payType === "monthly" && offDay) {
     // The larger of the two rules, never both (at 1.0x: more minutes than the off-day shift).
-    const offDayPay = overtimeValue(rate, policy.offDayPaidMinutes, policy);
+    const offDayPay = overtimeValue(rate, policy.offDayPaidMinutes, otPolicy);
     const holidayPay = holidayValue(rate, holidayMinutes, policy);
     if (holiday && greater(holidayPay, offDayPay)) {
       out.push({
@@ -551,6 +609,7 @@ function dayContributions(
         value: offDayPay,
         minutes: policy.offDayPaidMinutes,
         days: 1,
+        ...priced,
       });
     }
     return out;
@@ -571,9 +630,10 @@ function dayContributions(
   if (day.ot > 0 && !holiday) {
     out.push({
       code: "overtime",
-      value: overtimeValue(rate, day.ot, policy),
+      value: overtimeValue(rate, day.ot, otPolicy),
       minutes: day.ot,
       days: 1,
+      ...priced,
     });
   }
   if (holiday && holidayMinutes > 0) {
@@ -1202,6 +1262,10 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       offDayPaidMinutes: on.offDayPaidMinutes ?? policy.offDayPaidMinutes,
       holidayMultiplierBps:
         on.holidayMultiplierBps ?? policy.holidayMultiplierBps ?? HOLIDAY_MULTIPLIER_DEFAULT_BPS,
+      ...(on.otAfterMinutes !== undefined ? { otAfterMinutes: on.otAfterMinutes } : {}),
+      ...(on.weekdayOvertimeBps !== undefined ? { weekdayOvertimeBps: on.weekdayOvertimeBps } : {}),
+      ...(on.restDayOvertimeBps !== undefined ? { restDayOvertimeBps: on.restDayOvertimeBps } : {}),
+      ...(on.holidayAbsoluteBps !== undefined ? { holidayAbsoluteBps: on.holidayAbsoluteBps } : {}),
     };
   };
 
@@ -1345,8 +1409,8 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     const p = dayPolicy(day.date);
     for (const c of dayContributions(day, rate, offDay, holidays.has(day.date), p)) {
       addTo(
-        `${c.code}|${rate.id}|${p.overtimeMultiplierBps}|${p.offDayPaidMinutes}|${c.code === "public_holiday" ? p.holidayMultiplierBps : ""}`,
-        { code: c.code, rate, policy: p },
+        `${c.code}|${rate.id}|${p.overtimeMultiplierBps}|${p.offDayPaidMinutes}|${c.code === "public_holiday" ? p.holidayMultiplierBps : ""}|${c.policy?.overtimeMultiplierBps ?? ""}|${p.otAfterMinutes ?? ""}|${c.code === "public_holiday" ? (p.holidayAbsoluteBps ?? "") : ""}`,
+        { code: c.code, rate, policy: c.policy ?? p },
         c,
         day,
         offDay && rate.payType === "monthly",
@@ -1518,16 +1582,27 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
           ? "daily rate x days worked"
           : code === "hourly_pay"
             ? "worked minutes x hourly rate ÷ 60"
-            : code === "public_holiday" && holidayBps(policy) !== 10_000n
+            : code === "public_holiday" &&
+                holidayBps(policy) !== 10_000n &&
+                policy.holidayAbsoluteBps === undefined
               ? "minutes x normal hourly rate x multiplier x holiday multiplier ÷ 60, rounded once"
               : "minutes x normal hourly rate x multiplier ÷ 60, rounded once",
       inputs: {
         minutes: bucket.minutes,
         days: bucket.days,
-        multiplier_bps: policy.overtimeMultiplierBps,
+        multiplier_bps:
+          code === "public_holiday" && policy.holidayAbsoluteBps !== undefined
+            ? policy.holidayAbsoluteBps
+            : policy.overtimeMultiplierBps,
+        // Slice 3.5: shown only when a company rule starts overtime after set hours.
+        ...(code === "overtime" && policy.otAfterMinutes !== undefined
+          ? { overtime_after_minutes: policy.otAfterMinutes }
+          : {}),
         // Slice 5.9c: shown only when the company pays holidays at other than 1.0x, so traces
         // worked out at the default stay as they were.
-        ...(code === "public_holiday" && holidayBps(policy) !== 10_000n
+        ...(code === "public_holiday" &&
+        holidayBps(policy) !== 10_000n &&
+        policy.holidayAbsoluteBps === undefined
           ? { holiday_multiplier_bps: Number(holidayBps(policy)) }
           : {}),
         exact_kobo: koboText(bucket.value),

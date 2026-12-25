@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { formatNaira } from "@/lib/money";
 import { estimatePay, type PayEstimate } from "@/lib/payroll/pay-estimate";
+import { workRuleVersions } from "./work-rules";
 import type { Database } from "@/types/db";
 
 /**
@@ -35,7 +36,7 @@ export async function loadMyPayEstimate(
   });
   if (error?.code === "MLPE1") throw new PayEstimateLimitError();
   if (error) throw new Error(`Could not work out your pay estimate (${error.code})`);
-  return estimatePay(data);
+  return estimatePay(data, await workRuleVersions(supabase, organisationId));
 }
 
 /**

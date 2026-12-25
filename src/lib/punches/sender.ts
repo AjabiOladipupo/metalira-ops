@@ -6,6 +6,7 @@ import type {
   SendTiming,
 } from "@/lib/offline/types";
 
+import { type RecordBreakResult } from "./breaks";
 import { isCheckpointQueueKind, rememberScanOutcome } from "./checkpoint";
 import { isPunchQueueKind } from "./clock";
 import {
@@ -34,6 +35,7 @@ export interface PunchActions {
   recordPunch(input: unknown): Promise<RecordPunchResult>;
   uploadSelfie(form: FormData): Promise<UploadSelfieResult>;
   recordCheckpointScan?(input: unknown): Promise<RecordCheckpointScanResult>;
+  recordBreak?(input: unknown): Promise<RecordBreakResult>;
 }
 
 export function createPunchSender(
@@ -70,6 +72,22 @@ export function createPunchSender(
           },
         });
         return { ok: true };
+      }
+      if (item.kind === "break" && actions.recordBreak) {
+        const result = await actions.recordBreak({
+          owner: { organisationId: item.organisation_id, workerId: item.worker_id },
+          client_event_id: item.client_event_id,
+          payload: item.payload,
+          device_time: Math.round(item.device_time),
+          timing: {
+            sent_device_time: Math.round(timing.sent_device_time),
+            elapsed_since_event_ms: timing.elapsed_since_event_ms,
+          },
+        });
+        if (result.ok) return { ok: true };
+        // The clock-in it belongs to may still be on its way: try again later.
+        if (result.code === "rejected") return { ok: false, retryable: false, error: "rejected" };
+        return queueResultFor(result.code);
       }
       if (!isPunchQueueKind(item.kind)) {
         if (other) return other.send(item, timing, owner);

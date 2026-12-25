@@ -179,7 +179,10 @@ export function TimesheetBoard({
   bySite = null,
   canOpenRoster = false,
   billing = true,
+  checks = null,
 }: {
+  /** Slice 3.5: break, rest and shift length warnings. */
+  checks?: React.ReactNode;
   /** Slice 12.0: false while the company has Clients and billing off. */
   billing?: boolean;
   /** Slice 11.3: the person may open the roster, so the empty screen can point there. */
@@ -283,6 +286,8 @@ export function TimesheetBoard({
       {filterBar}
 
       {overview}
+
+      {checks}
 
       {tabs}
 

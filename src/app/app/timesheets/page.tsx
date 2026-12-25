@@ -18,7 +18,11 @@ import {
   isWaiting,
   quickRanges,
 } from "@/lib/timesheets/dashboard";
-import { periodFor } from "@/lib/timesheets/minutes";
+import { formatMinutes, periodFor } from "@/lib/timesheets/minutes";
+import { WorkWarnings } from "@/components/work-warnings";
+import { workRulesOn } from "@/lib/work-rules";
+import { workRuleVersions } from "@/server/payroll/work-rules";
+import { timesheetWarnings } from "@/server/workforce/work-warnings";
 import { DAYS_A_PART, daysToShow } from "@/lib/timesheets/shown";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -38,6 +42,7 @@ import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { AttendanceOverview, SiteAttendance } from "./_components/attendance-overview";
+import { BreakForm } from "./_components/break-form";
 import { DayFilterFields } from "./_components/day-filter-fields";
 import { TimesheetBoard } from "./_components/timesheet-board";
 
@@ -226,11 +231,40 @@ async function TimesheetsPage({
         ]
       : []),
   ];
+  // Slice 3.5: nothing is read for a company with no working time rules.
+  const rules = await workRuleVersions(supabase, organisationId);
+  const checks = await timesheetWarnings(supabase, organisationId, rules, days, from, to);
+  const names = new Map(days.map((d) => [d.workerId, d.workerName]));
+  const recordable = new Set(
+    days.filter((d) => canCorrect && d.canDecide && isWaiting(d) && !d.running).map((d) => d.id),
+  );
   const show = days.length > 0 || hidden;
   // Only these rows go to the browser; every figure above and below is from every day.
   const shown = days.slice(0, daysToShow(query.show));
   return (
     <TimesheetBoard
+      checks={
+        <WorkWarnings
+          note={
+            checks.breakMinutes > 0
+              ? `${formatMinutes(checks.breakMinutes)} of unpaid breaks taken off these days.`
+              : undefined
+          }
+          rows={checks.warnings.map((w, i) => ({
+            key: `${w.lineId ?? w.workerId}-${w.kind}-${w.date}-${i}`,
+            name: names.get(w.workerId) ?? "",
+            date: w.date,
+            text: w.text,
+            action:
+              w.kind === "break" && w.lineId && recordable.has(w.lineId) ? (
+                <BreakForm
+                  lineId={w.lineId}
+                  minutes={workRulesOn(rules, w.date)?.breakMinutes ?? 60}
+                />
+              ) : undefined,
+          }))}
+        />
+      }
       review={{ ...review, days: shown }}
       counts={{
         days: days.length,

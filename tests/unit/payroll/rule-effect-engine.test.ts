@@ -295,6 +295,7 @@ function client(c: Company) {
       clause_confirmed: false,
       workers: [],
     }),
+    work_rule_versions: () => [],
     payroll_tax_context: () => ({
       version: 1,
       headcount: workerIds.length,

@@ -352,6 +352,20 @@ export const TA_YA: RefusalEntries = {
     "Sign in to the worker app.",
   ],
   MLWLC: ["That notice or choice isn't known.", "", "Reload the page."],
+  MLWR0: ["Working time rules aren't changed through Lira.", "", "Use Settings."],
+  MLWR1: [
+    "You can't change the working time rules.",
+    "An owner, a super admin or HR.",
+    "Ask one of them.",
+  ],
+  MLWR2: ["The rules start from tomorrow at the earliest.", "", "Choose a date from tomorrow."],
+  MLWR3: ["One of those values isn't valid.", "", "Check the figures and try again."],
+  MLWR4: ["A version of the rules never changes.", "", "Set a new version."],
+  MLWR5: [
+    "That shift is longer than your company's limit.",
+    "",
+    "Shorten it, or an owner or HR can change the limit in Settings, Breaks and overtime.",
+  ],
   MLWO0: [
     "Your company's own words are changed in Settings, not through Lira.",
     "An owner, a super admin or an admin.",

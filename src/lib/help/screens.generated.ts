@@ -98,6 +98,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Bill approved work"
   },
   {
+    "screen": "/app/settings/working-time",
+    "slug": "breaks-and-overtime",
+    "title": "Breaks and overtime"
+  },
+  {
     "screen": "/app/settings/history",
     "slug": "change-history",
     "title": "See who changed what"

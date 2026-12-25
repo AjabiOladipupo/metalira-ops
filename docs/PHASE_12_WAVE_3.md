@@ -235,6 +235,64 @@ How to check: switch it on, add a tablet to a site, open `/m/tablet` on another 
 - Overtime rules per company: after how many hours, and at what rate. Dated, so past pay never changes.
 - **Today's rule stays the default** (overtime is time past the end of the rostered shift, at the normal rate).
 
+#### What 3.5 built (25 Dec 2026)
+
+Migration `20270114120000_breaks_overtime.sql`. Everything is off until an owner, super admin or HR saves rules in
+Settings > Breaks and overtime (never through Lira). A company with no rules gets the same minutes, pay, bills and
+screens as before. Rules are dated versions from tomorrow at the earliest, so days already worked and past payslips
+never change.
+
+**Breaks.** Not recorded (default), clock out and in (Start break, End break on the clock screen), ask at clock-out
+("Did you take your 1-hour break?"), or take off automatically. Phone records go through the offline queue. The
+timesheet refresh takes the unpaid break off worked minutes, then overtime (`break_minutes`, `break_state` on the day).
+A paid break, and minutes a manager typed by hand, are left alone. Clocked: only finished start-end pairs count. Asked:
+nothing comes off without a yes. A manager can record "taken" or "not taken" with a reason, which decides over the
+worker's record (never on their own day, pending or disputed days only). My hours shows the break taken off.
+
+**Billing.** By default a client billed by the hour is billed the time on site, breaks included, as before. The company
+can choose paid time, and then unpaid breaks come off billed hours. Shift and visit rates are unaffected.
+
+**Warnings.** Rota and Timesheets: more than 6 days with no 24 hours off, and shifts over the company's day or night
+cap; Timesheets also: no break on a long day, or said or recorded as not taken. They only warn; with "refuse longer
+shifts" on, a new rota assignment over the cap is refused (MLWR5).
+
+**Overtime.** Optional "after N hours in a day" instead of after the rota shift, and optional rates for working days,
+rest days (not one of the person's working days, or an extra sixth shift) and public holidays. Worked out in the pay
+engine by the day worked, for runs, arrears and the worker's pay estimate. Empty fields: overtime rate from Payroll
+rules and holiday pay as before. Timesheet overtime minutes and client bills are not changed by these.
+
+Claude's defaults (for the owner to confirm or change):
+
+1. Night shift: starts at 6pm or later, before 5am, or ends the next day.
+2. The weekly rest warning looks for any run of shifts over 6 days with no 24-hour gap.
+3. With an hours threshold, a monthly-paid person is paid overtime for hours past it even inside the rota shift
+   (a 12-hour rota shift after 8 hours pays 4 hours).
+4. A company holiday rate replaces "overtime rate x holiday pay" for that date.
+5. Automatic deduction needs no confirmation beyond choosing it; the screen says to ask an adviser.
+6. Client bills keep the time on site unless the company says otherwise.
+7. A break record added after a day is approved changes nothing until the day is reopened.
+8. Lira's fill-and-approve counts a day's break as time on site, so it never fills a break back. A day it does fill
+   gets the rota hours less the break in "auto" mode, the full rota hours otherwise (the card says so). The one-day
+   adjust card still sets the full rota hours.
+9. "Well over" the company's break is more than 15 minutes over.
+
+Not built: the break question on the shared tablet and for supervisor crew clock-ins (those days show "No break
+recorded" and a manager records them); time-off-in-lieu tracking; Lira reads.
+
+**Review fixes (money and security, 25 Dec 2026), same migration.** Only someone who corrects timesheets records a
+day's break (the database applies the correction's own gate: never a crew supervisor, another manager's person or one's
+own day). Public holiday work is never split by the hours threshold. One break answer a clock-in, no worker records on
+an approved or rejected day, at most 10 records a clock-in. A clocked break ends at the clock-out at the latest; one
+more than 15 minutes over the company's break is flagged and only the company's break comes off. The break must be
+shorter than the shift that needs it, and an asked break comes off only on a day that long. A break taken off overtime
+goes back to overtime on an on-site bill, and a day the break ate entirely is still billed. Lira fills an "auto" day to
+the rota hours less the break, and its card says when clocked or asked breaks aren't taken off a filled day. The swap
+cost preview uses the company's overtime rates and threshold. Settings warns when the holiday rate is below today's.
+Who saved a version is shown only to owner, super admin, HR and Finance.
+
+How to check: set breaks to "Take off automatically" from tomorrow, clock a 12-hour shift tomorrow, and open
+Timesheets and a draft pay run.
+
 ---
 
 ## Batch C

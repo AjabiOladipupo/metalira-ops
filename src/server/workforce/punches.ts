@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { breakPayloadSchema, type RecordBreakResult } from "@/lib/punches/breaks";
 import {
   codeFromSqlState,
   type RecordPunchResult,
@@ -121,6 +122,38 @@ export async function runRecordPunch(ctx: Ctx, input: unknown): Promise<RecordPu
     geofence: recorded.data.geofence_result,
     flags: recorded.data.flags,
   };
+}
+
+export const recordBreakSchema = recordPunchSchema
+  .omit({ kind: true, payload: true })
+  .extend({ payload: breakPayloadSchema });
+
+/** Sends one queued break to public.record_break with the worker's own session (slice 3.5). */
+export async function runRecordBreak(ctx: Ctx, input: unknown): Promise<RecordBreakResult> {
+  const parsed = recordBreakSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid" };
+  const data = parsed.data;
+  if (!sameOwner(ctx, data.owner)) return { ok: false, code: "wrong_session" };
+  const { error } = await ctx.supabase.rpc("record_break", {
+    p_expected_organisation_id: data.owner.organisationId,
+    p_expected_worker_id: data.owner.workerId,
+    p_client_event_id: data.client_event_id,
+    p_kind: data.payload.action,
+    p_took: data.payload.took as boolean,
+    p_device_time: new Date(data.device_time).toISOString(),
+    p_sent_device_time:
+      data.timing.sent_device_time === null
+        ? (null as unknown as string)
+        : new Date(data.timing.sent_device_time).toISOString(),
+    p_elapsed_ms: data.timing.elapsed_since_event_ms as number,
+  });
+  if (!error) return { ok: true };
+  // MLBR1 (not clocked in): the clock-in may not have arrived yet.
+  if (error.code === "MLBR1") return { ok: false, code: "failed" };
+  if (error.code === "22023") return { ok: false, code: "invalid" };
+  if (error.code?.startsWith("ML")) return { ok: false, code: "rejected" };
+  console.error("workforce.break_failed:", error.code ?? "unknown");
+  return { ok: false, code: "failed" };
 }
 
 export const uploadSelfieSchema = z.object({

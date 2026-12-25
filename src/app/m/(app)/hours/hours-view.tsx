@@ -35,6 +35,11 @@ function DayCard({ day, timeZone, variant }: { day: MyDay; timeZone: string; var
         {formatMinutes(day.workedMinutes)}
         {day.otMinutes > 0 ? ` + ${formatMinutes(day.otMinutes)} overtime` : ""}
       </span>
+      {day.breakMinutes ? (
+        <span className="text-sm text-fg-muted" data-testid="my-day-break">
+          {formatMinutes(day.breakMinutes)} unpaid break taken off
+        </span>
+      ) : null}
       <span className="text-[15px] break-words">
         {day.postName || day.siteName
           ? [day.postName, day.siteName].filter(Boolean).join(" at ")

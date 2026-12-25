@@ -397,6 +397,8 @@ export interface MyDay {
   lastDecisionReason: string | null;
   lastCorrectionReason: string | null;
   canDispute: boolean;
+  /** Slice 3.5: unpaid break minutes already taken off the minutes above. */
+  breakMinutes?: number;
 }
 
 export interface MyHours {
@@ -436,6 +438,13 @@ export async function loadMyHours(
     p_to: period.end,
   });
   if (error) throw new Error(`Could not read your hours (${error.code})`);
+  const breaks = await supabase.rpc("my_break_days", {
+    p_organisation_id: organisationId,
+    p_from: period.start,
+    p_to: period.end,
+  });
+  if (breaks.error) console.error("timesheets.my_breaks_failed:", breaks.error.code);
+  const breakOf = new Map((breaks.data ?? []).map((b) => [b.line_id, b.break_minutes]));
   const days = (data ?? []).map((row): MyDay => {
     const r = row as unknown as Record<string, unknown>;
     return {
@@ -458,6 +467,7 @@ export async function loadMyHours(
       lastDecisionReason: s(r.last_decision_reason),
       lastCorrectionReason: s(r.last_correction_reason),
       canDispute: row.can_dispute === true,
+      ...(breakOf.has(row.line_id) ? { breakMinutes: breakOf.get(row.line_id)! } : {}),
     };
   });
   return { timeZone: settings.timeZone, period, days };

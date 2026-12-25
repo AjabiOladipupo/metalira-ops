@@ -4,7 +4,9 @@ import type { RecordPunchResult, UploadSelfieResult } from "@/lib/punches/codes"
 import { MutationError } from "@/server/identity/mutate";
 import { ownContext, type OwnContext } from "@/server/people/own-requests";
 
-import { runRecordPunch, runUploadSelfie } from "./punches";
+import type { RecordBreakResult } from "@/lib/punches/breaks";
+
+import { runRecordBreak, runRecordPunch, runUploadSelfie } from "./punches";
 import { runPunchSelfieLink, type SelfieLinkResult } from "./punch-selfie-link";
 
 /**
@@ -39,6 +41,20 @@ export async function recordPunchAction(input: unknown): Promise<RecordPunchResu
     return await runRecordPunch(session.ctx, input);
   } catch (error) {
     console.error("workforce.punch_failed:", error instanceof Error ? error.name : "unknown");
+    return { ok: false, code: "failed" };
+  }
+}
+
+/** Records one queued break (slice 3.5). */
+export async function recordBreakAction(input: unknown): Promise<RecordBreakResult> {
+  const session = await own();
+  if (!session.ok) {
+    return { ok: false, code: session.code === "signed_out" ? "signed_out" : "rejected" };
+  }
+  try {
+    return await runRecordBreak(session.ctx, input);
+  } catch (error) {
+    console.error("workforce.break_failed:", error instanceof Error ? error.name : "unknown");
     return { ok: false, code: "failed" };
   }
 }

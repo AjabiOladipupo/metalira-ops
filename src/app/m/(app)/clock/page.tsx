@@ -4,11 +4,13 @@ import { Suspense } from "react";
 
 import { formatDate, lagosToday } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
+import { breakStateSchema } from "@/lib/punches/breaks";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { currentShift, loadClockContext } from "@/server/workforce/clock-data";
 import { loadMyConsents } from "@/server/workforce/consents";
 
+import { BreakPanel } from "../../_components/clock/break-panel";
 import { ClockFlow, ClockTitle } from "../../_components/clock/clock-flow";
 import { PunchList } from "../../_components/clock/punch-list";
 import { ConsentScreen } from "../../_components/consent-screen";
@@ -82,6 +84,10 @@ async function Clock() {
   }
 
   const shift = currentShift(ctx.shifts, now.getTime());
+  const breaks = await supabase.rpc("my_break_state", {
+    p_organisation_id: session.organisationId,
+  });
+  const breakState = breakStateSchema.safeParse(breaks.data);
   return (
     <>
       {top}
@@ -91,6 +97,9 @@ async function Clock() {
         shiftSiteId={shift?.siteId ?? null}
         lastPunch={lastPunch}
       />
+      {breakState.success && breakState.data.mode !== "off" ? (
+        <BreakPanel state={breakState.data} lastPunch={lastPunch} />
+      ) : null}
       <PunchList lastPunch={lastPunch} />
     </>
   );

@@ -127,6 +127,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/app-notice-actions.ts readAppNoticeAction": "worker app",
   "src/server/workforce/crew-actions.ts uploadCrewPhotoAction": "worker app",
   "src/server/workforce/inbox-actions.ts markInboxReadAction": "worker app",
+  "src/server/workforce/punch-actions.ts recordBreakAction": "worker app",
   "src/server/workforce/punch-actions.ts recordPunchAction": "worker app",
   "src/server/workforce/punch-actions.ts uploadPunchSelfieAction": "worker app",
   "src/server/data-export/request-actions.ts requestMyDataCopyAction": "worker app",
