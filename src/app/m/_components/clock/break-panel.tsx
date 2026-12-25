@@ -7,6 +7,7 @@ import { useWorkerMessages } from "@/app/m/_components/worker-words";
 import { Button } from "@/components/ui/button";
 import { queueEvent } from "@/lib/offline/active-queue";
 import type { AnyQueueItem } from "@/lib/offline/types";
+import { breakView, rememberBreaks, type PressedBreak } from "@/lib/punches/break-view";
 import type { BreakState } from "@/lib/punches/breaks";
 
 import { useActiveQueue } from "../offline/hooks";
@@ -27,40 +28,33 @@ export function BreakPanel({
   const copy = useWorkerMessages().clock;
   const queue = useActiveQueue();
   const clock = useClockState(lastPunch);
-  const [pending, setPending] = useState<{ onBreak: boolean | null; answered: boolean }>({
-    onBreak: null,
-    answered: false,
-  });
+  // Presses seen on this phone, kept after they are sent (break-view.ts).
+  const [known, setKnown] = useState<ReadonlyMap<string, PressedBreak>>(() => new Map());
   const [busy, setBusy] = useState(false);
   // The clock-in the question is about: the server's, or the one still on this phone.
   const [now] = useState(() => Date.now());
 
   useEffect(() => {
     if (!queue) return;
-    const sub = liveQuery(async () => {
-      const rows = (await queue.db.punchQueue.toArray()) as AnyQueueItem[];
-      const breaks = rows
-        .filter((r) => r.kind === "break" && r.status !== "failed_permanent")
-        .sort((a, b) => a.created_at - b.created_at);
-      let onBreak: boolean | null = null;
-      let answered = false;
-      for (const row of breaks) {
-        if (row.kind !== "break") continue;
-        if (row.payload.action === "answer") answered = true;
-        else onBreak = row.payload.action === "start";
-      }
-      return { onBreak, answered };
-    }).subscribe({ next: setPending, error: () => {} });
+    const sub = liveQuery(
+      async () => (await queue.db.punchQueue.toArray()) as AnyQueueItem[],
+    ).subscribe({
+      next: (rows) => setKnown((seen) => rememberBreaks(new Map(seen), rows)),
+      error: () => {},
+    });
     return () => sub.unsubscribe();
   }, [queue]);
 
   if (!queue || !clock.ready) return null;
+  const pending = breakView(known, state.in_at);
   const onBreak = pending.onBreak ?? state.on_break;
 
   async function send(action: "start" | "end" | "answer", took: boolean | null) {
     setBusy(true);
     try {
-      await queueEvent({ kind: "break", payload: { action, took } });
+      const item = await queueEvent({ kind: "break", payload: { action, took } });
+      // Kept now too: it can be sent before the queue is next read.
+      setKnown((seen) => new Map(seen).set(item.client_event_id, { action, at: item.created_at }));
     } finally {
       setBusy(false);
     }
