@@ -334,7 +334,7 @@ How to check: add "Night allowance", change a person's pay with ₦5,000, open a
 
 #### What 3.7 built (25 Dec 2026)
 
-Migration `20270115110000_pay_grades.sql`. Off until an owner or super admin switches it on (Settings > Pay grades).
+Migration `20270115125000_pay_grades.sql`. Off until an owner or super admin switches it on (Settings > Pay grades).
 Pay runs read only pay rates, so a company that leaves it off is paid exactly as before.
 
 **Table.** `pay_grades`, and `pay_grade_steps`: insert-only dated amounts (basic, housing, transport, other, named
