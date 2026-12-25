@@ -11417,6 +11417,9 @@ isOneToOne: false
 "void_wht_credit_note":
 { Args: { "p_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
+"weekly_attention":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "withdraw_bank_verification":
 { Args: { "p_organisation_id": string,"p_verification_id": string }; Returns: {
               "created_at": string,

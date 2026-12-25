@@ -3,6 +3,9 @@ import { addDays } from "@/lib/dates";
 import type { PeoplePageContext } from "@/server/people/page-context";
 import { readAllById } from "@/server/supabase/read-all";
 
+import { loadWeeklyAttention } from "@/server/payroll/weekly-attention";
+
+import { WeeklyWarnings } from "./weekly-warnings";
 import { WeeklyPersonForm, WeeklyRunForm, WeeklySwitchForm } from "./weekly-forms";
 
 /**
@@ -43,6 +46,7 @@ export async function WeeklyPanel({
     }
     for (const w of workers) if (latest.get(w.id)?.weekly) paidWeekly.push(w.name);
   }
+  const attention = enabled ? await loadWeeklyAttention(ctx.supabase, ctx.organisationId) : null;
   // Last week: Monday to Sunday.
   const back = (new Date(`${ctx.today}T00:00:00Z`).getUTCDay() + 6) % 7;
   const monday = addDays(ctx.today, -back - 7);
@@ -64,6 +68,7 @@ export async function WeeklyPanel({
                 ? "Nobody is paid by the week yet."
                 : `Paid by the week: ${paidWeekly.join(", ")}.`}
             </p>
+            <WeeklyWarnings attention={attention} show={["unpaid", "leavers", "claims"]} />
             {paidWeekly.length > 0 ? <WeeklyRunForm monday={monday} payDate={ctx.today} /> : null}
             {workers.length > 0 ? <WeeklyPersonForm workers={workers} cycles={cycles} /> : null}
             <p className="m-0 max-w-prose text-sm text-fg-muted">

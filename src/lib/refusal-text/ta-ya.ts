@@ -407,9 +407,24 @@ export const TA_YA: RefusalEntries = {
     "Discard the run and prepare the week again.",
   ],
   MLWK8: [
-    "Some people are still paid by the week.",
+    "People are still paid by the week, or have weekly days not yet paid.",
     "The owner or HR.",
-    "Move them back to monthly pay first.",
+    "Pay those weeks and move everyone to monthly pay first.",
+  ],
+  MLWKA: [
+    "They have an approved expense claim waiting to be paid.",
+    "Whoever prepares payroll.",
+    "Pay the claim first, then move them to weekly pay.",
+  ],
+  MLWKB: [
+    "They've been paid by the month, or have an opening balance, in that tax year.",
+    "",
+    "Choose a pay cycle paid from 1 January.",
+  ],
+  MLWKC: [
+    "Weekly pay already covers days from that date.",
+    "",
+    "Choose a later pay cycle, or discard the open weekly run.",
   ],
   MLWK9: ["A weekly run takes one-off items only.", "", "Add each week's amount on its own run."],
   MLYA1: [

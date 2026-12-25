@@ -113,7 +113,8 @@ export async function loadCarryLotSlips(
       (r.kind === "regular" ||
         (r.kind === "off_cycle" &&
           isOffCycleReason(r.off_cycle_reason) &&
-          offCyclePaysFullPeriod(r.off_cycle_reason))),
+          // Slice 3.9: a weekly payslip carries a deduction on too.
+          (offCyclePaysFullPeriod(r.off_cycle_reason) || r.off_cycle_reason === "weekly"))),
   );
   if (runs.length === 0) return out;
   const runById = new Map(runs.map((r) => [r.id, r] as const));

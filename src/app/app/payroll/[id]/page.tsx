@@ -64,6 +64,8 @@ import { authorityLabel } from "@/lib/payroll/statutory";
 import { traceLess, traceNaira } from "@/lib/payroll/trace";
 import { cn } from "@/lib/utils";
 import { loadPayslipTrace, loadRunDetail, type RunDetail } from "@/server/payroll/run-data";
+import { loadWeeklyAttention } from "@/server/payroll/weekly-attention";
+import { WeeklyWarnings } from "../_components/weekly-warnings";
 import { canMakeBankFile } from "@/server/payroll/payouts";
 import { loadRunComparison } from "@/server/payroll/run-compare";
 import { loadRunTurn } from "@/server/payroll/run-turn";
@@ -162,6 +164,10 @@ function Tile({ label, value, testId }: { label: string; value: string; testId?:
 async function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
   const say = await pageSay();
   const { run } = d;
+  // Slice 3.9: only the monthly and weekly runs carry weekly pay's warnings.
+  const weeklyRun = run.offCycleReason === "weekly";
+  const ctx = run.kind === "regular" || weeklyRun ? await peoplePageContext() : null;
+  const weeklyAttention = ctx ? await loadWeeklyAttention(ctx.supabase, ctx.organisationId) : null;
   const sites = new Set(
     d.anomalies.filter((a) => a.code === "open_timesheet_days").map((a) => a.detail.site_name),
   );
@@ -179,6 +185,12 @@ async function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
           testId="workers-in-run"
         />
       </div>
+      {weeklyAttention ? (
+        <WeeklyWarnings
+          attention={weeklyAttention}
+          show={run.kind === "regular" ? ["claims"] : ["unpaid", "leavers", "claims"]}
+        />
+      ) : null}
       {run.kind === "off_cycle" ? <OffCyclePanel d={d} canPrepare={canPrepare} /> : null}
       {run.kind === "regular" ? <RegularDiscardPanel d={d} canPrepare={canPrepare} /> : null}
       <p className="m-0 text-sm text-fg-muted">

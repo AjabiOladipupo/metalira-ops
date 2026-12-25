@@ -21,7 +21,11 @@ async function save<T>(
     revalidatePath("/app/payroll");
     return { state: { ok: true, message: done }, result };
   } catch (error) {
-    if (error instanceof MutationError) return { state: { ok: false, message: error.message } };
+    if (error instanceof MutationError) {
+      // A week's run may have been made before the refusal.
+      revalidatePath("/app/payroll");
+      return { state: { ok: false, message: error.message } };
+    }
     throw error;
   }
 }

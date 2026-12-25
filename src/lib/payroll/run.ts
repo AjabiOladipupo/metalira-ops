@@ -883,7 +883,7 @@ export interface CarryRun {
   offCycleReason: string | null;
 }
 
-const CARRYING_REASONS = new Set(["final_pay", "missed_worker"]);
+const CARRYING_REASONS = new Set(["final_pay", "missed_worker", "weekly"]);
 
 /**
  * Slice 5.8 (phase review, money): a full-pay off-cycle run for an earlier period than a posted

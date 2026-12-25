@@ -74,11 +74,16 @@ export const weeklyRunSpec: MutationSpec<typeof weeklyRunSchema, { runId: string
       p_pay_date: ctx.data.payDate,
     });
     if (error) refuse(error);
-    // Worked out at once; if that fails the draft stays and "Recalculate" on it tries again.
+    // Worked out at once; if that fails the draft stays, and the person is told why.
     try {
       await recalculateAndSave(ctx, await draftRun(ctx.supabase, ctx.organisationId, runId));
     } catch (e) {
       console.error("payroll.weekly_calculate_failed:", e instanceof Error ? e.name : "unknown");
+      const why = e instanceof MutationError ? ` ${e.message}` : "";
+      throw new MutationError(
+        "invalid",
+        `The week's run was made but couldn't be worked out. Open it under payroll runs and recalculate.${why}`,
+      );
     }
     return { runId };
   },

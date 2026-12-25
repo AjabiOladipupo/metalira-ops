@@ -233,6 +233,7 @@ export function workerTax(
     firstPayMonth: taxWorker?.firstPayMonth ?? null,
     worker: taxWorker,
     slips,
+    week: ctx.period.start,
   });
   // Rent relief needs verified proof under the adviser's rules (else the declared rent, as v1).
   const adviser = ctx.rules.rules.adviser;

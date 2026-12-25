@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMutation } from "@/server/identity/mutate";
 import { createRunSpec, recalculateRunSpec, submitRunSpec } from "@/server/payroll/runs";
+import { weeklyRunSpec } from "@/server/payroll/weekly";
 import type { Database } from "@/types/db";
 
 import { releaseThroughBankFile } from "./helpers/payout";
@@ -18,6 +19,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembership,
+  insertMembershipAsOwner,
   loadLocalEnv,
   pgClient,
   type Client,
@@ -130,7 +132,7 @@ const week = (start: string, pay: string) =>
 
 const recalc = (runId: string) => runMutation(ctxOf(hr, "hr"), recalculateRunSpec, { runId });
 
-async function post(runId: string) {
+async function post(runId: string, release = true) {
   await recalc(runId);
   const { data } = await admin
     .from("payroll_anomalies")
@@ -161,7 +163,8 @@ async function post(runId: string) {
     p_run_id: runId,
   });
   expect(approved.error).toBeNull();
-  await releaseThroughBankFile(admin, owner, runId, finance);
+  // Approved is enough to post a period; only the weekly runs go on to the bank file here.
+  if (release) await releaseThroughBankFile(admin, owner, runId, finance);
 }
 
 beforeAll(async () => {
@@ -288,14 +291,160 @@ describe("weekly pay", () => {
     const late = (await slipOf(again.data!, daily))!;
     expect(late.gross_kobo).toBeGreaterThan(0);
     expect(late.gross_kobo).toBeLessThan(a.gross_kobo / 2);
+    await post(again.data!);
   }, 60_000);
 
-  it("can't go back to monthly pay in the year, or be switched off while someone is weekly", async () => {
-    expect((await weekly(daily, false, "2026-11-20")).error).not.toBeNull();
-    const off = await owner.client.rpc("set_weekly_pay", {
+  const switchCompany = (client: Client, on: boolean, org = owner.orgId) =>
+    client.rpc("set_weekly_pay", { p_organisation_id: org, p_enabled: on });
+
+  it("lets only an owner or super admin switch it, never one's own pay or another company", async () => {
+    const boss = await createTestUser("wk-super", "Sola Super");
+    await insertMembershipAsOwner(owner.orgId, boss.id, "super_admin");
+    expect((await switchCompany(boss.client, true)).error).toBeNull();
+    const other = await createTenantUser("wk-other", "Another Org");
+    expect((await switchCompany(other.client, true)).error?.code).toBe("42501");
+    const cross = await other.client.rpc("set_worker_weekly_pay", {
       p_organisation_id: owner.orgId,
-      p_enabled: false,
+      p_worker_id: daily,
+      p_weekly: false,
+      p_effective_from: "2026-12-20",
     });
-    expect(off.error?.code).toBe("MLWK8");
+    expect(cross.error?.code).toBe("42501");
+    // HR's own employee record: nobody sets how they are paid themselves.
+    const own = await addWorker("Halima", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
+    const link = (id: string | null) =>
+      db.query(
+        "update public.memberships set worker_id = $3 where organisation_id = $1 and user_id = $2",
+        [owner.orgId, hr.id, id],
+      );
+    await db.query("set session_replication_role = replica");
+    await link(own);
+    await db.query("set session_replication_role = origin");
+    expect((await weekly(own)).error?.code).toBe("MLPOW");
+    await db.query("set session_replication_role = replica");
+    await link(null);
+    await db.query("set session_replication_role = origin");
+  });
+
+  it("never loses an approved day: unpaid weekly days are shown, then owed on the monthly run", async () => {
+    await addLine(owner.orgId, daily, "2026-12-21");
+    // Approved after its week was run, then they move to monthly pay.
+    await addLine(owner.orgId, daily, "2026-11-23");
+    const { data: seen } = await hr.client.rpc("weekly_attention", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(seen).toMatchObject({ unpaid: [{ week_start: "2026-11-23", days: 1 }] });
+    const { data: month } = await admin
+      .from("payroll_runs")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("kind", "regular")
+      .single();
+    await post(month!.id, false);
+    // The weekly payslips end before 20 December, so monthly pay can restart there.
+    expect((await weekly(daily, false, "2026-12-20")).error).toBeNull();
+    expect((await switchCompany(owner.client, false)).error?.code).toBe("MLWK8");
+    const next = await runMutation(ctxOf(hr, "hr"), createRunSpec, { periodStart: "2026-12-20" });
+    await recalc(next.runId);
+    const slip = (await slipOf(next.runId, daily))!;
+    const { rows } = await db.query<{ work_date: string }>(
+      `select to_char(l.work_date, 'YYYY-MM-DD') as work_date
+       from public.payslip_sources s join public.timesheet_lines l on l.id = s.source_id
+       where s.payslip_id = $1 order by 1`,
+      [slip.id],
+    );
+    // The late weekly day as arrears, with the monthly day; nothing a week already paid.
+    expect(rows.map((r) => r.work_date)).toEqual(["2026-11-23", "2026-12-21"]);
+  }, 60_000);
+
+  it("refuses an opening balance in that tax year, and fails only that person on a run", async () => {
+    const musa = await addWorker("Musa", { pay_type: "daily", daily_rate_kobo: 5_000_000 });
+    const opening = (year: number, worker = musa) =>
+      seedRaw(
+        `insert into public.payroll_opening_balances
+           (organisation_id, worker_id, tax_year, as_of_month, ytd_gross_kobo, ytd_chargeable_kobo,
+            ytd_paye_kobo, ytd_pension_kobo, reason, created_by)
+         values ($1, $2, $3, make_date($3::integer, 1, 1), 100, 100, 0, 0, 'test', $4) returning id`,
+        [owner.orgId, worker, year, hr.id],
+      );
+    const other = await addWorker("Obi", { pay_type: "daily", daily_rate_kobo: 5_000_000 });
+    await opening(2027, other);
+    expect((await weekly(other, true, "2026-12-20")).error?.code).toBe("MLWKB");
+    // Marked first, balance recorded after: the week's run is made and only Musa fails.
+    expect((await weekly(musa, true, "2026-12-20")).error).toBeNull();
+    await opening(2026);
+    await addLine(owner.orgId, musa, "2026-12-21");
+    const ife = await addWorker("Ife", { pay_type: "daily", daily_rate_kobo: 5_000_000 });
+    expect((await weekly(ife, true, "2026-12-20")).error).toBeNull();
+    await addLine(owner.orgId, ife, "2026-12-21");
+    const made = await week("2026-12-21", "2026-12-24");
+    expect(made.error).toBeNull();
+    await recalc(made.data!);
+    expect(await slipOf(made.data!, musa)).toBeNull();
+    expect(await slipOf(made.data!, ife)).not.toBeNull();
+    const { data: problems } = await admin
+      .from("payroll_anomalies")
+      .select("code, worker_id")
+      .eq("run_id", made.data!)
+      .eq("severity", "blocking");
+    expect(problems).toEqual([{ code: "calculation_failed", worker_id: musa }]);
+    // A switch back is refused while the open week covers the date.
+    expect((await weekly(musa, false, "2026-12-20")).error?.code).toBe("MLWKC");
+    const gone = await hr.client.rpc("discard_off_cycle_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: made.data!,
+      p_reason: "test",
+    });
+    expect(gone.error).toBeNull();
+    expect((await weekly(musa, false, "2026-12-20")).error).toBeNull();
+  }, 60_000);
+
+  it("can't be switched off while someone is weekly", async () => {
+    const ada = await addWorker("Ada", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
+    expect((await weekly(ada, true, "2026-12-20")).error).toBeNull();
+    expect((await switchCompany(owner.client, false)).error?.code).toBe("MLWK8");
+  });
+
+  it("leaves a company with weekly pay off untouched", async () => {
+    const plain = await createTenantUser("wk-plain", "Plain Org");
+    const added = await admin.from("workers").insert({
+      organisation_id: plain.orgId,
+      staff_id: "PL-1",
+      first_name: "Pat",
+      last_name: "Plain",
+      employment_type: "permanent",
+      start_date: "2026-11-20",
+    } as never);
+    expect(added.error).toBeNull();
+    const run = await plain.client.rpc("create_payroll_run", {
+      p_organisation_id: plain.orgId,
+      p_period_start: "2026-11-20",
+    });
+    expect(run.error?.message).toBeUndefined();
+    const inputs = async () => {
+      const { data, error } = await plain.client.rpc("payroll_run_inputs", {
+        p_organisation_id: plain.orgId,
+        p_period_start: "2026-11-20",
+        p_run_id: run.data!,
+      });
+      expect(error?.message).toBeUndefined();
+      return data;
+    };
+    const before = await inputs();
+    expect((await switchCompany(plain.client, true, plain.orgId)).error).toBeNull();
+    expect(await inputs()).toEqual(before);
+    const { data } = await plain.client.rpc("weekly_attention", {
+      p_organisation_id: plain.orgId,
+    });
+    expect(data).toEqual({ unpaid: [], leavers: [], claims: [] });
+  });
+
+  it("refuses a week that doesn't start on a Monday, and says why", async () => {
+    await expect(
+      runMutation(ctxOf(hr, "hr"), weeklyRunSpec, {
+        weekStart: "2026-12-08",
+        payDate: "2026-12-15",
+      }),
+    ).rejects.toThrow(/Monday/);
   });
 });

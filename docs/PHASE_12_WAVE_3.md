@@ -417,7 +417,11 @@ Off until the owner or a super admin switches it on (Payroll > Weekly pay). Migr
 
 Claude defaults and the gaps behind them are in `docs/RULES_NIGERIA.md` "Weekly pay". Known limits:
 
-- Days still unapproved or unpaid when someone goes back to monthly pay are not picked up: run their weeks first.
+- A person is on a week if paid weekly on any day of it. A day approved late is paid by running its week again; the
+  panel and the weekly run list past days not yet paid. After a move back to monthly pay, unpaid weekly days are owed
+  as arrears on a monthly run once their cycle has an approved monthly run (a cycle that never gets one isn't picked
+  up). Weekly pay can't be switched off while any weekly day is unpaid.
+- The week in which a move starts or ends may refuse to save if a leave falls on both sides (paid-once guard).
 - A second run of the same week does not recount weekly overtime against the days the first run paid.
 - A weekly person's "Pay so far this cycle" says they are paid by the week; there is no weekly estimate.
 - At most 500 people on one week's run.

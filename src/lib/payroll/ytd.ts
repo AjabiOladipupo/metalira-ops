@@ -109,8 +109,9 @@ export interface YearSlip {
    * later rule set never taxes months a dated rule exempted (money review H1).
    */
   exempt?: boolean;
-  /** Slice 3.9: a payslip of a weekly run. */
+  /** Slice 3.9: a payslip of a weekly run, and that week's Monday. */
   weekly?: boolean;
+  week?: string;
 }
 
 const ym = (date: string): { y: number; m: number } => ({
@@ -137,6 +138,8 @@ export interface YearToDateArgs {
   worker: TaxWorker | null;
   /** The worker's standing payslips of the tax year (other runs). */
   slips: readonly YearSlip[];
+  /** Slice 3.9: the Monday of the week a weekly run pays. */
+  week?: string;
 }
 
 /** The worker's tax year so far, as the engine takes it (see the file header). */
@@ -222,8 +225,7 @@ export function overpaymentTooOld(paidOn: string, deductedOn: string, maxMonths:
 
 /**
  * Slice 3.9 weekly pay (tax adviser, 25 Dec 2026): cumulative year to date in weeks, the week's
- * gross annualised x 52. Weeks run from the worker's first weekly pay date of the tax year (or this
- * one) to this pay date, 52 at most (a 53rd payday pays the tax on the year's actual income).
+ * gross annualised x 52. It counts the distinct weeks paid in the tax year, this one included, 52 at most (a 53rd payday pays the tax on the year's actual income).
  * Nothing gives a rule for a year paid partly by month, so that case is refused.
  */
 export function weeklyYearToDateFor(a: YearToDateArgs): YearToDate {
@@ -239,8 +241,8 @@ export function weeklyYearToDateFor(a: YearToDateArgs): YearToDate {
     .filter((d) => d.startsWith(year))
     .sort();
   const first = dates[0]!;
-  const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
-  const weeks = Math.floor((day(dates[dates.length - 1]!) - day(first)) / 7) + 1;
+  // Distinct weeks paid, this one included: a week run again counts once, a week unpaid not at all.
+  const weeks = new Set([a.week ?? a.payDate, ...counted.map((s) => s.week ?? s.payDate)]).size;
   const sum = (pick: (s: YearSlip) => Kobo) => counted.reduce((n, s) => n + pick(s), 0n);
   return {
     weekly: true,
