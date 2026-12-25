@@ -60,13 +60,13 @@ create trigger manager_branches_area_upd after update on public.manager_branches
   referencing old table as old_rows new table as new_rows
   for each statement execute function private.area_write_guard();
 create trigger manager_branches_area_del after delete on public.manager_branches referencing old table as old_rows
-  for each statement execute function private.area_write_guard();
+  for each statement when (not private.deleting_company()) execute function private.area_write_guard();
 alter table public.manager_branches enable always trigger manager_branches_area_ins;
 alter table public.manager_branches enable always trigger manager_branches_area_upd;
 alter table public.manager_branches enable always trigger manager_branches_area_del;
 
 insert into private.audit_rules (scope, name, areas, admin_reads, kind, background)
-values ('part', 'manager_branches', '{settings}', true, 'team', false);
+values ('part', 'manager_branches', '{settings}', false, 'team', false);
 
 -- ---------------------------------------------------------------------------------------------
 -- The limit holds whoever writes

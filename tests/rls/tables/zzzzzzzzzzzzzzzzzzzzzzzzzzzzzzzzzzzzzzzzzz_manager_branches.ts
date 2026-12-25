@@ -1,6 +1,6 @@
 /** Isolation registry for slice 4.3b: a limited manager's branches. */
 import type { TableSpec } from "../helpers/registry";
-import { createTestUser, pgClient } from "../helpers/supabase";
+import { pgClient } from "../helpers/supabase";
 
 export const tables: TableSpec[] = [
   {
@@ -9,23 +9,17 @@ export const tables: TableSpec[] = [
     tenantColumn: "organisation_id",
     tenantValue: (side) => side.orgId,
     seed: async ({ side }) => {
-      const manager = await createTestUser("branch-seed");
+      // No new member (the membership tests count them): the owner's own row holds a branch, which
+      // does nothing, since only an operations manager can be limited.
       const db = await pgClient();
       try {
-        const member = await db.query<{ id: string }>(
-          `insert into public.memberships (organisation_id, user_id, role)
-           values ($1, $2, 'ops_manager') returning id`,
-          [side.orgId, manager.id],
+        await db.query(
+          `insert into public.manager_branches (organisation_id, membership_id, site_id)
+           select m.organisation_id, m.id, s.id
+           from public.memberships m join public.sites s on s.organisation_id = m.organisation_id
+           where m.organisation_id = $1 and m.user_id = $2 limit 1`,
+          [side.orgId, side.id],
         );
-        const site = await db.query<{ id: string }>(
-          "select id from public.sites where organisation_id = $1 limit 1",
-          [side.orgId],
-        );
-        await db.query("select private.set_branch_limit($1, $2, true, $3)", [
-          side.orgId,
-          member.rows[0]!.id,
-          [site.rows[0]!.id],
-        ]);
       } finally {
         await db.end();
       }
