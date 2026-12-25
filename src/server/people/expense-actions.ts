@@ -15,6 +15,7 @@ import {
   decideExpenseSpec,
   expenseSettingsSpec,
   paidOutsideExpenseSpec,
+  undoPaidOutsideExpenseSpec,
   submitExpense,
   submitExpenseSchema,
   withdrawExpense,
@@ -124,6 +125,17 @@ export async function paidOutsideExpenseAction(
   formData: FormData,
 ): Promise<ExpenseActionState> {
   return change(paidOutsideExpenseSpec, formData, () => "Saved. No pay run will take it.");
+}
+
+export async function undoPaidOutsideExpenseAction(
+  _prev: ExpenseActionState,
+  formData: FormData,
+): Promise<ExpenseActionState> {
+  return change(
+    undoPaidOutsideExpenseSpec,
+    formData,
+    () => "Undone. The next pay run will take it.",
+  );
 }
 
 export async function costExpenseAction(
