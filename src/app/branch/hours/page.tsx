@@ -28,7 +28,9 @@ async function Hours() {
       <h1 className="m-0 type-h1">
         {waiting.length} {waiting.length === 1 ? "day" : "days"} waiting
       </h1>
-      <p className="m-0 text-sm text-fg-muted">Hours worked at your branches in the last 31 days.</p>
+      <p className="m-0 text-sm text-fg-muted">
+        Hours worked at your branches in the last 31 days.
+      </p>
       <ul className="m-0 flex list-none flex-col divide-y p-0">
         {days.map((d) => (
           <li key={d.id} className="flex flex-col gap-2 py-3">

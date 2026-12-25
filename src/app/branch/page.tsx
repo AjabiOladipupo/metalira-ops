@@ -22,7 +22,9 @@ export default function BranchStaffPage({ searchParams }: PageProps<"/branch">) 
 async function Waiting() {
   const { today, people } = await loadBranchPlaces();
   if (!people) return null;
-  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 31 * 86_400_000).toISOString().slice(0, 10);
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 31 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   const [leave, hours] = await Promise.all([loadBranchLeave(), loadBranchHours(from, today)]);
   const rows = [
     {
@@ -50,11 +52,7 @@ async function Waiting() {
   );
 }
 
-async function StaffList({
-  searchParams,
-}: {
-  searchParams: PageProps<"/branch">["searchParams"];
-}) {
+async function StaffList({ searchParams }: { searchParams: PageProps<"/branch">["searchParams"] }) {
   const raw = (await searchParams).q;
   const q = (typeof raw === "string" ? raw : "").trim().toLowerCase().slice(0, 100);
   const { company, staff: everyone } = await loadBranchStaff();
@@ -89,7 +87,9 @@ async function StaffList({
       </form>
       {staff.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">
-          {q ? "Nobody at your branches matches." : "Nobody is mapped to your branches. Ask an owner to check them."}
+          {q
+            ? "Nobody at your branches matches."
+            : "Nobody is mapped to your branches. Ask an owner to check them."}
         </p>
       ) : (
         <ul className="m-0 flex list-none flex-col divide-y p-0">

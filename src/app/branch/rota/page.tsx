@@ -18,7 +18,8 @@ export default function BranchRotaPage({ searchParams }: PageProps<"/branch/rota
 
 const shift = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-const monday = (date: string) => shift(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+const monday = (date: string) =>
+  shift(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 async function Rota({ searchParams }: { searchParams: PageProps<"/branch/rota">["searchParams"] }) {
   const params = await searchParams;
@@ -27,7 +28,9 @@ async function Rota({ searchParams }: { searchParams: PageProps<"/branch/rota">[
   const place = places.find((p) => p.id === params.place) ?? places[0];
   if (!place) return <p className="m-0 text-sm">You have no branches. Ask an owner.</p>;
   const asked = typeof params.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.week);
-  const week = monday(asked && !Number.isNaN(Date.parse(params.week as string)) ? (params.week as string) : today);
+  const week = monday(
+    asked && !Number.isNaN(Date.parse(params.week as string)) ? (params.week as string) : today,
+  );
   const [rota, { staff }] = await Promise.all([loadBranchRota(place.id, week), loadBranchStaff()]);
   const href = (placeId: string, weekStart: string) =>
     `${BRANCH_HOME_PATH}/rota?place=${placeId}&week=${weekStart}`;

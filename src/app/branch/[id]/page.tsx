@@ -45,7 +45,9 @@ async function Person({ params }: { params: Promise<{ id: string }> }) {
         {rows.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-4 py-2">
             <dt className="text-sm text-fg-muted">{label}</dt>
-            <dd className="m-0 inline-block text-right text-sm break-words first-letter:uppercase">{value || "Not recorded"}</dd>
+            <dd className="m-0 inline-block text-right text-sm break-words first-letter:uppercase">
+              {value || "Not recorded"}
+            </dd>
           </div>
         ))}
       </dl>

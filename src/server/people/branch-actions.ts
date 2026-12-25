@@ -148,5 +148,8 @@ export async function decideBranchLeaveAction(
     }
   });
   revalidatePath(BRANCH_HOME_PATH, "layout");
-  return { ok: true, message: status === "pending_hr" ? "Approved. HR decides next." : "Declined." };
+  return {
+    ok: true,
+    message: status === "pending_hr" ? "Approved. HR decides next." : "Declined.",
+  };
 }

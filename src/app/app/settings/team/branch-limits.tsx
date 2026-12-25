@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { FormAlert } from "@/components/form";
+import { useSay } from "@/components/words";
 import { keepForm } from "@/lib/keep-form";
 import { saveBranchLimitAction } from "@/server/identity/branch-limit-actions";
 
@@ -20,22 +21,24 @@ export function BranchLimitForm({
   sites: { id: string; name: string }[];
 }) {
   const [state, action] = useActionState(saveBranchLimitAction, null);
+  const say = useSay();
   return (
     <form
       action={action}
       onReset={keepForm(state)}
-      aria-label={`Branches for ${name}`}
+      aria-label={say`{Branches} for ${name}`}
       className="flex max-w-md flex-col gap-2 rounded-lg border p-3"
       noValidate
     >
+      <input type="hidden" name="membershipId" value={membershipId} />
       <h3 className="m-0 text-sm font-medium">{name}</h3>
       <p className="m-0 text-sm text-fg-muted">
         {limited
-          ? "Sees only the branches ticked."
-          : "Sees the whole company. Tick branches to limit them."}
+          ? say("Sees only the {branches} ticked.")
+          : say("Sees the whole company. Tick {branches} to limit them.")}
       </p>
       <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-        <legend className="sr-only">Branches</legend>
+        <legend className="sr-only">{say("{Branches}")}</legend>
         {sites.map((site) => (
           <label key={site.id} className="flex min-h-11 items-center gap-2 text-sm">
             <input
@@ -55,7 +58,7 @@ export function BranchLimitForm({
         value="yes"
         className="h-11 rounded-lg bg-foreground text-sm text-background"
       >
-        Limit to these branches
+        {say("Limit to these {branches}")}
       </button>
       {limited ? (
         <button

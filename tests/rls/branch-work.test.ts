@@ -259,7 +259,8 @@ describe("rota", () => {
       limited.client.rpc("branch_publish_rota", { ...org(), p_site_id: ikeja, p_week_start: WEEK });
     expect((await publish()).error?.code).toBe("MLBH7");
     expect(
-      (await owner.client.rpc("remove_assignment", { ...org(), p_assignment_id: assignment })).error,
+      (await owner.client.rpc("remove_assignment", { ...org(), p_assignment_id: assignment }))
+        .error,
     ).toBeNull();
     const published = await publish();
     expect(published.error).toBeNull();
@@ -388,7 +389,11 @@ describe("leave", () => {
     expect((done.data as { status: string }).status).toBe("pending_hr");
     // Step 2 and the extra step stay closed.
     for (const call of [
-      limited.client.rpc("decide_leave_hr", { ...org(), p_request_id: hers, p_decision: "approved" }),
+      limited.client.rpc("decide_leave_hr", {
+        ...org(),
+        p_request_id: hers,
+        p_decision: "approved",
+      }),
       limited.client.rpc("decide_extra_approval", {
         ...org(),
         p_kind: "leave",

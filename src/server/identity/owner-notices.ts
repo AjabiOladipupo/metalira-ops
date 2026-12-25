@@ -445,19 +445,15 @@ export async function notifyBranchLimit(
       branches ? `${who} now sees only: ${places}.` : `${who} now sees the whole company again.`
     ).slice(0, 400);
     const stamp = Date.now();
-    return await sendAll(
-      all,
-      await ownerIds(all.admin, organisationId),
-      (to, recipientId) => ({
-        to,
-        idempotencyKey: `branch-limit/${organisationId}/${memberUserId}/${stamp}/${recipientId}`,
-        organisationName: org.name,
-        event: "branch_limit",
-        summary,
-        actorName,
-        singleOwner: false,
-      }),
-    );
+    return await sendAll(all, await ownerIds(all.admin, organisationId), (to, recipientId) => ({
+      to,
+      idempotencyKey: `branch-limit/${organisationId}/${memberUserId}/${stamp}/${recipientId}`,
+      organisationName: org.name,
+      event: "branch_limit",
+      summary,
+      actorName,
+      singleOwner: false,
+    }));
   } catch (error) {
     logFailure("branch_limit_notice_failed", error);
     return 0;

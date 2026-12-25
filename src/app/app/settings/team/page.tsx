@@ -163,11 +163,12 @@ async function TeamSettings() {
         <section aria-labelledby="team-branches" className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <h2 id="team-branches" className="m-0 type-h3">
-              Branch managers
+              {say("{Branch} managers")}
             </h2>
             <p className="m-0 text-sm text-fg-muted">
-              A limited operations manager sees staff, today, rota, hours and leave at their branches.
-              Pay, invoices, bank details, settings, reports and Lira are closed to them.
+              {say(
+                "A limited operations manager sees {staff}, today, rota, hours and leave at their {branches}. Pay, invoices, bank details, settings, reports and Lira are closed to them.",
+              )}
             </p>
           </div>
           {branchLimits.managers.map((m) => {
