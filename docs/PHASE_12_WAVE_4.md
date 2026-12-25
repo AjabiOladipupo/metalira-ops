@@ -197,3 +197,13 @@ For comparison, wave 2 took about 2 days, and the first nine wave 3 slices took 
 **My advice: start Stage 1 now, and hold Stage 2 until a customer with branches or longer approvals asks.** Stage 1 helps every company from day one. If one you're talking to now has several branches, build it all.
 
 If your own time is short, put the lawyer's privacy approval and the email plan before any of this.
+
+## What 4.1a built
+
+Search, with no migration and no new permission.
+
+- **Where:** the search box in the manager app's top bar (it did nothing before). Enter opens `/app/search?q=`, which every manager role may open. At least 2 characters; up to 10 results of each kind.
+- **What it finds:** people by name or staff ID, clients, client sites and the company's offices by name, invoices by number, projects by name. It never reads phone, email, bank or ID number columns. Draft invoices have no number, so they aren't found.
+- **Who finds what:** each kind is read only when the page a result opens would let the person in (`canAccessHref`: role, custom-role areas, switched-off parts), with their own client, so row-level security decides the rows. A line manager finds their reportees only, as on the People list.
+- **Code:** `src/lib/search.ts`, `src/server/search/search.ts`, `src/app/app/search/page.tsx`.
+- **Tests:** `tests/unit/search.test.ts`, `tests/rls/search.test.ts`, `tests/e2e/search.spec.ts`.

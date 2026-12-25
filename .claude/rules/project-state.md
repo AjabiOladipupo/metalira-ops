@@ -216,6 +216,9 @@ Keep it up to date: when the owner decides something durable, add it here in the
 - **Dashboards (owner, 22 Dec 2026: "Yes to all six screens, build and merge"):** Money overview, Pay staff, Attendance and timesheets,
   Invoices and money in, Costs and Projects take the top-filter-bar format on desktop and phone (filters, number cards, two charts, detail
   table; docs/PHASE_13.md "Dashboards", slices 13.4 and 13.9 to 13.13). Home, a single pay run and the worker app keep their layouts.
+- **Wave 4, each company sets its own rules (owner, 25 Dec 2026)**, plan in docs/PHASE_12_WAVE_4.md: all of
+  Stage 1 and then Stage 2 approved with every recommended answer, merge and go live once tests and reviews pass.
+  No paid AI checks.
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.
 - **Workers' own certificate uploads wait for a check (owner, 4 Dec 2026, L2.16 review L3):** a certificate
