@@ -132,6 +132,44 @@ async function setUp() {
   return { owner, siteId: site.id, workerId: worker.id, invite: invite[0]!.token };
 }
 
+async function breaksOf(workerId: string): Promise<string[]> {
+  const db = await pgClient();
+  try {
+    const { rows } = await db.query<{ kind: string }>(
+      "select kind from public.break_records where worker_id = $1 and kind in ('start','end') order by seq",
+      [workerId],
+    );
+    return rows.map((row) => row.kind);
+  } finally {
+    await db.end();
+  }
+}
+
+/** Break records still waiting on the phone. */
+function queuedBreaks(phone: Page): Promise<number> {
+  return phone.evaluate(async () => {
+    let count = 0;
+    for (const { name } of await indexedDB.databases()) {
+      if (!name) continue;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(name);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      if (db.objectStoreNames.contains("punchQueue")) {
+        const rows = await new Promise<{ kind: string }[]>((resolve, reject) => {
+          const all = db.transaction("punchQueue").objectStore("punchQueue").getAll();
+          all.onsuccess = () => resolve(all.result as { kind: string }[]);
+          all.onerror = () => reject(all.error);
+        });
+        count += rows.filter((row) => row.kind === "break").length;
+      }
+      db.close();
+    }
+    return count;
+  });
+}
+
 /** A version from the past, as the screen can only start one tomorrow. */
 async function seedRules(orgId: string, mode: string, from: string) {
   const db = await pgClient();
@@ -235,26 +273,14 @@ test.describe("breaks and overtime", () => {
       await location.getByRole("button", { name: "I have read this" }).click();
     }
     await phone.getByRole("button", { name: "Start break" }).click();
+    // Sent and gone from the queue: the screen must still offer to end it, not start another.
+    await expect.poll(() => breaksOf(workerId), { timeout: 20_000 }).toEqual(["start"]);
+    await expect.poll(() => queuedBreaks(phone)).toBe(0);
+    await expect(phone.getByRole("button", { name: "End break" })).toBeVisible();
     await phone.getByRole("button", { name: "End break" }).click();
     await expect(phone.getByRole("button", { name: "Start break" })).toBeVisible();
     await shot(phone, "worker-clock");
-    await expect
-      .poll(
-        async () => {
-          const read = await pgClient();
-          try {
-            const { rows } = await read.query(
-              "select kind from public.break_records where worker_id = $1 and kind in ('start','end')",
-              [workerId],
-            );
-            return rows.length;
-          } finally {
-            await read.end();
-          }
-        },
-        { timeout: 20_000 },
-      )
-      .toBe(2);
+    await expect.poll(() => breaksOf(workerId), { timeout: 20_000 }).toEqual(["start", "end"]);
     await phone.goto(`/m/hours?period=${addDays(lagosToday(), -2)}`);
     await expect(phone.getByTestId("my-days")).toBeVisible();
     await shot(phone, "worker-hours");
