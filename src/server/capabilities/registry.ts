@@ -436,6 +436,14 @@ import {
 import { loadHolidays, loadLeaveSetupSummary } from "@/server/people/leave-setup-data";
 import { addPayItemSpec, retirePayItemSpec } from "@/server/payroll/pay-items";
 import {
+  addPayGradeSpec,
+  addPayGradeStepSpec,
+  decidePayGradeChangeSpec,
+  proposePayGradeChangeSpec,
+  setPayGradesSpec,
+} from "@/server/payroll/pay-grades";
+import { assignPayGradeSpec } from "@/server/people/pay-grade-assign";
+import {
   PAYROLL_RULES_READERS,
   addRuleSetVersionSpec,
   confirmRuleSetSpec,
@@ -1206,6 +1214,8 @@ const at = (module: string, name: string): ActionRef => ({
 const HEALTH_REGISTER_NOTE =
   "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
 const ALLOWANCES_NOTE = "Allowances change what people are paid, so they are set on screen.";
+const GRADES_NOTE =
+  "Pay grades change what people are paid, so they are set and approved on screen.";
 const EXPENSES_NOTE =
   "Expense claims are sent and approved on screen; Lira never approves or pays (slice 3.2).";
 const AUTH = "Sign-in and account flows are never run by the agent.";
@@ -6851,6 +6861,73 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("payroll/pay-item-actions", "retirePayItemAction"),
     agent: false,
     agentNote: ALLOWANCES_NOTE,
+  },
+  // Slice 3.7, pay grades: on screen only.
+  {
+    name: "payroll.set_pay_grades",
+    description: "Switch pay grades on or off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setPayGradesSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "setPayGradesAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.add_pay_grade",
+    description: "Add a pay grade to the table.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addPayGradeSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "addPayGradeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.add_pay_grade_step",
+    description: "Add a step with its amounts to a pay grade.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addPayGradeStepSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "addPayGradeStepAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.propose_pay_grade_change",
+    description: "Propose new amounts for a grade step, for a second person to approve.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(proposePayGradeChangeSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "proposePayGradeChangeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.decide_pay_grade_change",
+    description: "Approve, reject or withdraw new amounts for a grade step.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decidePayGradeChangeSpec),
+    changes: "many",
+    action: at("payroll/pay-grade-actions", "decidePayGradeChangeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "people.assign_pay_grade",
+    description: "Put a person on a pay grade and step from a date.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(assignPayGradeSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "assignPayGradeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
   },
   // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
   {

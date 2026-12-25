@@ -102,6 +102,7 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "a manager login's link to its own employee record (slice MC.1); punches made after it are the work records",
   pay_rates: "rates of pay, not payments",
   pay_rate_items: "rates of pay, not payments",
+  pay_grade_assignments: "which grade wrote a rate of pay, not a payment",
   payroll_adjustments:
     "earnings and deductions on a payroll run (slice 5.2); each is paid through a payslip, which is the work record",
   payroll_anomalies:
