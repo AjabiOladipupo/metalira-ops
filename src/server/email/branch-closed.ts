@@ -27,6 +27,8 @@ export async function emailClosedTo(address: string): Promise<boolean> {
     return false;
   }
   const { data, error } = await admin.rpc("email_closed_to", { p_email: address });
+  // The app can deploy before the migration: without the function nobody can be limited yet.
+  if (error?.code === "PGRST202") return false;
   if (error) throw new Error(`Could not check the recipient: ${error.message}`);
   return data === true;
 }

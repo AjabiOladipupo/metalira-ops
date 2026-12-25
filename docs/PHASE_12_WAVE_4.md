@@ -325,3 +325,13 @@ For 4.3c to restore or decide:
 - Removing a limited manager and inviting them again starts them unlimited. Only an owner or super admin can
   remove them.
 - On the preview, check that the pre-request hook is set on the hosted database (a limited test login gets MLBH1).
+
+4.3c must close (security review):
+
+- Email check by organisation as well as address, and on the copies of client emails.
+- A check that the pre-request hook is present, in CI or at runtime, and in the restore drill.
+- Own-record rows and Storage files: decide on purpose what stays open, and test with a limited login that
+  has a linked employee record.
+- Refuse to limit a platform admin's login.
+- An end-to-end test of a limited login signing in (two-step, Google and the password flows).
+- The public setter: owner or super admin only, never Lira, never oneself, and the owners are told.
