@@ -3,7 +3,7 @@
  * with PAYE counted in weeks, a second approver, a bank file, and no day paid twice.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,6 +43,8 @@ const ctxOf = (user: TestUser, role: Role) => ({
   organisationId: owner.orgId,
   role,
 });
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 async function seedRaw(sql: string, params: unknown[]) {
   await db.query("begin");
@@ -399,10 +401,67 @@ describe("weekly pay", () => {
     expect((await weekly(musa, false, "2026-12-20")).error).toBeNull();
   }, 60_000);
 
-  it("can't be switched off while someone is weekly", async () => {
+  it("pays a late monthly day as arrears on a week, and warns about a weekly leaver", async () => {
     const ada = await addWorker("Ada", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
     expect((await weekly(ada, true, "2026-12-20")).error).toBeNull();
     expect((await switchCompany(owner.client, false)).error?.code).toBe("MLWK8");
+    // Worked while monthly, in the period already approved, and approved late.
+    // (Replica mode can't skip the posted-period guard, so the guard is off for this insert.)
+    await db.query("alter table public.timesheet_lines disable trigger user");
+    await addLine(owner.orgId, ada, "2026-11-25").finally(() =>
+      db.query("alter table public.timesheet_lines enable trigger user"),
+    );
+    await addLine(owner.orgId, ada, "2026-12-22");
+    const made = await week("2026-12-21", "2026-12-24");
+    expect(made.error).toBeNull();
+    await recalc(made.data!);
+    const slip = (await slipOf(made.data!, ada))!;
+    const { rows } = await db.query<{ work_date: string }>(
+      `select to_char(l.work_date, 'YYYY-MM-DD') as work_date
+       from public.payslip_sources s join public.timesheet_lines l on l.id = s.source_id
+       where s.payslip_id = $1 order by 1`,
+      [slip.id],
+    );
+    expect(rows.map((r) => r.work_date)).toEqual(["2026-11-25", "2026-12-22"]);
+    await db.query("update public.workers set end_date = current_date where id = $1", [ada]);
+    const { data } = await hr.client.rpc("weekly_attention", { p_organisation_id: owner.orgId });
+    expect(data).toMatchObject({ leavers: ["Ada Payee"] });
+  }, 60_000);
+
+  it("won't move someone to weekly pay past an approved claim, and warns of a later one", async () => {
+    const uche = await addWorker("Uche", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
+    const claim = async (worker: string) => {
+      const receipt = randomUUID();
+      await seedRaw(
+        `insert into public.expense_receipts
+           (id, organisation_id, worker_id, storage_path, mime_type, size_bytes, sha256, uploaded_by)
+         values ($1, $2, $3, $5, 'image/jpeg', 10, $6, $4) returning id`,
+        [receipt, owner.orgId, worker, hr.id, `${owner.orgId}/${receipt}.jpg`, sha256(receipt)],
+      );
+      const id = randomUUID();
+      await seedRaw(
+        `insert into public.expense_claims
+           (organisation_id, worker_id, category, amount_kobo, spent_on, note, receipt_id,
+            needs_finance, submitted_by, id)
+         values ($1, $2, 'transport', 1000, '2026-12-01', 'Bus fare', $3, false, $4, $5) returning id`,
+        [owner.orgId, worker, receipt, hr.id, id],
+      );
+      await seedRaw(
+        `insert into public.expense_claim_decisions
+           (organisation_id, claim_id, worker_id, seq, step, decision, decided_by, business_confirmed)
+         values ($1, $2, $3, 1, 'manager', 'approved', $4, true) returning id`,
+        [owner.orgId, id, worker, owner.id],
+      );
+    };
+    await claim(uche);
+    expect((await weekly(uche, true, "2026-12-20")).error?.code).toBe("MLWKA");
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.workers where organisation_id = $1 and first_name = 'Ada'",
+      [owner.orgId],
+    );
+    await claim(rows[0]!.id);
+    const { data } = await hr.client.rpc("weekly_attention", { p_organisation_id: owner.orgId });
+    expect(data).toMatchObject({ claims: ["Ada Payee"] });
   });
 
   it("leaves a company with weekly pay off untouched", async () => {
