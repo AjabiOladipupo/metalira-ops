@@ -8,6 +8,7 @@ import {
   COST_SPLIT_KINDS,
   COST_SPLIT_KIND_LABELS,
   MAX_SPLIT_PARTS,
+  UNNAMED_TARGET_LABELS,
   formatBps,
   percentToBps,
   splitInForce,
@@ -193,7 +194,7 @@ export async function loadWorkerCostSplit(
           .map((p) =>
             p.kind === "overhead"
               ? `${formatBps(p.bps)} Overhead`
-              : `${formatBps(p.bps)} ${names.get(p.id ?? "") ?? COST_SPLIT_KIND_LABELS[p.kind]}`,
+              : `${formatBps(p.bps)} ${names.get(p.id ?? "") ?? UNNAMED_TARGET_LABELS[p.kind]}`,
           )
           .join(", ");
   const inForce = splitInForce(list, `${today.slice(0, 7)}-01`);

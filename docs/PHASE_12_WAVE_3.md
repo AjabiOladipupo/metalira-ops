@@ -345,6 +345,11 @@ Branch `slice/w3-11-cost-split`, migration `20270115150000_cost_splits.sql`.
   dashboard, and the accountant pack (`labour-cost-by-split.csv`, only when something is split).
 - **Where a part counts:** a client site as that site's cost; an office or overhead in the overhead pool; a project
   at its own site if it has one, else not tied to a site; a grant not tied to a site.
+- **A split payslip's months with no split** (only where one pay period straddles the start or end of a split) are
+  shared to projects by the period's own approved days, as the labour cost lines are. Pay for late days of an
+  earlier period on that payslip follows those days too, not their own projects as 8.8 does elsewhere.
+- **The operations manager's totals** count a person towards the 3 workers at a place only when at least 10% of
+  their month goes there.
 - **With no split**, every report is as before (`tests/rls/cost-splits.test.ts`, `tests/unit/revenue/cost-split.test.ts`).
 - **Claude defaults, for the owner to confirm:** a split may start in a past month and then changes those months'
   reports; the split follows the calendar month worked; someone may split their own cost; margins screens show

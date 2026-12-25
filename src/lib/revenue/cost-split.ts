@@ -19,6 +19,14 @@ export const COST_SPLIT_KIND_LABELS: Record<CostSplitKind, string> = {
   overhead: "Overhead",
 };
 
+/** For a target whose name the reader doesn't see (HR and projects). */
+export const UNNAMED_TARGET_LABELS: Record<CostSplitKind, string> = {
+  grant: "A grant",
+  project: "A project",
+  site: "A site",
+  overhead: "Overhead",
+};
+
 export const MAX_SPLIT_PARTS = 10;
 
 export interface CostSplitPart {

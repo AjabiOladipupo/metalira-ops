@@ -483,7 +483,8 @@ comment on function public.worker_cost_split_view(uuid) is
 -- shared amounts.
 create function private.labour_cost_rows_split(p_organisation_id uuid, p_from date, p_to date)
 returns table (
-  month date, bucket text, site_id uuid, worker_id uuid, cost_kobo bigint, basis text, run_id uuid
+  month date, bucket text, site_id uuid, worker_id uuid, cost_kobo bigint, basis text, run_id uuid,
+  tiny boolean
 )
 language plpgsql
 stable
@@ -496,7 +497,7 @@ begin
     select 1 from public.worker_cost_splits s where s.organisation_id = p_organisation_id
   ) then
     return query
-      select x.month, x.bucket, x.site_id, x.worker_id, x.cost_kobo, x.basis, x.run_id
+      select x.month, x.bucket, x.site_id, x.worker_id, x.cost_kobo, x.basis, x.run_id, false
       from private.labour_cost_rows_all(p_organisation_id, p_from, p_to, null, null) x;
     return;
   end if;
@@ -513,12 +514,14 @@ begin
     where x.parts is not null
     group by x.mo, x.w, x.ba, x.rid, x.ps, x.parts
   )
-  select x.mo, x.b, x.s, x.w, x.k, x.ba, x.rid from x where x.parts is null
+  select x.mo, x.b, x.s, x.w, x.k, x.ba, x.rid, false from x where x.parts is null
   union all
-  select g.mo, u.bucket, u.site_id, g.w, u.part, g.ba, g.rid
+  -- `tiny`: under 10% of the person's month goes to that place.
+  select g.mo, u.bucket, u.site_id, g.w, u.part, g.ba, g.rid, u.share < 1000
   from grouped g
   cross join lateral (
-    select t.bucket, t.site_id, a.part
+    select t.bucket, t.site_id, a.part,
+      sum(t.bps) over (partition by t.bucket, t.site_id) as share
     from (
       select array_agg(t.bps::bigint order by t.ord) as weights
       from private.cost_split_targets(p_organisation_id, g.parts) t
@@ -538,6 +541,33 @@ select private.patch_once(
   'private.site_labour_totals(uuid, date, date)'::regprocedure,
   'from private.labour_cost_rows_all(p_organisation_id, v_from, v_to, null, null) x',
   'from private.labour_cost_rows_split(p_organisation_id, v_from, v_to) x -- 3.11'
+);
+-- 3.11: someone with under 10% of their month at a place (a split share) doesn't count towards
+-- the 3 workers there, so a tiny split can't show a two-person site.
+select private.patch_once(
+  'private.site_labour_totals(uuid, date, date)'::regprocedure,
+  'x.worker_id as w, x.cost_kobo as k,',
+  'x.worker_id as w, x.cost_kobo as k, x.tiny as tiny,'
+);
+select private.patch_once(
+  'private.site_labour_totals(uuid, date, date)'::regprocedure,
+  'select r.mo, r.b, r.s, r.rid, r.w, sum(r.k) as k',
+  'select r.mo, r.b, r.s, r.rid, r.w, sum(r.k) as k, bool_and(r.tiny) as tiny'
+);
+select private.patch_once(
+  'private.site_labour_totals(uuid, date, date)'::regprocedure,
+  '(count(*) filter (where rw.k > 0) >= 3',
+  '(count(*) filter (where rw.k > 0 and not rw.tiny) >= 3'
+);
+select private.patch_once(
+  'private.site_labour_totals(uuid, date, date)'::regprocedure,
+  'select r.mo, r.b, r.s, r.w, sum(r.k) as k',
+  'select r.mo, r.b, r.s, r.w, sum(r.k) as k, bool_and(r.tiny) as tiny'
+);
+select private.patch_once(
+  'private.site_labour_totals(uuid, date, date)'::regprocedure,
+  'count(*) filter (where pw.k > 0) as workers',
+  'count(*) filter (where pw.k > 0 and not pw.tiny) as workers'
 );
 
 -- ---------------------------------------------------------------------------------------------
@@ -583,9 +613,11 @@ begin
     join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
     where r.organisation_id = p_organisation_id and r.status = 'released'
       and r.kind in ('regular', 'off_cycle') and r.period_start <= p_until
-      and p.worker_id in (
-        select s.worker_id from public.worker_cost_splits s
-        where s.organisation_id = p_organisation_id
+      -- Only payslips a split can reach: one of that worker's starts by the period's end.
+      and exists (
+        select 1 from public.worker_cost_splits s
+        where s.organisation_id = p_organisation_id and s.worker_id = p.worker_id
+          and s.effective_from <= r.period_end
       )
   ),
   days as materialized (
@@ -606,47 +638,77 @@ begin
     select o.worker_id as w, o.day as d, o.site_id as s, o.site_kind as k, o.minutes as m
     from private.labour_off_days(p_organisation_id, v_lo, v_hi) o
   ),
-  -- Each payslip's days gathered in one join each, not one search per payslip.
-  slip_days as (
-    select sl.sid, jsonb_agg(jsonb_build_object(
-      'workDate', d.d, 'siteId', d.s, 'siteKind', d.k, 'contractId', d.c, 'minutes', d.m)) as j
-    from slips sl join days d on d.w = sl.w and d.d between sl.ps and sl.pe
-    group by sl.sid
+  -- private.labour_cost_split's month amounts, worked out for every payslip at once (one call a
+  -- payslip is too slow for a large company): the same groups, the same order, largest remainder.
+  groups as (
+    select x.sid, x.mo,
+      to_char(x.mo, 'YYYY-MM-DD') || '|' || x.b || '|' || coalesce(x.s::text, '') || '|'
+        || coalesce(x.c::text, '') as sort_key,
+      sum(x.m)::numeric as weight
+    from (
+      select u.sid, date_trunc('month', u.d)::date as mo, u.b,
+        case when u.b = 'site' then u.s end as s, case when u.b = 'site' then u.c end as c, u.m
+      from (
+        select sl.sid, d.d, d.s, d.c, private.labour_bucket(d.s, d.k) as b, d.m
+        from slips sl join days d on d.w = sl.w and d.d between sl.ps and sl.pe
+        union all
+        select sl.sid, f.d, f.s, null::uuid,
+          case when f.s is null then 'office' else private.labour_bucket(f.s, f.k) end, f.m
+        from slips sl join off_days f on f.w = sl.w and f.d between sl.ps and sl.pe
+      ) u
+      where u.m > 0
+    ) x
+    group by x.sid, x.mo, x.b, x.s, x.c
   ),
-  slip_off as (
-    select sl.sid, jsonb_agg(jsonb_build_object(
-      'workDate', f.d, 'siteId', f.s, 'siteKind', f.k, 'minutes', f.m, 'off', true)) as j
-    from slips sl join off_days f on f.w = sl.w and f.d between sl.ps and sl.pe
-    group by sl.sid
+  based as (
+    select g.sid, g.mo, g.sort_key,
+      div(sl.cost * g.weight, sum(g.weight) over w) as base,
+      mod(sl.cost * g.weight, sum(g.weight) over w) as rest,
+      sl.cost as cost
+    from groups g join slips sl on sl.sid = g.sid
+    window w as (partition by g.sid)
+  ),
+  ranked as (
+    select b.sid, b.mo, b.base,
+      b.cost - sum(b.base) over (partition by b.sid) as spare,
+      row_number() over (partition by b.sid order by b.rest desc, b.sort_key collate "C") as n
+    from based b
   ),
   months as materialized (
-    select sl.sid, sl.w, sl.ps, sl.pe, x.month as mo, sum(x.cost_kobo)::bigint as kobo
+    select r.sid, sl.w, sl.ps, sl.pe, r.mo,
+      sum(r.base + case when r.n <= r.spare then 1 else 0 end)::bigint as kobo
+    from ranked r join slips sl on sl.sid = r.sid
+    group by r.sid, sl.w, sl.ps, sl.pe, r.mo
+    union all
+    -- No days at all: the whole cost in the period's last month.
+    select sl.sid, sl.w, sl.ps, sl.pe, date_trunc('month', sl.pe)::date, sl.cost
     from slips sl
-    left join slip_days sd on sd.sid = sl.sid
-    left join slip_off so on so.sid = sl.sid
-    cross join lateral private.labour_cost_split(
-      sl.cost,
-      date_trunc('month', sl.pe)::date,
-      coalesce(sd.j, '[]'::jsonb) || coalesce(so.j, '[]'::jsonb)
-    ) x
-    group by sl.sid, sl.w, sl.ps, sl.pe, x.month
+    where not exists (select 1 from groups g where g.sid = sl.sid)
   ),
   forced as (
-    select m.*, private.cost_split_in_force(p_organisation_id, m.w, m.mo) as parts
+    select distinct on (m.sid, m.mo) m.*, nullif(v.parts, '[]'::jsonb) as parts
     from months m
+    left join public.worker_cost_splits v
+      on v.organisation_id = p_organisation_id and v.worker_id = m.w and v.effective_from <= m.mo
+    order by m.sid, m.mo, v.version desc nulls last
   ),
   split_slips as (select distinct f.sid from forced f where f.parts is not null),
-  by_split as (
-    select f.sid, t.project_id as pid, a.part
-    from forced f
+  -- Each distinct split resolved once, not once a payslip.
+  targets as materialized (
+    select d.parts, t.weights, t.projects
+    from (select distinct f.parts from forced f where f.parts is not null) d
     cross join lateral (
-      select array_agg(c.bps::bigint order by c.ord) as weights
-      from private.cost_split_targets(p_organisation_id, f.parts) c
-    ) w
-    cross join lateral unnest(private.allocate_kobo(f.kobo, w.weights))
-      with ordinality as a(part, ord)
-    join lateral private.cost_split_targets(p_organisation_id, f.parts) t on t.ord = a.ord
-    where f.parts is not null and t.project_id is not null
+      select array_agg(c.bps::bigint order by c.ord) as weights,
+        array_agg(c.project_id order by c.ord) as projects
+      from private.cost_split_targets(p_organisation_id, d.parts) c
+    ) t
+  ),
+  by_split as (
+    select f.sid, a.pid, a.part
+    from forced f
+    join targets t on t.parts = f.parts
+    cross join lateral unnest(t.projects, private.allocate_kobo(f.kobo, t.weights)) as a(pid, part)
+    where a.pid is not null
   ),
   plain as (
     select f.sid, f.kobo, f.mo, d.pid, sum(d.m)::bigint as m

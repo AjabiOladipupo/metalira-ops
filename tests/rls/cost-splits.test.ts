@@ -13,6 +13,7 @@ import { allocateKobo } from "@/lib/money";
 import { loadLabourCost } from "@/server/revenue/labour-cost";
 
 import { releasedRun } from "./helpers/payout-matches";
+import { withCard } from "./helpers/rota-pay";
 import {
   adminClient,
   createTenantUser,
@@ -266,4 +267,287 @@ describe("cost splits", () => {
       after.all.filter((l) => l.workerId === workerA).reduce((n, l) => n + l.costKobo, 0n),
     ).toBe(costA);
   });
+});
+
+describe("who may split, and the operations manager's small groups", () => {
+  const set = (
+    client: Client,
+    orgId: string,
+    worker: string,
+    parts: { kind: string; id: string | null; bps: number }[],
+  ) =>
+    client.rpc("set_worker_cost_split", {
+      p_organisation_id: orgId,
+      p_worker_id: worker,
+      p_effective_from: "2026-09-01",
+      p_parts: parts,
+      p_reason: "Funder agreement",
+    });
+  const whole = [{ kind: "overhead", id: null, bps: 10_000 }];
+
+  it("lets a super admin, and refuses Lira, a role hiding Payroll and another company", async () => {
+    const boss = await createTenantUser("split-own2", "Split Access Org");
+    const superAdmin = await createTestUser("split-super");
+    const added = await insertMembership(admin, {
+      organisation_id: boss.orgId,
+      user_id: superAdmin.id,
+      role: "super_admin",
+    });
+    expect(added.error).toBeNull();
+    const made = await boss.client.rpc("create_custom_role", {
+      p_organisation_id: boss.orgId,
+      p_name: "Books without pay",
+      p_packs: ["line_manager", "finance"],
+      p_areas: ["people", "invoices"],
+    });
+    expect(made.error).toBeNull();
+    const hidden = await createTestUser("split-hidden");
+    const invite = await boss.client.rpc("create_membership_invite", {
+      p_organisation_id: boss.orgId,
+      p_email: hidden.email,
+      p_role: "custom",
+      p_custom_role_id: made.data!,
+    });
+    expect(invite.error).toBeNull();
+    const accepted = await hidden.client.rpc("accept_membership_invite", {
+      p_token: invite.data!,
+    });
+    expect(accepted.error).toBeNull();
+
+    const worker = randomUUID();
+    await db.query(
+      `insert into public.workers
+         (id, organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+       values ($1, $2, 'S1', 'Ada', 'Obi', 'permanent', '2025-01-06')`,
+      [worker, boss.orgId],
+    );
+
+    expect((await set(superAdmin.client, boss.orgId, worker, whole)).error).toBeNull();
+    expect((await set(hidden.client, boss.orgId, worker, whole)).error?.code).toBe("MLAR1");
+    const lira = await withCard(boss);
+    expect((await set(lira, boss.orgId, worker, whole)).error?.code).toBe("MLCG0");
+
+    // The first company's people, grants, projects and sites are not this one's.
+    const site = await db.query<{ id: string }>(
+      `insert into public.sites (organisation_id, name, kind) values ($1, 'Far office', 'office')
+       returning id`,
+      [owner.orgId],
+    );
+    for (const [kind, id] of [
+      ["grant", grant],
+      ["project", project],
+      ["site", site.rows[0]!.id],
+    ] as const) {
+      const theirs = await set(boss.client, boss.orgId, worker, [{ kind, id, bps: 10_000 }]);
+      expect(theirs.error?.code, kind).toBe("MLCG2");
+    }
+    expect((await set(boss.client, boss.orgId, workerA, whole)).error?.code).toBe("MLCG2");
+    expect((await set(boss.client, owner.orgId, workerA, whole)).error?.code).toBe("42501");
+    const rename = await boss.client.rpc("set_cost_grant", {
+      p_organisation_id: boss.orgId,
+      p_grant_id: grant,
+      p_name: "Taken over",
+    });
+    expect(rename.error?.code).toBe("MLCG2");
+  });
+
+  it("doesn't count a share under 10% towards the 3 workers at a site", async () => {
+    const company = await createTenantUser("split-small", "Split Small Org");
+    const money = await createTestUser("split-small-fin");
+    const manager = await createTestUser("split-small-ops");
+    for (const [user, role] of [
+      [money, "finance"],
+      [manager, "ops_manager"],
+    ] as const) {
+      const { error } = await insertMembership(admin, {
+        organisation_id: company.orgId,
+        user_id: user.id,
+        role,
+      });
+      expect(error).toBeNull();
+    }
+    const run = await releasedRun(admin, company, money, { count: 3 });
+    const [third, first, second] = run.workers.map((w) => w.workerId) as [string, string, string];
+    const at = randomUUID();
+    await asReplica(async () => {
+      await db.query(
+        `insert into public.sites (id, organisation_id, client_id, name, kind)
+         values ($1, $2, $3, 'Small site', 'client')`,
+        [at, company.orgId, randomUUID()],
+      );
+    });
+    const toSite = (worker: string, bps: number) =>
+      set(company.client, company.orgId, worker, [
+        { kind: "site", id: at, bps },
+        ...(bps === 10_000 ? [] : [{ kind: "overhead", id: null, bps: 10_000 - bps }]),
+      ]);
+    const reason = async () => {
+      const read = await manager.client.rpc("site_labour_totals", {
+        p_organisation_id: company.orgId,
+        p_from: "2026-10-01",
+        p_to: "2026-10-31",
+      });
+      expect(read.error).toBeNull();
+      const rows = (read.data as { rows: { bucket: string; reason: string | null }[] }).rows;
+      return rows.find((r) => r.bucket === "site")?.reason;
+    };
+    for (const worker of [first, second]) expect((await toSite(worker, 10_000)).error).toBeNull();
+    expect((await toSite(third, 999)).error).toBeNull();
+    expect(await reason()).toBe("few_workers");
+    expect((await toSite(third, 1000)).error).toBeNull();
+    expect(await reason()).not.toBe("few_workers");
+  });
+});
+
+describe("speed", () => {
+  it("reads project totals for 500 split people over 24 months under 8 seconds", async () => {
+    const company = await createTenantUser("split-big", "Split Big Org");
+    const org = company.orgId;
+    const money = await createTestUser("split-big-fin");
+    const joined = await insertMembership(admin, {
+      organisation_id: org,
+      user_id: money.id,
+      role: "finance",
+    });
+    expect(joined.error).toBeNull();
+    // A run of the usual kind first, for the company's rule set.
+    const usual = await releasedRun(admin, company, money, { count: 1 });
+    const rules = await db.query<{ id: string }>(
+      "select rule_set_id::text as id from public.payroll_runs where id = $1",
+      [usual.runId],
+    );
+    // History written straight in: these guards (on even for replica writes) are off for this
+    // transaction only, and back to "always" before it commits.
+    const guards = [
+      ["payroll_runs", "payroll_runs_guard"],
+      ["payslips", "payslips_guard"],
+      ["payslips", "payslips_pay_exclusion"],
+      ["timesheet_lines", "timesheet_lines_freeze_posted"],
+      ["timesheet_lines", "timesheet_lines_freeze_paid"],
+      ["work_units", "work_units_tag_unpaid"],
+    ] as const;
+    await asReplica(async () => {
+      for (const [table, trigger] of guards) {
+        await db.query(`alter table public.${table} disable trigger ${trigger}`);
+      }
+      await db.query(
+        `insert into public.workers
+           (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+         select $1, 'B' || n, 'Person', n::text, 'permanent', '2024-01-01'
+         from generate_series(1, 500) n`,
+        [org],
+      );
+      await db.query(
+        `insert into public.projects (organisation_id, name, project_type, kind, status)
+         select $1, 'Programme ' || n, 'internal', 'physical', 'active'
+         from generate_series(1, 5) n`,
+        [org],
+      );
+      await db.query(
+        `insert into public.payroll_runs
+           (organisation_id, period_start, period_end, pay_date, rule_set_id, prepared_by, status,
+            submitted_at, submitted_by, approved_at, approved_by, released_at, released_by)
+         select $1, m::date, (m + interval '1 month' - interval '1 day')::date,
+           (m + interval '1 month' - interval '1 day')::date, $2, gen_random_uuid(),
+           'released', now(), gen_random_uuid(), now(), gen_random_uuid(), now(),
+           gen_random_uuid()
+         from generate_series('2024-09-01'::timestamp, '2026-08-01', '1 month') m`,
+        [org, rules.rows[0]!.id],
+      );
+      await db.query(
+        `insert into public.payslips
+           (organisation_id, run_id, worker_id, gross_kobo, paye_kobo, pension_employee_kobo,
+            pension_employer_kobo, nhf_kobo, other_deductions_kobo, net_kobo,
+            carried_forward_kobo, nsitf_kobo, itf_kobo, employer_cost_kobo, rule_set_id,
+            employment_type, cycle_days, rostered_days, employed_rostered_days,
+            leave_deducted_days, trace, trace_version)
+         select $1, r.id, w.id, 10000001, 0, 0, 0, 0, 0, 10000001, 0, 0, 0, 10000001,
+           r.rule_set_id, 'permanent', 30, 22, 22, 0,
+           '{"trace_version":1,"steps":[]}', 1
+         from public.payroll_runs r
+         join public.workers w on w.organisation_id = r.organisation_id
+         where r.organisation_id = $1 and r.period_start < '2026-09-01'
+           and w.staff_id like 'B%'`,
+        [org],
+      );
+      await db.query(
+        `insert into public.timesheets
+           (organisation_id, worker_id, period_start, period_end)
+         select $1, w.id, r.period_start, r.period_end
+         from public.payroll_runs r
+         join public.workers w on w.organisation_id = r.organisation_id
+         where r.organisation_id = $1 and r.period_start < '2026-09-01'
+           and w.staff_id like 'B%'`,
+        [org],
+      );
+      await db.query(
+        `insert into public.timesheet_lines
+           (organisation_id, timesheet_id, worker_id, work_date, no_shift_punch_id,
+            worked_minutes, status)
+         select $1, t.id, t.worker_id, t.period_start + d, gen_random_uuid(), 480, 'approved'
+         from public.timesheets t cross join generate_series(0, 21) d
+         where t.organisation_id = $1 and t.period_start < '2026-09-01'`,
+        [org],
+      );
+      await db.query(
+        `with p as (
+           select array_agg(id order by id) as ids from public.projects where organisation_id = $1
+         )
+         insert into public.work_units
+           (organisation_id, contract_id, site_id, post_id, shift_id, timesheet_line_id,
+            worker_id, kind, work_date, unit, quantity_minutes, ot_minutes, contract_type,
+            billable, approved_decision_id, project_id)
+         select $1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+           l.id, l.worker_id, 'shift_post', l.work_date, 'shift', 480, 0, 'manned_post', true,
+           gen_random_uuid(), p.ids[1 + (extract(day from l.work_date)::int % 5)]
+         from public.timesheet_lines l cross join p
+         where l.organisation_id = $1 and l.work_date < '2026-09-01'`,
+        [org],
+      );
+      await db.query(
+        `with p as (
+           select array_agg(id order by id) as ids from public.projects where organisation_id = $1
+         )
+         insert into public.worker_cost_splits
+           (organisation_id, worker_id, version, effective_from, parts, reason, created_by)
+         select $1, w.id, 1, '2024-09-01',
+           jsonb_build_array(
+             jsonb_build_object('kind', 'project', 'id', p.ids[1], 'bps', 6000),
+             jsonb_build_object('kind', 'project', 'id', p.ids[2], 'bps', 4000)),
+           'Speed test', gen_random_uuid()
+         from public.workers w cross join p
+         where w.organisation_id = $1 and w.staff_id like 'B%'`,
+        [org],
+      );
+      for (const [table, trigger] of guards) {
+        await db.query(`alter table public.${table} enable always trigger ${trigger}`);
+      }
+    });
+    for (const fresh of [false, true]) {
+      if (fresh) {
+        for (const table of [
+          "workers",
+          "payroll_runs",
+          "payslips",
+          "timesheets",
+          "timesheet_lines",
+          "work_units",
+          "worker_cost_splits",
+          "payslip_sources",
+        ]) {
+          await db.query(`analyze public.${table}`);
+        }
+      }
+      const started = performance.now();
+      const { data, error } = await company.client.rpc("project_totals", {
+        p_organisation_id: org,
+      });
+      const took = Math.round(performance.now() - started);
+      console.log(`project totals, 500 split, 24 months, fresh=${fresh}: ${took} ms`);
+      expect(error).toBeNull();
+      const rows = (data as { projects: { labour_kobo: string }[] }).projects;
+      expect(rows.reduce((n, r) => n + BigInt(r.labour_kobo), 0n)).toBe(10000001n * 500n * 24n);
+      expect(took).toBeLessThan(8_000);
+    }
+  }, 300_000);
 });
