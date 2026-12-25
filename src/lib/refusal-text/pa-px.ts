@@ -329,6 +329,11 @@ export const PA_PX: RefusalEntries = {
     "HR or an owner other than you.",
     "Ask them.",
   ],
+  MLPF0: [
+    "A pension file's columns are set on screen, not through Lira.",
+    "",
+    "Open Payroll, Statutory remittances.",
+  ],
   MLPO1: [
     "A post or requirement can't change that way: posts are never deleted or edited, are added only to a live contract, open inside the contract's dates and don't reopen, and a requirement that has started or ended is kept.",
     "",

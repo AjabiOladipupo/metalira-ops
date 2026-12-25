@@ -1063,6 +1063,13 @@ import {
   submitExpenseSchema,
   withdrawExpenseSchema,
 } from "@/server/people/expenses";
+import {
+  enrolmentSpec,
+  healthPlanSpec,
+  healthSwitchSpec,
+  removeEnrolmentSpec,
+} from "@/server/people/health-plans";
+import { savePensionLayoutSpec } from "@/server/payroll/pension-layouts";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
 import {
   addDocumentSchema,
@@ -1195,6 +1202,8 @@ const at = (module: string, name: string): ActionRef => ({
   export: name,
 });
 
+const HEALTH_REGISTER_NOTE =
+  "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
 const EXPENSES_NOTE =
   "Expense claims are sent and approved on screen; Lira never approves or pays (slice 3.2).";
 const AUTH = "Sign-in and account flows are never run by the agent.";
@@ -6761,6 +6770,62 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/expense-actions", "expenseSettingsAction"),
     agent: false,
     agentNote: EXPENSES_NOTE,
+  },
+  // Slice 3.8, the health plan register and pension file columns: nothing through Lira.
+  {
+    name: "health_plans.switch",
+    description: "Switch the health plan register on or off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(healthSwitchSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "healthSwitchAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "health_plans.save_plan",
+    description: "Add, rename or retire a health plan name.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(healthPlanSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "healthPlanAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "health_plans.save_entry",
+    description: "Add or change who is on a health plan.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(enrolmentSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "enrolmentAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "health_plans.remove_entry",
+    description: "Remove a health plan entry made by mistake.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(removeEnrolmentSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "removeEnrolmentAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "payroll.save_pension_columns",
+    description: "Choose the columns of a pension schedule.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(savePensionLayoutSpec),
+    changes: "one",
+    action: at("payroll/pension-layout-actions", "savePensionLayoutAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
   },
   // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
   {

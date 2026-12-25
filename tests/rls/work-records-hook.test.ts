@@ -36,6 +36,11 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "a paper a person was asked to send (slice 2.1); nothing worked or paid",
   equipment_movements:
     "what the company gave a person and got back (slice 2.4); things, nothing worked or paid",
+  hmo_plans: "the names of health plans (slice 3.8); nothing worked or paid",
+  worker_hmo_enrolments:
+    "who is on which health plan (slice 3.8); a list, nothing worked or paid through the app",
+  pension_file_layouts:
+    "the columns of a pension schedule (slice 3.8); how a file looks, nothing worked or paid",
   expense_receipts:
     "a receipt photo of an expense claim (slice 3.2); money to repay, nothing worked or paid",
   expense_claims:

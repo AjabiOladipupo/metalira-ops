@@ -317,6 +317,34 @@ Timesheets and a draft pay run.
 - Plan names only. No medical information.
 - I need real sample files from two or three pension managers.
 
+#### What 3.8 built (25 Dec 2026)
+
+Migration `20270115120000_health_register_pension_layouts.sql`. Nothing changes for a company that doesn't use it, and
+the pay engine is not touched.
+
+**Health plan register.** Off until an owner, super admin or HR switches it on (Settings > Health plans). Plans are a
+provider name and a plan name (retired, never deleted). People > Health plan register (`/app/people/health-plans`):
+person, plan, member number, start and end date; an entry made by mistake can be removed. Only owner, super admin and HR
+read or write (RLS and the database functions). No medical information. The member number is encrypted for its own row,
+shown masked, in full only in the register's CSV download (recorded in the change history) and in the person's own data
+copy. Changes are in the change history without the number; admins don't see them unless they also hold HR. Never Lira.
+
+**Pension file columns.** Payroll > Statutory remittances > Pension file columns: per pension fund administrator, choose
+and order columns from staff ID, name, first name, last name, RSA PIN, PFA, month, gross, basic, housing, transport,
+employee, employer, total, with or without a totals row (owner, HR, Finance; never Lira). With nothing saved the file is
+byte for byte as before. Workers and amounts never change with the columns. Headings are the app's; they can't be renamed.
+
+No administrator's own template is built in. **Needed from the owner: real sample schedule files (or blank upload
+templates) from two or three pension fund administrators**, to see their headings, order, date and amount formats and
+whether they want a totals row. Renamed headings or fixed-value columns (an employer code) would be a small follow-up.
+
+Claude's defaults (for the owner to confirm or change): the three roles switch the register on; one person can be on two
+different plans at once, not twice on the same plan for the same dates; basic, housing and transport are the run's own
+lines, arrears not added.
+
+Open (confirm with an adviser): the Worker Privacy Notice and the DPIA should name the health plan register before a
+company uses it.
+
 ---
 
 ## Batch D: only when a customer asks
