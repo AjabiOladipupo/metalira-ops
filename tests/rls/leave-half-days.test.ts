@@ -18,11 +18,11 @@ import { sumKobo } from "@/lib/money";
 import { computeEarnings, POLICY_DEFAULTS } from "@/lib/payroll/earnings";
 import { parsePayrollInputs } from "@/lib/payroll/inputs";
 
-import { insertMembership } from "./helpers/payroll";
 import {
   adminClient,
   createTenantUser,
   createTestUser,
+  insertMembership,
   liveClaims,
   pgClient,
   type Client,
@@ -264,10 +264,7 @@ describe("half days", () => {
       const request = asked.rows[0]!.r.id;
 
       await as(owner);
-      expect((await balanceOf(me.workerId)).available).toBe(
-        String(Number(before.balance) - 0.5) +
-          (Number.isInteger(Number(before.balance) - 0.5) ? ".0" : ""),
-      );
+      expect(Number((await balanceOf(me.workerId)).available)).toBe(Number(before.balance) - 0.5);
       await db.query("select public.decide_leave_line_manager($1, $2, 'approved')", [
         owner.orgId,
         request,
