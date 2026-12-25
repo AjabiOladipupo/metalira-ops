@@ -66,6 +66,8 @@ function fakeClient(rows: Row[]) {
   const sorted = [...rows].sort((a, b) => (a.line_key < b.line_key ? -1 : 1));
   const calls: { p_after?: string; p_limit?: number }[] = [];
   const rpc = (_name: string, args: { p_after?: string; p_limit?: number }) => {
+    // Slice 3.11: nobody's cost is split.
+    if (_name === "worker_cost_split_view") return Promise.resolve({ data: [], error: null });
     calls.push(args);
     const after = sorted.filter((r) => args.p_after === undefined || r.line_key > args.p_after);
     const page = after.slice(0, Math.min(args.p_limit ?? 1000, 1000));

@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { NO_RATE_YET } from "@/lib/billing/waiting-rates";
+import { formatBps } from "@/lib/revenue/cost-split";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatQuantity } from "@/lib/materials/stock";
 import { formatNaira } from "@/lib/money";
@@ -115,6 +116,9 @@ async function LinesTable({
             <span>{names.workers.get(ref.workerId) ?? "Not found"}</span>
             <span className="type-caption text-fg-muted">
               {formatMinutes(ref.minutes)} approved, pay period from {formatDate(ref.periodStart)}
+              {ref.splitBps === undefined
+                ? ""
+                : `. ${formatBps(ref.splitBps)} of their cost that month, by their cost split`}
             </span>
           </span>
         );

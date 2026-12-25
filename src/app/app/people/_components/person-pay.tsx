@@ -26,6 +26,7 @@ import { canSeePii } from "@/server/people/pii-access";
 import { BankChangeCard } from "./bank-change-card";
 import { BankChangeRequestForm, CheckBankDetails } from "./bank-change-forms";
 import { CancelPayButton } from "./cancel-pay-button";
+import { CostSplitSection } from "./cost-split-section";
 import { DetailList, NotSet, Section } from "./display";
 import { PayChangeForm } from "./pay-change-form";
 import { PayExclusionSection } from "./pay-exclusion-section";
@@ -226,6 +227,13 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
             />
           ) : null}
         </Section>
+      ) : null}
+
+      {/* Slice 3.11: how reports share their cost. Never their pay. */}
+      {canSeePay ? (
+        <Suspense fallback={<p className="m-0 text-sm text-fg-muted">Loading cost split…</p>}>
+          <CostSplitSection ctx={ctx} workerId={worker.id} />
+        </Suspense>
       ) : null}
 
       {/* Slice 12.4: whether pay runs include them (owner, hr, finance with Payroll shown). */}

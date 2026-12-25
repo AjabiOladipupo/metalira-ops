@@ -140,6 +140,7 @@ import {
   overheadInput,
   setOverheadRuleSpec,
 } from "@/server/revenue/overhead";
+import { saveCostGrantSpec, setCostSplitSpec } from "@/server/revenue/cost-splits";
 import {
   loadOnHand,
   onHandForRead,
@@ -5198,6 +5199,30 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("revenue/overhead-actions", "setOverheadRuleAction"),
     agent: false,
     agentNote: "Overhead rules are set on Settings, Overhead.",
+  },
+  // Cost splits (revenue/cost-split-actions.ts, slice 3.11; reports only, never pay)
+  {
+    name: "revenue.set_cost_split",
+    description:
+      "Shares a person's labour cost across grants, projects, sites or overhead in reports, from a month.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setCostSplitSpec),
+    changes: "one",
+    action: at("revenue/cost-split-actions", "setCostSplitAction"),
+    agent: false,
+    agentNote: "Cost splits are set on the person's Pay tab.",
+  },
+  {
+    name: "revenue.save_cost_grant",
+    description: "Adds a company-named grant that a person's cost can be split to.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveCostGrantSpec),
+    changes: "one",
+    action: at("revenue/cost-split-actions", "saveCostGrantAction"),
+    agent: false,
+    agentNote: "Grants are added on the person's Pay tab.",
   },
   {
     name: "costs.evidence_link",

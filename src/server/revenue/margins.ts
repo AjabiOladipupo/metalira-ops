@@ -527,6 +527,8 @@ export async function loadMargins(
         costKobo: l.costKobo,
         basis: l.basis,
         runId: l.runId,
+        costTag: l.costTag,
+        splitBps: l.splitBps,
       })),
     ),
     ...labourTotalParts(totals ?? []),
