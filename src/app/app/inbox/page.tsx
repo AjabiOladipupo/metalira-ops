@@ -10,9 +10,10 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { formatDate } from "@/lib/dates";
+import { formatDate, lagosToday } from "@/lib/dates";
 import { couldntCheck, type TodayList } from "@/lib/home/today";
 import { INBOX_KIND_LABEL, isInboxKey } from "@/lib/manager-inbox";
+import { formatDayCount } from "@/lib/leave/days";
 import { formatLeaveSpan } from "@/lib/leave/requests";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { pageSay } from "@/server/identity/company-words";
@@ -32,8 +33,8 @@ function ItemBody({ item, inbox }: { item: InboxItem; inbox: Inbox }) {
       return (
         <>
           <p className="m-0 text-sm break-words">
-            {r.leaveTypeName} · {formatLeaveSpan(r.startDate, r.endDate, r.half)} · {r.days}{" "}
-            {r.days === 1 ? "day" : "days"}
+            {r.leaveTypeName} · {formatLeaveSpan(r.startDate, r.endDate, r.half)} ·{" "}
+            {formatDayCount(r.days, r.counting)}
             {r.reason ? ` · ${r.reason}` : ""}
           </p>
           {/* Keyed by step: after the manager's approval, HR's starts fresh and closed. */}
@@ -162,7 +163,7 @@ async function Waiting() {
           Reload the page to try again.
         </p>
       ) : null}
-      {inbox.items.length === 0 ? (
+      {inbox.items.length === 0 && inbox.more.length === 0 ? (
         inbox.unavailable.length === 0 ? (
           <EmptyState
             message="Nothing is waiting for your approval."
@@ -178,7 +179,8 @@ async function Waiting() {
               className="flex flex-col gap-2 rounded-xl border border-line p-4"
             >
               <p className="m-0 text-xs font-medium text-fg-muted">
-                {INBOX_KIND_LABEL[item.kind]} · waiting since {formatDate(item.since.slice(0, 10))}
+                {INBOX_KIND_LABEL[item.kind]} · waiting since{" "}
+                {formatDate(item.since.length > 10 ? lagosToday(new Date(item.since)) : item.since)}
               </p>
               {item.kind === "expense_claims" ? null : (
                 <h2 className="m-0 text-base font-semibold break-words">{item.name}</h2>
