@@ -1044,6 +1044,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, add them on an office's page in [Your offices](/app/settings/offices), or for clients see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Start a client's rota before rates are agreed\n\nYou don't need a price to start. On [Rota](/app/roster), choose **Start a client's rota** and enter the site, who is needed, the shift times, how many people and the first day. Owners, super admins, admins and operations managers can. The site needs its circle on the map, because clocking in uses it.\n\nSay how the client will pay: a fixed amount a month, per shift, per hour or per visit. If you choose **I don't know yet**, we treat it as a fixed monthly amount until you change it. You can change it on the contract until a price is agreed.\n\nPeople clock in and are paid as usual. The days wait as **No rate agreed yet** and are never invoiced. When you have a price, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Rota](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\n**Your own shifts at a client's site** are someone else's to change, also when you're sick: an admin, another operations manager or your line manager adds, moves or removes them. Copying a week and applying rotations leave yours out and say so. You can still publish a week you're on.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish rota**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in)."
   },
   {
+    "slug": "reminders",
+    "title": "Switch on reminders",
+    "summary": "Six ready-made reminders, such as next week's rota not being published. All are off until you switch them on.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 7,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/inbox"
+    ],
+    "updated": "2026-12-25",
+    "body": "An owner, a super admin or an admin switches reminders on in [Settings > App and features](/app/settings/app), under **Reminders**. Each switch saves as you click it.\n\n## The reminders\n\n- **Next week's rota isn't published.** From Thursday, for each place with shifts in the last four weeks.\n- **Hours still need approval before pay day.** In the 7 days before pay day.\n- **Leave has waited over 2 days.**\n- **A client contract ends in 30 days.**\n- **No pay rate or bank details before payroll.** In the 7 days before pay day.\n- **A person's own document expires soon.** Sent to that person in the app, once for each document. It needs Documents switched on, and uses the warning days of the document's type.\n\n## Who sees them\n\nManagers see the first five on Home, under Also needs you in the inbox, and in the morning email, and only for screens they can already open. For the rota, owners, admins and operations managers are told about every place, HR about offices only.\n\nNothing is sent once the company account has been closed."
+  },
+  {
     "slug": "set-up-a-charity",
     "title": "Set up a charity or NGO",
     "summary": "An example centre with a front desk and a Saturday food post, and volunteers you don't pay here, to copy with your own names.",

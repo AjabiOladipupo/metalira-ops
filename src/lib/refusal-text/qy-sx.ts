@@ -113,6 +113,13 @@ export const QY_SX: RefusalEntries = {
     "Check Settings, Invoice settings.",
   ],
   MLRM7: ["That invoice's balance changed.", "", "It is reminded on the next run."],
+  MLRN0: [
+    "Reminders are switched on or off on screen, not through Lira.",
+    "An owner, a super admin or an admin.",
+    "Open Settings, App and features and switch them under Reminders.",
+  ],
+  MLRN1: ["That reminder wasn't found.", "", "Reload the page."],
+  MLRN2: ["The history of reminders sent is kept as it is.", "", "Nothing more to do."],
   MLRP0: ["A published rota never changes.", "", "Publish again instead."],
   MLRP1: ["This week has passed.", "", "Publish this week or a later one."],
   MLRP2: ["Nothing has changed since this rota was published.", "", "Change the rota first."],

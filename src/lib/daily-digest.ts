@@ -28,6 +28,12 @@ export const DIGEST_HOME_KEYS = [
   "worker_invites",
   "manager_invites",
   "tasks",
+  // Slice 4.5: the reminders the company switched on.
+  "remind_rota",
+  "remind_hours",
+  "remind_leave",
+  "remind_contracts",
+  "remind_pay",
 ] as const satisfies readonly TodayKey[];
 
 /** Rows only the morning email has: what the replaced certificate, low-stock and probation emails said. */

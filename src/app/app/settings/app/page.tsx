@@ -7,6 +7,7 @@ import { APP_MODE_SETTERS } from "@/lib/app-mode";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { REMINDER_SETTERS } from "@/lib/reminders";
 import { suggestedWords, WORD_SETTERS } from "@/lib/words";
 import { alertKey } from "@/server/alerts/keys";
 import { loadCompanyBrief } from "@/server/brief/state";
@@ -22,6 +23,7 @@ import { getActiveCompany } from "@/server/identity/company-data";
 import { pageWords } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { getStaffParts } from "@/server/identity/staff-parts";
+import { readReminders } from "@/server/home/reminders";
 import { loadProjectTools } from "@/server/projects/simple";
 
 import { AlertHoursForm } from "../../_company/alert-hours-form";
@@ -31,6 +33,7 @@ import { ChatForm } from "../../_company/chat-form";
 import { ChatGroupsForm } from "../../_company/chat-groups-form";
 import { ModulesForm } from "../../_company/modules-form";
 import { ProjectToolsForm } from "../../_company/project-tools-form";
+import { RemindersForm } from "../../_company/reminders-form";
 import { SectionsForm } from "../../_company/sections-form";
 import { StaffPartsForm } from "../../_company/staff-parts-form";
 import { WordsForm } from "../../_company/words-form";
@@ -55,11 +58,12 @@ async function AppSettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const ownsChat = isOwner(session.active.access);
-  const [projectTools, chatMode, brief, staffParts] = await Promise.all([
+  const [projectTools, chatMode, brief, staffParts, reminders] = await Promise.all([
     loadProjectTools(supabase, company.id),
     loadChatMode(supabase, company.id),
     loadCompanyBrief(supabase, company.id),
     getStaffParts(company.id),
+    readReminders(supabase, company.id),
   ]);
   const [chatPreview, chatSpace, chatGroups, chatGroupsPreview, alertHours] = await Promise.all([
     ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
@@ -171,6 +175,19 @@ async function AppSettings() {
           />
         )}
         {alertHours ? <AlertHoursForm {...alertHours} canChange={ownsChat} /> : null}
+      </Section>
+
+      {/* Slice 4.5: each off until an owner or an admin switches it on. */}
+      <Section
+        id="reminders"
+        title="Reminders"
+        description="Nudges for things that are easy to miss. Off until you switch them on."
+      >
+        {hasAnyPack(session.active.access, REMINDER_SETTERS) ? (
+          <RemindersForm key={company.id} on={[...reminders]} />
+        ) : (
+          <p className="m-0 text-sm text-fg-muted">Only an owner or an admin can change this.</p>
+        )}
       </Section>
 
       <Section

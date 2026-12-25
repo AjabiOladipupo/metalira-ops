@@ -1,6 +1,7 @@
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runProbationReminders } from "@/server/people/probation-reminders";
+import { runDocumentExpiryReminders } from "@/server/people/document-expiry-reminders";
 import { runLettersDaily } from "@/server/people/letters-daily";
 import { runQueryReminders } from "@/server/people/query-reminders";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
@@ -72,6 +73,15 @@ async function handle(request: Request): Promise<Response> {
     );
     return null;
   });
+  // Slice 4.5: tells each person, once, that a paper of theirs expires soon (a company switch,
+  // off by default); a failure never fails the rest.
+  const documents = await runDocumentExpiryReminders(startedAt + 35_000).catch((error: unknown) => {
+    console.error(
+      "people.document_expiry_reminders_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return null;
+  });
   // Slice 2.2a: policies to people who joined, reminders about letters, and signed copies still to file; a
   // failure never fails the rest.
   const letters = await runLettersDaily(startedAt + 45_000).catch((error: unknown) => {
@@ -85,6 +95,7 @@ async function handle(request: Request): Promise<Response> {
     probation,
     lowStock,
     tasks,
+    documents,
     dailyDigest,
   });
 }

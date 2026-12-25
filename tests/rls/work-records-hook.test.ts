@@ -58,6 +58,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   equipment_confirmations:
     "a person's answer that they received something (slice 2.4); nothing worked or paid",
   certificate_reminders: "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
+  document_expiry_reminders:
+    "a reminder that a paper expires soon (slice 4.5); nothing worked or paid",
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",
   id_card_events: "what stopped an employee's ID card; nothing worked or paid",
