@@ -56,7 +56,13 @@ export const sendEmailSchema = z.object({
   testInbox: z.boolean().optional(),
 });
 
-export type SendEmailInput = z.input<typeof sendEmailSchema>;
+export type SendEmailInput = z.input<typeof sendEmailSchema> & {
+  /**
+   * Slice 4.3c: the one message about a company that a manager limited to branches gets. Set only
+   * for an address public.branch_leave_deciders answered (the worker is at their branches).
+   */
+  branchDecider?: boolean;
+};
 
 export type SendEmailResult =
   | { status: "sent"; id: string }
@@ -96,7 +102,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   const apiKey = process.env.RESEND_API_KEY?.trim();
 
   // Slice 4.3b: nothing about the company reaches a manager limited to branches.
-  if (!isAccountEmail(email.tags?.find((tag) => tag.name === "type")?.value)) {
+  const type = email.tags?.find((tag) => tag.name === "type")?.value;
+  if (!isAccountEmail(type) && !(input.branchDecider && type === "leave_line_manager")) {
     if (await emailClosedTo(email.to)) return { status: "skipped", reason: "branch_limit" };
   }
 
@@ -118,8 +125,9 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       throw new EmailConfigError("RESEND_API_KEY is not set");
     }
     // Log the template tag, never the subject: the subject can carry user-chosen text.
-    const type = email.tags?.find((tag) => tag.name === "type")?.value ?? "untagged";
-    console.warn(`[email] RESEND_API_KEY not set, skipped: type=${type} to ${maskEmail(email.to)}`);
+    console.warn(
+      `[email] RESEND_API_KEY not set, skipped: type=${type ?? "untagged"} to ${maskEmail(email.to)}`,
+    );
     return { status: "skipped", reason: "no_api_key" };
   }
 
@@ -331,7 +339,15 @@ async function sendToSink(
  * `not_configured`, except in the Playwright build, which sends to the local test inbox.
  */
 export async function sendClientEmail(input: ClientEmailInput): Promise<ClientEmailResult> {
-  const email = clientEmailSchema.parse(input);
+  const parsed = clientEmailSchema.parse(input);
+  // Slice 4.3c: client documents (money) never reach a manager limited to branches, copies included.
+  const open = async (list: string[]) =>
+    (await Promise.all(list.map(async (a) => ((await emailClosedTo(a)) ? null : a)))).filter(
+      (a): a is string => a !== null,
+    );
+  const to = await open(parsed.to);
+  if (to.length === 0) throw new EmailSendError("Nobody left to send to", "branch_limit", null);
+  const email = { ...parsed, to, cc: parsed.cc ? await open(parsed.cc) : undefined };
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const fromRaw = process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
   const from = { name: clientSenderName(email.companyName), address: senderAddress(fromRaw) };

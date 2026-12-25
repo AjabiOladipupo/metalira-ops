@@ -706,6 +706,7 @@ as $$
   join public.worker_assignments a on a.organisation_id = b.organisation_id and a.site_id = b.site_id
   join public.workers w on w.organisation_id = a.organisation_id and w.id = a.worker_id
   where m.organisation_id = p_organisation_id and m.branch_limited
+    and u.email_confirmed_at is not null
     and a.worker_id = p_worker_id and w.status <> 'ended'
     and m.worker_id is distinct from p_worker_id
     and a.effective_from <= private.org_today(p_organisation_id)

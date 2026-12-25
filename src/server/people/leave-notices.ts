@@ -236,6 +236,22 @@ export async function notifyLeaveDeciders(
       if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success)
         addresses.push(to);
     }
+    // Slice 4.3c: a manager limited to branches hears about their branch people with no line
+    // manager, as an operations manager does.
+    const branch = new Set<string>();
+    if (step === "line_manager" && !deciders.named) {
+      const limited = await admin.rpc("branch_leave_deciders", {
+        p_organisation_id: organisationId,
+        p_worker_id: facts.workerId,
+      });
+      if (limited.error && limited.error.code !== "PGRST202")
+        throw new Error(`Could not read branch managers (${limited.error.code})`);
+      for (const row of limited.data ?? []) {
+        if (!z.email().safeParse(row.email).success) continue;
+        branch.add(row.email);
+        if (!addresses.includes(row.email)) addresses.push(row.email);
+      }
+    }
     if (addresses.length === 0) return 0;
 
     const claim = await admin.rpc("claim_manager_email", {
@@ -266,12 +282,15 @@ export async function notifyLeaveDeciders(
             summary,
             // A named line manager of any role decides from My team (slice U.5: finance has no
             // Leave pages); the fallback deciders and HR open the request itself.
-            openUrl: deciders.named
-              ? `${appUrl}/app/team?tab=leave`
-              : `${appUrl}/app/leave/${facts.id}`,
+            openUrl: branch.has(to)
+              ? `${appUrl}/branch/leave`
+              : deciders.named
+                ? `${appUrl}/app/team?tab=leave`
+                : `${appUrl}/app/leave/${facts.id}`,
             appUrl,
           }),
           tags: [{ name: "type", value: `leave_${step}` }],
+          branchDecider: branch.has(to),
           idempotencyKey: `leave-${step}/${facts.id}/${addresses.indexOf(to)}`,
         });
         sent += 1;

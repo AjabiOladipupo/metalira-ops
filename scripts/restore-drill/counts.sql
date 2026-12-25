@@ -41,6 +41,11 @@ migrations as (
                      false, true, '')))[1]::text, 'none') end
 ),
 security as (
+  select 'security.pre_request_hook' as key,
+         (select count(*) from pg_db_role_setting s join pg_roles r on r.oid = s.setrole
+          where r.rolname = 'authenticator'
+            and 'pgrst.db_pre_request=public.request_gate' = any (s.setconfig))::text as value
+  union all
   select 'rls.app_tables_enabled' as key,
          (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where n.nspname in ('public', 'private') and c.relkind in ('r', 'p')
