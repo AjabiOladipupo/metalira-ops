@@ -128,7 +128,7 @@ async function Builder({
         };
 
   const viewer = { supabase, organisationId, access, today, say };
-  const choices = await loadReportChoices(viewer);
+  const choices = await loadReportChoices(viewer, source.id);
 
   let table: ReportTable | null = null;
   let problem: string | null = null;
@@ -204,7 +204,8 @@ async function Builder({
                   type="checkbox"
                   name="col"
                   value={c.id}
-                  defaultChecked={layout.columns.includes(c.id)}
+                  defaultChecked={c.always || layout.columns.includes(c.id)}
+                  disabled={c.always}
                   className="size-4 shrink-0 accent-signal"
                 />
                 {say(c.label)}
@@ -258,45 +259,49 @@ async function Builder({
           {source.peopleStatus ? (
             <Select label="Who" name="people" value={f.people} options={PEOPLE_CHOICES} />
           ) : null}
-          <Select
-            label={say("{Site}")}
-            name="site"
-            value={f.site}
-            all={say("All {sites}")}
-            options={[...choices.sites, { value: "none", label: say("No {site}") }]}
-          />
-          <Select
-            label="Department"
-            name="dept"
-            value={f.dept}
-            all="All departments"
-            options={[...choices.departments, { value: "none", label: "No department" }]}
-          />
-          <Select
-            label="Job title"
-            name="title"
-            value={f.title}
-            all="All job titles"
-            options={choices.jobTitles}
-          />
-          {choices.categories.length > 0 ? (
-            <Select
-              label="Category"
-              name="category"
-              value={f.category}
-              all="All categories"
-              options={choices.categories}
-            />
-          ) : null}
-          {choices.groups.length > 0 ? (
-            <Select
-              label="Saved group"
-              name="group"
-              value={f.group}
-              all="No group"
-              options={choices.groups}
-            />
-          ) : null}
+          {source.person === false ? null : (
+            <>
+              <Select
+                label={say("{Site}")}
+                name="site"
+                value={f.site}
+                all={say("All {sites}")}
+                options={[...choices.sites, { value: "none", label: say("No {site}") }]}
+              />
+              <Select
+                label="Department"
+                name="dept"
+                value={f.dept}
+                all="All departments"
+                options={[...choices.departments, { value: "none", label: "No department" }]}
+              />
+              <Select
+                label="Job title"
+                name="title"
+                value={f.title}
+                all="All job titles"
+                options={choices.jobTitles}
+              />
+              {choices.categories.length > 0 ? (
+                <Select
+                  label="Category"
+                  name="category"
+                  value={f.category}
+                  all="All categories"
+                  options={choices.categories}
+                />
+              ) : null}
+              {choices.groups.length > 0 ? (
+                <Select
+                  label="Saved group"
+                  name="group"
+                  value={f.group}
+                  all="No group"
+                  options={choices.groups}
+                />
+              ) : null}
+            </>
+          )}
         </div>
         <div>
           <Button type="submit" className="h-11 rounded-lg">

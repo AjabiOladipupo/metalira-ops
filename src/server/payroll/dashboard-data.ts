@@ -65,7 +65,7 @@ export function slipsEqualRun(run: PayrollRunRow, slips: readonly DashboardSlip[
   );
 }
 
-async function slipsOf(
+export async function slipsOf(
   supabase: Client,
   organisationId: string,
   runId: string,
