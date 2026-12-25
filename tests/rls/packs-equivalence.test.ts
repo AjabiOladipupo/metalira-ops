@@ -49,6 +49,8 @@ async function asUser<T>(userId: string, sql: string, params: unknown[]): Promis
 /** The packs a membership's kind gives, written out independently of the trigger. */
 const EXPECTED = `
   case
+    when m.branch_limited
+      then '{}'::text[] -- a limited branch manager holds no packs at all (4.3b)
     when m.role = 'super_admin'
       then array['super_admin', 'admin', 'hr', 'finance', 'ops_manager', 'line_manager']
     when m.role = 'custom'
