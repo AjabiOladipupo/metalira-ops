@@ -8856,10 +8856,45 @@ isOneToOne: false
 "billing_waiting":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"branch_assign_shift":
+{ Args: { "p_organisation_id": string,"p_post_id": string,"p_shift_date": string,"p_worker_id": string }; Returns: Json
+                           },
+"branch_decide_hours":
+{ Args: { "p_decision": string,"p_line_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
+                           },
+"branch_decide_leave":
+{ Args: { "p_decision": string,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
+                           },
+"branch_hours":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: Json
+                           },
+"branch_leave":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"branch_leave_deciders":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
+              "email": string,"user_id": string
+            }[]
+                           },
+"branch_places":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"branch_publish_rota":
+{ Args: { "p_dry_run"?: boolean,"p_organisation_id": string,"p_site_id": string,"p_week_start": string }; Returns: Json
+                           },
+"branch_remove_shift":
+{ Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
+                           },
+"branch_rota":
+{ Args: { "p_organisation_id": string,"p_site_id": string,"p_week_start": string }; Returns: Json
+                           },
 "branch_staff":
 { Args: { "p_organisation_id": string,"p_worker_id"?: string }; Returns: {
               "category": Database["public"]['Enums']["worker_category"],"department_name": string,"email": string,"employment_type": Database["public"]['Enums']["employment_type"],"first_name": string,"id": string,"job_title": string,"last_name": string,"phone": string,"places": (string)[],"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"]
             }[]
+                           },
+"branch_today":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "bulk_adjust_timesheet_lines":
 { Args: { "p_approve"?: boolean,"p_clock_in"?: string,"p_clock_out"?: string,"p_dry_run"?: boolean,"p_line_ids": (string)[],"p_minutes"?: number,"p_mode": string,"p_organisation_id": string,"p_ot_minutes"?: number,"p_reason": string,"p_run_id"?: string }; Returns: Json
@@ -11480,6 +11515,9 @@ isOneToOne: false
                            },
 "set_billing_reminders":
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_reason": string }; Returns: undefined
+                           },
+"set_branch_limit":
+{ Args: { "p_limited": boolean,"p_membership_id": string,"p_organisation_id": string,"p_site_ids": (string)[] }; Returns: undefined
                            },
 "set_client_tax_settings":
 { Args: { "p_client_id": string,"p_deducts_wht": string,"p_organisation_id": string,"p_reason"?: string,"p_withholds_vat": boolean }; Returns: undefined
