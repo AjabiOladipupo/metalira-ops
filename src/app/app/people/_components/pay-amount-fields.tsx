@@ -25,10 +25,13 @@ export function PayAmountFields({
   payType,
   defaults,
   errors,
+  allowances = [],
 }: {
   payType: PayType;
   defaults: Partial<Record<string, string>>;
   errors?: Partial<Record<string, string>>;
+  /** Slice 3.6: the company's named allowances in use, for monthly pay. */
+  allowances?: readonly { id: string; name: string }[];
 }) {
   return (
     <div className={GRID}>
@@ -45,6 +48,21 @@ export function PayAmountFields({
           error={errors?.[field.name]}
         />
       ))}
+      {payType === "monthly"
+        ? allowances.map((item) => (
+            <Field
+              key={item.id}
+              label={`${item.name} monthly`}
+              name={`allowance.${item.id}`}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              hint="Blank means none."
+              defaultValue={defaults[`allowance.${item.id}`] ?? ""}
+              error={errors?.allowances}
+            />
+          ))
+        : null}
     </div>
   );
 }

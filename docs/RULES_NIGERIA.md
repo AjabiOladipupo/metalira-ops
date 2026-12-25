@@ -957,3 +957,17 @@ Open, confirm with the adviser:
 3. Does time off in lieu or overtime pay for a missed rest day need recording in the app?
 4. A company's own holiday rate replaces "overtime rate x holiday pay" from that date: is that what contracts mean?
 
+## Named allowances (slice 3.6, 25 Dec 2026; confirm with an adviser)
+
+From the accountant's answer of 24 Dec 2026 (as the owner reported it, "Expenses repaid to employees") and the answers
+of 24 Nov and 4 Dec 2026: a fixed allowance is taxable under PAYE and counts for NSITF; it is not pensionable unless the
+contract bundles it into pensionable pay (the company ticks this per allowance); NHF is on basic only.
+
+Built the same as "Other allowances", not separately answered (**gaps**):
+
+1. **ITF.** Counted, as the whole gross is.
+2. **One-third limit and minimum wage.** Counted: fixed cash allowances are wages (lawyer, 4 Dec 2026, answer 8).
+3. **Hourly rate, part months and unpaid leave.** Counted in monthly gross and reduced with it (owner's pay policy).
+4. **Leave and notice in lieu.** Left out: basic only.
+5. **Night, hazard, meal or call-out pay that varies with days worked.** Not built; record it as a one-off or recurring
+   adjustment and ask which bases it counts for.

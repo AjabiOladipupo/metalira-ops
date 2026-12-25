@@ -187,6 +187,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "What you hand out: laptops, keys, radios, uniforms and your own.",
   },
   {
+    href: "/app/settings/allowances",
+    title: "Named allowances",
+    body: "Pay items of your own, such as Night allowance, shown by name on payslips.",
+  },
+  {
     href: "/app/settings/expenses",
     title: "Expense claims",
     body: "Switch claims on, and set the amount above which Finance approves too.",

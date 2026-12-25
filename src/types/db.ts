@@ -3409,6 +3409,64 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"pay_items": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"organisation_id": string,"pensionable": boolean,"retired_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"organisation_id": string,"pensionable"?: boolean,"retired_at"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"pensionable"?: boolean,"retired_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pay_items_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pay_rate_items": {
+                  Row: {
+                    "amount_kobo": number,"created_at": string,"created_by": string | null,"currency": string,"id": string,"organisation_id": string,"pay_item_id": string,"pay_rate_id": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"id"?: string,"organisation_id": string,"pay_item_id": string,"pay_rate_id": string,"worker_id": string
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"id"?: string,"organisation_id"?: string,"pay_item_id"?: string,"pay_rate_id"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pay_rate_items_item_fkey"
+      columns: ["organisation_id","pay_item_id"]
+isOneToOne: false
+      referencedRelation: "pay_items"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "pay_rate_items_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pay_rate_items_pay_rate_id_fkey"
+      columns: ["pay_rate_id"]
+isOneToOne: false
+      referencedRelation: "pay_rates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pay_rate_items_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"pay_rates": {
                   Row: {
                     "basic_kobo": number | null,"created_at": string,"created_by": string | null,"currency": string,"daily_rate_kobo": number | null,"effective_from": string,"effective_to": string | null,"hourly_rate_kobo": number | null,"housing_kobo": number | null,"id": string,"organisation_id": string,"other_allowances_kobo": number | null,"pay_type": Database["public"]['Enums']["pay_type"],"transport_kobo": number | null,"updated_at": string,"worker_id": string
@@ -8112,6 +8170,9 @@ isOneToOne: false
 "add_office_post":
 { Args: { "p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_name": string,"p_note"?: string,"p_organisation_id": string,"p_site_id": string,"p_start": string }; Returns: Json
                            },
+"add_pay_item":
+{ Args: { "p_name": string,"p_organisation_id": string,"p_pensionable": boolean }; Returns: string
+                           },
 "add_pay_rate":
 { Args: { "p_organisation_id": string,"p_rate": Json,"p_worker_id": string }; Returns: string
                            },
@@ -10965,6 +11026,9 @@ isOneToOne: false
                            },
 "set_patrol_schedule":
 { Args: { "p_checkpoint_ids": (string)[],"p_days_of_week": (number)[],"p_effective_from": string,"p_end_time": string,"p_every_minutes": number,"p_grace_minutes": number,"p_organisation_id": string,"p_site_id": string,"p_start_time": string }; Returns: string
+                           },
+"set_pay_item_retired":
+{ Args: { "p_item_id": string,"p_organisation_id": string,"p_retired": boolean }; Returns: undefined
                            },
 "set_payroll_nhf_number":
 { Args: { "p_id": string,"p_last4": string,"p_nhf_number_enc": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string

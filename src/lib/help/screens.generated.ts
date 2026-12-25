@@ -343,6 +343,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Lira's morning brief"
   },
   {
+    "screen": "/app/settings/allowances",
+    "slug": "named-allowances",
+    "title": "Named allowances"
+  },
+  {
     "screen": "/app/people/org-chart",
     "slug": "org-chart",
     "title": "Org chart"

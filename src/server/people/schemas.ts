@@ -186,10 +186,37 @@ const payAmountFields = {
 
 type PayAmounts = { [K in keyof typeof payAmountFields]: Kobo | null };
 
+/** Slice 3.6: named allowances on a monthly version, by the allowance's id. */
+const allowancesField = {
+  allowances: z.record(z.uuid(), nairaSchema("Allowance monthly")).optional(),
+};
+
+type Allowances = Record<string, Kobo> | undefined;
+
+/** The form's `allowance.<id>` fields that were filled in. */
+export function allowanceInput(fields: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([key, value]) => key.startsWith("allowance.") && value.trim() !== "")
+      .map(([key, value]) => [key.slice("allowance.".length), value]),
+  );
+}
+
 const MONTHLY_KEYS = ["basic", "housing", "transport", "otherAllowances"] as const;
 
 /** The amounts each pay type needs, and the ones it must leave blank. */
-function checkPayAmounts(payType: PayType, data: PayAmounts, ctx: z.RefinementCtx) {
+function checkPayAmounts(
+  payType: PayType,
+  data: PayAmounts & { allowances?: Allowances },
+  ctx: z.RefinementCtx,
+) {
+  if (payType !== "monthly" && Object.values(data.allowances ?? {}).some((kobo) => kobo !== 0n)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["allowances"],
+      message: "Only monthly pay has allowances",
+    });
+  }
   const forbid = (keys: readonly (keyof PayAmounts)[], message: string) => {
     for (const key of keys) {
       if (data[key] !== null && data[key] !== 0n)
@@ -236,6 +263,8 @@ export type PayRateRecord = {
   daily_rate_kobo: string | null;
   hourly_rate_kobo: string | null;
   effective_from: string;
+  /** Slice 3.6; only on a version that has some. */
+  items?: { pay_item_id: string; amount_kobo: string }[];
 };
 
 /**
@@ -246,6 +275,7 @@ export function toPayRateRecord(
   payType: PayType,
   amounts: PayAmounts,
   effectiveFrom: string,
+  allowances?: Allowances,
 ): PayRateRecord {
   const str = (kobo: Kobo | null) => (kobo === null ? null : kobo.toString());
   const monthly = payType === "monthly";
@@ -258,7 +288,15 @@ export function toPayRateRecord(
     daily_rate_kobo: payType === "daily" ? str(amounts.dailyRate) : null,
     hourly_rate_kobo: payType === "hourly" ? str(amounts.hourlyRate) : null,
     effective_from: effectiveFrom,
+    ...itemsRecord(monthly ? allowances : undefined),
   };
+}
+
+function itemsRecord(allowances: Allowances): Pick<PayRateRecord, "items"> {
+  const items = Object.entries(allowances ?? {})
+    .filter(([, kobo]) => kobo !== 0n)
+    .map(([id, kobo]) => ({ pay_item_id: id, amount_kobo: kobo.toString() }));
+  return items.length > 0 ? { items } : {};
 }
 
 export const addPayRateSchema = z
@@ -266,6 +304,7 @@ export const addPayRateSchema = z
     workerId: z.uuid("Choose an employee"),
     payType: z.enum(PAY_TYPES, "Choose monthly, daily or hourly pay"),
     ...payAmountFields,
+    ...allowancesField,
     effectiveFrom: isoDateSchema,
   })
   .superRefine((data, ctx) => checkPayAmounts(data.payType, data, ctx));
@@ -323,6 +362,7 @@ export const createWorkerSchema = z
     /** First pay rate. Leave every pay field blank to add pay later (needs pay details). */
     payType: optional(z.enum(PAY_TYPES, "Choose monthly, daily or hourly pay")),
     ...payAmountFields,
+    ...allowancesField,
     /** Defaults to the start date. */
     payEffectiveFrom: optional(isoDateSchema),
   })
@@ -592,6 +632,7 @@ export {
   note as noteField,
   optional as optionalField,
   payAmountFields,
+  allowancesField,
   text as textField,
 };
 export type { PayAmounts };

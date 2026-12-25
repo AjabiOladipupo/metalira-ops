@@ -285,6 +285,7 @@ describe("Settings sections", () => {
       "Checklists",
       "Letter templates",
       "Equipment kinds",
+      "Named allowances",
       "Expense claims",
       "Health plans",
       "ID cards",

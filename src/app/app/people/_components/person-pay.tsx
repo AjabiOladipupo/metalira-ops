@@ -28,6 +28,7 @@ import { BankChangeRequestForm, CheckBankDetails } from "./bank-change-forms";
 import { CancelPayButton } from "./cancel-pay-button";
 import { DetailList, NotSet, Section } from "./display";
 import { PayChangeForm } from "./pay-change-form";
+import { listActivePayItems } from "@/server/payroll/pay-items";
 import { PayExclusionSection } from "./pay-exclusion-section";
 import type { PersonTabProps } from "./person-tab";
 import { RevealValue } from "./reveal-value";
@@ -44,6 +45,7 @@ function payBreakdown(rate: PayRateVersion): string {
   if (rate.housing) parts.push(`${formatNaira(rate.housing)} housing`);
   if (rate.transport) parts.push(`${formatNaira(rate.transport)} transport`);
   if (rate.otherAllowances) parts.push(`${formatNaira(rate.otherAllowances)} other`);
+  for (const i of rate.items ?? []) parts.push(`${formatNaira(i.amount)} ${i.name}`);
   return parts.join(" + ");
 }
 
@@ -121,6 +123,9 @@ function amountsForForm(rate: PayRateVersion | null): Partial<Record<string, str
     otherAllowances: str(rate.otherAllowances),
     dailyRate: str(rate.dailyRate),
     hourlyRate: str(rate.hourlyRate),
+    ...Object.fromEntries(
+      (rate.items ?? []).map((i) => [`allowance.${i.id}`, koboToMajorString(i.amount)]),
+    ),
   };
 }
 
@@ -159,11 +164,12 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
   const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
   const own = viewer.ownWorkerIds.includes(worker.id);
-  const [bankChanges, payFloor] = await Promise.all([
+  const [bankChanges, payFloor, allowances] = await Promise.all([
     canViewBankChanges(access)
       ? loadBankChanges(ctx.supabase, ctx.organisationId, { workerId: worker.id, limit: 5 })
       : Promise.resolve([]),
     canEditPay ? loadPayRateEarliestStart(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
+    canEditPay ? listActivePayItems(ctx.supabase, ctx.organisationId) : Promise.resolve([]),
   ]);
   const current = currentPayVersion(worker.payRates, today);
   const latest = worker.payRates.at(-1) ?? null;
@@ -217,6 +223,10 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
               workerId={worker.id}
               defaultPayType={(current ?? latest)?.payType ?? "monthly"}
               defaultAmounts={amountsForForm(current ?? latest)}
+              allowances={allowances}
+              dropped={((current ?? latest)?.items ?? [])
+                .filter((i) => !allowances.some((a) => a.id === i.id))
+                .map((i) => i.name)}
               defaultFrom={
                 worker.payRates.length === 0 && worker.startDate > today
                   ? worker.startDate

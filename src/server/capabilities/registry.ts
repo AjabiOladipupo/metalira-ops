@@ -434,6 +434,7 @@ import {
   setWorkWeekSpec,
 } from "@/server/people/leave-setup";
 import { loadHolidays, loadLeaveSetupSummary } from "@/server/people/leave-setup-data";
+import { addPayItemSpec, retirePayItemSpec } from "@/server/payroll/pay-items";
 import {
   PAYROLL_RULES_READERS,
   addRuleSetVersionSpec,
@@ -1204,6 +1205,7 @@ const at = (module: string, name: string): ActionRef => ({
 
 const HEALTH_REGISTER_NOTE =
   "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
+const ALLOWANCES_NOTE = "Allowances change what people are paid, so they are set on screen.";
 const EXPENSES_NOTE =
   "Expense claims are sent and approved on screen; Lira never approves or pays (slice 3.2).";
 const AUTH = "Sign-in and account flows are never run by the agent.";
@@ -6826,6 +6828,29 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("payroll/pension-layout-actions", "savePensionLayoutAction"),
     agent: false,
     agentNote: HEALTH_REGISTER_NOTE,
+  },
+  // Slice 3.6, named allowances: on screen only.
+  {
+    name: "payroll.add_allowance_item",
+    description: "Add a named allowance to the company's list.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addPayItemSpec),
+    changes: "one",
+    action: at("payroll/pay-item-actions", "addPayItemAction"),
+    agent: false,
+    agentNote: ALLOWANCES_NOTE,
+  },
+  {
+    name: "payroll.retire_allowance_item",
+    description: "Retire a named allowance, or bring it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(retirePayItemSpec),
+    changes: "one",
+    action: at("payroll/pay-item-actions", "retirePayItemAction"),
+    agent: false,
+    agentNote: ALLOWANCES_NOTE,
   },
   // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
   {
