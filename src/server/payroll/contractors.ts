@@ -49,6 +49,14 @@ function fromDbError(error: PostgrestError): never {
   throw new Error(`Database refused the change (${code})`);
 }
 
+async function all<T>(
+  read: PromiseLike<{ data: T[]; error: { code: string } | null }>,
+): Promise<T[]> {
+  const { data, error } = await read;
+  if (error) throw new Error(`Could not read contractor payments (${error.code})`);
+  return data;
+}
+
 const reload = "Reload the page and try again.";
 const blankToUndefined = (v: unknown) =>
   v === null || (typeof v === "string" && v.trim() === "") ? undefined : v;
@@ -67,7 +75,10 @@ const amount = (required: boolean) =>
       } catch {
         // Reported below.
       }
-      ctx.addIssue({ code: "custom", message: "Enter an amount in naira, for example 250,000.50." });
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter an amount in naira, for example 250,000.50.",
+      });
       return z.NEVER;
     });
 
@@ -419,25 +430,31 @@ const ACCOUNT_COLUMNS =
 
 export async function loadContractorData(supabase: Client, organisationId: string) {
   const [contractors, accounts, open, batches, recent] = await Promise.all([
-    readAllById(() =>
-      supabase
-        .from("contractors")
-        .select("id, name, kind, resident, residence_state, tin, archived_at")
-        .eq("organisation_id", organisationId),
+    all(
+      readAllById(() =>
+        supabase
+          .from("contractors")
+          .select("id, name, kind, resident, residence_state, tin, archived_at")
+          .eq("organisation_id", organisationId),
+      ),
     ),
-    readAllById(() =>
-      supabase
-        .from("contractor_bank_changes")
-        .select(ACCOUNT_COLUMNS)
-        .eq("organisation_id", organisationId)
-        .in("status", ["pending", "approved"]),
+    all(
+      readAllById(() =>
+        supabase
+          .from("contractor_bank_changes")
+          .select(ACCOUNT_COLUMNS)
+          .eq("organisation_id", organisationId)
+          .in("status", ["pending", "approved"]),
+      ),
     ),
-    readAllById(() =>
-      supabase
-        .from("contractor_payments")
-        .select(PAYMENT_COLUMNS)
-        .eq("organisation_id", organisationId)
-        .in("status", ["waiting", "approved", "in_file"]),
+    all(
+      readAllById(() =>
+        supabase
+          .from("contractor_payments")
+          .select(PAYMENT_COLUMNS)
+          .eq("organisation_id", organisationId)
+          .in("status", ["waiting", "approved", "in_file"]),
+      ),
     ),
     supabase
       .from("contractor_batches")
@@ -465,10 +482,9 @@ export async function loadContractorData(supabase: Client, organisationId: strin
 }
 
 /** The account a file would pay now, and the newest one waiting or on hold. */
-export function accountState<T extends { status: string; applies_after: string | null; decided_at: string | null }>(
-  accounts: readonly T[],
-  now: number = Date.now(),
-) {
+export function accountState<
+  T extends { status: string; applies_after: string | null; decided_at: string | null },
+>(accounts: readonly T[], now: number = Date.now()) {
   const approved = accounts
     .filter((a) => a.status === "approved")
     .sort((a, b) => (b.decided_at ?? "").localeCompare(a.decided_at ?? ""));
@@ -486,14 +502,16 @@ export function accountState<T extends { status: string; applies_after: string |
 export async function loadWhtMonth(supabase: Client, organisationId: string, month: string) {
   const end = new Date(`${month}-01T00:00:00Z`);
   end.setUTCMonth(end.getUTCMonth() + 1);
-  const rows = await readAllById(() =>
-    supabase
-      .from("contractor_payments")
-      .select(PAYMENT_COLUMNS)
-      .eq("organisation_id", organisationId)
-      .eq("status", "paid")
-      .gte("paid_on", `${month}-01`)
-      .lt("paid_on", end.toISOString().slice(0, 10)),
+  const rows = await all(
+    readAllById(() =>
+      supabase
+        .from("contractor_payments")
+        .select(PAYMENT_COLUMNS)
+        .eq("organisation_id", organisationId)
+        .eq("status", "paid")
+        .gte("paid_on", `${month}-01`)
+        .lt("paid_on", end.toISOString().slice(0, 10)),
+    ),
   );
   return [...rows].sort(
     (a, b) => a.authority.localeCompare(b.authority) || a.payee_name.localeCompare(b.payee_name),
@@ -518,7 +536,16 @@ export const whtScheduleSpec: MutationSpec<
     const rows = await loadWhtMonth(supabase, organisationId, data.month);
     const money = (kobo: number) => koboToMajorString(toKobo(kobo));
     const csv = csvFile(
-      ["Tax authority", "Due", "Contractor", "TIN", "Paid on", "Amount before VAT", "Rate", "Withholding tax"],
+      [
+        "Tax authority",
+        "Due",
+        "Contractor",
+        "TIN",
+        "Paid on",
+        "Amount before VAT",
+        "Rate",
+        "Withholding tax",
+      ],
       rows.map((r) => [
         r.authority,
         whtDueDate(data.month),
@@ -530,7 +557,11 @@ export const whtScheduleSpec: MutationSpec<
         money(r.wht_kobo),
       ]),
     );
-    return { csv, fileName: exportFileName(`withholding-tax-${data.month}`, lagosToday()), rows: rows.length };
+    return {
+      csv,
+      fileName: exportFileName(`withholding-tax-${data.month}`, lagosToday()),
+      rows: rows.length,
+    };
   },
   event: ({ result }) => ({
     action: "contractors.wht_schedule_downloaded",
@@ -557,7 +588,8 @@ export const certificateSpec: MutationSpec<
       .eq("status", "paid")
       .maybeSingle();
     if (error) throw new Error(`Could not read the payment (${error.code})`);
-    if (!payment) throw new MutationError("invalid", "A certificate is made once a payment is paid.");
+    if (!payment)
+      throw new MutationError("invalid", "A certificate is made once a payment is paid.");
     const { renderWhtCertificate } = await import("./contractor-certificate-pdf");
     const bytes = await renderWhtCertificate(supabase, organisationId, payment);
     return { paymentId: payment.id, bytes };

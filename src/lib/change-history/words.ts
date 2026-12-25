@@ -787,10 +787,10 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   cost_entries: part("a cost", "category_id amount_kobo entry_date schedule rebillable project_id"),
   // Slice 3.2. Never what a claim or an answer says.
   // Slice 3.10. Never the account number.
-  contractors: part("a contractor", "name kind resident residence_state tin archived_at", {
+  contractors: part("a contractor", "name kind resident residence_state archived_at", {
     named: "name",
   }),
-  contractor_bank_changes: part("a contractor's bank account", "bank_name account_name status"),
+  contractor_bank_changes: part("a contractor's bank account", "bank_name status"),
   contractor_payments: part(
     "a contractor payment",
     "payee_name description gross_kobo vat_kobo wht_kobo net_kobo pay_on paid_on status",

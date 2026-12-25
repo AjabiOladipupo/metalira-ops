@@ -229,9 +229,7 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
 
   const thisMonth: Month = `${ctx.today.slice(0, 7)}-01`;
   const open = runs.filter(isOpenRun);
-  const [opens, team, turns, board, expenses,
-    contractors,
-  ] = await Promise.all([
+  const [opens, team, turns, board, expenses, contractors] = await Promise.all([
     canOpenPages("/app/timesheets", "/app/settings/team", "/app/revenue"),
     loadPayrollTeam(ctx.supabase, ctx.organisationId),
     loadOpenTurns(ctx.supabase, ctx.organisationId, open, ctx.userId, ctx.today),

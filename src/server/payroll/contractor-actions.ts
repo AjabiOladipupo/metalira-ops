@@ -122,7 +122,11 @@ export async function contractorPaymentDecisionAction(
 ) {
   return save(
     contractorPaymentDecisionSpec,
-    { paymentId: text(form, "paymentId"), decision: text(form, "decision"), note: text(form, "note") },
+    {
+      paymentId: text(form, "paymentId"),
+      decision: text(form, "decision"),
+      note: text(form, "note"),
+    },
     "Done.",
   );
 }
@@ -136,7 +140,11 @@ export async function contractorFileAction(_prev: ContractorActionState, form: F
 }
 
 export async function contractorDownloadAction(_prev: ContractorActionState, form: FormData) {
-  return save(contractorDownloadSpec, { batchId: text(form, "batchId") }, "Your download is ready.");
+  return save(
+    contractorDownloadSpec,
+    { batchId: text(form, "batchId") },
+    "Your download is ready.",
+  );
 }
 
 export async function contractorVoidAction(_prev: ContractorActionState, form: FormData) {

@@ -24,7 +24,9 @@ async function Month({
   const asked = (await searchParams).month;
   const { supabase, organisationId, today } = await peoplePageContext();
   const month =
-    typeof asked === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);
+    typeof asked === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(asked)
+      ? asked
+      : today.slice(0, 7);
   const rows = await loadWhtMonth(supabase, organisationId, month);
   const groups = Map.groupBy(rows, (r) => r.authority);
   return (
@@ -94,7 +96,7 @@ export default function Page({ searchParams }: PageProps<"/app/payroll/contracto
       <div className="flex flex-col gap-4">
         <PageHeader
           back={{ href: PATH, label: "Contractor payments" }}
-          eyebrow="Pay staff"
+          eyebrow="Payroll"
           title="Withholding tax to send"
           description="Tax taken from contractor payments, by authority. You pay it yourself by the 21st of the next month."
         />

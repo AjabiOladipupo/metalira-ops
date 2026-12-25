@@ -235,7 +235,7 @@ function Decide({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
         {buttons.map((b) => (
-          <form key={b.decision} action={action}>
+          <form key={b.decision} action={action} onReset={keepForm(state)}>
             <input type="hidden" name={idName} value={id} />
             <input type="hidden" name="decision" value={b.decision} />
             <SubmitButton
@@ -258,7 +258,9 @@ export const AccountDecision = ({
 }: {
   id: string;
   buttons: { decision: string; label: string }[];
-}) => <Decide action={contractorAccountDecisionAction} idName="changeId" id={id} buttons={buttons} />;
+}) => (
+  <Decide action={contractorAccountDecisionAction} idName="changeId" id={id} buttons={buttons} />
+);
 
 export const PaymentDecision = ({
   id,
@@ -284,7 +286,7 @@ export function BatchForms({
   const [voided, voidAction] = useActionState(contractorVoidAction, null);
   return (
     <div className="flex max-w-md flex-col gap-3">
-      <form action={downloadAction}>
+      <form action={downloadAction} onReset={keepForm(download)}>
         <input type="hidden" name="batchId" value={batchId} />
         <SubmitButton pendingLabel="Opening…" variant="outline">
           Get the bank file

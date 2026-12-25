@@ -37,7 +37,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   equipment_movements:
     "what the company gave a person and got back (slice 2.4); things, nothing worked or paid",
   contractors: "people and businesses paid who aren't employees (slice 3.10); not workers",
-  contractor_bank_changes: "a contractor's bank account (slice 3.10); nothing worked or paid to a worker",
+  contractor_bank_changes:
+    "a contractor's bank account (slice 3.10); nothing worked or paid to a worker",
   contractor_payments:
     "a payment to a contractor (slice 3.10); they aren't employees and nothing here reads pay",
   contractor_batches: "a contractor bank file (slice 3.10); not a payroll file",

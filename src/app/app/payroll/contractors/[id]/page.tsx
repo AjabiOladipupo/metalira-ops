@@ -21,7 +21,11 @@ export const metadata: Metadata = { title: "Contractor" };
 
 const PATH = "/app/payroll/contractors";
 
-async function Contractor({ params }: { params: PageProps<"/app/payroll/contractors/[id]">["params"] }) {
+async function Contractor({
+  params,
+}: {
+  params: PageProps<"/app/payroll/contractors/[id]">["params"];
+}) {
   const { id } = await params;
   const { supabase, organisationId, userId, access } = await peoplePageContext();
   if (!(await loadContractorsEnabled(supabase, organisationId))) notFound();
@@ -44,7 +48,8 @@ async function Contractor({ params }: { params: PageProps<"/app/payroll/contract
         {state.onHold ? (
           <>
             <p className="m-0 text-sm">
-              {line(state.onHold)}: approved, used from {formatDateTime(state.onHold.applies_after!)}
+              {line(state.onHold)}: approved, used from{" "}
+              {formatDateTime(state.onHold.applies_after!)}
             </p>
             {canApprove ? (
               <AccountDecision
@@ -99,7 +104,7 @@ export default function Page({ params }: PageProps<"/app/payroll/contractors/[id
       <div className="flex flex-col gap-4">
         <PageHeader
           back={{ href: PATH, label: "Contractor payments" }}
-          eyebrow="Pay staff"
+          eyebrow="Payroll"
           title="Contractor"
         />
         <Suspense fallback={<span aria-hidden className="h-40 w-full rounded bg-surface" />}>

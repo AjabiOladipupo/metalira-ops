@@ -42,7 +42,7 @@ export default function Page() {
           back={{ href: "/app/settings", label: "Settings" }}
           eyebrow="Settings"
           title="Contractor payments"
-          description="Pay people and businesses who aren't employees, take withholding tax and pay by bank file."
+          description="Pay contractors by bank file and keep their withholding tax."
         />
         <Suspense fallback={<span aria-hidden className="h-40 w-full rounded bg-surface" />}>
           <Settings />

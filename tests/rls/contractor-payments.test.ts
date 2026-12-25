@@ -244,7 +244,9 @@ describe("contractor payments", () => {
 
   it("is read by payroll roles only, never logs the account number, and Lira can't", async () => {
     for (const who of [owner, staff.hr, staff.finance]) {
-      expect((await who.client.from("contractor_payments").select("id")).data?.length).toBeGreaterThan(0);
+      expect(
+        (await who.client.from("contractor_payments").select("id")).data?.length,
+      ).toBeGreaterThan(0);
     }
     for (const who of [staff.admin, other]) {
       expect((await who.client.from("contractor_payments").select("id")).data).toHaveLength(0);
@@ -258,9 +260,9 @@ describe("contractor payments", () => {
     expect(log.rows[0].n).toBe(0);
     await db.query("begin");
     await db.query("select set_config('metalira.audit_channel', 'lira', true)");
-    await expect(
-      db.query("select private.contractors_refuse_lira()"),
-    ).rejects.toMatchObject({ code: "MLPY0" });
+    await expect(db.query("select private.contractors_refuse_lira()")).rejects.toMatchObject({
+      code: "MLPY0",
+    });
     await db.query("rollback");
   });
 });

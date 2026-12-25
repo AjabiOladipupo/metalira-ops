@@ -168,7 +168,10 @@ async function Contractors() {
             const state = accountState(byContractor.get(c.id) ?? []);
             return (
               <li key={c.id}>
-                <Link href={`${PATH}/${c.id}`} className="inline-flex min-h-11 items-center text-sm">
+                <Link
+                  href={`${PATH}/${c.id}`}
+                  className="inline-flex min-h-11 items-center text-sm"
+                >
                   <span className="underline">{c.name}</span>
                   <span className="ml-2 text-fg-muted">
                     {c.archived_at
@@ -212,10 +215,10 @@ export default function Page() {
     <RouteGate href={PATH}>
       <div className="flex flex-col gap-4">
         <PageHeader
-          back={{ href: "/app/payroll", label: "Pay staff" }}
-          eyebrow="Pay staff"
+          back={{ href: "/app/payroll", label: "Payroll" }}
+          eyebrow="Payroll"
           title="Contractor payments"
-          description="People and businesses you pay who aren't employees. A second person approves each account and payment."
+          description="Contractors are paid apart from payroll. A second approver checks each account and payment."
         />
         <Suspense fallback={<span aria-hidden className="h-40 w-full rounded bg-surface" />}>
           <Contractors />

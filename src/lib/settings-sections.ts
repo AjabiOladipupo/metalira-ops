@@ -194,7 +194,7 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
   {
     href: "/app/settings/contractors",
     title: "Contractor payments",
-    body: "Pay people who aren't employees, with withholding tax. Off until you switch it on.",
+    body: "Pay contractors, with withholding tax. Off until you switch it on.",
   },
   {
     href: "/app/settings/expenses",
