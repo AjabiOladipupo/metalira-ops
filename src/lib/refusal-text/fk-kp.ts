@@ -93,6 +93,13 @@ export const FK_KP: RefusalEntries = {
     "",
     "Use the Google account with the same email address as your login.",
   ],
+  MLGP0: ["Saved groups are made on screen, not through Lira.", "", "Do this on screen."],
+  MLGP1: [
+    "The group's name, job titles, places or departments can't be used.",
+    "",
+    "Choose from the lists and save again.",
+  ],
+  MLGP2: ["A company keeps at most 100 groups.", "", "Delete one you no longer use."],
   MLHC1: [
     "A headcount row can't move to another contract, or this contract is no longer a draft.",
     "",

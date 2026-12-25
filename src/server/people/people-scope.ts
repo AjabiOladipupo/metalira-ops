@@ -167,6 +167,8 @@ export async function loadScopedPeople(
   today: string,
   /** The filters use one of the company's own fields (slice 2.5). */
   withOwn = false,
+  /** The filters name a saved group (slice 4.3a). A line manager reads none, so it finds nobody. */
+  group?: string,
 ): Promise<ScopedPerson[]> {
   if (hasOnlyPacks(access, ["line_manager"])) {
     return (await loadTeamPeople(supabase, organisationId, withOwn)).people;
@@ -175,7 +177,7 @@ export async function loadScopedPeople(
     supabase,
     organisationId,
     today,
-    withOwn ? { own: {} } : {},
+    { ...(withOwn ? { own: {} } : {}), ...(group ? { group } : {}) },
     access,
   );
   return directory.everyone;

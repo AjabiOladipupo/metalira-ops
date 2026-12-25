@@ -185,6 +185,7 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLNR3:
     "agreeing, taking back or writing off on a contract that isn't waiting for rates (slice 13.7)",
   MLNR9: "write-off days outside the contract, marked already, or not on its posts (slice 13.7)",
+  MLGP1: "a saved group's name, job titles, places or departments that can't be used (slice 4.3a)",
   MLPG2: "a bad grade name, step number, amount or allowance list (slice 3.7)",
   MLPG3: "a grade name, a step or a waiting proposal that is already there (slice 3.7)",
   MLPG5: "a date for new amounts or for a person's pay that can't be used (slice 3.7)",

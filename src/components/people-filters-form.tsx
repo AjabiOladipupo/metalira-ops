@@ -199,6 +199,14 @@ export function PeopleFiltersForm({
             options={PAY_TYPES.map((t) => ({ value: t, label: PAY_TYPE_LABELS[t] }))}
           />
         ) : null}
+        {options.groups?.length ? (
+          <FilterSelect
+            name="group"
+            label="Group"
+            value={filters.group ?? ""}
+            options={options.groups}
+          />
+        ) : null}
         {filters.own !== undefined
           ? options.own?.map((f) => (
               <FilterSelect
