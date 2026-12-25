@@ -12,6 +12,7 @@ import {
   WORKER_CHAT_OFFLINE_PATH,
   WORKER_INCIDENT_PATH,
   WORKER_OFFLINE_PATH,
+  WORKER_TABLET_PATH,
 } from "@/lib/auth/routes";
 import { isIosSafari } from "@/lib/offline/install";
 import { classifyRequest, isWorkerAppPath, staticAssetsIn } from "@/lib/offline/sw-routes";
@@ -115,12 +116,13 @@ describe("isIosSafari", () => {
 
 describe("service worker build", () => {
   it("precaches the offline page the proxy lets through, and the worker icons", async () => {
-    const { CHAT_URL, CHECKPOINT_URL, INCIDENT_URL, OFFLINE_URL, precacheEntries } =
+    const { CHAT_URL, CHECKPOINT_URL, INCIDENT_URL, OFFLINE_URL, TABLET_URL, precacheEntries } =
       await import("../../../scripts/build-sw.mjs");
     expect(OFFLINE_URL).toBe(WORKER_OFFLINE_PATH);
     expect(CHECKPOINT_URL).toBe(WORKER_CHECKPOINT_PATH);
     expect(INCIDENT_URL).toBe(WORKER_INCIDENT_PATH);
     expect(CHAT_URL).toBe(WORKER_CHAT_OFFLINE_PATH);
+    expect(TABLET_URL).toBe(WORKER_TABLET_PATH);
     const urls = (precacheEntries() as { url: string }[]).map((e) => e.url);
     expect(urls).toContain("/m/offline");
     // Slice 3.8: the static checkpoint scan page, so a patrol scan works with no network.
@@ -134,8 +136,9 @@ describe("service worker build", () => {
     expect(
       urls.every(
         (u) =>
-          ["/m/offline", "/m/checkpoint", "/m/incident", "/m/chat/offline"].includes(u) ||
-          !u.startsWith("/m"),
+          ["/m/offline", "/m/checkpoint", "/m/incident", "/m/chat/offline", "/m/tablet"].includes(
+            u,
+          ) || !u.startsWith("/m"),
       ),
     ).toBe(true);
   });

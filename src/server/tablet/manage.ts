@@ -22,7 +22,7 @@ export const TABLET_MANAGERS: readonly ManagerRole[] = [...TABLET_SWITCHERS, "op
 export const TABLET_READERS: readonly ManagerRole[] = [...TABLET_MANAGERS, "hr"];
 
 export function fromTabletDbError(error: PostgrestError): never {
-  if (/^MLTB[0-9]$/.test(error.code)) throw new MutationError("invalid", error.message);
+  if (/^MLKI[0-9]$/.test(error.code)) throw new MutationError("invalid", error.message);
   if (error.code === "42501" || error.code === "MLAR1" || error.code === "MLSU1") {
     throw new MutationError("forbidden", error.message);
   }
@@ -158,36 +158,30 @@ export async function loadTablets(supabase: Client, organisationId: string) {
     enabled: company.data!.tablet_clock_in_enabled,
     timeZone: company.data!.timezone,
     sites: sites.data ?? [],
-    tablets: (devices.data ?? []).map(
-      (d): TabletRow => ({
-        id: d.id,
-        name: d.name,
-        siteName: d.sites?.name ?? "",
-        createdAt: d.created_at,
-        registeredAt: d.registered_at,
-        lastSeenAt: d.last_seen_at,
-        switchedOffAt: d.switched_off_at,
-      }),
-    ),
-    punches: (punches.data ?? []).map(
-      (p): TabletEvent => ({
-        at: p.punches?.recorded_at ?? p.created_at,
-        who: fullName(p.workers),
-        tablet: p.tablet_devices?.name ?? "",
-        what: p.punches?.kind ?? "in",
-        punchId: p.punch_id,
-        hasPhoto: Boolean(p.punches?.selfie_path),
-      }),
-    ),
-    refusals: (refusals.data ?? []).map(
-      (r): TabletEvent => ({
-        at: r.created_at,
-        who: fullName(r.workers),
-        tablet: r.tablet_devices?.name ?? "",
-        what: r.reason,
-        punchId: null,
-        hasPhoto: false,
-      }),
-    ),
+    tablets: (devices.data ?? []).map((d): TabletRow => ({
+      id: d.id,
+      name: d.name,
+      siteName: d.sites?.name ?? "",
+      createdAt: d.created_at,
+      registeredAt: d.registered_at,
+      lastSeenAt: d.last_seen_at,
+      switchedOffAt: d.switched_off_at,
+    })),
+    punches: (punches.data ?? []).map((p): TabletEvent => ({
+      at: p.punches?.recorded_at ?? p.created_at,
+      who: fullName(p.workers),
+      tablet: p.tablet_devices?.name ?? "",
+      what: p.punches?.kind ?? "in",
+      punchId: p.punch_id,
+      hasPhoto: Boolean(p.punches?.selfie_path),
+    })),
+    refusals: (refusals.data ?? []).map((r): TabletEvent => ({
+      at: r.created_at,
+      who: fullName(r.workers),
+      tablet: r.tablet_devices?.name ?? "",
+      what: r.reason,
+      punchId: null,
+      hasPhoto: false,
+    })),
   };
 }

@@ -189,10 +189,10 @@ async function liveSite(by: Client, orgId: string, siteName: string) {
   return { siteId, day: byName("Gate A · Day"), night: byName("Gate A · Night") };
 }
 
-
 const sessionsOf = async (userId: string) =>
   Number(
-    (await db.query("select count(*) from auth.sessions where user_id = $1", [userId])).rows[0].count,
+    (await db.query("select count(*) from auth.sessions where user_id = $1", [userId])).rows[0]
+      .count,
   );
 
 const punchesOf = async (workerId: string) =>
@@ -319,7 +319,7 @@ describe("shared clock-in tablet", () => {
       p_name: "Gate",
       p_code_hash: codeHash(newCode()),
     });
-    expect(add.error?.code).toBe("MLTB2");
+    expect(add.error?.code).toBe("MLKI2");
     for (const by of [ops, hr, finance, other]) {
       expect((await switchOn(by.client)).error?.code).toBe("42501");
     }

@@ -28,7 +28,9 @@ export function newCode(): string {
 }
 
 export function codeHash(code: string): string {
-  return createHmac("sha256", derivePiiSubkey("tablet-code")).update(normaliseCode(code)).digest("hex");
+  return createHmac("sha256", derivePiiSubkey("tablet-code"))
+    .update(normaliseCode(code))
+    .digest("hex");
 }
 
 export function newSecret(): string {
@@ -70,9 +72,10 @@ export function openEnvelope(deviceId: string, envelope: Envelope): string | nul
     const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.n, "base64"));
     decipher.setAAD(Buffer.from(deviceId));
     decipher.setAuthTag(data.subarray(data.length - 16));
-    return Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]).toString(
-      "utf8",
-    );
+    return Buffer.concat([
+      decipher.update(data.subarray(0, data.length - 16)),
+      decipher.final(),
+    ]).toString("utf8");
   } catch {
     return null;
   }

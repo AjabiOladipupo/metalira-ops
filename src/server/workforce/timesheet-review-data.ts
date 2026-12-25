@@ -48,9 +48,10 @@ export interface ReviewPunch {
   distanceM: number | null;
   accuracyM: number | null;
   geofence: string | null;
-  /** `tablet`: made on a shared clock-in tablet (slice 3.4). */
-  source: "self" | "supervisor" | "tablet";
+  source: "self" | "supervisor";
   hasSelfie: boolean;
+  /** Made on a shared clock-in tablet (slice 3.4). A label only: the rules read `source`. */
+  onTablet?: boolean;
 }
 
 export interface ReviewDay {
@@ -293,7 +294,7 @@ async function loadTabletPunchIds(
 
 function markTabletPunches(day: ReviewDay, onTablet: ReadonlySet<string>): ReviewDay {
   const mark = (p: ReviewPunch | null): ReviewPunch | null =>
-    p && onTablet.has(p.id) ? { ...p, source: "tablet" } : p;
+    p && onTablet.has(p.id) ? { ...p, onTablet: true } : p;
   return { ...day, inPunch: mark(day.inPunch), outPunch: mark(day.outPunch) };
 }
 

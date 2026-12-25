@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
+import { useSay } from "@/components/words";
 import { keepForm } from "@/lib/keep-form";
 import { punchSelfieLinkAction } from "@/server/workforce/punch-actions";
 import {
@@ -39,14 +40,15 @@ export function TabletSwitchForm({ enabled }: { enabled: boolean }) {
 }
 
 export function AddTabletForm({ sites }: { sites: { id: string; name: string }[] }) {
+  const say = useSay();
   const [state, action] = useActionState(addTabletAction, null);
   return (
     <form action={action} onReset={keepForm(state)} className="flex max-w-md flex-col gap-3">
       <label className="flex flex-col gap-1 text-sm font-medium">
-        Site
+        {say("{Site}")}
         <select name="siteId" required defaultValue="" className={select}>
           <option value="" disabled>
-            Choose a site
+            {say("Choose a {site}")}
           </option>
           {sites.map((s) => (
             <option key={s.id} value={s.id}>
@@ -62,7 +64,9 @@ export function AddTabletForm({ sites }: { sites: { id: string; name: string }[]
       <SubmitButton pendingLabel="Adding…">Add tablet</SubmitButton>
       {state?.ok ? (
         <div role="status" className="rounded-lg border border-line p-3">
-          <p className="m-0 text-sm">Type this code on the tablet within 30 minutes. It works once.</p>
+          <p className="m-0 text-sm">
+            Type this code on the tablet within 30 minutes. It works once.
+          </p>
           <p data-testid="tablet-code" className="m-0 font-mono text-3xl font-bold tracking-widest">
             {state.message}
           </p>
@@ -84,10 +88,11 @@ export function SwitchOffForm({ deviceId, name }: { deviceId: string; name: stri
       <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm underline">
         Switch off
       </summary>
-      <form action={action} className="flex max-w-xs flex-col gap-2 pb-2">
+      <form action={action} onReset={keepForm(state)} className="flex max-w-xs flex-col gap-2 pb-2">
         <input type="hidden" name="deviceId" value={deviceId} />
         <p className="m-0 text-sm text-fg-muted">
-          {name} stops at once. Clock-ins still waiting on it are lost. To use it again, add it again.
+          {name} stops at once. Clock-ins still waiting on it are lost. To use it again, add it
+          again.
         </p>
         <SubmitButton pendingLabel="Switching off…">Switch this tablet off</SubmitButton>
         <FormAlert message={state && !state.ok ? state.formError : undefined} />

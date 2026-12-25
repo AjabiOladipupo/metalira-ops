@@ -31,6 +31,8 @@ export const CHECKPOINT_URL = "/m/checkpoint";
 export const INCIDENT_URL = "/m/incident";
 /** Must match WORKER_CHAT_OFFLINE_PATH in src/lib/auth/routes.ts (checked by a unit test). */
 export const CHAT_URL = "/m/chat/offline";
+/** Must match WORKER_TABLET_PATH in src/lib/auth/routes.ts (checked by a unit test). */
+export const TABLET_URL = "/m/tablet";
 
 function commit() {
   if (process.env.VERCEL_GIT_COMMIT_SHA) return process.env.VERCEL_GIT_COMMIT_SHA;
@@ -50,6 +52,7 @@ export function precacheEntries() {
     { url: CHECKPOINT_URL, revision: commit() },
     { url: INCIDENT_URL, revision: commit() },
     { url: CHAT_URL, revision: commit() },
+    { url: TABLET_URL, revision: commit() },
     { url: "/worker.webmanifest", revision: md5(path.join(publicDir, "worker.webmanifest")) },
     ...icons,
   ];

@@ -12,8 +12,8 @@
 --   tablet_punches    which punches were made on a tablet (punches is unchanged).
 --   tablet_refusals   what a tablet refused, so a manager sees a wrong PIN or the wrong site.
 --
--- Error codes: MLTB0 not through Lira; MLTB1 the tablet is switched off or unknown; MLTB2 tablet clock-in is
--- off for the company; MLTB4 not this tablet's site; MLTB5 a limit.
+-- Error codes: MLKI0 not through Lira; MLKI1 the tablet is switched off or unknown; MLKI2 tablet clock-in is
+-- off for the company; MLKI4 not this tablet's site; MLKI5 a limit.
 
 set local lock_timeout = '5s';
 
@@ -206,7 +206,7 @@ declare
 begin
   if private.from_lira_card()
     or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
-    raise exception 'Lira can''t set up tablets. Do it on screen.' using errcode = 'MLTB0';
+    raise exception 'Lira can''t set up tablets. Do it on screen.' using errcode = 'MLKI0';
   end if;
   if v_uid is null or p_organisation_id is null or not private.has_role(p_organisation_id, p_roles) then
     raise exception 'You can''t set up tablets here.' using errcode = '42501';
@@ -258,7 +258,7 @@ begin
     array['owner', 'super_admin', 'admin', 'ops_manager']);
   if not exists (select 1 from public.organisations o
     where o.id = p_organisation_id and o.tablet_clock_in_enabled and o.shifts_enabled) then
-    raise exception 'Switch tablet clock-in on first.' using errcode = 'MLTB2';
+    raise exception 'Switch tablet clock-in on first.' using errcode = 'MLKI2';
   end if;
   if p_code_hash is null or p_code_hash !~ '^[0-9a-f]{64}$' or char_length(v_name) not between 1 and 60 then
     raise exception 'Name the tablet.' using errcode = '22023';
@@ -271,7 +271,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('tablets:' || p_organisation_id::text, 0));
   if (select count(*) from public.tablet_devices d
       where d.organisation_id = p_organisation_id and d.switched_off_at is null) >= 30 then
-    raise exception 'A company can have 30 tablets. Switch off one you no longer use.' using errcode = 'MLTB5';
+    raise exception 'A company can have 30 tablets. Switch off one you no longer use.' using errcode = 'MLKI5';
   end if;
   insert into public.tablet_devices (organisation_id, site_id, name, created_by)
   values (p_organisation_id, p_site_id, v_name, v_uid)
@@ -499,10 +499,10 @@ begin
   where d.id = nullif(current_setting('metalira.tablet_device', true), '')::uuid
     and d.organisation_id = new.organisation_id;
   if not found then
-    raise exception 'This tablet is switched off.' using errcode = 'MLTB1';
+    raise exception 'This tablet is switched off.' using errcode = 'MLKI1';
   end if;
   if new.site_id is distinct from v_device.site_id then
-    raise exception 'You aren''t working at this tablet''s site now.' using errcode = 'MLTB4';
+    raise exception 'You aren''t working at this tablet''s site now.' using errcode = 'MLKI4';
   end if;
   insert into public.tablet_punches (punch_id, organisation_id, device_id, worker_id, client_event_id)
   values (new.id, new.organisation_id, v_device.id, new.worker_id, new.client_event_id);
@@ -589,7 +589,7 @@ begin
     and o.tablet_clock_in_enabled and o.shifts_enabled
   for share of d;
   if v_org is null then
-    raise exception 'This tablet is switched off.' using errcode = 'MLTB1';
+    raise exception 'This tablet is switched off.' using errcode = 'MLKI1';
   end if;
   if private.platform_login_blocked(p_auth_user_id) then
     raise exception 'Only an employee can clock in.' using errcode = 'MLPU1';

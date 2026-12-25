@@ -158,6 +158,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Clients and contracts"
   },
   {
+    "screen": "/app/settings/tablets",
+    "slug": "clock-in-tablet",
+    "title": "Shared clock-in tablet"
+  },
+  {
     "screen": "/app/attendance",
     "slug": "clock-in",
     "title": "How clock-in works"

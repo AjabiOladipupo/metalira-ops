@@ -28,11 +28,7 @@ export async function sealForServer(
   const own = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
     "deriveBits",
   ]);
-  const shared = await subtle.deriveBits(
-    { name: "ECDH", public: server },
-    own.privateKey,
-    256,
-  );
+  const shared = await subtle.deriveBits({ name: "ECDH", public: server }, own.privateKey, 256);
   const hkdf = await subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
   const key = await subtle.deriveKey(
     {

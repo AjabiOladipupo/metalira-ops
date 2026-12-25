@@ -23,6 +23,10 @@ Before their first clock-in, each worker reads the location and selfie notices. 
 - **No location or no selfie:** it is sent for review.
 - **No network:** it is saved on the phone and sent when the network returns. See [The worker app with weak network](/app/help/worker-app-offline).
 
+## Shared tablet
+
+People without a smartphone can clock in on a [shared tablet](/app/help/clock-in-tablet) at the gate.
+
 ## Crew clock-in
 
 Supervisors and line managers can clock in their crew from [Clock in crew](/m/crew), during the shift (from 2 hours before it starts). They tick who is there, take a group photo of the ticked crew, and mark them present or clocked out. Each clock-in is marked as made by the supervisor.

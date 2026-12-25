@@ -136,11 +136,18 @@ export function TabletKiosk() {
     const running = new SyncEngine({ db, getSender: () => sender });
     engine.current = running;
     running.start();
-    const watch = liveQuery(async () => {
-      await db.punchQueue.where("status").equals("failed_permanent").delete();
-      return countPending(db);
-    }).subscribe({ next: setPending, error: () => {} });
-    void checkStatus(info);
+    // A query watched for changes can only read: what was refused is deleted outside it.
+    const watch = liveQuery(async () => ({
+      waiting: await countPending(db),
+      refused: await db.punchQueue.where("status").equals("failed_permanent").count(),
+    })).subscribe({
+      next: ({ waiting: count, refused }) => {
+        setPending(count);
+        if (refused > 0) void db.punchQueue.where("status").equals("failed_permanent").delete();
+      },
+      error: () => {},
+    });
+    queueMicrotask(() => void checkStatus(info));
     const timer = setInterval(() => void checkStatus(info), STATUS_EVERY_MS);
     const onOnline = () => void checkStatus(info);
     window.addEventListener("online", onOnline);
@@ -381,6 +388,7 @@ function RegisterForm({
           Code from your manager
           <input
             name="code"
+            data-kept
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
@@ -406,7 +414,13 @@ function RegisterForm({
   );
 }
 
-function WhoForm({ problem, onSubmit }: { problem?: string | undefined; onSubmit: (who: Who) => void }) {
+function WhoForm({
+  problem,
+  onSubmit,
+}: {
+  problem?: string | undefined;
+  onSubmit: (who: Who) => void;
+}) {
   const [staffId, setStaffId] = useState("");
   const [pin, setPin] = useState("");
   const ready = staffId.trim().length > 0 && /^\d{6}$/.test(pin);
@@ -436,6 +450,7 @@ function WhoForm({ problem, onSubmit }: { problem?: string | undefined; onSubmit
         Staff ID
         <input
           name="staffId"
+          data-kept
           value={staffId}
           onChange={(e) => setStaffId(e.target.value)}
           autoComplete="off"
@@ -449,6 +464,7 @@ function WhoForm({ problem, onSubmit }: { problem?: string | undefined; onSubmit
         PIN
         <input
           name="tablet-pin"
+          data-kept
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
           type="password"
@@ -493,7 +509,9 @@ function Notice({
       : [CONSENT_NOTICES.location];
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="m-0 font-display text-xl font-bold">Before you clock {kind === "clock_in" ? "in" : "out"}</h2>
+      <h2 className="m-0 font-display text-xl font-bold">
+        Before you clock {kind === "clock_in" ? "in" : "out"}
+      </h2>
       <p className="m-0">
         {kind === "clock_in"
           ? "Your company records the time, where this tablet is and a photo of you, to check who clocked in."

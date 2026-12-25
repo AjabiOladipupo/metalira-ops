@@ -100,7 +100,7 @@ export type TabletAnswer =
 export const TABLET_MESSAGES: Record<TabletReason, string> = {
   wrong_pin: "That staff ID and PIN don't match. Try again.",
   held: "PIN sign-in is held for this staff ID. Ask HR for a new PIN.",
-  not_here: "You aren't rostered or mapped to this site now. Ask your supervisor.",
+  not_here: "You aren't on the rota or mapped here now. Ask your supervisor.",
   left: "You can't clock in any more. Ask your supervisor.",
   attendance_off: "You don't need to clock in. Your company has switched clocking in off for you.",
   no_login: "Set your PIN first, with the invite link from your company.",

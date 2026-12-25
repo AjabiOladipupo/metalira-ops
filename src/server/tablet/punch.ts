@@ -109,7 +109,14 @@ export async function runTabletPunch(
   if (seen.error) return serverProblem(seen.error.code);
   if (seen.data) {
     if (seen.data.selfie_wanted && photo) {
-      await upload(admin, device, seen.data.worker_id, seen.data.auth_user_id, seen.data.punch_id, photo);
+      await upload(
+        admin,
+        device,
+        seen.data.worker_id,
+        seen.data.auth_user_id,
+        seen.data.punch_id,
+        photo,
+      );
     }
     return { result: "recorded", recordedAt: seen.data.recorded_at };
   }
@@ -121,7 +128,11 @@ export async function runTabletPunch(
   } catch {
     return refused("refused");
   }
-  if (sealed.i !== data.client_event_id || sealed.k !== data.kind || sealed.t !== data.device_time) {
+  if (
+    sealed.i !== data.client_event_id ||
+    sealed.k !== data.kind ||
+    sealed.t !== data.device_time
+  ) {
     return refused("refused");
   }
 
@@ -181,8 +192,10 @@ export async function runTabletPunch(
     p_has_selfie: data.kind === "clock_in" && photo !== null,
   });
   if (error) {
-    if (error.code === "MLTB1") return { result: "off" };
-    if (error.code === "MLTB4") return log("not_here");
+    if (error.code === "MLKI1") return { result: "off" };
+    if (error.code === "MLKI4") return log("not_here");
+    // A notice version the database doesn't know: a page from before the notice changed.
+    if (error.code === "MLCN3") return log("refused");
     const code = codeFromSqlState(error.code);
     if (code === "rate_limited") return later("too_many");
     if (code === "failed") return serverProblem(error.code);

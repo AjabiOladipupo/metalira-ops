@@ -7,7 +7,9 @@ import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TABLET_MESSAGES, type TabletReason } from "@/lib/tablet/shared";
+import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
+import { SELFIE_READERS } from "@/server/workforce/punch-selfie-link";
 import {
   loadTablets,
   TABLET_MANAGERS,
@@ -25,7 +27,7 @@ const PATH = "/app/settings/tablets";
 const REFUSED: Record<string, string> = {
   wrong_pin: "Wrong staff ID or PIN",
   held: "PIN sign-in held",
-  not_here: "Not working at that site then",
+  not_here: "Not working there then",
   left: "Has left the company",
   attendance_off: "Clocking in is off for them",
   no_login: "No PIN yet",
@@ -36,7 +38,9 @@ async function Tablets() {
   const active = (await getPageSession())?.active;
   if (!active) redirect(NO_ACCESS_PATH);
   const data = await loadTablets(await createServerSupabase(), active.organisationId);
+  const say = await pageSay();
   const canSwitch = hasAnyPack(active.access, TABLET_SWITCHERS);
+  const seesPhotos = hasAnyPack(active.access, SELFIE_READERS);
   const canManage = hasAnyPack(active.access, TABLET_MANAGERS);
   const when = (iso: string) =>
     new Date(iso).toLocaleString("en-GB", {
@@ -55,7 +59,7 @@ async function Tablets() {
           <span className="text-fg-muted">
             {when(e.at)}, {e.tablet}
           </span>
-          {e.punchId && e.hasPhoto ? <PhotoLink punchId={e.punchId} /> : null}
+          {e.punchId && e.hasPhoto && seesPhotos ? <PhotoLink punchId={e.punchId} /> : null}
         </li>
       ))}
     </ul>
@@ -70,16 +74,16 @@ async function Tablets() {
         </p>
       )}
       <p className="m-0 max-w-xl text-sm text-fg-muted">
-        A tablet belongs to one site. People type their staff ID and PIN, and a photo is taken when
-        they clock in. A PIN can be shared, so look at the photos. People set their PIN with the invite
-        link on any phone or computer.
+        {say(
+          "A tablet belongs to one {site}. People type their staff ID and PIN, and a photo is taken when they clock in. A PIN can be shared, so look at the photos. People set their PIN with the invite link on any phone or computer.",
+        )}
       </p>
 
       {data.enabled && canManage ? (
         <section className="flex flex-col gap-3">
           <h2 className="m-0 font-display text-lg font-bold">Add a tablet</h2>
           {data.sites.length === 0 ? (
-            <p className="m-0 text-sm">Add a site first.</p>
+            <p className="m-0 text-sm">{say("Add a {site} first.")}</p>
           ) : (
             <AddTabletForm sites={data.sites} />
           )}

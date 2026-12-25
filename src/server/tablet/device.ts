@@ -14,7 +14,8 @@ import { secretHash } from "./keys";
  */
 
 const COOKIE_SECONDS = 400 * 24 * 60 * 60;
-const SHAPE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
+const SHAPE =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
 
 export async function setDeviceCookie(deviceId: string, secret: string): Promise<void> {
   (await cookies()).set(TABLET_COOKIE, `${deviceId}.${secret}`, {
