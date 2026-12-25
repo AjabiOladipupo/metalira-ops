@@ -16,7 +16,11 @@ import {
   reportIncidentAction,
   uploadIncidentPhotoAction,
 } from "@/server/workforce/incident-actions";
-import { recordPunchAction, uploadPunchSelfieAction } from "@/server/workforce/punch-actions";
+import {
+  recordBreakAction,
+  recordPunchAction,
+  uploadPunchSelfieAction,
+} from "@/server/workforce/punch-actions";
 
 /**
  * Punches (slice 3.5), patrol scans (slice 3.8), crew punches (slice 3.6) and incident reports
@@ -32,6 +36,7 @@ const punchSender = createIncidentSender(
       recordPunch: recordPunchAction,
       uploadSelfie: uploadPunchSelfieAction,
       recordCheckpointScan: recordCheckpointScanAction,
+      recordBreak: recordBreakAction,
     }),
   ),
 );

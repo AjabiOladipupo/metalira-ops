@@ -686,6 +686,69 @@ grant execute on function private.record_break(uuid, uuid, uuid, text, boolean, 
 revoke all on function public.record_break(uuid, uuid, uuid, text, boolean, timestamptz, timestamptz, bigint) from public, anon;
 grant execute on function public.record_break(uuid, uuid, uuid, text, boolean, timestamptz, timestamptz, bigint) to authenticated;
 
+-- What the worker's clock screen needs: the way breaks are recorded on the day of their latest
+-- clock-in (today's when they have none) and where that day stands. Own record only.
+create function private.my_break_state(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+  v_zone text;
+  v_punch record;
+  v_rule public.work_rules;
+  v_last text;
+begin
+  v_worker := private.my_clock_worker_in(p_organisation_id);
+  select coalesce(o.timezone, 'Africa/Lagos') into v_zone
+  from public.organisations o where o.id = p_organisation_id;
+  select p.id, p.recorded_at into v_punch
+  from public.punches p
+  where p.organisation_id = p_organisation_id and p.worker_id = v_worker and p.kind = 'in'
+    and p.recorded_at > now() - interval '24 hours'
+  order by p.recorded_at desc
+  limit 1;
+  v_rule := private.work_rule_on(
+    p_organisation_id, (coalesce(v_punch.recorded_at, now()) at time zone v_zone)::date
+  );
+  if v_punch.id is not null then
+    select r.kind into v_last
+    from public.break_records r
+    where r.organisation_id = p_organisation_id and r.in_punch_id = v_punch.id
+      and r.kind in ('start', 'end')
+    order by r.happened_at desc, r.seq desc
+    limit 1;
+  end if;
+  return jsonb_build_object(
+    'mode', coalesce(v_rule.break_mode, 'off'),
+    'minutes', coalesce(v_rule.break_minutes, 60),
+    'after_minutes', coalesce(v_rule.break_after_minutes, 360),
+    'in_at', v_punch.recorded_at,
+    'on_break', coalesce(v_last = 'start', false),
+    'answered', coalesce(exists (
+      select 1 from public.break_records r
+      where r.organisation_id = p_organisation_id and r.in_punch_id = v_punch.id and r.kind = 'answer'
+    ), false)
+  );
+end;
+$$;
+
+create function public.my_break_state(p_organisation_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select private.my_break_state(p_organisation_id) $$;
+
+revoke all on function private.my_break_state(uuid) from public, anon;
+grant execute on function private.my_break_state(uuid) to authenticated;
+revoke all on function public.my_break_state(uuid) from public, anon;
+grant execute on function public.my_break_state(uuid) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 7. A manager's record of the break (the exception to the worker's answer)
 -- ---------------------------------------------------------------------------

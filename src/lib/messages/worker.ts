@@ -360,6 +360,18 @@ export const workerMessagesIn = (say: Say) =>
       stepLocation: "Location",
       stepSelfie: "Selfie",
       stepDone: "Done",
+      breakTitle: "Break",
+      breakStart: "Start break",
+      breakEnd: "End break",
+      onBreak: "You are on a break. End it when you're back.",
+      breakHint: "Tap when your break starts and when it ends.",
+      breakQuestion: (minutes: number) =>
+        minutes === 60
+          ? "Did you take your 1-hour break?"
+          : `Did you take your ${minutes}-minute break?`,
+      breakYes: "Yes, I took it",
+      breakNo: "No, I didn't",
+      breakSaved: "Saved on this phone. It is sent when there's a network.",
       locating: "Finding your location",
       locatingHint: "This takes up to 20 seconds. Stay outside if you can.",
       distance: (distance: string) => say`You are ${distance} from the {site}`,
