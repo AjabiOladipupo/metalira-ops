@@ -986,9 +986,13 @@ The answer:
 - A month may hold 4 or 5 paydays: work out each run, total by calendar month for PAYE, NHF and NSITF, and track the
   pension clock per payday.
 
-**Conflict, recorded as a gap (the owner has been told).** The answer puts NSITF on total gross. The earlier recorded rule
-leaves out pension, bonus, overtime and irregular pay. The app keeps the earlier rule for weekly and monthly runs alike.
-Confirm which applies.
+**NSITF (follow-up answer, 25 Dec 2026), settled.** It leaves out pension, performance bonuses, overtime and
+one-off payments (the 2017 NSITF-NECA agreement), though inspectors sometimes assess on total gross. The app
+already does this.
+
+**Follow-up answers (25 Dec 2026).** No law limits weekly pay to daily or hourly workers or forces a move to wait
+until 1 January: the app's two limits are product choices, kept for now. A 53rd payday must be taxed; the
+cumulative method the app uses does so.
 
 **Not answered, so the app reuses the existing rule or refuses (confirm with the adviser and the employment lawyer):**
 
@@ -1029,13 +1033,21 @@ The accountant's answer (25 Dec 2026, confirmed by the owner):
 
 Claude defaults and gaps. The answer doesn't give these; confirm with the accountant:
 
-1. The rates apply from 1 January 2025. The answer gave no start date, so earlier payments are refused.
-2. Companies are taken at the same rates as individuals. Rates for rent, interest, dividends and royalties are not
-   offered.
-3. Doubling also applies to non-residents, capped at 20%.
+1. Answered (follow-up, 25 Dec 2026): the rates apply from 1 July 2024 (gaming sector rules, not offered here, from
+   1 October 2024). Earlier payments are refused.
+2. Confirmed (follow-up, 25 Dec 2026): companies and individuals share the rates for these services. Rates for
+   rent, interest, dividends and royalties are not offered.
+3. Confirmed (follow-up, 25 Dec 2026): doubling is capped at 20% (passive income, not offered, is excluded).
 4. Any TIN entered counts as valid. Nothing checks it with a tax authority.
-5. A non-resident individual's tax goes to the Nigeria Revenue Service.
-6. No small-payment threshold or exemption is applied, including any for small companies or small suppliers.
+5. Confirmed (second follow-up, 25 Dec 2026): under the Nigeria Tax Administration Act 2025, tax on a
+   non-resident individual who is not resident in any State goes only to the Nigeria Revenue Service. This corrects
+   an earlier follow-up answer that named a State.
+6. Not built yet; until it is, the app always withholds. Follow-up answers (25 Dec 2026): a payer that is a small
+   company (NTA 2025: annual gross turnover of ₦100 million or less and total fixed assets of ₦250 million or less)
+   does not withhold on a supplier with a valid TIN while that supplier's total for the calendar month is ₦2,000,000
+   or less. Once it is passed, tax applies to the whole month's amount. Open: how to collect tax on an earlier
+   payment already paid in full, whether the ₦2,000,000 is before VAT, and whether a business giving professional
+   services can count as small.
 7. VAT is typed in and paid to the contractor in full. VAT withholding is not handled.
 8. The rate is the one in force on the payment's date; the month it is counted in is the month the bank file is
    marked paid.
