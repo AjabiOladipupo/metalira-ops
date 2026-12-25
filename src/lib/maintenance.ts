@@ -34,6 +34,8 @@ export function isMaintenancePath(pathname: string): boolean {
     pathname.startsWith("/app/") ||
     pathname === "/m" ||
     pathname.startsWith("/m/") ||
+    pathname === "/branch" ||
+    pathname.startsWith("/branch/") ||
     ["/sign-in", "/sign-up", "/no-access", "/set-password", "/two-step"].includes(pathname) ||
     pathname.startsWith("/two-step/") ||
     pathname.startsWith("/join/") ||

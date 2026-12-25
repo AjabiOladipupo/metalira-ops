@@ -3,6 +3,7 @@ import "server-only";
 import { isValidElement, type ReactElement } from "react";
 import { Resend } from "resend";
 import { z } from "zod";
+import { emailClosedTo, isAccountEmail } from "./branch-closed";
 import { DEFAULT_EMAIL_FROM, isProductionEmailEnv } from "./config";
 import { renderEmail } from "./render";
 
@@ -58,7 +59,9 @@ export const sendEmailSchema = z.object({
 export type SendEmailInput = z.input<typeof sendEmailSchema>;
 
 export type SendEmailResult =
-  { status: "sent"; id: string } | { status: "skipped"; reason: "no_api_key" };
+  | { status: "sent"; id: string }
+  /** `branch_limit`: the address is a manager limited to branches (slice 4.3b). */
+  | { status: "skipped"; reason: "no_api_key" | "branch_limit" };
 
 /** "ada@example.com" becomes "a***@example.com". Logs never carry a full address. */
 export function maskEmail(address: string): string {
@@ -91,6 +94,11 @@ export function emailIsConfigured(): boolean {
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const email = sendEmailSchema.parse(input);
   const apiKey = process.env.RESEND_API_KEY?.trim();
+
+  // Slice 4.3b: nothing about the company reaches a manager limited to branches.
+  if (!isAccountEmail(email.tags?.find((tag) => tag.name === "type")?.value)) {
+    if (await emailClosedTo(email.to)) return { status: "skipped", reason: "branch_limit" };
+  }
 
   if (!apiKey) {
     const sink = email.testInbox ? testEmailSink() : null;

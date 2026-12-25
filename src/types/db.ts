@@ -3251,6 +3251,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"manager_branches": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"membership_id": string,"organisation_id": string,"site_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"membership_id": string,"organisation_id": string,"site_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"membership_id"?: string,"organisation_id"?: string,"site_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "manager_branches_membership_fk"
+      columns: ["organisation_id","membership_id"]
+isOneToOne: false
+      referencedRelation: "memberships"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "manager_branches_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "manager_branches_site_fk"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"manager_clock_links": {
                   Row: {
                     "accepted_at": string | null,"close_reason": string | null,"closed_at": string | null,"closed_by": string | null,"expires_at": string,"id": string,"manager_user_id": string,"membership_id": string,"organisation_id": string,"requested_at": string,"requested_by": string,"status": string,"updated_at": string,"worker_id": string
@@ -3383,14 +3415,14 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "approver_since": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at": string | null,"payroll_approver_confirmed_by": string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
+                    "approver_since": string | null,"branch_limited": boolean,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at": string | null,"payroll_approver_confirmed_by": string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"branch_limited"?: boolean,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"branch_limited"?: boolean,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -8824,6 +8856,11 @@ isOneToOne: false
 "billing_waiting":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"branch_staff":
+{ Args: { "p_organisation_id": string,"p_worker_id"?: string }; Returns: {
+              "category": Database["public"]['Enums']["worker_category"],"department_name": string,"email": string,"employment_type": Database["public"]['Enums']["employment_type"],"first_name": string,"id": string,"job_title": string,"last_name": string,"phone": string,"places": (string)[],"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"]
+            }[]
+                           },
 "bulk_adjust_timesheet_lines":
 { Args: { "p_approve"?: boolean,"p_clock_in"?: string,"p_clock_out"?: string,"p_dry_run"?: boolean,"p_line_ids": (string)[],"p_minutes"?: number,"p_mode": string,"p_organisation_id": string,"p_ot_minutes"?: number,"p_reason": string,"p_run_id"?: string }; Returns: Json
                            },
@@ -9590,6 +9627,9 @@ isOneToOne: false
 "dispute_timesheet_line":
 { Args: { "p_line_id": string,"p_reason": string }; Returns: Json
                            },
+"email_closed_to":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
 "email_link_allowed":
 { Args: { "p_keys": (string)[] }; Returns: boolean
                            },
@@ -10077,6 +10117,11 @@ isOneToOne: false
                            },
 "my_attendance":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"my_branch_companies":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "organisation_id": string,"organisation_name": string
+            }[]
                            },
 "my_break_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
@@ -11202,6 +11247,9 @@ isOneToOne: false
                            },
 "request_contractor_bank_change":
 { Args: { "p_account_name": string,"p_bank_code": string,"p_bank_name": string,"p_contractor_id": string,"p_new_id": string,"p_number_enc": string,"p_number_last4": string,"p_organisation_id": string,"p_reason": string }; Returns: string
+                           },
+"request_gate":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "request_leave":
 { Args: { "p_end_date": string,"p_half"?: string,"p_leave_type_id": string,"p_organisation_id": string,"p_reason"?: string,"p_start_date": string }; Returns: Json

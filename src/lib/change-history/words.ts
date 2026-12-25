@@ -612,6 +612,8 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   people_groups: part("a saved group", "name job_titles categories", { named: "name" }),
   // Slice 4.4a: a layout only, never figures.
   saved_reports: part("a saved report", "name", { named: "name" }),
+  // Slice 4.3b: the places are ids, so a branch added or taken away shows only as such.
+  manager_branches: part("a manager's branch", ""),
 
   // Rota and attendance
   shifts: part("a shift", "shift_date starts_at ends_at required_count status"),
