@@ -470,6 +470,13 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   failed_attempts: ["Wrong tries", "number"],
   failures: ["Wrong tries", "number"],
   locked_until: ["Locked until", "time"],
+  resident: ["Lives in Nigeria", "yes"],
+  residence_state: ["State", "text"],
+  archived_at: ["Archived", "time"],
+  payee_name: ["Payee", "text"],
+  pay_on: ["Pay date", "date"],
+  payment_count: ["Payments", "number"],
+  total_net_kobo: ["Total to pay", "naira"],
 };
 
 export interface PartWords {

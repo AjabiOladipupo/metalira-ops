@@ -479,7 +479,11 @@ describe("staff documents and own fields (2.1, 2.5)", () => {
   const log = (rows: string) =>
     `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after) values ${rows}`;
   const count = (who: string, action: string, setup: string) =>
-    as(who, async () => (await page()).filter((r) => r.action === action).length, setup);
+    as(
+      who,
+      async () => (await page({ p_limit: 1000 })).filter((r) => r.action === action).length,
+      setup,
+    );
 
   it("never widens 2.1's own rule: a restricted type and one's own record stay closed", async () => {
     const strict = randomUUID();
