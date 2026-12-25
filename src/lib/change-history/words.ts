@@ -793,7 +793,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   contractor_bank_changes: part("a contractor's bank account", "bank_name status"),
   contractor_payments: part(
     "a contractor payment",
-    "payee_name description gross_kobo vat_kobo wht_kobo net_kobo pay_on paid_on status",
+    "payee_name gross_kobo vat_kobo wht_kobo net_kobo pay_on paid_on status",
   ),
   contractor_batches: part("a contractor bank file", "payment_count total_net_kobo status paid_on"),
   hmo_plans: part("a health plan", "provider_name plan_name retired_at", { named: "plan_name" }),
