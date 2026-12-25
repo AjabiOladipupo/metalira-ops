@@ -222,7 +222,7 @@ function PaidOutside({ claimId }: { claimId: string }) {
       <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3 pt-2">
         <input type="hidden" name="claimId" value={claimId} />
         <label className="flex flex-col gap-1 text-sm font-medium">
-          How was it paid? The person sees this.
+          How was it paid?
           <input name="reason" required minLength={3} maxLength={300} className={INPUT} />
         </label>
         <p className="m-0 text-sm text-fg-muted">
@@ -247,10 +247,12 @@ function UndoPaidOutside({ claimId }: { claimId: string }) {
       <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3 pt-2">
         <input type="hidden" name="claimId" value={claimId} />
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Why? The person sees this.
+          Why are you undoing it?
           <input name="reason" required minLength={3} maxLength={300} className={INPUT} />
         </label>
-        <p className="m-0 text-sm text-fg-muted">The claim goes back to the next pay run.</p>
+        <p className="m-0 text-sm text-fg-muted">
+          Only undo if it wasn&apos;t paid. The next pay run will pay it.
+        </p>
         <Button type="submit" variant="outline" disabled={pending} className="self-start">
           Undo
         </Button>

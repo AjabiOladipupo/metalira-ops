@@ -470,7 +470,8 @@ describe("paying claims with salary", () => {
       workerIds: [efe.workerId],
     });
     expect(await claimsOn(made.runId)).toEqual([claim]);
-    // In a run that isn't submitted yet, it can't be marked as paid another way.
+    // Once that run is in review, it can't be marked as paid another way.
+    await submit(made.runId);
     expect((await call(finance.client, "mark_expense_paid_outside")).error?.code).toBe("MLEXC");
   });
 
