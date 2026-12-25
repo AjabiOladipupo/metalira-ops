@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { parseMultiplierBps } from "@/lib/payroll/holiday-pay";
 import { BREAK_BILLING, BREAK_MODES } from "@/lib/work-rules";
-import { TIMESHEET_DECIDERS } from "@/server/workforce/timesheet-approval";
+import { TIMESHEET_CORRECTORS } from "@/server/workforce/timesheets";
 import type { MutationSpec } from "@/server/identity/mutate";
 import type { ManagerRole } from "@/lib/roles";
 
@@ -57,7 +57,7 @@ const checkbox = z
   .optional()
   .transform((v) => v === "on" || v === "true");
 
-export const workRulesSchema = z.object({
+const workRulesFields = z.object({
   effectiveFrom: z.iso.date("Choose the first day they apply"),
   breakMode: z.enum(BREAK_MODES),
   breakMinutes: z.coerce.number("Enter the break in minutes").int().min(5).max(240),
@@ -72,6 +72,11 @@ export const workRulesSchema = z.object({
   otWeekday: optionalMultiplier,
   otRestDay: optionalMultiplier,
   otHoliday: optionalMultiplier,
+});
+
+export const workRulesSchema = workRulesFields.refine((v) => v.breakMinutes < v.breakAfterHours, {
+  message: "The break must be shorter than the shift that needs it",
+  path: ["breakMinutes"],
 });
 
 export const setWorkRulesSpec: MutationSpec<typeof workRulesSchema, { id: string }> = {
@@ -119,7 +124,7 @@ export const setLineBreakSpec: MutationSpec<typeof lineBreakSchema, { id: string
   area: "timesheets",
   module: "shifts",
   schema: lineBreakSchema,
-  roles: TIMESHEET_DECIDERS,
+  roles: TIMESHEET_CORRECTORS,
   run: async ({ supabase, organisationId, data }) => {
     const { data: result, error } = await supabase.rpc("set_line_break", {
       p_organisation_id: organisationId,

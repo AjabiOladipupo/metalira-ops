@@ -16,7 +16,7 @@
 -- isn't valid; MLWR4 rules are history; MLWR5 a shift over the company's cap.
 -- MLBR0 through Lira; MLBR1 not clocked in; MLBR2 breaks aren't recorded that day; MLBR3 too old;
 -- MLBR4 break records are history; MLBR5 the day is decided; MLBR6 a break is already running or
--- none is running.
+-- none is running; MLBR7 already answered; MLBR8 too many break records for one clock-in.
 
 -- ---------------------------------------------------------------------------
 -- 1. Tables
@@ -52,6 +52,7 @@ create table public.work_rules (
   created_by uuid default auth.uid(),
   created_at timestamptz not null default now(),
   seq bigint generated always as identity,
+  constraint work_rules_break_shorter check (break_minutes < break_after_minutes),
   constraint work_rules_organisation_id_id_key unique (organisation_id, id)
 );
 create index work_rules_org_from_idx on public.work_rules (organisation_id, effective_from desc, seq desc);
@@ -98,6 +99,8 @@ create table public.break_records (
 );
 create unique index break_records_event_key on public.break_records (worker_id, client_event_id)
   where client_event_id is not null;
+create unique index break_records_one_answer on public.break_records (in_punch_id)
+  where kind = 'answer';
 create index break_records_punch_idx on public.break_records (in_punch_id) where in_punch_id is not null;
 create index break_records_line_idx on public.break_records (line_id) where line_id is not null;
 
@@ -107,13 +110,17 @@ comment on table public.break_records is
 alter table public.timesheet_lines
   add column break_minutes integer not null default 0
     constraint timesheet_lines_break_range check (break_minutes between 0 and 1440),
+  add column break_ot_minutes integer not null default 0
+    constraint timesheet_lines_break_ot_range check (break_ot_minutes between 0 and 1440),
   add column break_state text
     constraint timesheet_lines_break_state_value check (
-      break_state in ('clocked', 'said_yes', 'said_no', 'taken', 'not_taken', 'auto', 'missing')
+      break_state in ('clocked', 'over', 'said_yes', 'said_no', 'taken', 'not_taken', 'auto', 'missing')
     );
 
 comment on column public.timesheet_lines.break_minutes is
   'Slice 3.5: unpaid break minutes taken off worked and overtime minutes.';
+comment on column public.timesheet_lines.break_ot_minutes is
+  'Slice 3.5: the part of break_minutes that came off overtime minutes.';
 comment on column public.timesheet_lines.break_state is
   'Slice 3.5: how the break was recorded, or missing on a day long enough to need one; null when the company''s rules ask for none.';
 
@@ -234,15 +241,26 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  v_row public.work_rules;
+  v_setter boolean;
 begin
   if p_organisation_id is null or p_organisation_id not in (select private.user_org_ids()) then
     raise exception 'That company wasn''t found.' using errcode = 'P0002';
   end if;
-  return query
+  v_setter := private.has_role(p_organisation_id, array['owner', 'super_admin', 'hr', 'finance']);
+  for v_row in
     select distinct on (r.effective_from) r.*
     from public.work_rules r
     where r.organisation_id = p_organisation_id
-    order by r.effective_from, r.seq desc;
+    order by r.effective_from, r.seq desc
+  loop
+    -- Who saved a version is for the people who set pay.
+    if not v_setter then
+      v_row.created_by := null;
+    end if;
+    return next v_row;
+  end loop;
 end;
 $$;
 
@@ -371,19 +389,47 @@ grant execute on function public.set_work_rules(uuid, date, text, integer, integ
 -- 5. The break on a timesheet day
 -- ---------------------------------------------------------------------------
 
+-- The break a day filled by Lira leaves out in "auto" mode (0 otherwise).
+create function private.auto_fill_break(p_organisation_id uuid, p_date date, p_scheduled integer)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select case
+      when r.break_mode = 'auto' and not r.break_paid and p_scheduled >= r.break_after_minutes
+        then r.break_minutes
+      else 0
+    end
+    from (select (private.work_rule_on(p_organisation_id, p_date)).*) r
+  ), 0)
+$$;
+revoke all on function private.auto_fill_break(uuid, date, integer)
+  from public, anon, authenticated, service_role;
+
 -- Takes the unpaid break off a day's worked minutes (then its overtime minutes). A manager's record
--- decides over the worker's. Minutes a manager set by hand are final. A company with no rules, or
--- break_mode off, gets the minutes back unchanged and no state.
+-- decides over the worker's. Minutes a manager set by hand are final, except a Lira fill in "auto"
+-- mode, which is already net of the break. A company with no rules, or break_mode off, gets the
+-- minutes back unchanged and no state.
 create function private.break_apply(
   p_organisation_id uuid,
   p_line_id uuid,
   p_in_punch_id uuid,
+  p_out_at timestamptz,
   p_work_date date,
   p_worked integer,
   p_ot integer,
   p_set_by_hand boolean
 )
-returns table (worked_minutes integer, ot_minutes integer, break_minutes integer, break_state text)
+returns table (
+  worked_minutes integer,
+  ot_minutes integer,
+  break_minutes integer,
+  break_ot_minutes integer,
+  break_state text
+)
 language plpgsql
 stable
 security definer
@@ -398,10 +444,14 @@ declare
   v_manager record;
   v_answer boolean;
   v_clocked integer;
+  v_scheduled integer;
+  v_fill integer;
+  v_reason text;
 begin
   worked_minutes := p_worked;
   ot_minutes := p_ot;
   break_minutes := 0;
+  break_ot_minutes := 0;
   break_state := null;
   v_rule := private.work_rule_on(p_organisation_id, p_work_date);
   if v_rule.id is null or v_rule.break_mode = 'off' or v_total <= 0 then
@@ -415,13 +465,40 @@ begin
   order by r.seq desc
   limit 1;
 
+  if coalesce(p_set_by_hand, false) and v_rule.break_mode = 'auto' and coalesce(p_ot, 0) = 0 then
+    select l.scheduled_minutes into v_scheduled
+    from public.timesheet_lines l
+    where l.organisation_id = p_organisation_id and l.id = p_line_id;
+    v_fill := private.auto_fill_break(p_organisation_id, p_work_date, coalesce(v_scheduled, 0));
+    if v_fill > 0 and p_worked = v_scheduled - v_fill then
+      select x.reason into v_reason
+      from public.timesheet_corrections x
+      where x.line_id = p_line_id and x.kind = 'set_minutes'
+      order by x.seq desc
+      limit 1;
+      if v_reason like 'Filled to rota hours via Lira%' then
+        if v_manager.took is null then
+          break_minutes := v_fill;
+          break_state := 'auto';
+        else
+          break_minutes := least(case when v_manager.took then v_manager.minutes else 0 end, v_scheduled);
+          worked_minutes := v_scheduled - break_minutes;
+          break_state := case when v_manager.took then 'taken' else 'not_taken' end;
+        end if;
+        return next;
+        return;
+      end if;
+    end if;
+  end if;
+
   if v_manager.took is not null then
     v_state := case when v_manager.took then 'taken' else 'not_taken' end;
     v_minutes := case when v_manager.took then v_manager.minutes else 0 end;
   elsif v_rule.break_mode = 'record' then
-    -- Each start with the first end after it (before the next start). A break never ended counts
-    -- for nothing.
-    select coalesce(sum(floor(extract(epoch from (e.happened_at - s.happened_at)) / 60)), 0)::integer
+    -- Each start with the first end after it (before the next start), no later than the clock-out.
+    -- A break never ended counts for nothing.
+    select coalesce(sum(greatest(0, floor(extract(epoch from (
+      least(e.happened_at, coalesce(p_out_at, e.happened_at)) - s.happened_at)) / 60))), 0)::integer
     into v_clocked
     from public.break_records s
     cross join lateral (
@@ -437,7 +514,11 @@ begin
       limit 1
     ) e
     where s.organisation_id = p_organisation_id and s.in_punch_id = p_in_punch_id and s.kind = 'start';
-    if v_clocked > 0 then
+    if v_clocked > v_rule.break_minutes + 15 then
+      -- Far longer than the company's break: the break only comes off, and a person looks.
+      v_state := 'over';
+      v_minutes := v_rule.break_minutes;
+    elsif v_clocked > 0 then
       v_state := 'clocked';
       v_minutes := v_clocked;
     end if;
@@ -445,11 +526,11 @@ begin
     select r.took into v_answer
     from public.break_records r
     where r.organisation_id = p_organisation_id and r.in_punch_id = p_in_punch_id and r.kind = 'answer'
-    order by r.happened_at desc, r.seq desc
     limit 1;
     if v_answer is not null then
       v_state := case when v_answer then 'said_yes' else 'said_no' end;
-      v_minutes := case when v_answer then v_rule.break_minutes else 0 end;
+      v_minutes := case when v_answer and v_total >= v_rule.break_after_minutes
+        then v_rule.break_minutes else 0 end;
     end if;
   elsif v_total >= v_rule.break_after_minutes then
     v_state := 'auto';
@@ -464,13 +545,14 @@ begin
   if not v_rule.break_paid and not coalesce(p_set_by_hand, false) and v_minutes > 0 then
     v_take := least(v_minutes, v_total);
     worked_minutes := p_worked - least(v_take, p_worked);
-    ot_minutes := p_ot - (v_take - least(v_take, p_worked));
+    break_ot_minutes := v_take - least(v_take, p_worked);
+    ot_minutes := p_ot - break_ot_minutes;
     break_minutes := v_take;
   end if;
   return next;
 end;
 $$;
-revoke all on function private.break_apply(uuid, uuid, uuid, date, integer, integer, boolean)
+revoke all on function private.break_apply(uuid, uuid, uuid, timestamptz, date, integer, integer, boolean)
   from public, anon, authenticated, service_role;
 
 -- Restate the refresh and the approval from the definitions in force (each text exactly once).
@@ -494,30 +576,31 @@ $patch$;
 
 select pg_temp.patch('private.timesheet_refresh(uuid,date,date,uuid[])', array[
   'm.scheduled_minutes, m.worked_minutes, m.late_minutes, m.early_minutes, m.ot_minutes,',
-  'm.scheduled_minutes, br.worked_minutes, m.late_minutes, m.early_minutes, br.ot_minutes, br.break_minutes, br.break_state, /* 3.5 */',
+  'm.scheduled_minutes, br.worked_minutes, m.late_minutes, m.early_minutes, br.ot_minutes, br.break_minutes, br.break_ot_minutes, br.break_state, /* 3.5 */',
   ') m;',
   ') m
   cross join lateral private.break_apply(
-    p_organisation_id, r.line_id, r.in_id, r.work_date, m.worked_minutes, m.ot_minutes,
+    p_organisation_id, r.line_id, r.in_id, coalesce(r.set_out, r.out_at), r.work_date, m.worked_minutes, m.ot_minutes,
     r.set_minutes is not null
   ) br; /* 3.5 */',
   'ot_minutes = c.ot_minutes,',
   'ot_minutes = c.ot_minutes,
     break_minutes = c.break_minutes, /* 3.5 */
+    break_ot_minutes = c.break_ot_minutes,
     break_state = c.break_state,',
   'l.scheduled_minutes, l.worked_minutes, l.late_minutes, l.early_minutes, l.ot_minutes,',
-  'l.scheduled_minutes, l.worked_minutes, l.late_minutes, l.early_minutes, l.ot_minutes, l.break_minutes, l.break_state, /* 3.5 */',
+  'l.scheduled_minutes, l.worked_minutes, l.late_minutes, l.early_minutes, l.ot_minutes, l.break_minutes, l.break_ot_minutes, l.break_state, /* 3.5 */',
   'c.scheduled_minutes, c.worked_minutes, c.late_minutes, c.early_minutes, c.ot_minutes,
          c.exceptions',
-  'c.scheduled_minutes, c.worked_minutes, c.late_minutes, c.early_minutes, c.ot_minutes, c.break_minutes, c.break_state, /* 3.5 */
+  'c.scheduled_minutes, c.worked_minutes, c.late_minutes, c.early_minutes, c.ot_minutes, c.break_minutes, c.break_ot_minutes, c.break_state, /* 3.5 */
          c.exceptions',
   'late_minutes, early_minutes, ot_minutes, exceptions, needs_review
   )',
-  'late_minutes, early_minutes, ot_minutes, exceptions, needs_review, break_minutes, break_state /* 3.5 */
+  'late_minutes, early_minutes, ot_minutes, exceptions, needs_review, break_minutes, break_ot_minutes, break_state /* 3.5 */
   )',
   'c.late_minutes, c.early_minutes, c.ot_minutes, c.exceptions, c.needs_review
   from',
-  'c.late_minutes, c.early_minutes, c.ot_minutes, c.exceptions, c.needs_review, c.break_minutes, c.break_state /* 3.5 */
+  'c.late_minutes, c.early_minutes, c.ot_minutes, c.exceptions, c.needs_review, c.break_minutes, c.break_ot_minutes, c.break_state /* 3.5 */
   from',
   'and not exists (select 1 from public.timesheet_decisions d where d.line_id = l.id);',
   'and not exists (select 1 from public.timesheet_decisions d where d.line_id = l.id)
@@ -525,6 +608,30 @@ select pg_temp.patch('private.timesheet_refresh(uuid,date,date,uuid[])', array[
 ]);
 
 -- The client bills the time on site unless the company chose paid time (the breaks off the bill).
+-- A break taken off overtime goes back to overtime, never to ordinary time.
+create function private.break_on_site(p_line public.timesheet_lines)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_line.break_minutes > 0
+    and coalesce(
+      (private.work_rule_on(p_line.organisation_id, p_line.work_date)).break_billing = 'on_site', false)
+$$;
+
+create function private.break_billed_ot(p_line public.timesheet_lines)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when private.break_on_site(p_line)
+    then least(p_line.ot_minutes + p_line.break_ot_minutes, 1440) else p_line.ot_minutes end
+$$;
+
 create function private.break_billed_minutes(p_line public.timesheet_lines)
 returns integer
 language sql
@@ -532,19 +639,26 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case
-    when p_line.break_minutes > 0
-      and (private.work_rule_on(p_line.organisation_id, p_line.work_date)).break_billing = 'on_site'
-      then least(p_line.worked_minutes + p_line.break_minutes, 1440 - p_line.ot_minutes)
-    else p_line.worked_minutes
-  end
+  select case when private.break_on_site(p_line)
+    then least(p_line.worked_minutes + p_line.break_minutes - p_line.break_ot_minutes,
+      1440 - private.break_billed_ot(p_line))
+    else p_line.worked_minutes end
 $$;
-revoke all on function private.break_billed_minutes(public.timesheet_lines)
+revoke all on function private.break_on_site(public.timesheet_lines),
+  private.break_billed_ot(public.timesheet_lines), private.break_billed_minutes(public.timesheet_lines)
   from public, anon, authenticated, service_role;
 
 select pg_temp.patch('private.timesheet_approve_one(public.timesheet_lines,text,uuid)', array[
+  '(p_line.worked_minutes > 0 or p_line.ot_minutes > 0)',
+  '(private.break_billed_minutes(p_line) > 0 or private.break_billed_ot(p_line) > 0) /* 3.5 */',
   'p_line.worked_minutes, p_line.ot_minutes, v_post.contract_type',
-  'private.break_billed_minutes(p_line) /* 3.5 */, p_line.ot_minutes, v_post.contract_type'
+  'private.break_billed_minutes(p_line), private.break_billed_ot(p_line) /* 3.5 */, v_post.contract_type'
+]);
+
+-- A day Lira fills in "auto" mode is filled to the rota hours less the break.
+select pg_temp.patch('private.lira_fill_approve_day(uuid,uuid,text,integer,jsonb,text,text)', array[
+  'p_minutes <> v_line.scheduled_minutes',
+  'p_minutes <> (v_line.scheduled_minutes - case when p_kind = ''fill'' /* 3.5 */ then private.auto_fill_break(p_organisation_id, v_line.work_date, v_line.scheduled_minutes) else 0 end)'
 ]);
 
 -- ---------------------------------------------------------------------------
@@ -575,6 +689,8 @@ declare
   v_rule public.work_rules;
   v_last text;
   v_id uuid;
+  v_count integer;
+  v_id_answers integer;
 begin
   if private.from_lira_card() then
     raise exception 'Lira can''t record a break.' using errcode = 'MLBR0';
@@ -608,7 +724,7 @@ begin
     raise exception 'That break is too old to record.' using errcode = 'MLBR3';
   end if;
 
-  select p.id, p.recorded_at into v_punch
+  select p.id, p.recorded_at, p.shift_assignment_id into v_punch
   from public.punches p
   where p.organisation_id = p_expected_organisation_id and p.worker_id = v_worker and p.kind = 'in'
     and p.recorded_at <= v_at + interval '5 minutes' and p.recorded_at > v_at - interval '24 hours'
@@ -631,6 +747,26 @@ begin
     or (p_kind = 'answer' and v_rule.break_mode <> 'ask')
     or (p_kind <> 'answer' and v_rule.break_mode <> 'record') then
     raise exception 'Your company doesn''t record breaks this way.' using errcode = 'MLBR2';
+  end if;
+
+  -- A decided day takes no more records.
+  if exists (
+    select 1 from public.timesheet_lines l
+    where l.organisation_id = p_expected_organisation_id and l.worker_id = v_worker
+      and l.status in ('approved', 'rejected')
+      and (l.in_punch_id = v_punch.id or l.no_shift_punch_id = v_punch.id
+        or l.shift_assignment_id = v_punch.shift_assignment_id)
+  ) then
+    raise exception 'This day is already decided. Ask your manager.' using errcode = 'MLBR5';
+  end if;
+  select count(*), count(*) filter (where r.kind = 'answer') into v_count, v_id_answers
+  from public.break_records r
+  where r.organisation_id = p_expected_organisation_id and r.in_punch_id = v_punch.id;
+  if p_kind = 'answer' and v_id_answers > 0 then
+    raise exception 'You have already answered for this shift.' using errcode = 'MLBR7';
+  end if;
+  if v_count >= 10 then
+    raise exception 'That is too many breaks for one shift. Ask your manager.' using errcode = 'MLBR8';
   end if;
 
   if p_kind <> 'answer' then
@@ -808,10 +944,28 @@ begin
   if auth.uid() is null or p_organisation_id is null or p_took is null then
     raise exception 'Sign in to record a break.' using errcode = '42501';
   end if;
-  v_line := private.timesheet_fresh_line(p_organisation_id, p_line_id);
+  select l.* into v_line
+  from public.timesheet_lines l
+  where l.organisation_id = p_organisation_id and l.id = p_line_id;
+  if not found then
+    raise exception 'That timesheet day wasn''t found.' using errcode = 'P0002';
+  end if;
   perform private.timesheet_assert_decider(p_organisation_id, v_line.worker_id);
+  -- The correctors' gate (add_timesheet_correction's): deciding a day is not enough, so a crew
+  -- supervisor never changes what a day pays.
+  if not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager', 'line_manager'])
+    and not private.is_line_manager_in(p_organisation_id) then
+    raise exception 'Your role can''t correct timesheets.' using errcode = '42501';
+  end if;
+  if not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager'])
+    and v_line.worker_id not in (select private.my_reportee_ids()) then
+    raise exception 'You can correct only the timesheets of people who report to you.'
+      using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'timesheets');
+  v_line := private.timesheet_fresh_line(p_organisation_id, p_line_id);
   if v_line.status not in ('pending', 'disputed') then
-    raise exception 'This day is already decided. Reopen it to change the break.' using errcode = 'MLBR5';
+    raise exception 'This day is already decided. Ask your manager.' using errcode = 'MLBR5';
   end if;
   if (private.work_rule_on(p_organisation_id, v_line.work_date)).break_mode is distinct from 'record'
     and (private.work_rule_on(p_organisation_id, v_line.work_date)).break_mode is distinct from 'ask'

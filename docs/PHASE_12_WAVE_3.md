@@ -272,10 +272,23 @@ Claude's defaults (for the owner to confirm or change):
 6. Client bills keep the time on site unless the company says otherwise.
 7. A break record added after a day is approved changes nothing until the day is reopened.
 8. Lira's fill-and-approve counts a day's break as time on site, so it never fills a break back. A day it does fill
-   (a missing punch) gets the full rostered hours, with no break taken off.
+   gets the rota hours less the break in "auto" mode, the full rota hours otherwise (the card says so). The one-day
+   adjust card still sets the full rota hours.
+9. "Well over" the company's break is more than 15 minutes over.
 
 Not built: the break question on the shared tablet and for supervisor crew clock-ins (those days show "No break
 recorded" and a manager records them); time-off-in-lieu tracking; Lira reads.
+
+**Review fixes (money and security, 25 Dec 2026), same migration.** Only someone who corrects timesheets records a
+day's break (the database applies the correction's own gate: never a crew supervisor, another manager's person or one's
+own day). Public holiday work is never split by the hours threshold. One break answer a clock-in, no worker records on
+an approved or rejected day, at most 10 records a clock-in. A clocked break ends at the clock-out at the latest; one
+more than 15 minutes over the company's break is flagged and only the company's break comes off. The break must be
+shorter than the shift that needs it, and an asked break comes off only on a day that long. A break taken off overtime
+goes back to overtime on an on-site bill, and a day the break ate entirely is still billed. Lira fills an "auto" day to
+the rota hours less the break, and its card says when clocked or asked breaks aren't taken off a filled day. The swap
+cost preview uses the company's overtime rates and threshold. Settings warns when the holiday rate is below today's.
+Who saved a version is shown only to owner, super admin, HR and Finance.
 
 How to check: set breaks to "Take off automatically" from tomorrow, clock a 12-hour shift tomorrow, and open
 Timesheets and a draft pay run.

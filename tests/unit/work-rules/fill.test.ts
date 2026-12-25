@@ -40,3 +40,14 @@ describe("fill-and-approve with breaks", () => {
     expect(classifyFillDay(day({}))).not.toEqual({ kind: "clean" });
   });
 });
+
+describe("filling in auto mode", () => {
+  it("fills to the rota hours less the break", () => {
+    const missing = day({ workedMinutes: 0, outPunch: null, exceptions: ["no_clock_out"] });
+    expect(classifyFillDay(missing)).toEqual({ kind: "fill", afterMinutes: 720 });
+    expect(classifyFillDay({ ...missing, autoBreakMinutes: 60 })).toEqual({
+      kind: "fill",
+      afterMinutes: 660,
+    });
+  });
+});

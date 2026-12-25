@@ -58,6 +58,10 @@ export interface FillDay {
   workedMinutes: number;
   /** Slice 3.5: unpaid break minutes taken off `workedMinutes`: they don't make a day short. */
   breakMinutes?: number;
+  /** Slice 3.5, "auto" mode: the break a filled day leaves out. */
+  autoBreakMinutes?: number;
+  /** Slice 3.5: breaks are clocked or asked here, so a filled day has none taken off. */
+  breakUnchecked?: boolean;
   otMinutes: number;
   exceptions: readonly string[];
   needsReview: boolean;
@@ -164,7 +168,9 @@ export function classifyFillDay(d: FillDay): DayOutcome {
   }
   const missingPunch = present.length === 1;
   const short = onSite < d.scheduledMinutes;
-  if (missingPunch || short) return { kind: "fill", afterMinutes: d.scheduledMinutes };
+  if (missingPunch || short) {
+    return { kind: "fill", afterMinutes: d.scheduledMinutes - (d.autoBreakMinutes ?? 0) };
+  }
   return left("other");
 }
 

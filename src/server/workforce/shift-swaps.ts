@@ -1,5 +1,7 @@
 import "server-only";
 
+import { overtimePolicyOf, workRulesOn } from "@/lib/work-rules";
+import { workRuleVersions } from "@/server/payroll/work-rules";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { canReadPay } from "@/lib/pay-access";
@@ -123,6 +125,20 @@ export async function extraShiftCosts(
       .eq("id", organisationId)
       .single();
     if (org.error) return {};
+    const companyRules = await workRuleVersions(supabase, organisationId);
+    const swapPolicy = async (date: string) => {
+      const rules = await loadPayrollRules(supabase, organisationId, date);
+      return payPolicyFor(
+        {
+          organisation: {
+            standardShiftMinutes: org.data.standard_shift_minutes,
+            hourlyRateDivisorDays: org.data.hourly_rate_divisor_days,
+            workDaysPerWeek: org.data.work_days_per_week,
+          } as never,
+        },
+        rules.inForce.ruleSet.policy,
+      );
+    };
     const out: Record<string, string> = {};
     for (const e of extras) {
       if ("neutral" in e) continue;
@@ -138,28 +154,47 @@ export async function extraShiftCosts(
         .limit(1);
       const r = rates.data?.[0];
       if (!r || (r.effective_to !== null && r.effective_to < e.date)) continue;
+      // Slice 3.5: the company's own overtime rates and threshold, in force that day.
+      const own = overtimePolicyOf(workRulesOn(companyRules, e.date));
       if (e.kind === "paid_day") {
-        const value =
+        const over =
+          own.otAfterMinutes === undefined ? 0 : Math.max(0, (e.minutes ?? 0) - own.otAfterMinutes);
+        let value =
           r.pay_type === "daily"
             ? toKobo(r.daily_rate_kobo ?? 0)
             : r.pay_type === "hourly"
               ? roundHalfUp(toKobo(r.hourly_rate_kobo ?? 0) * BigInt(e.minutes ?? 0), 60n)
               : 0n;
+        if (over > 0 && value > 0n) {
+          const policy = await swapPolicy(e.date);
+          const rate = {
+            payType: r.pay_type,
+            dailyRate: toKobo(r.daily_rate_kobo ?? 0),
+            hourlyRate: toKobo(r.hourly_rate_kobo ?? 0),
+          } as never;
+          if (r.pay_type === "hourly") {
+            value = roundHalfUp(
+              toKobo(r.hourly_rate_kobo ?? 0) * BigInt((e.minutes ?? 0) - over),
+              60n,
+            );
+          }
+          value += roundFraction(
+            overtimeValue(rate, over, {
+              ...policy,
+              overtimeMultiplierBps: own.weekdayOvertimeBps ?? policy.overtimeMultiplierBps,
+            }),
+          );
+        }
         if (value > 0n) out[`${e.w}:${e.date}`] = formatNaira(value);
         continue;
       }
       if (r.pay_type !== "monthly") continue;
-      const rules = await loadPayrollRules(supabase, organisationId, e.date);
-      const policy = payPolicyFor(
-        {
-          organisation: {
-            standardShiftMinutes: org.data.standard_shift_minutes,
-            hourlyRateDivisorDays: org.data.hourly_rate_divisor_days,
-            workDaysPerWeek: org.data.work_days_per_week,
-          } as never,
-        },
-        rules.inForce.ruleSet.policy,
-      );
+      const base = await swapPolicy(e.date);
+      const policy = {
+        ...base,
+        overtimeMultiplierBps:
+          own.restDayOvertimeBps ?? own.weekdayOvertimeBps ?? base.overtimeMultiplierBps,
+      };
       const value = overtimeValue(
         {
           payType: "monthly",

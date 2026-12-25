@@ -480,3 +480,250 @@ describe("shift length cap", () => {
     await expect(assignAgain()).rejects.toMatchObject({ code: "MLWR5" });
   });
 });
+
+/** A worker login, linked to the employee. */
+async function workerUser(c: Company, workerId: string) {
+  const user = await createTestUser("br-login");
+  await db.query(
+    `insert into public.memberships (organisation_id, user_id, role, worker_id) values ($1, $2, 'worker', $3)`,
+    [c.owner.orgId, user.id, workerId],
+  );
+  return user;
+}
+
+const lineBreak = (c: Company, client: Client, lineId: string) =>
+  client.rpc("set_line_break", {
+    p_organisation_id: c.owner.orgId,
+    p_line_id: lineId,
+    p_took: true,
+    p_minutes: 60,
+    p_reason: "Site log",
+  });
+
+describe("review fixes", () => {
+  it("only a corrector records a break: not a crew supervisor, another line manager or oneself", async () => {
+    const c = await company("gate");
+    await rules(c, { break_mode: "auto" });
+    const supervisor = await addWorker(c);
+    const crew = await addWorker(c);
+    await seedRaw("update public.workers set line_manager_worker_id = $1 where id = $2", [
+      supervisor,
+      crew,
+    ]);
+    const login = await workerUser(c, supervisor);
+    const day = await fullDay(c, crew);
+    expect(codeOf(await lineBreak(c, login.client, day.line.id))).toBe("42501");
+
+    const manager = await createTestUser("br-lm");
+    const added = await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: manager.id,
+      role: "line_manager",
+    });
+    expect(added.error).toBeNull();
+    expect(codeOf(await lineBreak(c, manager.client, day.line.id))).toBe("42501");
+    expect((await lineFor(day.assignment)).break_state).toBe("auto");
+
+    // Their own day, by identity: the same employee linked to a manager's login.
+    const own = await createTestUser("br-own");
+    const mine = await addWorker(c);
+    await db.query(
+      `insert into public.memberships (organisation_id, user_id, role, worker_id) values ($1, $2, 'worker', $3)`,
+      [c.owner.orgId, own.id, mine],
+    );
+    const ownDay = await fullDay(c, mine);
+    expect(codeOf(await lineBreak(c, own.client, ownDay.line.id))).toBe("MLTA1");
+
+    await db.query("begin");
+    try {
+      await db.query("set local role authenticated");
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: c.owner.id, role: "authenticated" }),
+      ]);
+      await db.query("select set_config('request.headers', $1, true)", [
+        JSON.stringify({ "x-metalira-lira-card": "1" }),
+      ]);
+      await expect(
+        db.query("select public.set_line_break($1, $2, true, 60, 'Card')", [
+          c.owner.orgId,
+          day.line.id,
+        ]),
+      ).rejects.toMatchObject({ code: "MLBR0" });
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
+  it("takes one answer a clock-in, none on a decided day, and ten records at most", async () => {
+    const c = await company("answers");
+    await rules(c, { break_mode: "ask" });
+    const worker = await addWorker(c);
+    const login = await workerUser(c, worker);
+    const assignment = await rostered(c, worker);
+    const inPunch = await punchAt(c, worker, assignment, "in", at(DAY, "07:00"));
+    await punchAt(c, worker, assignment, "out", at(DAY, "19:00"));
+    const record = (kind: string, took: boolean | null) =>
+      login.client.rpc("record_break", {
+        p_expected_organisation_id: c.owner.orgId,
+        p_expected_worker_id: worker,
+        p_client_event_id: randomUUID(),
+        p_kind: kind,
+        p_took: took as boolean,
+        p_device_time: at(DAY, "12:00").toISOString(),
+      });
+    expect((await record("answer", false)).error).toBeNull();
+    expect(codeOf(await record("answer", true))).toBe("MLBR7");
+
+    await refresh(c);
+    const line = await lineFor(assignment);
+    const approved = await c.owner.client.rpc("approve_timesheet_line", {
+      p_organisation_id: c.owner.orgId,
+      p_line_id: line.id,
+    });
+    expect(approved.error).toBeNull();
+    expect(codeOf(await record("answer", true))).toBe("MLBR5");
+
+    await rules(c, { break_mode: "record" }, "2021-01-01");
+    const other = await addWorker(c);
+    const second = await workerUser(c, other);
+    const a2 = await rostered(c, other);
+    const in2 = await punchAt(c, other, a2, "in", at(DAY, "07:00"));
+    for (let i = 0; i < 10; i += 1) {
+      await db.query(
+        `insert into public.break_records (organisation_id, worker_id, kind, in_punch_id, happened_at, client_event_id, actor_id)
+         values ($1, $2, $3, $4, now() - interval '1 hour' * (10 - $5::int), gen_random_uuid(), gen_random_uuid())`,
+        [c.owner.orgId, other, i % 2 === 0 ? "start" : "end", in2, i],
+      );
+    }
+    const eleventh = await second.client.rpc("record_break", {
+      p_expected_organisation_id: c.owner.orgId,
+      p_expected_worker_id: other,
+      p_client_event_id: randomUUID(),
+      p_kind: "start",
+      p_took: null as unknown as boolean,
+      p_device_time: at(DAY, "12:00").toISOString(),
+    });
+    expect(codeOf(eleventh)).toBe("MLBR8");
+    expect(inPunch).toBeTruthy();
+  });
+
+  it.each([
+    // Start and end as times on the day; the clock-out is 19:00.
+    ["18:30", "19:30", 30, "clocked"],
+    ["12:00", "13:10", 70, "clocked"],
+    ["12:00", "14:00", 60, "over"],
+  ])("clocked %s to %s takes off %i minutes (%s)", async (from, to, minutes, state) => {
+    const c = await company("clip");
+    await rules(c, { break_mode: "record" });
+    const day = await fullDay(c);
+    for (const [kind, time] of [
+      ["start", from],
+      ["end", to],
+    ]) {
+      await db.query(
+        `insert into public.break_records (organisation_id, worker_id, kind, in_punch_id, happened_at, client_event_id, actor_id)
+         values ($1, $2, $3, $4, $5, gen_random_uuid(), gen_random_uuid())`,
+        [c.owner.orgId, day.worker, kind, day.inPunch, at(DAY, time!)],
+      );
+    }
+    await refresh(c);
+    expect(await lineFor(day.assignment)).toMatchObject({
+      break_minutes: minutes,
+      break_state: state,
+    });
+  });
+
+  it("asked: takes nothing off a day too short to need a break", async () => {
+    const c = await company("short-yes");
+    await rules(c, { break_mode: "ask" });
+    const w = await addWorker(c);
+    const a = await rostered(c, w, DAY, "08:00", "12:00");
+    const inPunch = await punchAt(c, w, a, "in", at(DAY, "08:00"));
+    await punchAt(c, w, a, "out", at(DAY, "12:00"));
+    await db.query(
+      `insert into public.break_records (organisation_id, worker_id, kind, in_punch_id, happened_at, took, client_event_id, actor_id)
+       values ($1, $2, 'answer', $3, now(), true, gen_random_uuid(), gen_random_uuid())`,
+      [c.owner.orgId, w, inPunch],
+    );
+    await refresh(c);
+    expect(await lineFor(a)).toMatchObject({ worked_minutes: 240, break_minutes: 0 });
+    await expect(
+      rules(c, { break_minutes: 120, break_after_minutes: 100 }, "2021-01-01"),
+    ).rejects.toMatchObject({
+      constraint: "work_rules_break_shorter",
+    });
+  });
+
+  it("bills a day whose break ate it all, and keeps overtime as overtime", async () => {
+    const c = await company("bill-edge");
+    await rules(c, { break_mode: "auto", break_minutes: 120, break_after_minutes: 130 });
+    const w = await addWorker(c);
+    // A 1 h shift worked 3 h: 1 h ordinary and 2 h overtime; the break takes the hour and 1 h of overtime.
+    const a = await rostered(c, w, DAY, "08:00", "09:00");
+    await punchAt(c, w, a, "in", at(DAY, "08:00"));
+    await punchAt(c, w, a, "out", at(DAY, "11:00"));
+    await refresh(c);
+    const line = await lineFor(a);
+    expect(line).toMatchObject({ worked_minutes: 0, ot_minutes: 60, break_minutes: 120 });
+    const approved = await c.owner.client.rpc("approve_timesheet_line", {
+      p_organisation_id: c.owner.orgId,
+      p_line_id: line.id,
+    });
+    expect(approved.error).toBeNull();
+    const { rows } = await db.query(
+      "select quantity_minutes, ot_minutes from public.work_units where timesheet_line_id = $1",
+      [line.id],
+    );
+    expect(rows).toEqual([{ quantity_minutes: 60, ot_minutes: 120 }]);
+  });
+
+  it("hides who saved a version from people who don't set pay", async () => {
+    const c = await company("who");
+    await rules(c, { break_mode: "ask", created_by: c.owner.id });
+    const login = await workerUser(c, await addWorker(c));
+    const read = async (client: Client) =>
+      (await client.rpc("work_rule_versions", { p_organisation_id: c.owner.orgId })).data?.[0]
+        ?.created_by ?? null;
+    expect(await read(c.owner.client)).toBe(c.owner.id);
+    expect(await read(login.client)).toBeNull();
+  });
+
+  it("lets Lira fill to the rota hours less the break in auto mode", async () => {
+    const c = await company("fill");
+    await rules(c, { break_mode: "auto" });
+    const w = await addWorker(c);
+    const a = await rostered(c, w);
+    await punchAt(c, w, a, "in", at(DAY, "07:00"));
+    await refresh(c);
+    const { rows } = await db.query(
+      `select id, status, scheduled_minutes, worked_minutes, ot_minutes, needs_review, exceptions,
+         in_punch_id, out_punch_id, shift_assignment_id, post_id
+       from public.timesheet_lines where shift_assignment_id = $1`,
+      [a],
+    );
+    const line = rows[0] as Record<string, unknown> & { id: string };
+    const fill = (minutes: number) =>
+      c.owner.client.rpc("lira_fill_approve_day", {
+        p_organisation_id: c.owner.orgId,
+        p_line_id: line.id,
+        p_kind: "fill",
+        p_minutes: minutes,
+        p_pinned: line as never,
+        p_reason: "Filled to rota hours via Lira on request of Ada Obi",
+        p_approve_reason: "Approved via Lira on request of Ada Obi",
+      });
+    expect(codeOf(await fill(720))).toBe("MLTF3");
+    expect((await fill(660)).error).toBeNull();
+    expect(await lineFor(a)).toMatchObject({
+      worked_minutes: 660,
+      break_minutes: 60,
+      break_state: "auto",
+    });
+    // On-site billing still bills the rota hours.
+    const unit = await db.query<{ quantity_minutes: number }>(
+      "select quantity_minutes from public.work_units where timesheet_line_id = $1",
+      [line.id],
+    );
+    expect(unit.rows[0]!.quantity_minutes).toBe(720);
+  });
+});

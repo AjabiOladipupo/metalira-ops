@@ -104,6 +104,9 @@ export function restWarnings(
 /** What a day's recorded break state says, when it needs a person's look. */
 export function breakWarningText(state: string | null): string | null {
   if (state === "missing") return "No break recorded";
+  if (state === "over") {
+    return "Break clocked well over the company's break. Only the company's break came off";
+  }
   if (state === "said_no") return "Says they didn't take a break";
   if (state === "not_taken") return "Recorded as no break taken";
   return null;

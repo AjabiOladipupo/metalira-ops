@@ -257,6 +257,8 @@ export const AR_BV: RefusalEntries = {
   MLBR4: ["A break record is never changed.", "", "Record a new one."],
   MLBR5: ["This day is already decided.", "", "Reopen it to change the break."],
   MLBR6: ["That break is already started, or none is running.", "", "Check the clock screen."],
+  MLBR7: ["You've already answered for this shift.", "", "Ask your manager to change it."],
+  MLBR8: ["That is too many breaks for one shift.", "", "Ask your manager to record it."],
   MLBK1: [
     "You raised this request, so you can't approve or reject it.",
     "An owner, a super admin, HR or someone in Finance other than you.",

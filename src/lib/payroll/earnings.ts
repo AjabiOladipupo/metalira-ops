@@ -585,7 +585,9 @@ function dayContributions(
   policy: PayPolicy,
 ): Contribution[] {
   const out: Contribution[] = [];
-  const day = splitByHours(clocked, policy.otAfterMinutes);
+  // A public holiday's minutes are never split by hours: each is paid once either way, and moving
+  // them to overtime would cut hourly pay.
+  const day = holiday ? clocked : splitByHours(clocked, policy.otAfterMinutes);
   const otPolicy = withOvertimeRate(policy, offDay);
   // Only when a company rule changed the rate, so other payslips are exactly as they were.
   const priced = otPolicy === policy ? {} : { policy: otPolicy };

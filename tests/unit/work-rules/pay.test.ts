@@ -153,3 +153,62 @@ describe("overtime rules", () => {
     expect(paid(r, "overtime")).toBe(300_000n);
   });
 });
+
+describe("public holidays are never split by the hours threshold", () => {
+  const holiday = "2026-10-01";
+  it.each([600, 240])("threshold %i minutes, 480 minute shift with 60 over", (after) => {
+    for (const payRate of [
+      rate({ payType: "hourly", hourlyRate: 100_000n }),
+      rate({ payType: "daily", dailyRate: 400_000n }),
+      rate(),
+    ]) {
+      const lines = [line(holiday, 480, 60)];
+      const plain = earn(payRate, lines, undefined, [holiday]);
+      const ruled = earn(payRate, lines, () => ({ otAfterMinutes: after }), [holiday]);
+      expect(ruled.lines.map((l) => [l.code, l.amountKobo])).toEqual(
+        plain.lines.map((l) => [l.code, l.amountKobo]),
+      );
+    }
+  });
+
+  it("holds for a late holiday day paid as arrears", () => {
+    const day = {
+      ...line("2026-09-10", 480, 60),
+      periodStart: "2026-08-20",
+      weekShiftDays: 1,
+      weekShiftRank: 1,
+      weekOffDaysPaid: 0,
+    };
+    const run = (on?: (d: string) => DayPolicy) =>
+      computeEarnings(
+        {
+          period: OCT,
+          holidays: ["2026-09-10"],
+          defaultWorkDays: [1, 2, 3, 4, 5],
+          worker: {
+            workerId: randomUUID(),
+            employmentType: "permanent",
+            startDate: "2025-01-06",
+            endDate: null,
+            usualWorkDays: null,
+            payRates: [rate({ payType: "hourly", hourlyRate: 100_000n })],
+            shifts: [],
+            lastRostered: null,
+            lines: [],
+            arrears: [day],
+            leave: [],
+            noShowDates: [],
+            openLineCount: 0,
+          },
+          ...(on ? { policyOn: on } : {}),
+        },
+        POLICY,
+      );
+    expect(
+      paid(
+        run(() => ({ otAfterMinutes: 600 })),
+        "arrears",
+      ),
+    ).toBe(paid(run(), "arrears"));
+  });
+});

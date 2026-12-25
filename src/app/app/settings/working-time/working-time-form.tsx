@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { keepForm, useFormKey } from "@/lib/keep-form";
@@ -50,7 +50,20 @@ const hours = (minutes: number | null) => (minutes === null ? "" : String(minute
 const rate = (bps: number | null) => (bps === null ? "" : String(bps / 10_000));
 
 /** Sets the rules from a chosen day: a new dated version, never a change to an old one. */
-export function WorkingTimeForm({ current, tomorrow }: { current: WorkRules; tomorrow: string }) {
+export function WorkingTimeForm({
+  current,
+  tomorrow,
+  holidayNowBps,
+}: {
+  current: WorkRules;
+  tomorrow: string;
+  /** Today's holiday work: the overtime rate times the holiday pay multiplier. */
+  holidayNowBps: number | null;
+}) {
+  const [holiday, setHoliday] = useState(rate(current.otHolidayBps));
+  const typed = Number(holiday);
+  const lower =
+    holidayNowBps !== null && holiday.trim() !== "" && typed >= 1 && typed * 10_000 < holidayNowBps;
   const [state, action] = useActionState<CompanyFormState, FormData>(setWorkRulesAction, null);
   const error = (name: string) => (state && !state.ok ? state.fieldErrors?.[name] : undefined);
   return (
@@ -174,9 +187,16 @@ export function WorkingTimeForm({ current, tomorrow }: { current: WorkRules; tom
             inputMode="decimal"
             placeholder="As holiday pay"
             defaultValue={rate(current.otHolidayBps)}
+            onChange={(event) => setHoliday(event.currentTarget.value)}
             error={error("otHoliday")}
           />
         </div>
+        {lower ? (
+          <p role="alert" className="m-0 rounded-lg border border-line px-3 py-2 text-sm">
+            This pays less for holiday work than today: {holidayNowBps! / 10_000} times normal
+            (overtime rate times holiday pay).
+          </p>
+        ) : null}
         <p className="m-0 text-[13px] text-fg-muted">
           Empty fields keep today&apos;s rule: overtime is time past the end of the rota shift, at
           the rate in Payroll rules. No Nigerian law sets an overtime rate; put what your contracts

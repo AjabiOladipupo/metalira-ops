@@ -7,6 +7,8 @@ import { hasAnyPack } from "@/lib/access";
 import { addDays, formatDate } from "@/lib/dates";
 import { describeWorkRules } from "@/lib/work-rules-text";
 import { WORK_RULES_OFF, workRulesOn, type WorkRuleVersion } from "@/lib/work-rules";
+import { loadHolidayPay } from "@/server/payroll/holiday-pay";
+import { loadPayrollRules } from "@/server/payroll/rule-sets-data";
 import { peoplePageContext } from "@/server/people/page-context";
 import { workRuleVersions } from "@/server/payroll/work-rules";
 import { WORK_RULE_EDITORS } from "@/server/workforce/work-rules";
@@ -26,6 +28,15 @@ async function WorkingTimeSettings() {
   const current = workRulesOn(versions, ctx.today);
   const latest = versions.at(-1) ?? null;
   const canEdit = hasAnyPack(ctx.access, WORK_RULE_EDITORS);
+  // Slice 3.5: what holiday work pays today, so a lower company rate is pointed out.
+  const holidayNowBps = canEdit
+    ? Math.floor(
+        ((await loadPayrollRules(ctx.supabase, ctx.organisationId, ctx.today)).inForce.ruleSet
+          .policy.overtimeMultiplierBps *
+          (await loadHolidayPay(ctx.supabase, ctx.organisationId, ctx.today)).inForceBps) /
+          10_000,
+      )
+    : null;
   const columns: Column<WorkRuleVersion>[] = [
     { key: "from", header: "From", cell: (v) => formatDate(v.effectiveFrom) },
     { key: "rules", header: "Rules", cell: (v) => describeWorkRules(v).join(". ") },
@@ -60,7 +71,11 @@ async function WorkingTimeSettings() {
         overtime pay). No law caps shift length or weekly hours. Confirm with your own adviser.
       </p>
       {canEdit ? (
-        <WorkingTimeForm current={latest ?? WORK_RULES_OFF} tomorrow={addDays(ctx.today, 1)} />
+        <WorkingTimeForm
+          current={latest ?? WORK_RULES_OFF}
+          tomorrow={addDays(ctx.today, 1)}
+          holidayNowBps={holidayNowBps}
+        />
       ) : (
         <p className="m-0 text-sm text-fg-muted">An owner, super admin or HR changes these.</p>
       )}

@@ -236,7 +236,7 @@ async function TimesheetsPage({
   const checks = await timesheetWarnings(supabase, organisationId, rules, days, from, to);
   const names = new Map(days.map((d) => [d.workerId, d.workerName]));
   const recordable = new Set(
-    days.filter((d) => d.canDecide && isWaiting(d) && !d.running).map((d) => d.id),
+    days.filter((d) => canCorrect && d.canDecide && isWaiting(d) && !d.running).map((d) => d.id),
   );
   const show = days.length > 0 || hidden;
   // Only these rows go to the browser; every figure above and below is from every day.

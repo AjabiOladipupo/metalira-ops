@@ -1,5 +1,7 @@
 import "server-only";
 
+import { workRulesOn, type WorkRules } from "@/lib/work-rules";
+import { workRuleVersions } from "@/server/payroll/work-rules";
 import { createHash } from "node:crypto";
 
 import { z } from "zod";
@@ -352,6 +354,16 @@ async function breakMinutesOf(
   }
 }
 
+/** Slice 3.5: what a company's break rules mean for filling a day rostered this long. */
+function breakFlags(
+  rules: WorkRules | null,
+  scheduledMinutes: number,
+): Pick<FillDay, "autoBreakMinutes" | "breakUnchecked"> {
+  if (!rules || rules.breakPaid || scheduledMinutes < rules.breakAfterMinutes) return {};
+  if (rules.breakMode === "auto") return { autoBreakMinutes: rules.breakMinutes };
+  return rules.breakMode === "off" ? {} : { breakUnchecked: true };
+}
+
 export function toFillDay(
   day: ReviewDay,
   extra: {
@@ -364,6 +376,7 @@ export function toFillDay(
     posted: boolean;
     halfLeave?: boolean;
     breakMinutes?: number;
+    rules?: WorkRules | null;
   },
 ): FillDay {
   const punch = (p: ReviewDay["inPunch"]) =>
@@ -398,6 +411,7 @@ export function toFillDay(
     posted: extra.posted,
     ...(extra.halfLeave ? { halfLeave: true } : {}),
     ...(extra.breakMinutes ? { breakMinutes: extra.breakMinutes } : {}),
+    ...breakFlags(extra.rules ?? null, day.scheduledMinutes),
   };
 }
 
@@ -436,7 +450,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
   } catch {
     refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
   }
-  const [review, own, posted, person, offices, halves, breaks] = await Promise.all([
+  const [review, own, posted, person, offices, halves, breaks, rules] = await Promise.all([
     // Every day in the range, past the 1,000 rows one answer holds (slice 13.10).
     loadReviewRows(ctx.supabase, org, { start: from, end: to }, (cause) => {
       throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause });
@@ -455,6 +469,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
     loadOfficeSiteIds(ctx.supabase, org),
     halfLeaveDaysOf(ctx, { from, to }),
     breakMinutesOf(ctx, { from, to }),
+    workRuleVersions(ctx.supabase, org),
   ]);
   if (own.error) {
     throw new MutationError("failed", "Could not read your membership.", {}, { cause: own.error });
@@ -489,6 +504,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
       posted: postedDays.has(r.work_date),
       halfLeave: halves.has(`${r.worker_id}|${r.work_date}`),
       breakMinutes: breaks.get(r.line_id),
+      rules: workRulesOn(rules, r.work_date),
     });
   });
   return {
@@ -620,6 +636,13 @@ export function fillPreviewOf(plan: FillPlan): CapabilityPreview {
       label: "Filled",
       after: `${dayCount(s.filled.days)}, ${formatMinutes(s.filled.addedMinutes)} added, ${formatMinutes(s.filled.afterMinutes)} in all`,
     });
+    const unchecked = s.fills.filter((p) => p.day.breakUnchecked).length;
+    if (unchecked > 0) {
+      changes.push({
+        label: "Breaks not taken off",
+        after: `${dayCount(unchecked)} filled to the full rota hours. If a break was taken, adjust the day on Timesheets instead`,
+      });
+    }
     changes.push({ label: "Reason on each correction", after: plan.reason });
     changes.push({
       label: "Workers told",
