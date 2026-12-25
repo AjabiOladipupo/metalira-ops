@@ -408,7 +408,6 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   health_plans_enabled: ["Health plan register", "yes"],
   provider_name: ["Provider", "text"],
   plan_name: ["Plan name", "text"],
-  retired_at: ["Retired", "time"],
   columns: ["Columns", "list"],
   totals_row: ["Totals row", "yes"],
   modules_locked: ["Locked by Metalira support", "list"],
