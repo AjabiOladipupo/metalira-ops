@@ -9,6 +9,7 @@ import { defaultUpTo } from "@/lib/billing/unbilled";
 import { COMPANY_BANK_APPROVERS } from "@/lib/company-bank";
 import { addDays } from "@/lib/dates";
 import {
+  type PayPeriod,
   PAYROLL_DUE_WINDOW_DAYS,
   buildToday,
   failedToday,
@@ -50,7 +51,10 @@ import { loadLetterCounts } from "@/server/people/letters-data";
 import { loadOfferCounts } from "@/server/people/offers-data";
 import { loadEquipmentToDo } from "@/server/people/equipment-data";
 import { loadStaffDocumentCounts } from "@/server/people/staff-documents-data";
+import { CONTRACT_ENDING_DAYS, LEAVE_WAITING_DAYS, type ReminderId } from "@/lib/reminders";
 import type { Database } from "@/types/db";
+
+import { payWindow, readReminders } from "./reminders";
 
 /**
  * Home's "Needs you today" list (slice 11.1, docs/PHASE_11.md "11.1"): the reads behind
@@ -116,7 +120,21 @@ const ROW_PAGES: Record<TodayKey, string> = {
   worker_invites: "/app/people/invites",
   manager_invites: "/app/settings/team",
   tasks: "/app/my-tasks",
+  remind_rota: "/app/roster",
+  remind_hours: "/app/timesheets",
+  remind_leave: "/app/leave",
+  remind_contracts: "/app/clients",
+  remind_pay: "/app/payroll",
 };
+
+/** Slice 4.5: each reminder's row, which shows only while the company has the reminder on. */
+export const REMINDER_ROWS = {
+  remind_rota: "rota_unpublished",
+  remind_hours: "hours_before_payday",
+  remind_leave: "leave_waiting",
+  remind_contracts: "contract_ending",
+  remind_pay: "pay_details_missing",
+} as const satisfies Partial<Record<TodayKey, ReminderId>>;
 
 /**
  * The rows this person may see: the screen the row's button opens must open for them (role,
@@ -128,6 +146,7 @@ export function todayPlan(
   access: Access,
   modules: Modules,
   standing: ApprovalStanding,
+  reminders: ReadonlySet<ReminderId> = new Set(),
 ): ReadonlySet<TodayKey> {
   const keys = new Set<TodayKey>();
   const opens = (key: TodayKey) => canAccessHref(access, ROW_PAGES[key], modules);
@@ -152,8 +171,22 @@ export function todayPlan(
         // Collections' ageing, as the tile read it before: the readers who also show Collections.
         if (!hasAnyPack(access, AGEING_READERS) || !canSeeArea(access, "collections")) continue;
         break;
+      case "remind_rota":
+        // Slice 4.5: the company's rota, not a line manager's own team.
+        if (!hasAnyPack(access, ["owner", "super_admin", "admin", "ops_manager", "hr"])) continue;
+        break;
+      case "remind_contracts":
+        if (!hasAnyPack(access, ["owner", "super_admin", "admin", "finance", "ops_manager"]))
+          continue;
+        break;
+      case "remind_pay":
+        if (!canPreparePayroll(access)) continue;
+        break;
       default:
         break;
+    }
+    if (key in REMINDER_ROWS && !reminders.has(REMINDER_ROWS[key as keyof typeof REMINDER_ROWS])) {
+      continue;
     }
     keys.add(key);
   }
@@ -253,11 +286,20 @@ async function timesheetFact(
 }
 
 /** Leave requests at the step this person decides (line manager's step 1, or HR's step 2). */
-async function leaveFact(supabase: Client, organisationId: string): Promise<number> {
+async function leaveFact(
+  supabase: Client,
+  organisationId: string,
+  /** Slice 4.5: only those asked for before this moment. */
+  askedBefore?: number,
+): Promise<number> {
   const rows = await loadLeaveRequests(supabase, organisationId, {
     statuses: ["pending_line_manager", "pending_hr"],
   });
-  return rows.filter((r) => r.canDecideStep1 || r.canDecideStep2).length;
+  return rows.filter(
+    (r) =>
+      (r.canDecideStep1 || r.canDecideStep2) &&
+      (askedBefore === undefined || Date.parse(r.createdAt) < askedBefore),
+  ).length;
 }
 
 /** Workers' own certificate uploads waiting for a check, never the person's own. */
@@ -533,6 +575,84 @@ async function tasksFact(supabase: Client, organisationId: string, today: string
   return taskCounts(tasks, today).overdue;
 }
 
+async function rotaReminderFact(
+  supabase: Client,
+  organisationId: string,
+): Promise<NonNullable<TodayFacts["remindRota"]>> {
+  const { data, error } = await supabase.rpc("reminder_rota_places", {
+    p_organisation_id: organisationId,
+  });
+  if (error) throw new Error(`Could not read the rota (${error.code})`);
+  const found = data as { count?: unknown; names?: unknown } | null;
+  return {
+    count: typeof found?.count === "number" ? found.count : 0,
+    names: Array.isArray(found?.names) ? found.names.map(String) : [],
+  };
+}
+
+async function contractsReminderFact(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+): Promise<number> {
+  return counted(
+    await supabase
+      .from("contracts")
+      .select("id", { count: "exact", head: true })
+      .eq("organisation_id", organisationId)
+      .eq("status", "active")
+      .gte("end_date", today)
+      .lte("end_date", addDays(today, CONTRACT_ENDING_DAYS)),
+  );
+}
+
+async function hoursReminderFact(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  access: Access,
+  today: string,
+  period: PayPeriod,
+): Promise<NonNullable<TodayFacts["remindHours"]>> {
+  const scope = await timesheetScope(supabase, organisationId, userId, access);
+  const href = `/app/timesheets?period=${period.start}`;
+  const to = period.end < addDays(today, -1) ? period.end : addDays(today, -1);
+  const count = async (ids: string[] | null) => {
+    let query = supabase
+      .from("timesheet_lines")
+      .select("id", { count: "exact", head: true })
+      .eq("organisation_id", organisationId)
+      .in("status", ["pending", "disputed"])
+      .gte("work_date", period.start)
+      .lte("work_date", to);
+    if (scope.kind === "all" && scope.notIn) query = query.not("worker_id", "in", scope.notIn);
+    if (ids) query = query.in("worker_id", ids);
+    return counted(await query);
+  };
+  let days = 0;
+  if (scope.kind === "all") days = await count(null);
+  else {
+    for (let i = 0; i < scope.ids.length; i += CHUNK) {
+      days += await count(scope.ids.slice(i, i + CHUNK));
+    }
+  }
+  return { days, payDate: period.payDate, href };
+}
+
+async function payDetailsReminderFact(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  period: PayPeriod,
+): Promise<NonNullable<TodayFacts["remindPay"]>> {
+  const { readiness } = await payrollNotReadyOnce(supabase, organisationId, userId, period.start);
+  return {
+    noRate: readiness.workersMissingPayRate,
+    noBank: readiness.workersMissingBankDetails,
+    payDate: period.payDate,
+  };
+}
+
 export interface TodayInput {
   /** The company's own words (slice 12.5); left out, the app's. */
   say?: Say;
@@ -593,7 +713,8 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
   );
   // A failed standing read hides the approval rows as rows (fail closed) but the page says it
   // couldn't check them: the rows this person would otherwise have are shown as unavailable.
-  const plan = todayPlan(access, modules, standing ?? NOT_CONFIRMED);
+  const reminders = await readReminders(supabase, org);
+  const plan = todayPlan(access, modules, standing ?? NOT_CONFIRMED, reminders);
   const approvalsUnchecked: ReadonlySet<TodayKey> = standing
     ? new Set()
     : new Set(
@@ -606,6 +727,16 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       );
   const read = <T>(key: TodayKey, run: () => Promise<T>): Promise<T | null | undefined> =>
     plan.has(key) ? guarded(key, run, input.limitMs) : Promise.resolve(undefined);
+
+  // Slice 4.5: the two "before pay day" reminders speak only while the next pay day is near.
+  const window =
+    plan.has("remind_hours") || plan.has("remind_pay")
+      ? await guarded(
+          "payroll_due",
+          () => payWindow(supabase, org, today, input.payCycleStartDay, input.payDay),
+          input.limitMs,
+        )
+      : null;
 
   const [
     payRuns,
@@ -630,6 +761,11 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     overdueTasks,
     chatReports,
     shiftSwaps,
+    remindRota,
+    remindHours,
+    remindLeave,
+    remindContracts,
+    remindPay,
   ] = await Promise.all([
     read("pay_runs", () => countPayRunsWaiting(supabase, org, userId)),
     read("bank_changes", () => countPendingRequests(supabase, org, userId, "bank_detail_change")),
@@ -699,6 +835,17 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("tasks", () => tasksFact(supabase, org, today)),
     read("chat_reports", () => chatReportsFact(supabase, org)),
     read("shift_swaps", () => shiftSwapsFact(supabase, org)),
+    read("remind_rota", () => rotaReminderFact(supabase, org)),
+    window
+      ? read("remind_hours", () => hoursReminderFact(supabase, org, userId, access, today, window))
+      : undefined,
+    read("remind_leave", () =>
+      leaveFact(supabase, org, Date.parse(now) - LEAVE_WAITING_DAYS * 86_400_000),
+    ),
+    read("remind_contracts", () => contractsReminderFact(supabase, org, today)),
+    window
+      ? read("remind_pay", () => payDetailsReminderFact(supabase, org, userId, window))
+      : undefined,
   ]);
 
   return buildToday(
@@ -725,6 +872,11 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       managerInvites,
       overdueTasks,
       chatReports,
+      remindRota,
+      remindHours,
+      remindLeave,
+      remindContracts,
+      remindPay,
     },
     input.say,
   );

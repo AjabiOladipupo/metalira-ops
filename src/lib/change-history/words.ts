@@ -416,6 +416,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   columns: ["Columns", "list"],
   totals_row: ["Totals row", "yes"],
   modules_locked: ["Locked by Metalira support", "list"],
+  reminders_on: ["Reminders switched on", "list"],
   pay_cycle_start_day: ["Pay cycle starts on day", "number"],
   pay_day: ["Pay day", "number"],
   late_grace_minutes: ["Late after, in minutes", "number"],
@@ -903,7 +904,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -933,6 +934,9 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   }),
   manager_emails: part("an email to managers", "kind", { added: "sent an email to managers" }),
   manager_email_preferences: part("their morning email"),
+  document_expiry_reminders: part("a reminder that a document expires soon", "", {
+    added: "reminded someone that a document expires soon",
+  }),
   morning_brief_people: part("their morning brief"),
   phone_alerts: part("their phone alerts"),
   setup_checklist_dismissals: part("a setup list they closed"),

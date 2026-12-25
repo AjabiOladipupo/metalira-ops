@@ -1111,6 +1111,7 @@ import {
   startDocumentUploadSchema,
   startDocumentUploadSpec,
 } from "@/server/people/staff-documents";
+import { setReminderSpec } from "@/server/identity/reminders";
 import { setStaffPartSpec } from "@/server/identity/staff-parts";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
@@ -1783,6 +1784,18 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/staff-parts-actions", "setStaffPartAction"),
     agent: false,
     agentNote: "Switching a whole part of the company's app on or off stays on the screen.",
+  },
+  // Slice 4.5: ready-made reminders.
+  {
+    name: "company.set_reminder",
+    description: "Turns one ready-made reminder on or off for the company.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setReminderSpec),
+    changes: "one",
+    action: at("identity/reminder-actions", "setReminderAction"),
+    agent: false,
+    agentNote: "Switching a reminder on or off stays on the screen.",
   },
   {
     name: "company.billing_waiting",

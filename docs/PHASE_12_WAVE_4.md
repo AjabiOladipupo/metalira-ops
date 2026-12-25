@@ -227,3 +227,14 @@ owner, super admin, admin and HR; operations managers read them. A person needs 
 company. The People list and its bulk actions filter by group, and letters can go to a group. Groups never decide pay,
 clock-in or access. Reports and reminders use `private.group_worker_ids` and `groupWorkerIds` (not wired yet).
 Migration `20270116150000_people_groups.sql`.
+
+## What 4.5 built
+
+Six reminders, all off. An owner, super admin or admin switches each in Settings > App and features > Reminders.
+
+- **Manager reminders (five):** rows on Home, shown in the inbox under "Also needs you", and in the morning email. Each shows only where the person's role, areas and the company's parts open its screen: rota (owner, super admin, admin, ops manager, HR), hours (as the Timesheets row), leave (only requests they may decide), contracts (not HR or line managers), pay details (who prepares payroll).
+- **Own document:** the daily job adds one inbox message (and an email within the worker caps) for each paper that expires within its type's warning days. It names no paper. Never for HR-only types, or when a newer copy is on file or waiting.
+- **Choices made (the safer ones):** the rota reminder shows Thursday to Sunday, for places with shifts in the last 4 weeks or next week that have no published rota for next week (a rota published and then changed isn't flagged); "before pay day" means the last 7 days of the monthly pay day, until the regular run is released (weekly pay has no reminder of its own); leave waiting counts from when it was asked.
+- **Migration:** `20270116190000_ready_made_reminders.sql` (`organisations.reminders_on`, `document_expiry_reminders`).
+- **Code:** `src/lib/reminders.ts`, `src/server/home/reminders.ts`, `src/server/home/today.ts`, `src/server/home/daily-digest.ts`, `src/server/people/document-expiry-reminders.ts`.
+- **Tests:** `tests/rls/ready-made-reminders.test.ts`, `tests/unit/home/daily-digest.test.ts`, `tests/e2e/reminders.spec.ts`.

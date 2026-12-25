@@ -36,7 +36,13 @@ export type TodayKey =
   | "no_rates"
   | "worker_invites"
   | "manager_invites"
-  | "tasks";
+  | "tasks"
+  // Slice 4.5: the ready-made reminders, only while the company has each switched on.
+  | "remind_rota"
+  | "remind_hours"
+  | "remind_leave"
+  | "remind_contracts"
+  | "remind_pay";
 
 export interface PayrollDueFact {
   today: string;
@@ -98,6 +104,12 @@ export interface TodayFacts {
   workerInvites?: number | null;
   managerInvites?: number | null;
   overdueTasks?: number | null;
+  /** Slice 4.5. `names`: up to 3 places, for Home only (the morning email has counts). */
+  remindRota?: { count: number; names: string[] } | null;
+  remindHours?: { days: number; payDate: string; href: string } | null;
+  remindLeave?: number | null;
+  remindContracts?: number | null;
+  remindPay?: { noRate: number; noBank: number; payDate: string } | null;
 }
 
 export interface TodayRow {
@@ -296,6 +308,11 @@ const TITLES: Record<TodayKey, string> = {
   worker_invites: "Worker app invites",
   manager_invites: "Manager invites",
   tasks: "My tasks",
+  remind_rota: "Next week's rota",
+  remind_hours: "Hours before pay day",
+  remind_leave: "Leave waiting",
+  remind_contracts: "Contracts ending",
+  remind_pay: "Pay details missing",
 };
 
 /**
@@ -466,6 +483,57 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
       figure: n(c.tasks),
       sentence: `${plural(c.tasks, "task")} of yours for ${plural(c.people, "person", "people")} joining or leaving ${c.tasks === 1 ? "is" : "are"} late.`,
       action: { label: "See which", href: "/app/people/checklists?list=mine" },
+    }),
+  );
+  add(
+    "remind_rota",
+    facts.remindRota,
+    (r) => r.count > 0,
+    (r) => {
+      const more = r.count - r.names.length;
+      const where = r.names.length
+        ? ` for ${r.names.join(", ")}${more > 0 ? ` and ${n(more)} more` : ""}`
+        : ` for ${plural(r.count, "place")}`;
+      return {
+        figure: n(r.count),
+        sentence: `Next week's rota isn't published${where}.`,
+        action: { label: "Open the rota", href: "/app/roster" },
+      };
+    },
+  );
+  add(
+    "remind_hours",
+    facts.remindHours,
+    (h) => h.days > 0,
+    (h) => ({
+      figure: n(h.days),
+      sentence: `${plural(h.days, "day")} of hours still ${h.days === 1 ? "needs" : "need"} approval before pay day, ${formatDate(h.payDate)}.`,
+      action: { label: "Approve hours", href: h.href },
+    }),
+  );
+  add("remind_leave", facts.remindLeave, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "leave request has", "leave requests have")} waited over 2 days.`,
+    action: { label: "Decide them", href: "/app/leave" },
+  }));
+  add("remind_contracts", facts.remindContracts, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "client contract ends", "client contracts end")} in the next 30 days.`,
+    action: { label: "See clients", href: "/app/clients" },
+  }));
+  add(
+    "remind_pay",
+    facts.remindPay,
+    (p) => p.noRate + p.noBank > 0,
+    (p) => ({
+      figure: n(p.noRate + p.noBank),
+      sentence: `${[
+        p.noRate > 0 ? `${n(p.noRate)} with no pay rate` : null,
+        p.noBank > 0 ? `${n(p.noBank)} with no bank details` : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}, before pay day ${formatDate(p.payDate)}.`,
+      action: { label: "Open payroll", href: "/app/payroll" },
     }),
   );
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);

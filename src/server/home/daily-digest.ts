@@ -26,6 +26,8 @@ import {
 } from "@/lib/daily-digest";
 import { addDays, todayIn } from "@/lib/dates";
 import { canAccessHref } from "@/lib/nav";
+import type { PayPeriod } from "@/lib/home/today";
+import { remindersFrom, type ReminderId } from "@/lib/reminders";
 import type { Modules } from "@/lib/modules";
 import { isRole } from "@/lib/roles";
 import { periodFor } from "@/lib/timesheets/minutes";
@@ -36,7 +38,8 @@ import { DailyDigestEmail } from "@/server/email/templates/daily-digest";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { MANAGER_PACKS } from "./email-preference";
-import { approvalStanding, todayPlan, type ApprovalStanding } from "./today";
+import { payWindow } from "./reminders";
+import { approvalStanding, REMINDER_ROWS, todayPlan, type ApprovalStanding } from "./today";
 
 /**
  * The manager's morning email, "Today at <company>" (slice 11.14, docs/PHASE_11.md "11.14"), and
@@ -139,6 +142,9 @@ export interface DigestCompany {
   name: string | null;
   today: string;
   payCycleStartDay: number;
+  payDay?: number;
+  /** Slice 4.5: the reminders switched on. */
+  reminders?: ReadonlySet<ReminderId>;
   modules: Modules;
   appMode: AppMode;
 }
@@ -152,13 +158,15 @@ export interface DigestMember {
 }
 
 const COMPANY_COLUMNS =
-  "id, name, timezone, pay_cycle_start_day, shifts_enabled, people_enabled, payroll_enabled, billing_enabled, projects_enabled, revenue_enabled, costs_enabled, stores_enabled, modules_locked, app_mode" as const;
+  "id, name, timezone, pay_cycle_start_day, pay_day, reminders_on, shifts_enabled, people_enabled, payroll_enabled, billing_enabled, projects_enabled, revenue_enabled, costs_enabled, stores_enabled, modules_locked, app_mode" as const;
 
 type CompanyRow = {
   id: string;
   name: string;
   timezone: string;
   pay_cycle_start_day: number;
+  pay_day: number;
+  reminders_on: string[] | null;
   shifts_enabled: boolean;
   people_enabled: boolean;
   payroll_enabled: boolean;
@@ -177,6 +185,8 @@ function companyOf(row: CompanyRow): DigestCompany {
     name: row.name,
     today: todayIn(row.timezone || "Africa/Lagos"),
     payCycleStartDay: row.pay_cycle_start_day,
+    payDay: row.pay_day,
+    reminders: remindersFrom(row.reminders_on),
     modules: {
       shifts: row.shifts_enabled,
       people: row.people_enabled,
@@ -299,8 +309,9 @@ export function digestPlan(
   modules: Modules,
   standing: ApprovalStanding,
   appMode: AppMode,
+  reminders: ReadonlySet<ReminderId> = new Set(),
 ): DigestPlan {
-  const home = todayPlan(access, modules, standing);
+  const home = todayPlan(access, modules, standing, reminders);
   const keys = new Set<DigestKey>(DIGEST_HOME_KEYS.filter((k) => home.has(k)));
   let leaveHref = "/app/leave";
   // A line manager of any role decides step 1 from My team (slice U.5); a role with no Leave
@@ -335,12 +346,44 @@ function num(counts: Record<string, number>, key: string): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** Slice 4.5: a reminder with no count from the database (its pay day is far off) is no row. */
+function reminderFacts(
+  keys: ReadonlySet<DigestKey>,
+  counts: Record<string, number>,
+  window: PayPeriod | null,
+): Partial<DigestFacts["home"]> {
+  const of = (key: DigestKey, field: string) => (keys.has(key) ? num(counts, field) : null);
+  const rota = of("remind_rota", "rota_unpublished");
+  const hours = of("remind_hours", "hours_before_payday");
+  const noRate = of("remind_pay", "pay_no_rate");
+  const noBank = of("remind_pay", "pay_no_bank");
+  return {
+    remindRota: rota === null ? undefined : { count: rota, names: [] },
+    remindHours:
+      hours === null || !window
+        ? undefined
+        : {
+            days: hours,
+            payDate: window.payDate,
+            href: `/app/timesheets?period=${window.start}`,
+          },
+    remindLeave: of("remind_leave", "leave_waiting") ?? undefined,
+    remindContracts: of("remind_contracts", "contract_ending") ?? undefined,
+    remindPay:
+      noRate === null || noBank === null || !window
+        ? undefined
+        : { noRate, noBank, payDate: window.payDate },
+  };
+}
+
 /** Turns the database function's answer into the digest's facts for the keys asked for. */
 export function digestFacts(
   keys: ReadonlySet<DigestKey>,
   counts: Record<string, number>,
   previousPeriodStart: string,
   leaveHref: string,
+  /** Slice 4.5: the pay period the "before pay day" reminders are about, inside the window. */
+  window: PayPeriod | null = null,
 ): DigestFacts {
   const has = (key: DigestKey) => keys.has(key);
   const single = (key: DigestKey) => (has(key) ? num(counts, key) : undefined);
@@ -414,6 +457,7 @@ export function digestFacts(
       workerInvites: single("worker_invites"),
       managerInvites: single("manager_invites"),
       overdueTasks: single("tasks"),
+      ...reminderFacts(keys, counts, window),
     },
     leaveHref,
     certExpiring,
@@ -429,6 +473,7 @@ async function readCounts(
   member: DigestMember,
   plan: DigestPlan,
   peopleViewers: readonly string[],
+  window: PayPeriod | null,
 ): Promise<{ counts: Record<string, number>; previousPeriodStart: string }> {
   const current = periodFor(company.today, company.payCycleStartDay);
   const previous = periodFor(addDays(current.start, -1), company.payCycleStartDay);
@@ -447,19 +492,52 @@ async function readCounts(
   if (error) throw new Error(`Could not count for the morning email (${error.code})`);
   const parsed = countsSchema.safeParse(data);
   if (!parsed.success) throw new Error("Could not read the morning email counts");
-  return { counts: parsed.data, previousPeriodStart: previous.start };
+  // Slice 4.5: the reminders' own counts, only for a manager with a reminder row. A company on
+  // hold or a person no longer a manager answered `{}` above and gets none either.
+  const reminderKeys = [...plan.keys].flatMap((k) =>
+    k in REMINDER_ROWS ? [REMINDER_ROWS[k as keyof typeof REMINDER_ROWS]] : [],
+  );
+  if (reminderKeys.length === 0 || Object.keys(parsed.data).length === 0) {
+    return { counts: parsed.data, previousPeriodStart: previous.start };
+  }
+  const reminded = await admin.rpc("reminder_digest_counts", {
+    p_organisation_id: company.id,
+    p_user_id: member.userId,
+    p_keys: reminderKeys,
+    p_decides_all: hasAnyPack(member.access, ["owner", "admin", "ops_manager"]),
+    p_hours_from: window?.start,
+    p_hours_to: window ? (window.end < yesterday ? window.end : yesterday) : undefined,
+    p_pay_start: window?.start,
+    p_pay_end: window?.end,
+  });
+  if (reminded.error) {
+    // The rest of the email still goes; the reminders are on Home.
+    console.error("home.daily_digest_reminders_failed:", reminded.error.code);
+    return { counts: parsed.data, previousPeriodStart: previous.start };
+  }
+  const extra = countsSchema.safeParse(reminded.data);
+  return {
+    counts: { ...parsed.data, ...(extra.success ? extra.data : {}) },
+    previousPeriodStart: previous.start,
+  };
 }
 
 /** Managers who get the digest in one company: on, with a row to show, the first 20 by id. */
 export function digestRecipients(
   members: readonly DigestMember[],
-  company: Pick<DigestCompany, "modules" | "appMode">,
+  company: Pick<DigestCompany, "modules" | "appMode" | "reminders">,
 ): { member: DigestMember; plan: DigestPlan }[] {
   return members
     .filter((m) => m.on)
     .map((member) => ({
       member,
-      plan: digestPlan(member.access, company.modules, member.standing, company.appMode),
+      plan: digestPlan(
+        member.access,
+        company.modules,
+        member.standing,
+        company.appMode,
+        company.reminders,
+      ),
     }))
     .filter((r) => r.plan.keys.size > 0)
     .sort((a, b) => a.member.userId.localeCompare(b.member.userId))
@@ -642,6 +720,19 @@ export async function runDailyDigest(
         .filter((m) => canSeeArea(m.access, "people"))
         .map((m) => m.userId);
 
+      // Slice 4.5: the pay period the "before pay day" reminders speak about, once a company.
+      const window = recipients.some(
+        (r) => r.plan.keys.has("remind_hours") || r.plan.keys.has("remind_pay"),
+      )
+        ? await payWindow(
+            admin,
+            organisationId,
+            company.today,
+            company.payCycleStartDay,
+            company.payDay ?? 25,
+          ).catch(() => null)
+        : null;
+
       for (const { member, plan } of recipients) {
         // The time limit is checked for each manager, not only each company (review L1): one
         // large company can't run past the route's limit. Who is left keeps the separate emails.
@@ -656,6 +747,7 @@ export async function runDailyDigest(
             member,
             plan,
             peopleViewers,
+            window,
           );
           // `{}` is a person who isn't a manager of the company (any more) or a company on hold.
           if (Object.keys(counts).length === 0) {
@@ -663,7 +755,7 @@ export async function runDailyDigest(
             continue;
           }
           const list = buildDigest(
-            digestFacts(plan.keys, counts, previousPeriodStart, plan.leaveHref),
+            digestFacts(plan.keys, counts, previousPeriodStart, plan.leaveHref, window),
           );
           // Nothing waiting: no email. A count that couldn't be read is not "nothing waiting",
           // and the email still lists what it could.

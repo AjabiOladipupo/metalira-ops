@@ -43,7 +43,7 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
       {
         href: "/app/settings/app",
         title: "App and features",
-        body: "Parts of the app on or off, your own words, team chat and the morning brief.",
+        body: "Parts of the app on or off, your own words, reminders, team chat and the morning brief.",
       },
       {
         href: "/app/settings/attendance-rules",

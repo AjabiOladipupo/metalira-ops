@@ -14,7 +14,8 @@ type DocTable =
   | "document_types"
   | "worker_document_files"
   | "worker_documents"
-  | "worker_document_requests";
+  | "worker_document_requests"
+  | "document_expiry_reminders";
 
 async function firstId(admin: Client, table: DocTable, orgId: string): Promise<string> {
   const { data, error } = await admin
@@ -144,6 +145,32 @@ export const tables: TableSpec[] = [
       document_type_id: randomUUID(),
       inbox_item_id: randomUUID(),
       requested_by: randomUUID(),
+    }),
+    patch: { created_at: "2000-01-01T00:00:00Z" },
+  },
+  // Slice 4.5: written only by the daily reminder's function.
+  {
+    table: "document_expiry_reminders",
+    ...byOrg,
+    seed: async ({ admin, side }) => {
+      const document = await firstId(admin, "worker_documents", side.orgId);
+      await asOwner(
+        `with item as (
+           insert into public.inbox_items (organisation_id, worker_id, kind, title, body)
+           select $1, d.worker_id, 'document_expiring', 'A document of yours expires soon',
+             'Open My documents.'
+           from public.worker_documents d where d.id = $2
+           returning id)
+         insert into public.document_expiry_reminders (organisation_id, document_id, inbox_item_id)
+         select $1, $2, item.id from item`,
+        [side.orgId, document],
+      );
+    },
+    rowOf: ({ admin, side }) => firstId(admin, "document_expiry_reminders", side.orgId),
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      document_id: randomUUID(),
+      inbox_item_id: randomUUID(),
     }),
     patch: { created_at: "2000-01-01T00:00:00Z" },
   },

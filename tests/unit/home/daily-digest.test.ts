@@ -4,6 +4,7 @@
  * buttons (`buildToday`) for the rows it can count, three extra rows for the emails it replaces,
  * and only the rows the person's role, areas and the company's modules allow.
  */
+import { REMINDER_IDS } from "@/lib/reminders";
 import { describe, expect, it } from "vitest";
 
 import { accessFromRole, type Access, type AppArea } from "@/lib/access";
@@ -224,8 +225,45 @@ describe("digestPlan", () => {
   ) => digestPlan(a, modules, standing, mode).keys;
 
   it("gives an owner every row the digest carries", () => {
-    const keys = plan(access("owner"));
+    const keys = digestPlan(
+      access("owner"),
+      ALL_MODULES_ON,
+      CONFIRMED,
+      "full",
+      new Set(REMINDER_IDS),
+    ).keys;
     for (const k of [...DIGEST_HOME_KEYS, ...DIGEST_EXTRA_KEYS]) expect(keys.has(k)).toBe(true);
+  });
+
+  it("carries no reminder the company hasn't switched on", () => {
+    expect([...plan(access("owner"))].filter((k) => k.startsWith("remind_"))).toEqual([]);
+    const some = digestPlan(
+      access("hr"),
+      ALL_MODULES_ON,
+      CONFIRMED,
+      "full",
+      new Set(["contract_ending", "pay_details_missing", "leave_waiting"]),
+    ).keys;
+    // HR opens no client screen.
+    expect([...some].filter((k) => k.startsWith("remind_")).sort()).toEqual([
+      "remind_leave",
+      "remind_pay",
+    ]);
+  });
+
+  it("words a reminder's row, and leaves out one that counts nothing", () => {
+    const window = { start: "2026-12-01", end: "2026-12-31", payDate: "2026-12-28" };
+    const facts = digestFacts(
+      new Set(["remind_rota", "remind_pay", "remind_leave"]),
+      { rota_unpublished: 2, pay_no_rate: 3, pay_no_bank: 0, leave_waiting: 0 },
+      "2026-11-01",
+      "/app/leave",
+      window,
+    );
+    expect(buildDigest(facts).rows.map((r) => [r.key, r.sentence])).toEqual([
+      ["remind_rota", "Next week's rota isn't published for 2 places."],
+      ["remind_pay", "3 with no pay rate, before pay day 28 Dec 2026."],
+    ]);
   });
 
   it("gives a line manager their leave, days and tasks, not approvals or invites", () => {
