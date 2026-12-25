@@ -214,4 +214,4 @@ People > Groups: saved groups by place, department (with sub-departments), job t
 owner, super admin, admin and HR; operations managers read them. A person needs one match from each kind used; 100 a
 company. The People list and its bulk actions filter by group, and letters can go to a group. Groups never decide pay,
 clock-in or access. Reports and reminders use `private.group_worker_ids` and `groupWorkerIds` (not wired yet).
-Migration `20270116110000_people_groups.sql`.
+Migration `20270116150000_people_groups.sql`.
