@@ -1,0 +1,436 @@
+-- Slice 3.9 weekly pay (docs/PHASE_12_WAVE_3.md "3.9"; docs/RULES_NIGERIA.md "Weekly pay").
+-- Off until a company switches it on. A weekly-paid person is left out of the monthly runs by slice
+-- 12.4's dated record (marked `weekly`) and paid by an off-cycle run of reason 'weekly', Monday to
+-- Sunday, so approval, release, bank files, payslips and remittances are the ones that exist. A company
+-- that leaves it off has nobody marked and no such run: nothing here runs for it.
+-- Refusals: MLWK1 off, MLWK2 not paid by the day or hour, MLWK3 back to monthly pay mid-year,
+-- MLWK4 the week or pay date, MLWK5 nobody to pay, MLWK6 the week already has an open run,
+-- MLWK7 someone on the run isn't paid weekly, MLWK8 people are still weekly, MLWK9 an instalment.
+
+alter table public.organisations add column weekly_pay_enabled boolean not null default false;
+alter table public.worker_pay_exclusions
+  add column weekly boolean not null default false,
+  add constraint worker_pay_exclusions_weekly check (excluded or not weekly);
+
+alter table public.payroll_runs drop constraint payroll_runs_off_cycle_reason_value;
+alter table public.payroll_runs add constraint payroll_runs_off_cycle_reason_value
+  check (off_cycle_reason in ('final_pay', 'missed_worker', 'correction', 'one_off', 'weekly'));
+
+-- Whether someone is paid by the week on a date (the newest version that has started decides).
+create function private.pay_weekly(p_organisation_id uuid, p_worker_id uuid, p_date date)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select e.weekly from public.worker_pay_exclusions e
+    where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id
+      and e.effective_from <= p_date
+    order by e.version desc
+    limit 1
+  ), false)
+$$;
+revoke all on function private.pay_weekly(uuid, uuid, date) from public, anon, authenticated;
+
+create function private.worker_pay_weekly_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pay date;
+begin
+  new.weekly := new.excluded and coalesce(current_setting('metalira.weekly', true), '') = 'on';
+  if new.weekly then
+    if not (select o.weekly_pay_enabled from public.organisations o where o.id = new.organisation_id) then
+      raise exception 'Weekly pay is off for this company.' using errcode = 'MLWK1';
+    end if;
+    if coalesce((
+      select r.pay_type::text from public.pay_rates r
+      where r.organisation_id = new.organisation_id and r.worker_id = new.worker_id
+        and (r.effective_to is null or r.effective_to >= new.effective_from)
+      order by r.effective_from desc
+      limit 1
+    ), '') not in ('daily', 'hourly') then
+      raise exception 'Weekly pay is for people paid by the day or the hour. Set their pay rate first.'
+        using errcode = 'MLWK2';
+    end if;
+  elsif private.pay_weekly(new.organisation_id, new.worker_id, new.effective_from) then
+    -- Cumulative PAYE has no rule for a year paid partly by week and partly by month.
+    select p.pay_date into v_pay
+    from private.payroll_period_for(new.organisation_id, new.effective_from) p;
+    if exists (
+      select 1 from public.payslips s
+      join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+      where s.organisation_id = new.organisation_id and s.worker_id = new.worker_id
+        and r.off_cycle_reason = 'weekly' and r.status in ('approved', 'released')
+        and extract(year from r.pay_date) >= extract(year from v_pay)
+    ) then
+      raise exception 'They''ve been paid by the week this tax year. Choose a pay cycle paid next year.'
+        using errcode = 'MLWK3';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.worker_pay_weekly_guard() from public, anon, authenticated;
+create trigger worker_pay_exclusions_weekly before insert on public.worker_pay_exclusions
+  for each row execute function private.worker_pay_weekly_guard();
+
+-- The company's switch.
+create function private.set_weekly_pay(p_organisation_id uuid, p_enabled boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_payroll_preparer(p_organisation_id);
+  v_before boolean;
+begin
+  if not private.has_role(p_organisation_id, array['owner']) then
+    raise exception 'Only an owner or super admin switches weekly pay on or off.' using errcode = '42501';
+  end if;
+  select o.weekly_pay_enabled into v_before from public.organisations o
+  where o.id = p_organisation_id for update;
+  if not p_enabled and exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id
+      and (w.end_date is null or w.end_date >= private.org_today(p_organisation_id))
+      and private.pay_weekly(p_organisation_id, w.id, private.org_today(p_organisation_id) + 366)
+  ) then
+    raise exception 'Some people are still paid by the week. Move them back to monthly pay first.'
+      using errcode = 'MLWK8';
+  end if;
+  if v_before is distinct from p_enabled then
+    update public.organisations set weekly_pay_enabled = p_enabled where id = p_organisation_id;
+    perform private.log_audit_impl(
+      p_organisation_id, 'payroll.weekly_pay_set', 'organisations', p_organisation_id,
+      jsonb_build_object('weekly_pay_enabled', v_before),
+      jsonb_build_object('weekly_pay_enabled', p_enabled), null
+    );
+  end if;
+end;
+$$;
+create function public.set_weekly_pay(p_organisation_id uuid, p_enabled boolean)
+returns void language sql set search_path = ''
+as $$ select private.set_weekly_pay(p_organisation_id, p_enabled) $$;
+
+-- One person, from a monthly pay cycle's first day: every check of slice 12.4's record applies.
+create function private.set_worker_weekly_pay(
+  p_organisation_id uuid, p_worker_id uuid, p_weekly boolean, p_effective_from date
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_weekly is null then
+    raise exception 'Choose weekly or monthly pay.' using errcode = '22023';
+  end if;
+  perform set_config('metalira.weekly', case when p_weekly then 'on' else '' end, true);
+  perform private.set_worker_pay_exclusion(
+    p_organisation_id, p_worker_id, p_weekly, p_effective_from,
+    case when p_weekly then 'Paid by the week' else 'Back to monthly pay' end, false, false
+  );
+  perform set_config('metalira.weekly', '', true);
+end;
+$$;
+create function public.set_worker_weekly_pay(
+  p_organisation_id uuid, p_worker_id uuid, p_weekly boolean, p_effective_from date
+)
+returns void language sql set search_path = ''
+as $$ select private.set_worker_weekly_pay(p_organisation_id, p_worker_id, p_weekly, p_effective_from) $$;
+
+-- A week's run for everyone paid by the week and employed in it. Run again after it is approved, it
+-- pays only what no payslip has paid (a day approved late).
+create function private.create_weekly_run(p_organisation_id uuid, p_week_start date, p_pay_date date)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_payroll_preparer(p_organisation_id);
+  v_end date := p_week_start + 6;
+  v_workers uuid[];
+  v_rule_set uuid;
+  v_id uuid;
+begin
+  if not (select o.weekly_pay_enabled from public.organisations o where o.id = p_organisation_id) then
+    raise exception 'Weekly pay is off for this company.' using errcode = 'MLWK1';
+  end if;
+  if p_week_start is null or p_pay_date is null or extract(isodow from p_week_start) <> 1
+    or p_pay_date < p_week_start or p_pay_date > v_end + 14
+    or p_week_start > private.org_today(p_organisation_id) then
+    raise exception 'Choose a week by its Monday, and a pay date in it or up to 14 days after it.'
+      using errcode = 'MLWK4';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
+  if exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.off_cycle_reason = 'weekly'
+      and r.period_start = p_week_start and r.status in ('draft', 'review') and r.discarded_at is null
+  ) then
+    raise exception 'That week already has a run that isn''t approved. Finish or discard it first.'
+      using errcode = 'MLWK6';
+  end if;
+  select coalesce(array_agg(w.id order by w.id), '{}') into v_workers
+  from public.workers w
+  where w.organisation_id = p_organisation_id
+    and w.start_date <= v_end and (w.end_date is null or w.end_date >= p_week_start)
+    and private.pay_weekly(p_organisation_id, w.id, v_end);
+  if cardinality(v_workers) = 0 then
+    raise exception 'Nobody is paid by the week in that week.' using errcode = 'MLWK5';
+  end if;
+  if cardinality(v_workers) > 500 then
+    raise exception 'Weekly pay takes up to 500 people.' using errcode = 'MLWK5';
+  end if;
+  perform private.ensure_tax_rule_set(p_organisation_id);
+  select t.id into v_rule_set from private.tax_rule_set_on(p_organisation_id, p_pay_date) t;
+  if v_rule_set is null then
+    raise exception 'No payroll rules are in force on the pay date.' using errcode = '22023';
+  end if;
+  insert into public.payroll_runs (
+    organisation_id, kind, period_start, period_end, pay_date, rule_set_id, prepared_by,
+    off_cycle_reason, off_cycle_note
+  )
+  values (
+    p_organisation_id, 'off_cycle', p_week_start, v_end, p_pay_date, v_rule_set, v_uid,
+    'weekly', 'Weekly pay'
+  )
+  returning id into v_id;
+  insert into public.payroll_run_workers (organisation_id, run_id, worker_id, created_by)
+  select p_organisation_id, v_id, x, v_uid from unnest(v_workers) x;
+  perform private.log_audit_long(
+    p_organisation_id, 'payroll.run_created', 'payroll_runs', v_id, null,
+    jsonb_build_object(
+      'kind', 'off_cycle', 'off_cycle_reason', 'weekly', 'period_start', p_week_start,
+      'period_end', v_end, 'pay_date', p_pay_date, 'rule_set_id', v_rule_set,
+      'worker_ids', to_jsonb(v_workers)
+    ),
+    null
+  );
+  return v_id;
+end;
+$$;
+create function public.create_weekly_run(p_organisation_id uuid, p_week_start date, p_pay_date date)
+returns uuid language sql set search_path = ''
+as $$ select private.create_weekly_run(p_organisation_id, p_week_start, p_pay_date) $$;
+
+do $$
+declare
+  v_name text;
+begin
+  foreach v_name in array array[
+    'set_weekly_pay(uuid, boolean)', 'set_worker_weekly_pay(uuid, uuid, boolean, date)',
+    'create_weekly_run(uuid, date, date)'
+  ] loop
+    execute format('revoke all on function private.%s from public, anon', v_name);
+    execute format('revoke all on function public.%s from public, anon', v_name);
+    execute format('grant execute on function private.%s to authenticated', v_name);
+    execute format('grant execute on function public.%s to authenticated', v_name);
+  end loop;
+end;
+$$;
+
+-- A weekly run pays only weekly people; its items are one week's (no instalments).
+create function private.payroll_weekly_people_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = new.organisation_id and r.id = new.run_id
+      and r.off_cycle_reason = 'weekly'
+      and not private.pay_weekly(new.organisation_id, new.worker_id, r.period_end)
+  ) then
+    raise exception 'Someone on this run isn''t paid by the week.' using errcode = 'MLWK7';
+  end if;
+  return new;
+end;
+$$;
+create trigger payroll_run_workers_weekly before insert on public.payroll_run_workers
+  for each row execute function private.payroll_weekly_people_guard();
+create trigger payslips_weekly before insert on public.payslips
+  for each row execute function private.payroll_weekly_people_guard();
+
+create function private.payroll_weekly_status_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from public.payslips s
+    where s.organisation_id = new.organisation_id and s.run_id = new.id
+      and not private.pay_weekly(new.organisation_id, s.worker_id, new.period_end)
+  ) then
+    raise exception 'Someone on this run is no longer paid by the week. Discard it and prepare the week again.'
+      using errcode = 'MLWK7';
+  end if;
+  return new;
+end;
+$$;
+create trigger payroll_runs_weekly before update of status on public.payroll_runs
+  for each row
+  when (new.off_cycle_reason = 'weekly' and new.status in ('review', 'approved')
+    and new.status is distinct from old.status)
+  execute function private.payroll_weekly_status_guard();
+
+create function private.payroll_weekly_items_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.instalment_count > 1 and exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = new.organisation_id and r.id = new.run_id
+      and r.off_cycle_reason = 'weekly'
+  ) then
+    raise exception 'A weekly run takes one-off items only. Add each week''s amount on its run.'
+      using errcode = 'MLWK9';
+  end if;
+  return new;
+end;
+$$;
+create trigger payroll_adjustments_weekly before insert on public.payroll_adjustments
+  for each row execute function private.payroll_weekly_items_guard();
+
+revoke all on function private.payroll_weekly_people_guard(), private.payroll_weekly_status_guard(),
+  private.payroll_weekly_items_guard() from public, anon, authenticated;
+
+-- The definitions in force, patched once each (never an old body copied).
+create function pg_temp.patch(p_function regprocedure, p_old text, p_new text)
+returns void
+language plpgsql
+as $$
+declare
+  v_def text := pg_catalog.pg_get_functiondef(p_function);
+begin
+  if (length(v_def) - length(replace(v_def, p_old, ''))) / length(p_old) <> 1 then
+    raise exception '%: expected exactly once: %', p_function, p_old;
+  end if;
+  execute replace(v_def, p_old, p_new);
+end;
+$$;
+
+do $$
+declare
+  v_inputs constant regprocedure := 'private.payroll_run_inputs(uuid,date,uuid[],uuid)'::regprocedure;
+begin
+  -- 3.9: a weekly run's period is its own seven days, not a monthly cycle.
+  perform pg_temp.patch(v_inputs, $old$  v_rota jsonb; -- 12.7
+begin$old$, $new$  v_rota jsonb; -- 12.7
+  v_weekly boolean := false; -- 3.9
+begin$new$);
+  perform pg_temp.patch(v_inputs,
+    $old$  select p.period_start, p.period_end, p.pay_date into v_start, v_end, v_pay_date
+  from private.payroll_period_for(p_organisation_id, p_period_start) p;
+  if v_start <> p_period_start then$old$,
+    $new$  select p.period_start, p.period_end, p.pay_date into v_start, v_end, v_pay_date
+  from private.payroll_period_for(p_organisation_id, p_period_start) p;
+  select true, r.period_start, r.period_end, r.pay_date into v_weekly, v_start, v_end, v_pay_date -- 3.9
+  from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.id = p_run_id
+    and r.off_cycle_reason = 'weekly' and r.period_start = p_period_start;
+  v_weekly := coalesce(v_weekly, false);
+  if not v_weekly then -- 3.9: the select above clears these when the run isn't weekly
+    select p.period_start, p.period_end, p.pay_date into v_start, v_end, v_pay_date
+    from private.payroll_period_for(p_organisation_id, p_period_start) p;
+  end if;
+  if v_start <> p_period_start then$new$);
+  -- Weekly people are the ones left out of monthly pay.
+  perform pg_temp.patch(v_inputs, $old$  if v_any_excluded then
+    select$old$, $new$  if v_any_excluded and not v_weekly then -- 3.9
+    select$new$);
+  -- No arrears of monthly cycles on a week, and only days they were weekly.
+  perform pg_temp.patch(v_inputs, $old$    v_org.work_days_per_week, v_keep
+  ) a;$old$, $new$    v_org.work_days_per_week, v_keep
+  ) a
+  where not v_weekly; -- 3.9$new$);
+  perform pg_temp.patch(v_inputs, $old$              and l.work_date between v_context_from and v_end$old$,
+    $new$              and l.work_date between v_context_from and v_end
+              and (not v_weekly or private.pay_weekly(p_organisation_id, w.id, l.work_date)) -- 3.9$new$);
+
+  -- Slice 12.4's guards: a weekly run is what pays the people they leave out.
+  perform pg_temp.patch('private.pay_exclusion_row_guard()'::regprocedure,
+    $old$and r.kind <> 'reversal'$old$,
+    $new$and r.kind <> 'reversal' and r.off_cycle_reason is distinct from 'weekly'$new$);
+  perform pg_temp.patch('private.payroll_runs_pay_exclusions()'::regprocedure,
+    $old$  ) or exists (
+    select 1 from public.payslips s
+    where s.organisation_id = new.organisation_id and s.run_id = new.id$old$,
+    $new$  ) or exists (
+    select 1 from public.payslips s
+    where s.organisation_id = new.organisation_id and s.run_id = new.id
+      and new.off_cycle_reason is distinct from 'weekly' -- 3.9$new$);
+end;
+$$;
+
+-- A weekly payslip carries a deduction on to the next week, as a whole run's does.
+do $$
+declare
+  v_def text := pg_get_functiondef('private.save_payroll_results(uuid,uuid,uuid,jsonb,text)'::regprocedure);
+  v_old constant text := $old$or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
+        order by r.period_start desc, r.created_at desc$old$;
+begin
+  if position(v_old in v_def) = 0 then
+    raise exception 'save_payroll_results: the carried deduction wasn''t found';
+  end if;
+  execute replace(v_def, v_old,
+    $new$or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker', 'weekly')))
+        order by r.period_start desc, r.created_at desc$new$);
+end;
+$$;
+
+-- Approval counts a weekly payslip's year in weeks, as the server did (src/lib/payroll/ytd.ts).
+create function private.payroll_ytd_weeks(
+  p_organisation_id uuid, p_worker_id uuid, p_pay_date date, p_run_id uuid
+)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select least(52, (greatest(p_pay_date, max(r.pay_date)) - least(p_pay_date, min(r.pay_date))) / 7 + 1)
+  from (select p_pay_date as pay_date
+    union all
+    select x.pay_date
+    from public.payslips o
+    join public.payroll_runs x on x.organisation_id = o.organisation_id and x.id = o.run_id
+    where o.organisation_id = p_organisation_id and o.worker_id = p_worker_id and o.run_id <> p_run_id
+      and x.off_cycle_reason = 'weekly' and x.status in ('approved', 'released')
+      and extract(year from x.pay_date) = extract(year from p_pay_date)
+      and not (o.employment_type = 'daily' and exists (
+        select 1 from public.tax_rule_sets t
+        where t.organisation_id = x.organisation_id and t.id = x.rule_set_id
+          and t.rules ->> 'daily_workers_exempt' = 'true'
+      ))
+  ) r
+$$;
+revoke all on function private.payroll_ytd_weeks(uuid, uuid, date, uuid) from public, anon, authenticated;
+
+do $$
+begin
+  perform pg_temp.patch('private.approve_payroll_run(uuid,uuid)'::regprocedure,
+    $old$<> private.payroll_ytd_months(p_organisation_id, m.worker_id, v_run.pay_date, p_run_id)::text$old$,
+    $new$<> (case when v_run.off_cycle_reason = 'weekly' -- 3.9
+          then private.payroll_ytd_weeks(p_organisation_id, m.worker_id, v_run.pay_date, p_run_id)
+          else private.payroll_ytd_months(p_organisation_id, m.worker_id, v_run.pay_date, p_run_id)
+        end)::text$new$);
+end;
+$$;
+
+insert into private.audit_database_events (name) values ('payroll.weekly_pay_set');

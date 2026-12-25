@@ -353,6 +353,7 @@ async function runHistory(
   const carrying = posted.filter(
     (r) =>
       r.kind === "regular" ||
+      r.off_cycle_reason === "weekly" || // slice 3.9
       (r.kind === "off_cycle" &&
         isOffCycleReason(r.off_cycle_reason) &&
         offCyclePaysFullPeriod(r.off_cycle_reason)),
@@ -694,7 +695,7 @@ async function yearPayslips(
   const runQuery = () => {
     let q = supabase
       .from("payroll_runs")
-      .select("id, kind, pay_date, rule_set_id")
+      .select("id, kind, pay_date, rule_set_id, off_cycle_reason")
       .eq("organisation_id", organisationId)
       .in("status", ["approved", "released"])
       .neq("kind", "reversal")
@@ -704,7 +705,13 @@ async function yearPayslips(
     return q;
   };
   // Paged, so no run is dropped past a page's end (money review L6).
-  const runs: { id: string; kind: string; pay_date: string; rule_set_id: string | null }[] = [];
+  const runs: {
+    id: string;
+    kind: string;
+    pay_date: string;
+    rule_set_id: string | null;
+    off_cycle_reason: string | null;
+  }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await runQuery()
       .order("id")
@@ -715,6 +722,8 @@ async function yearPayslips(
   }
   if (runs.length === 0) return out;
   const payDates = new Map(runs.map((r) => [r.id, r.pay_date] as const));
+  // Slice 3.9: weekly payslips are marked, so PAYE never mixes weeks and months.
+  const weeklyRuns = new Set(runs.filter((r) => r.off_cycle_reason === "weekly").map((r) => r.id));
   const exemptRuns = new Set(
     runs.filter((r) => r.rule_set_id !== null && exemptSets.has(r.rule_set_id)).map((r) => r.id),
   );
@@ -763,6 +772,7 @@ async function yearPayslips(
       payeKobo: toKobo(sl.paye_kobo),
       // A daily worker's payslip under a rule set that exempted them (money review H1).
       exempt: sl.employment_type === "daily" && exemptRuns.has(sl.run_id),
+      ...(weeklyRuns.has(sl.run_id) ? { weekly: true } : {}),
     });
     out.set(sl.worker_id, list);
   }
@@ -1052,7 +1062,8 @@ export async function calculateRun(
 ): Promise<RunCalculation> {
   const offCycle = await runScope(supabase, organisationId, target);
   const fullPay = offCycle !== null && offCyclePaysFullPeriod(offCycle.reason);
-  const adjustmentsOnly = offCycle !== null && !fullPay;
+  // Slice 3.9: a weekly run isn't a whole monthly cycle, but pays its people's days.
+  const adjustmentsOnly = offCycle !== null && !fullPay && offCycle.reason !== "weekly";
   // A correction also pays approved days and leave no standing payslip has paid (money review M2).
   const correction = offCycle?.reason === "correction";
   // An off-cycle run reads its chosen workers only (and a preview's worker within them).
@@ -1123,7 +1134,9 @@ export async function calculateRun(
       ? (await paidOffCycle(supabase, organisationId, target.periodStart)).map((x) => x.workerId)
       : [],
   );
-  const paidDays = correction
+  // Slice 3.9: a week run again pays only what no payslip has paid.
+  const weekly = offCycle?.reason === "weekly";
+  const paidDays = correction || weekly
     ? await paidElsewhere(
         supabase,
         organisationId,
@@ -1145,6 +1158,12 @@ export async function calculateRun(
         })),
       }
     : parsedRaw;
+  if (weekly) {
+    parsed.workers = parsed.workers.map((w) => ({
+      ...w,
+      lines: w.lines.filter((l) => !paidDays.has(l.id)),
+    }));
+  }
   // A regular run leaves out workers a final-pay or missed-worker run of the period pays.
   const leftOut = new Set(excluded);
   const inputs: PayrollInputs =
@@ -1276,8 +1295,16 @@ export async function calculateRun(
   // A correction or one-off run pays only workers with an item on it (or, for a correction, an
   // unpaid timesheet day or leave).
   const withItems = new Set(adjustments.map((a) => a.workerId));
-  const runWorkers = adjustmentsOnly
+  // Slice 3.9: nobody gets an empty weekly payslip.
+  const runWorkers = weekly
     ? inputs.workers.filter(
+        (w) =>
+          withItems.has(w.workerId) ||
+          w.leave.length > 0 ||
+          w.lines.some((l) => l.workDate >= period.start && l.workDate <= period.end),
+      )
+    : adjustmentsOnly
+      ? inputs.workers.filter(
         (w) =>
           withItems.has(w.workerId) ||
           (correction && (w.lines.length > 0 || w.arrears.length > 0 || w.leave.length > 0)),
@@ -1707,7 +1734,10 @@ export async function calculateRun(
   anomalies.push(...runAnomalies(openDays, bank.shared));
   if (!options.workerIds) {
     // A correction or one-off run carries nothing from the period before.
-    if (!adjustmentsOnly) anomalies.push(...previousPeriodAnomalies(history.previous));
+    // Slice 3.9: the period before is a monthly one, so a weekly run isn't compared with it.
+    if (!adjustmentsOnly && offCycle?.reason !== "weekly") {
+      anomalies.push(...previousPeriodAnomalies(history.previous));
+    }
     // Recurring instalments belong to the regular run.
     if (!offCycle) {
       anomalies.push(

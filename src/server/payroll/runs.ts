@@ -180,7 +180,7 @@ export const adjustmentSchema = z
     }
   });
 
-const OFF_CYCLE_REASON_IDS = Object.keys(OFF_CYCLE_REASONS) as [
+const OFF_CYCLE_REASON_IDS = Object.keys(OFF_CYCLE_REASONS).filter((r) => r !== "weekly") as [
   OffCycleReason,
   ...OffCycleReason[],
 ];

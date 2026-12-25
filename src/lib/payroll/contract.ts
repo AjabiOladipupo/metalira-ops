@@ -212,6 +212,8 @@ export interface GrossToNetOptions {
  * months before go-live) through the pay date's month.
  */
 export interface YearToDate {
+  /** Slice 3.9: a weekly payslip: `monthsElapsed` counts weeks (1 to 52), annualised by 52. */
+  weekly?: true;
   /** Calendar months in the tax year so far, this payslip's month included (1 to 12). */
   monthsElapsed: number;
   /** "2026-10": the first month counted. */

@@ -116,8 +116,11 @@ function assertInput(input: GrossToNetInput): void {
 }
 
 function assertYearToDate(ytd: YearToDate): void {
-  if (!Number.isInteger(ytd.monthsElapsed) || ytd.monthsElapsed < 1 || ytd.monthsElapsed > 12)
-    throw new PayrollInputError("Months elapsed in the tax year are 1 to 12.");
+  const most = ytd.weekly ? 52 : 12;
+  if (!Number.isInteger(ytd.monthsElapsed) || ytd.monthsElapsed < 1 || ytd.monthsElapsed > most)
+    throw new PayrollInputError(
+      `${ytd.weekly ? "Weeks" : "Months"} elapsed in the tax year are 1 to ${most}.`,
+    );
   if (ytd.payeKobo < 0n || (ytd.opening !== null && ytd.opening.payeKobo < 0n))
     throw new PayrollInputError("PAYE withheld is never negative.");
 }
@@ -478,6 +481,9 @@ export function grossToNet(
     const allTaxable = taxableMonthly === gross;
     const chargeableThis = taxableMonthly - pensionEmployee - nhf;
     const m = BigInt(ytd?.monthsElapsed ?? 1);
+    // Slice 3.9: a weekly payslip annualises the week x 52 and counts weeks, not months.
+    const n = ytd?.weekly ? 52n : 12n;
+    const unit = ytd?.weekly ? "week" : "month";
     const opening = ytd?.opening ?? null;
     const chargeableToDate =
       (ytd?.chargeableKobo ?? 0n) + (opening?.chargeableKobo ?? 0n) + chargeableThis;
@@ -506,7 +512,7 @@ export function grossToNet(
     // Annualised taxable = C × 12 ÷ m − reliefs, exact: (C × 12 × 10,000 − reliefs × 10,000 × m)
     // ÷ (m × 10,000). With m = 1 it is 5.0's month annualised, to the kobo.
     let taxableNum =
-      chargeableToDate * 12n * BPS_DENOMINATOR - reliefsScaled * m - beforeScaled * beforeMonths;
+      chargeableToDate * n * BPS_DENOMINATOR - reliefsScaled * m - beforeScaled * beforeMonths;
     const floored = taxableNum < 0n;
     if (floored) taxableNum = 0n;
     const taxable: Fraction = { num: taxableNum, den: m * BPS_DENOMINATOR };
@@ -515,7 +521,7 @@ export function grossToNet(
       trace.push(
         traceStep(
           "year_to_date",
-          `Tax year so far: ${ytd.monthsElapsed} ${ytd.monthsElapsed === 1 ? "month" : "months"} from ${monthLabel(ytd.fromMonth)}`,
+          `Tax year so far: ${ytd.monthsElapsed} ${ytd.monthsElapsed === 1 ? unit : `${unit}s`} from ${monthLabel(ytd.fromMonth)}`,
           `${earlier} earlier ${earlier === 1 ? "payslip" : "payslips"} this year${opening ? `, and the opening balance to ${monthLabel(opening.asOfMonth)}` : ""}; chargeable pay to date ${traceNaira(chargeableToDate)}`,
           chargeableToDate,
           REF.ytd,
@@ -538,12 +544,12 @@ export function grossToNet(
     }
 
     if (simple) {
-      const annualTaxablePay = 12n * taxableMonthly;
+      const annualTaxablePay = n * taxableMonthly;
       trace.push(
         traceStep(
           "annual_gross",
-          `${allTaxable ? "Gross pay" : "Taxable pay"} (${traceNaira(taxableMonthly)} × 12)`,
-          `${traceNaira(taxableMonthly)} × 12`,
+          `${allTaxable ? "Gross pay" : "Taxable pay"} (${traceNaira(taxableMonthly)} × ${n})`,
+          `${traceNaira(taxableMonthly)} × ${n}`,
           annualTaxablePay,
           REF.paye,
           { monthly_kobo: taxableMonthly.toString() },
@@ -551,8 +557,8 @@ export function grossToNet(
         traceStep(
           "annual_pension",
           `Less employee pension ${formatBps(r.pension.employeeBps)}`,
-          `${traceNaira(pensionEmployee)} × 12 = ${traceLess(12n * pensionEmployee)}`,
-          12n * pensionEmployee,
+          `${traceNaira(pensionEmployee)} × ${n} = ${traceLess(n * pensionEmployee)}`,
+          n * pensionEmployee,
           REF.paye,
           { monthly_kobo: pensionEmployee.toString() },
         ),
@@ -562,19 +568,19 @@ export function grossToNet(
           traceStep(
             "annual_nhf",
             `Less NHF ${formatBps(r.nhf.rateBps)}`,
-            `${traceNaira(nhf)} × 12 = ${traceLess(12n * nhf)}`,
-            12n * nhf,
+            `${traceNaira(nhf)} × ${n} = ${traceLess(n * nhf)}`,
+            n * nhf,
             REF.paye,
             { monthly_kobo: nhf.toString() },
           ),
         );
       }
     } else {
-      const annualised: Fraction = { num: chargeableToDate * 12n, den: m };
+      const annualised: Fraction = { num: chargeableToDate * n, den: m };
       trace.push(
         traceStep(
           "annual_gross",
-          `Chargeable pay to date, annualised (${traceNaira(chargeableToDate)} × 12 ÷ ${m})`,
+          `Chargeable pay to date, annualised (${traceNaira(chargeableToDate)} × ${n} ÷ ${m})`,
           "Taxable pay less employee pension and NHF this tax year, scaled to a full year",
           roundFraction(annualised),
           REF.ytd,
@@ -670,7 +676,7 @@ export function grossToNet(
 
     // Minimum-wage exemption (v2): annualised total income G × 12 ÷ m at or below 12 × the
     // monthly minimum wage, that is G ≤ minimum wage × m.
-    const exemptMinimum = adviser !== null && grossToDate <= adviser.minimumWageMonthlyKobo * m;
+    const exemptMinimum = adviser !== null && grossToDate * n <= adviser.minimumWageMonthlyKobo * 12n * m;
     if (adviser !== null) {
       trace.push(
         traceStep(
@@ -678,7 +684,7 @@ export function grossToNet(
           exemptMinimum
             ? "At or below the minimum wage: no PAYE"
             : "Above the minimum wage: the bands apply",
-          `Total income to date ${traceNaira(grossToDate)} × 12 ÷ ${m}, against ${traceNaira(adviser.minimumWageMonthlyKobo * 12n)} a year`,
+          `Total income to date ${traceNaira(grossToDate)} × ${n} ÷ ${m}, against ${traceNaira(adviser.minimumWageMonthlyKobo * 12n)} a year`,
           null,
           REF.minimumWage,
           {
@@ -726,8 +732,8 @@ export function grossToNet(
         { exact_num: annual.tax.num.toString(), exact_den: annual.tax.den.toString() },
       ),
     );
-    // Tax due to date = annual tax × m ÷ 12; PAYE = that − withheld, rounded once.
-    const dueDen = annual.tax.den * 12n;
+    // Tax due to date = annual tax × m ÷ 12 (weekly: × m ÷ 52); PAYE = that − withheld, rounded once.
+    const dueDen = annual.tax.den * n;
     const dueNum = annual.tax.num * m;
     const exactNum = dueNum - withheld * dueDen;
     let shortfall = 0n;
@@ -740,8 +746,8 @@ export function grossToNet(
       trace.push(
         traceStep(
           "paye",
-          "PAYE this month",
-          "Tax for the year ÷ 12, rounded half up to the kobo once",
+          `PAYE this ${unit}`,
+          `Tax for the year ÷ ${n}, rounded half up to the kobo once`,
           paye,
           REF.rounding,
         ),
@@ -750,8 +756,8 @@ export function grossToNet(
       trace.push(
         traceStep(
           "tax_to_date",
-          `Tax due to date (${m} of 12 months)`,
-          `Tax for the year × ${m} ÷ 12, kept exact`,
+          `Tax due to date (${m} of ${n} ${unit}s)`,
+          `Tax for the year × ${m} ÷ ${n}, kept exact`,
           roundHalfUp(dueNum, dueDen),
           REF.ytd,
           { exact_num: dueNum.toString(), exact_den: dueDen.toString(), months: Number(m) },
@@ -784,10 +790,10 @@ export function grossToNet(
       trace.push(
         traceStep(
           "paye_not_withheld",
-          `PAYE ${traceNaira(payeNotWithheld)} couldn't be withheld this month`,
+          `PAYE ${traceNaira(payeNotWithheld)} couldn't be withheld this ${unit}`,
           options.lastOfYear
             ? "More than this payslip can pay; it is the last of the tax year, so it needs settling at year end"
-            : "More than this payslip can pay; it will be caught up next month",
+            : `More than this payslip can pay; it will be caught up next ${unit}`,
           payeNotWithheld,
           REF.ytd,
           {

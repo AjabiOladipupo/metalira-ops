@@ -440,11 +440,13 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
           <div className="mt-4">
             <OffCycleRunForm
               periods={offCyclePeriods}
-              reasons={Object.entries(OFF_CYCLE_REASONS).map(([value, r]) => ({
+              reasons={Object.entries(OFF_CYCLE_REASONS)
+                .filter(([value]) => value !== "weekly")
+                .map(([value, r]) => ({
                 value,
                 label: labelInWords(r.label, say),
-                hint: labelInWords(r.hint, say),
-              }))}
+                  hint: labelInWords(r.hint, say),
+                }))}
               workers={offCycleWorkers}
               defaultPayDate={ctx.today}
             />

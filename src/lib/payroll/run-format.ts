@@ -1,6 +1,7 @@
 /**
  * Display helpers for payroll runs (slice 5.2). Pure.
  */
+import { formatDate } from "@/lib/dates";
 import { labelInWords } from "@/lib/label-words";
 import { plainSay, type Say } from "@/lib/words";
 
@@ -62,7 +63,7 @@ export type RunStepId = (typeof RUN_STEPS)[number]["id"];
 // Off-cycle runs (slice 5.7b)
 // ---------------------------------------------------------------------------
 
-export type OffCycleReason = "final_pay" | "missed_worker" | "correction" | "one_off";
+export type OffCycleReason = "final_pay" | "missed_worker" | "correction" | "one_off" | "weekly";
 
 export const OFF_CYCLE_REASONS: Record<
   OffCycleReason,
@@ -88,6 +89,12 @@ export const OFF_CYCLE_REASONS: Record<
     hint: "Pays one-off earnings you add, such as a bonus, with a reason. Salary, timesheets and leave stay with the regular run.",
     fullPay: false,
   },
+  // Slice 3.9: made by "Prepare weekly pay", never chosen on the off-cycle form.
+  weekly: {
+    label: "Weekly pay",
+    hint: "Pays weekly-paid people for the week's approved days.",
+    fullPay: false,
+  },
 };
 
 export function isOffCycleReason(value: unknown): value is OffCycleReason {
@@ -109,6 +116,7 @@ export function runTitle(
   say: Say = plainSay,
 ): string {
   const month = runMonth(run.periodEnd);
+  if (run.offCycleReason === "weekly") return `Weekly pay, week to ${formatDate(run.periodEnd)}`;
   return run.kind === "off_cycle" && run.offCycleReason
     ? `${month} off-cycle: ${labelInWords(OFF_CYCLE_REASONS[run.offCycleReason].label, say)}`
     : month;
