@@ -397,6 +397,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   registered_at: ["Set up", "time"],
   payroll_enabled: ["Payroll", "yes"],
   billing_enabled: ["Clients and billing", "yes"],
+  weekly_pay_enabled: ["Weekly pay", "yes"],
+  weekly: ["Paid by the week", "yes"],
   projects_enabled: ["Projects", "yes"],
   revenue_enabled: ["Revenue", "yes"],
   costs_enabled: ["Costs", "yes"],
