@@ -39,7 +39,8 @@ test("switches a reminder on and sees it on Home", async ({ page }) => {
     await db.end();
   }
 
-  await signInViaUi(page, owner);
+  await signInViaUi(page, owner.email, owner.password);
+  await page.waitForURL(/\/app/, { timeout: 90_000 });
   await page.goto("/app/settings/app");
   const box = page.getByTestId("reminder-contract_ending").filter({ visible: true });
   await expect(box).not.toBeChecked();
