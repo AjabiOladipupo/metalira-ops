@@ -11,6 +11,7 @@
  * remittance.
  */
 import { sumKobo, type Kobo } from "@/lib/money";
+import { PENSION_COLUMN_HEADINGS, type PensionColumn } from "@/lib/payroll/pension-layout";
 import type { RemittanceKind } from "@/lib/payroll/statutory";
 
 import { csvCell, nairaCell, toCsv, type CsvRow } from "./csv";
@@ -33,6 +34,14 @@ export interface ScheduleWorkerRow {
   nhfKobo: Kobo;
   nsitfKobo: Kobo;
   itfKobo: Kobo;
+  /** For a company's own pension layout (slice 3.8); the standard files don't use these. */
+  firstName?: string;
+  lastName?: string;
+  pfaName?: string;
+  /** The run's `YYYY-MM`. */
+  month?: string;
+  housingKobo?: Kobo;
+  transportKobo?: Kobo;
 }
 
 export interface RenderedSchedule {
@@ -154,5 +163,75 @@ export function renderSchedule(
     bytes: toCsv(csv),
     workerCount: listed.length,
     totalKobo: sumKobo(listed.map((r) => scheduleAmount(kind, r))),
+  };
+}
+
+/** A company's own columns for one PFA (slice 3.8): the same workers and amounts, its order. */
+export interface PensionLayout {
+  columns: readonly PensionColumn[];
+  totalsRow: boolean;
+}
+
+const PENSION_AMOUNTS: Partial<Record<PensionColumn, (r: ScheduleWorkerRow) => Kobo>> = {
+  gross: (r) => r.grossKobo,
+  basic: (r) => r.basicKobo,
+  housing: (r) => r.housingKobo ?? 0n,
+  transport: (r) => r.transportKobo ?? 0n,
+  employee: (r) => r.pensionEmployeeKobo,
+  employer: (r) => r.pensionEmployerKobo,
+  total: (r) => r.pensionEmployeeKobo + r.pensionEmployerKobo,
+};
+
+function pensionText(column: PensionColumn, r: ScheduleWorkerRow): string {
+  switch (column) {
+    case "staff_id":
+      return r.staffId;
+    case "name":
+      return r.name;
+    case "first_name":
+      return r.firstName ?? "";
+    case "last_name":
+      return r.lastName ?? "";
+    case "rsa_pin":
+      return r.rsaPin ?? NOT_ON_FILE;
+    case "pfa_name":
+      return r.pfaName ?? "";
+    case "month":
+      return r.month ?? "";
+    default:
+      return "";
+  }
+}
+
+export function renderPensionLayout(
+  rows: readonly ScheduleWorkerRow[],
+  layout: PensionLayout,
+): RenderedSchedule {
+  const listed = rows
+    .filter((r) => scheduleAmount("pension", r) > 0n)
+    .toSorted((a, b) => (a.staffId < b.staffId ? -1 : a.staffId > b.staffId ? 1 : 0));
+  const csv: CsvRow[] = [layout.columns.map((c) => csvCell(PENSION_COLUMN_HEADINGS[c]))];
+  for (const r of listed) {
+    csv.push(
+      layout.columns.map((c) => {
+        const amount = PENSION_AMOUNTS[c];
+        return amount ? nairaCell(amount(r)) : csvCell(pensionText(c, r));
+      }),
+    );
+  }
+  if (layout.totalsRow) {
+    // "Total" and the worker count go in the first two columns that aren't amounts.
+    const labels = ["Total", `${listed.length} ${listed.length === 1 ? "worker" : "workers"}`];
+    csv.push(
+      layout.columns.map((c) => {
+        const amount = PENSION_AMOUNTS[c];
+        return amount ? nairaCell(sumKobo(listed.map(amount))) : csvCell(labels.shift() ?? "");
+      }),
+    );
+  }
+  return {
+    bytes: toCsv(csv),
+    workerCount: listed.length,
+    totalKobo: sumKobo(listed.map((r) => scheduleAmount("pension", r))),
   };
 }

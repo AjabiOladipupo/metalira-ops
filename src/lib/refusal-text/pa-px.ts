@@ -237,6 +237,44 @@ export const PA_PX: RefusalEntries = {
     "",
     "Open the page again and read the notice there.",
   ],
+  MLPG0: ["Pay grades are set on screen, not through Lira.", "", "Do this on screen."],
+  MLPG1: ["Pay grades are switched off.", "", "An owner switches them on in Settings, Pay grades."],
+  MLPG2: [
+    "Check the grade name, step and amounts.",
+    "",
+    "Basic must be above ₦0 and the step from 1 to 50.",
+  ],
+  MLPG3: [
+    "That is already there, or new amounts are already waiting.",
+    "",
+    "Reload the page, then decide the waiting proposal or choose another name or step.",
+  ],
+  MLPG4: [
+    "The person who proposed a raise can't approve or reject it.",
+    "",
+    "Ask a second person, such as an owner or Finance. You can withdraw it.",
+  ],
+  MLPG5: [
+    "That date can't be used.",
+    "",
+    "Choose today or later, after the step's latest amounts. A proposal whose date has passed is rejected and made again.",
+  ],
+  MLPG6: [
+    "The people on this step changed while you were looking.",
+    "",
+    "Reload the page, check the list and approve again.",
+  ],
+  MLPG7: ["That was already decided, or is kept as written.", "", "Reload the page."],
+  MLPG8: [
+    "That step has no amounts on that date.",
+    "",
+    "Choose a later date, or add the step first.",
+  ],
+  MLPG9: [
+    "The person who proposed this raise is on the step.",
+    "",
+    "Withdraw it and ask somebody who isn't on the step to propose it.",
+  ],
   MLPI0: ["Allowances are set on screen, not through Lira.", "", "Do this on screen."],
   MLPI1: [
     "That allowance name can't be used.",
@@ -343,6 +381,11 @@ export const PA_PX: RefusalEntries = {
     "This is your own sign-in, so someone else must unlock it.",
     "HR or an owner other than you.",
     "Ask them.",
+  ],
+  MLPF0: [
+    "A pension file's columns are set on screen, not through Lira.",
+    "",
+    "Open Payroll, Statutory remittances.",
   ],
   MLPO1: [
     "A post or requirement can't change that way: posts are never deleted or edited, are added only to a live contract, open inside the contract's dates and don't reopen, and a requirement that has started or ended is kept.",

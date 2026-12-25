@@ -103,7 +103,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
         : "- No files: this export was made without documents and photos.",
       "",
       "Personal numbers",
-      "- NIN, bank account numbers, RSA PINs, NHF numbers and certificate numbers stay encrypted:",
+      "- NIN, bank account numbers, RSA PINs, NHF, certificate and health plan numbers stay encrypted:",
       '  their columns say "Encrypted" where a value is held. Show them in full on screen, or',
       "  answer a person's data request from their page, which gives them their own in full.",
     );
@@ -129,7 +129,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "",
       "What is in it",
       "- data/<table>.csv: each table's rows about them, including their own personal numbers in",
-      "  full (NIN, bank account, RSA PIN, NHF number, certificate numbers). Keep this file safe",
+      "  full (NIN, bank account, RSA PIN, NHF number, certificate and health plan numbers). Keep this file safe",
       "  and hand it only to them.",
       "- data/person_field_values.csv, if the company has fields of its own: every answer ever",
       "  written about them, with the field's name. Those kept as HR only are in it too.",

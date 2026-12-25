@@ -14,6 +14,7 @@ import {
   accountantPackFiles,
   bpsPercent,
   collectionsByMonthFile,
+  costSplitFile,
   creditNotesFile,
   invoicesFile,
   packCreditNote,
@@ -613,5 +614,24 @@ describe("the pack", () => {
 
   it("names the ZIP by year", () => {
     expect(accountantPackFileName("2026")).toBe("accountant-pack-2026.zip");
+  });
+});
+
+describe("labour-cost-by-split.csv (slice 3.11)", () => {
+  it("adds up, by month worked and name", () => {
+    const row = (name: string, amountKobo: bigint) => ({
+      month: "2027-01",
+      workerName: "Ada Obi",
+      staffId: "S1",
+      kind: "Grant",
+      name,
+      percent: "50%",
+      amountKobo,
+    });
+    const file = costSplitFile([row("Water", 150n), row("Food", 151n)]);
+    const lines = file.content.trim().split("\r\n");
+    expect(lines[1]).toContain("Food");
+    expect(lines.at(-1)).toContain("3.01");
+    expect(file.rows).toBe(2);
   });
 });

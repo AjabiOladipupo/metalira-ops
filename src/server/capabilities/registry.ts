@@ -140,6 +140,7 @@ import {
   overheadInput,
   setOverheadRuleSpec,
 } from "@/server/revenue/overhead";
+import { saveCostGrantSpec, setCostSplitSpec } from "@/server/revenue/cost-splits";
 import {
   loadOnHand,
   onHandForRead,
@@ -436,6 +437,14 @@ import {
 import { loadHolidays, loadLeaveSetupSummary } from "@/server/people/leave-setup-data";
 import { addPayItemSpec, retirePayItemSpec } from "@/server/payroll/pay-items";
 import { weeklyPaySwitchSpec, weeklyPersonSpec, weeklyRunSpec } from "@/server/payroll/weekly";
+import {
+  addPayGradeSpec,
+  addPayGradeStepSpec,
+  decidePayGradeChangeSpec,
+  proposePayGradeChangeSpec,
+  setPayGradesSpec,
+} from "@/server/payroll/pay-grades";
+import { assignPayGradeSpec } from "@/server/people/pay-grade-assign";
 import {
   PAYROLL_RULES_READERS,
   addRuleSetVersionSpec,
@@ -1065,6 +1074,13 @@ import {
   submitExpenseSchema,
   withdrawExpenseSchema,
 } from "@/server/people/expenses";
+import {
+  enrolmentSpec,
+  healthPlanSpec,
+  healthSwitchSpec,
+  removeEnrolmentSpec,
+} from "@/server/people/health-plans";
+import { savePensionLayoutSpec } from "@/server/payroll/pension-layouts";
 import { documentsInput, loadDocumentsForLira } from "@/server/lira/reads/staff-documents";
 import {
   addDocumentSchema,
@@ -1197,7 +1213,11 @@ const at = (module: string, name: string): ActionRef => ({
   export: name,
 });
 
+const HEALTH_REGISTER_NOTE =
+  "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
 const ALLOWANCES_NOTE = "Allowances change what people are paid, so they are set on screen.";
+const GRADES_NOTE =
+  "Pay grades change what people are paid, so they are set and approved on screen.";
 const EXPENSES_NOTE =
   "Expense claims are sent and approved on screen; Lira never approves or pays (slice 3.2).";
 const AUTH = "Sign-in and account flows are never run by the agent.";
@@ -5202,6 +5222,30 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote: "Overhead rules are set on Settings, Overhead.",
   },
+  // Cost splits (revenue/cost-split-actions.ts, slice 3.11; reports only, never pay)
+  {
+    name: "revenue.set_cost_split",
+    description:
+      "Shares a person's labour cost across grants, projects, sites or overhead in reports, from a month.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setCostSplitSpec),
+    changes: "one",
+    action: at("revenue/cost-split-actions", "setCostSplitAction"),
+    agent: false,
+    agentNote: "Cost splits are set on the person's Pay tab.",
+  },
+  {
+    name: "revenue.save_cost_grant",
+    description: "Adds a company-named grant that a person's cost can be split to.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveCostGrantSpec),
+    changes: "one",
+    action: at("revenue/cost-split-actions", "saveCostGrantAction"),
+    agent: false,
+    agentNote: "Grants are added on the person's Pay tab.",
+  },
   {
     name: "costs.evidence_link",
     description: "Opens a cost's receipt or invoice for 60 seconds, and audits it.",
@@ -6765,6 +6809,62 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote: EXPENSES_NOTE,
   },
+  // Slice 3.8, the health plan register and pension file columns: nothing through Lira.
+  {
+    name: "health_plans.switch",
+    description: "Switch the health plan register on or off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(healthSwitchSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "healthSwitchAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "health_plans.save_plan",
+    description: "Add, rename or retire a health plan name.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(healthPlanSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "healthPlanAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "health_plans.save_entry",
+    description: "Add or change who is on a health plan.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(enrolmentSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "enrolmentAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "health_plans.remove_entry",
+    description: "Remove a health plan entry made by mistake.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(removeEnrolmentSpec),
+    changes: "one",
+    action: at("people/health-plan-actions", "removeEnrolmentAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
+  {
+    name: "payroll.save_pension_columns",
+    description: "Choose the columns of a pension schedule.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(savePensionLayoutSpec),
+    changes: "one",
+    action: at("payroll/pension-layout-actions", "savePensionLayoutAction"),
+    agent: false,
+    agentNote: HEALTH_REGISTER_NOTE,
+  },
   // Slice 3.6, named allowances: on screen only.
   {
     name: "payroll.add_allowance_item",
@@ -6787,6 +6887,73 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("payroll/pay-item-actions", "retirePayItemAction"),
     agent: false,
     agentNote: ALLOWANCES_NOTE,
+  },
+  // Slice 3.7, pay grades: on screen only.
+  {
+    name: "payroll.set_pay_grades",
+    description: "Switch pay grades on or off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setPayGradesSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "setPayGradesAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.add_pay_grade",
+    description: "Add a pay grade to the table.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addPayGradeSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "addPayGradeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.add_pay_grade_step",
+    description: "Add a step with its amounts to a pay grade.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addPayGradeStepSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "addPayGradeStepAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.propose_pay_grade_change",
+    description: "Propose new amounts for a grade step, for a second person to approve.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(proposePayGradeChangeSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "proposePayGradeChangeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "payroll.decide_pay_grade_change",
+    description: "Approve, reject or withdraw new amounts for a grade step.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decidePayGradeChangeSpec),
+    changes: "many",
+    action: at("payroll/pay-grade-actions", "decidePayGradeChangeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
+  },
+  {
+    name: "people.assign_pay_grade",
+    description: "Put a person on a pay grade and step from a date.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(assignPayGradeSpec),
+    changes: "one",
+    action: at("payroll/pay-grade-actions", "assignPayGradeAction"),
+    agent: false,
+    agentNote: GRADES_NOTE,
   },
   // Slice 2.4, the equipment register (docs/PHASE_12_WAVE_2.md "What 2.4 built"): one read, no card.
   {

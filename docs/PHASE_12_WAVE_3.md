@@ -332,6 +332,35 @@ How to check: add "Night allowance", change a person's pay with ₦5,000, open a
 
 **Example:** Grade 4 Step 2 is ₦180,000. Raise the table once and everyone on that step gets a new dated pay rate, after a second person approves.
 
+#### What 3.7 built (25 Dec 2026)
+
+Migration `20270115125000_pay_grades.sql`. Off until an owner or super admin switches it on (Settings > Pay grades).
+Pay runs read only pay rates, so a company that leaves it off is paid exactly as before.
+
+**Table.** `pay_grades`, and `pay_grade_steps`: insert-only dated amounts (basic, housing, transport, other, named
+allowances) for a grade's step. **On a step:** from the person's Pay tab (owner, super admin, HR), which writes a new
+monthly pay rate through `add_pay_rate` and records it in `pay_grade_assignments`. A person is on a step while their
+latest pay version is one the grade wrote and still pays what the step said.
+
+**Raise.** A later amount is a proposal (`pay_grade_changes`; owner, super admin, HR; today or later). A second person
+(owner, super admin, HR or Finance; an unconfirmed HR or Finance grant waits for an owner) sees each person's pay now and
+after, and approves: the new amounts and one pay rate a person are written together, or nothing is. The list they saw is
+checked (MLPG6). Pay changed by hand, or already dated on or after the start, is left and listed. Never through Lira.
+
+**Own pay.** Assigning yourself, or a raise that includes the proposer's or approver's own record, is refused (MLPOW,
+MLPG9). The MC.1 tick on payroll approval is unchanged.
+
+Claude's defaults (for the owner to confirm or change): the approver list above; a new step needs one person, only a
+later amount needs two; the person's other named allowances stay unless retired, ones only the old step gave go; grades can't be renamed
+or removed; at most 40 grades and 50 steps. About 12 ms a person on approval (1,500 people: 18 s; the limit on that call
+is 60 s).
+
+Not built: bulk putting people on steps (import), step progression by date, a solo approval path for a company with one
+pay editor and no Finance user.
+
+How to check: switch it on, add Grade 4 step 2 at ₦180,000, put two people on it, propose ₦200,000, approve as a second
+user, and look at their Pay tabs.
+
 ### 3.8 Health plan register and pension files
 
 **Example:** HR sees who is on which HMO plan and downloads the month's pension file in the manager's own layout.
@@ -339,6 +368,34 @@ How to check: add "Night allowance", change a person's pay with ₦5,000, open a
 - Enrolment stays with the insurer; the app only keeps the list.
 - Plan names only. No medical information.
 - I need real sample files from two or three pension managers.
+
+#### What 3.8 built (25 Dec 2026)
+
+Migration `20270115120000_health_register_pension_layouts.sql`. Nothing changes for a company that doesn't use it, and
+the pay engine is not touched.
+
+**Health plan register.** Off until an owner, super admin or HR switches it on (Settings > Health plans). Plans are a
+provider name and a plan name (retired, never deleted). People > Health plan register (`/app/people/health-plans`):
+person, plan, member number, start and end date; an entry made by mistake can be removed. Only owner, super admin and HR
+read or write (RLS and the database functions). No medical information. The member number is encrypted for its own row,
+shown masked, in full only in the register's CSV download (recorded in the change history) and in the person's own data
+copy. Changes are in the change history without the number; admins don't see them unless they also hold HR. Never Lira.
+
+**Pension file columns.** Payroll > Statutory remittances > Pension file columns: per pension fund administrator, choose
+and order columns from staff ID, name, first name, last name, RSA PIN, PFA, month, gross, basic, housing, transport,
+employee, employer, total, with or without a totals row (owner, HR, Finance; never Lira). With nothing saved the file is
+byte for byte as before. Workers and amounts never change with the columns. Headings are the app's; they can't be renamed.
+
+No administrator's own template is built in. **Needed from the owner: real sample schedule files (or blank upload
+templates) from two or three pension fund administrators**, to see their headings, order, date and amount formats and
+whether they want a totals row. Renamed headings or fixed-value columns (an employer code) would be a small follow-up.
+
+Claude's defaults (for the owner to confirm or change): the three roles switch the register on; one person can be on two
+different plans at once, not twice on the same plan for the same dates; basic, housing and transport are the run's own
+lines, arrears not added.
+
+Open (confirm with an adviser): the Worker Privacy Notice and the DPIA should name the health plan register before a
+company uses it.
 
 ---
 
@@ -352,6 +409,31 @@ Record contractors apart from employees, take withholding tax, and pay by bank f
 
 ### 3.11 Splitting a person's cost
 "This nurse's salary is 60% Grant A, 40% Grant B." It changes reports only, never the person's pay.
+
+#### What 3.11 built (25 Dec 2026)
+
+Branch `slice/w3-11-cost-split`, migration `20270115150000_cost_splits.sql`.
+
+- **A split** is set on the person's Pay tab: up to 10 lines, each a company-named grant, a project, a client site,
+  an office or overhead, with percentages to two places (basis points) adding up to 100%, from a month, with a reason.
+  Versions are insert-only; the newest version from a month or earlier is in force; an empty one ends the split.
+- **Grants** are new company-named tags, because a company with Projects switched off has no other way to name one.
+- **Who:** owner, super admin, HR and Finance with Payroll shown; never Lira. No second approver (nothing is paid).
+- **Reports only.** Payroll never reads a split. Each month's cost of a split person is added up per pay run and
+  shared by largest remainder, so company totals are the same to the kobo. It reaches margins and overhead, the
+  labour cost lines, the operations manager's site totals (same small-group rule), project budgets and the Projects
+  dashboard, and the accountant pack (`labour-cost-by-split.csv`, only when something is split).
+- **Where a part counts:** a client site as that site's cost; an office or overhead in the overhead pool; a project
+  at its own site if it has one, else not tied to a site; a grant not tied to a site.
+- **A split payslip's months with no split** (only where one pay period straddles the start or end of a split) are
+  shared to projects by the period's own approved days, as the labour cost lines are. Pay for late days of an
+  earlier period on that payslip follows those days too, not their own projects as 8.8 does elsewhere.
+- **The operations manager's totals** count a person towards the 3 workers at a place only when at least 10% of
+  their month goes there.
+- **With no split**, every report is as before (`tests/rls/cost-splits.test.ts`, `tests/unit/revenue/cost-split.test.ts`).
+- **Claude defaults, for the owner to confirm:** a split may start in a past month and then changes those months'
+  reports; the split follows the calendar month worked; someone may split their own cost; margins screens show
+  grant shares as not tied to a site (grant totals are in the accountant pack only).
 
 ---
 
@@ -405,7 +487,7 @@ approved and the next pay run takes it. Migration `20270113120000_expense_undo_o
 
 ## What 3.9 built
 
-Off until the owner or a super admin switches it on (Payroll > Weekly pay). Migration `20270115130000_weekly_pay.sql`.
+Off until the owner or a super admin switches it on (Payroll > Weekly pay). Migration `20270115170000_weekly_pay.sql`.
 
 - A weekly-paid person is a slice 12.4 exclusion marked `weekly`: the monthly run leaves them out and names them. The
   owner, a super admin or HR sets it from a pay cycle's first day. Daily and hourly pay only.
@@ -421,6 +503,8 @@ Claude defaults and the gaps behind them are in `docs/RULES_NIGERIA.md` "Weekly 
   panel and the weekly run list past days not yet paid. After a move back to monthly pay, unpaid weekly days are owed
   as arrears on a monthly run once their cycle has an approved monthly run (a cycle that never gets one isn't picked
   up). Weekly pay can't be switched off while any weekly day is unpaid.
+- Someone the engine refuses (say paid by the month earlier that tax year) is left off the week's run with a named
+  warning holding the reason; the others are paid. A week of unpaid leave only makes no payslip.
 - The week in which a move starts or ends may refuse to save if a leave falls on both sides (paid-once guard).
 - A second run of the same week does not recount weekly overtime against the days the first run paid.
 - A weekly person's "Pay so far this cycle" says they are paid by the week; there is no weekly estimate.

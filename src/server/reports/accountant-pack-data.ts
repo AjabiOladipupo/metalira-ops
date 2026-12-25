@@ -8,11 +8,14 @@ import { todayIn } from "@/lib/dates";
 import { vatCollected } from "@/lib/billing/withholding-evidence";
 import { toKobo, type Kobo } from "@/lib/money";
 import { PAYROLL_READERS } from "@/lib/pay-access";
+import { COST_SPLIT_KIND_LABELS, formatBps, type CostSplitKind } from "@/lib/revenue/cost-split";
 import { CREDIT_READERS } from "@/server/business/collections/credit-notes";
 import { RECEIPT_READERS } from "@/server/business/collections/receipts";
 import { loadClientNames, loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
 import { loadRemittances } from "@/server/payroll/remittance-data";
+import { loadCostTagNames } from "@/server/revenue/cost-split-data";
+import { loadLabourCost } from "@/server/revenue/labour-cost";
 import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -21,6 +24,7 @@ import { packCreditNote } from "./accountant-pack-files";
 import type {
   AccountantPackInput,
   PackAllocation,
+  PackCostSplit,
   PackCreditNote,
   PackAllowance,
   PackInvoice,
@@ -497,6 +501,76 @@ async function loadPayroll(
 }
 
 /**
+ * Slice 3.11: the released cost of split people by month worked, from the labour cost lines. Null
+ * (no file) when there is no split, so the pack is as it was.
+ */
+async function loadCostSplit(
+  supabase: Client,
+  organisationId: string,
+  year: string,
+): Promise<PackCostSplit[] | null> {
+  const any = await supabase
+    .from("worker_cost_splits")
+    .select("id")
+    .eq("organisation_id", organisationId)
+    .limit(1);
+  if (any.error) throw new AccountantPackReadError("cost splits", any.error.code);
+  if ((any.data ?? []).length === 0) return null;
+  const { lines } = await loadLabourCost(
+    supabase,
+    organisationId,
+    { from: `${year}-01-01`, to: `${year}-12-31` },
+    { actualOnly: true },
+  );
+  // One row per person, month and part (a month paid by two runs adds up).
+  const parts = new Map<
+    string,
+    { month: string; workerId: string; tag: string; bps: number; kobo: bigint }
+  >();
+  for (const l of lines) {
+    if (!l.costTag || l.splitBps === undefined) continue;
+    const key = `${l.month}|${l.workerId}|${l.costTag}|${l.splitBps}`;
+    const row = parts.get(key) ?? {
+      month: l.month,
+      workerId: l.workerId,
+      tag: l.costTag,
+      bps: l.splitBps,
+      kobo: 0n,
+    };
+    row.kobo += l.costKobo;
+    parts.set(key, row);
+  }
+  if (parts.size === 0) return null;
+  const names = await loadCostTagNames(supabase, organisationId);
+  const workers = new Map<string, { name: string; staffId: string }>();
+  for (const ids of chunks([...new Set([...parts.values()].map((p) => p.workerId))])) {
+    const { data, error } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id")
+      .eq("organisation_id", organisationId)
+      .in("id", ids)
+      .limit(ID_CHUNK);
+    if (error) throw new AccountantPackReadError("workers", error.code);
+    for (const w of data ?? []) {
+      workers.set(w.id, { name: `${w.first_name} ${w.last_name}`.trim(), staffId: w.staff_id });
+    }
+  }
+  return [...parts.values()].map((p) => {
+    const [kind = "", id = ""] = p.tag.split("|");
+    const who = workers.get(p.workerId) ?? { name: "A former worker", staffId: "" };
+    return {
+      month: p.month.slice(0, 7),
+      workerName: who.name,
+      staffId: who.staffId,
+      kind: COST_SPLIT_KIND_LABELS[kind as CostSplitKind] ?? kind,
+      name: kind === "overhead" ? "" : (names.get(id) ?? "Not found"),
+      percent: formatBps(p.bps),
+      amountKobo: p.kobo,
+    };
+  });
+}
+
+/**
  * Slice 3.6: the lines of named allowances on these payslips. A company that has named none reads
  * nothing more.
  */
@@ -671,6 +745,7 @@ export async function loadAccountantPack(
     payslips: payroll?.payslips ?? null,
     allowances: payroll?.allowances ?? null,
     remittances: payroll?.remittances ?? null,
+    costSplit: payroll ? await loadCostSplit(supabase, organisationId, year) : null,
     leftOut,
   };
 }

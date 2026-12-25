@@ -33,7 +33,8 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 import { readAllById, type QueryById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
-import { renderSchedule, type ScheduleWorkerRow } from "./schedules/render";
+import { readPensionLayout } from "./pension-layouts";
+import { renderPensionLayout, renderSchedule, type ScheduleWorkerRow } from "./schedules/render";
 
 /**
  * Statutory remittances (slice 5.6; docs/PHASE_5.md 5.6 and "Roles and access"): owner, hr and
@@ -683,19 +684,33 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
     );
     const workerIds = [...new Set(slips.map((s) => s.worker_id))];
 
-    const basic = new Map<string, Kobo>();
-    if (kind === "nhf" && slips.length > 0) {
+    // Slice 3.8: the company's own columns for this PFA, if it saved any.
+    const layout =
+      kind === "pension" ? await readPensionLayout(supabase, organisationId, r.authorityKey) : null;
+    const lineCodes =
+      kind === "nhf"
+        ? ["basic"]
+        : ["basic", "housing", "transport"].filter((c) =>
+            (layout?.columns as readonly string[] | undefined)?.includes(c),
+          );
+    const amounts = new Map<string, Kobo>();
+    if (lineCodes.length > 0 && slips.length > 0) {
       const { data: lines, error } = await readAllById(() =>
         supabase
           .from("payslip_lines")
-          .select("id, payslip_id, amount_kobo::text")
+          .select("id, payslip_id, code, amount_kobo::text")
           .eq("organisation_id", organisationId)
           .eq("run_id", r.runId)
-          .eq("code", "basic"),
+          .in("code", lineCodes),
       );
       if (error) throw new Error(`Could not read the payslip lines (${error.code})`);
-      for (const l of (lines ?? []) as unknown as { payslip_id: string; amount_kobo: string }[]) {
-        basic.set(l.payslip_id, (basic.get(l.payslip_id) ?? 0n) + toKobo(l.amount_kobo));
+      for (const l of (lines ?? []) as unknown as {
+        payslip_id: string;
+        code: string;
+        amount_kobo: string;
+      }[]) {
+        const key = `${l.payslip_id}:${l.code}`;
+        amounts.set(key, (amounts.get(key) ?? 0n) + toKobo(l.amount_kobo));
       }
     }
 
@@ -741,7 +756,13 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
         rsaPin,
         grossKobo: toKobo(s.gross_kobo),
         annualTaxableKobo: kind === "paye" ? annualTaxable(s.trace) : null,
-        basicKobo: basic.get(s.id) ?? 0n,
+        basicKobo: amounts.get(`${s.id}:basic`) ?? 0n,
+        housingKobo: amounts.get(`${s.id}:housing`) ?? 0n,
+        transportKobo: amounts.get(`${s.id}:transport`) ?? 0n,
+        firstName: w.first_name,
+        lastName: w.last_name,
+        pfaName: r.authorityName ?? "",
+        month: r.periodEnd.slice(0, 7),
         payeKobo: toKobo(s.paye_kobo),
         pensionEmployeeKobo: toKobo(s.pension_employee_kobo),
         pensionEmployerKobo: toKobo(s.pension_employer_kobo),
@@ -750,7 +771,7 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
         itfKobo: toKobo(s.itf_kobo),
       };
     });
-    const schedule = renderSchedule(kind, rows);
+    const schedule = layout ? renderPensionLayout(rows, layout) : renderSchedule(kind, rows);
     if (schedule.totalKobo !== r.amountKobo) {
       // The payslips are posted and the remittance was made from them: this never happens.
       throw new Error("The schedule doesn't add up to the remittance");

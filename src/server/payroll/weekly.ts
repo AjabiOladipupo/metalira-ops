@@ -1,6 +1,6 @@
 /**
  * Slice 3.9 weekly pay: the company's switch, who is paid by the week and preparing a week's run.
- * The rules are in the database (migration 20270115130000); a weekly run is an off-cycle run, so it
+ * The rules are in the database (migration 20270115170000); a weekly run is an off-cycle run, so it
  * is worked out, approved by a second person and paid as any other.
  */
 

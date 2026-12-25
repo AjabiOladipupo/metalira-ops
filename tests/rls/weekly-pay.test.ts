@@ -386,10 +386,12 @@ describe("weekly pay", () => {
     expect(await slipOf(made.data!, ife)).not.toBeNull();
     const { data: problems } = await admin
       .from("payroll_anomalies")
-      .select("code, worker_id")
+      .select("code, worker_id, severity")
       .eq("run_id", made.data!)
-      .eq("severity", "blocking");
-    expect(problems).toEqual([{ code: "calculation_failed", worker_id: musa }]);
+      .eq("worker_id", musa);
+    // Left off with a named warning, so nobody else's pay waits on it.
+    expect(problems?.filter((p) => p.severity === "blocking")).toEqual([]);
+    expect(problems?.map((p) => p.code)).toContain("weekly_left_off");
     // A switch back is refused while the open week covers the date.
     expect((await weekly(musa, false, "2026-12-20")).error?.code).toBe("MLWKC");
     const gone = await hr.client.rpc("discard_off_cycle_run", {
@@ -426,6 +428,12 @@ describe("weekly pay", () => {
     await db.query("update public.workers set end_date = current_date where id = $1", [ada]);
     const { data } = await hr.client.rpc("weekly_attention", { p_organisation_id: owner.orgId });
     expect(data).toMatchObject({ leavers: ["Ada Payee"] });
+    const gone = await hr.client.rpc("discard_off_cycle_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: made.data!,
+      p_reason: "test",
+    });
+    expect(gone.error).toBeNull();
   }, 60_000);
 
   it("won't move someone to weekly pay past an approved claim, and warns of a later one", async () => {
@@ -463,6 +471,78 @@ describe("weekly pay", () => {
     const { data } = await hr.client.rpc("weekly_attention", { p_organisation_id: owner.orgId });
     expect(data).toMatchObject({ claims: ["Ada Payee"] });
   });
+
+  it("pays the others when one has only unpaid leave, and leaves a refused one off by name", async () => {
+    const uju = await addWorker("Uju", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
+    const kemi = await addWorker("Kemi", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
+    const femi = await addWorker("Femi", { pay_type: "daily", daily_rate_kobo: 1_000_000 });
+    for (const id of [uju, kemi, femi]) {
+      expect((await weekly(id, true, "2026-12-20")).error).toBeNull();
+    }
+    await addLine(owner.orgId, kemi, "2026-12-23");
+    await addLine(owner.orgId, femi, "2026-12-23");
+    await seedRaw(
+      `insert into public.payroll_opening_balances
+         (organisation_id, worker_id, tax_year, as_of_month, ytd_gross_kobo, ytd_chargeable_kobo,
+          ytd_paye_kobo, ytd_pension_kobo, reason, created_by)
+       values ($1, $2, 2026, '2026-01-01', 100, 100, 0, 0, 'test', $3)`,
+      [owner.orgId, femi, hr.id],
+    );
+    // Uju's week holds unpaid leave and nothing else.
+    const type = await admin
+      .from("leave_types")
+      .insert({
+        organisation_id: owner.orgId,
+        name: "Unpaid",
+        code: "unpaid_wk",
+        paid: false,
+      } as never)
+      .select("id")
+      .single();
+    expect(type.error).toBeNull();
+    await seedRaw(
+      `insert into public.leave_requests
+         (organisation_id, worker_id, leave_type_id, leave_year, start_date, end_date, days,
+          status, created_by)
+       values ($1, $2, $3, 2026, '2026-12-22', '2026-12-22', 1, 'approved', $4)`,
+      [owner.orgId, uju, type.data!.id, hr.id],
+    );
+    await seedRaw(
+      `insert into public.leave_request_pay
+         (request_id, organisation_id, pay_percent, pay_below_service)
+       select id, organisation_id, 0, false from public.leave_requests where worker_id = $1`,
+      [uju],
+    );
+    const made = await week("2026-12-21", "2026-12-24");
+    expect(made.error).toBeNull();
+    await recalc(made.data!);
+    expect(await slipOf(made.data!, kemi)).not.toBeNull();
+    expect(await slipOf(made.data!, uju)).toBeNull();
+    expect(await slipOf(made.data!, femi)).toBeNull();
+    const { data: problems } = await admin
+      .from("payroll_anomalies")
+      .select("code, worker_id, severity, detail")
+      .eq("run_id", made.data!)
+      .in("worker_id", [uju, femi]);
+    expect(problems?.filter((p) => p.severity === "blocking")).toEqual([]);
+    expect(problems?.filter((p) => p.code === "weekly_left_off")).toMatchObject([
+      { worker_id: femi, detail: { reason: expect.stringContaining("weekly PAYE") } },
+    ]);
+    await post(made.data!);
+    // An item added by hand is dated to the week's end and pays no day: it covers nothing.
+    await db.query("alter table public.payslip_sources disable trigger payslip_sources_guard");
+    await seedRaw(
+      `insert into public.payslip_sources
+         (organisation_id, payslip_id, run_id, worker_id, source_kind, source_id, from_date,
+          to_date, line_positions)
+       values ($1, gen_random_uuid(), $2, $3, 'adjustment', gen_random_uuid(), '2026-12-21',
+               '2026-12-27', '{1}')`,
+      [owner.orgId, made.data!, uju],
+    ).finally(() =>
+      db.query("alter table public.payslip_sources enable always trigger payslip_sources_guard"),
+    );
+    expect((await weekly(uju, false, "2026-12-20")).error?.code).not.toBe("MLWKC");
+  }, 60_000);
 
   it("leaves a company with weekly pay off untouched", async () => {
     const plain = await createTenantUser("wk-plain", "Plain Org");

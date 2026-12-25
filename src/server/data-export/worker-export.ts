@@ -244,6 +244,7 @@ export function decryptionContext(
     case "workers.rsa_pin_enc":
     case "payroll_nhf_numbers.nhf_number_enc":
     case "worker_certificates.number_enc":
+    case "worker_hmo_enrolments.member_number_enc":
       return own();
     // A bank change holds the new (and the previous) account sealed for the worker's own column
     // (slice 1.7); a payslip's PIN snapshot is the worker row's ciphertext (slice 5.7a).
@@ -396,14 +397,36 @@ export async function writeWorkerExport(
     .eq("organisation_id", organisationId);
   if (items.error) unreadable = true;
   for (const i of items.data ?? []) payItems.set(i.id, i.name);
+  // Slice 3.7: their pay grade, by name.
+  const grades = await ctx.admin
+    .from("pay_grades")
+    .select("id, name")
+    .eq("organisation_id", organisationId);
+  if (grades.error) unreadable = true;
+  for (const g of grades.data ?? []) payItems.set(g.id, g.name);
   const withDocumentType =
     (cell: (row: Record<string, unknown>, column: string) => unknown) =>
     (row: Record<string, unknown>, column: string): unknown =>
       column === "document_type_id"
         ? (documentTypes.get(String(row[column])) ?? row[column])
-        : column === "pay_item_id"
+        : column === "pay_item_id" || column === "grade_id"
           ? (payItems.get(String(row[column])) ?? row[column])
           : cell(row, column);
+
+  // Slice 3.8: a health plan by name, not its id.
+  const healthPlans = new Map<string, string>();
+  const plans = await ctx.admin
+    .from("hmo_plans")
+    .select("id, provider_name, plan_name")
+    .eq("organisation_id", organisationId);
+  if (plans.error) unreadable = true;
+  for (const p of plans.data ?? []) healthPlans.set(p.id, `${p.provider_name} · ${p.plan_name}`);
+  const withHealthPlan =
+    (cell: (row: Record<string, unknown>, column: string) => unknown) =>
+    (row: Record<string, unknown>, column: string): unknown =>
+      column === "plan_id"
+        ? (healthPlans.get(String(row[column])) ?? row[column])
+        : cell(row, column);
 
   // Slice 2.4: why a mistake was undone may name whoever it was meant for. The line stays, without it.
   const undoWithoutReason = (row: Record<string, unknown>, column: string): unknown =>
@@ -453,14 +476,18 @@ export async function writeWorkerExport(
             ? "document_type"
             : c.name === "pay_item_id"
               ? "allowance"
-              : workerLabel(c.name),
+              : c.name === "grade_id"
+                ? "pay_grade"
+                : workerLabel(c.name),
       ),
       cell:
         table.name === "person_field_values"
           ? ownField
           : table.name === "equipment_movements"
             ? undoWithoutReason
-            : withDocumentType(cellFor(table.name)),
+            : table.name === "worker_hmo_enrolments"
+              ? withHealthPlan(cellFor(table.name))
+              : withDocumentType(cellFor(table.name)),
       keep:
         table.name === "incidents"
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)

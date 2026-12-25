@@ -221,6 +221,8 @@ export interface AccountantPackInput {
   allowances?: readonly PackAllowance[] | null;
   payslips: readonly PackPayslip[] | null;
   remittances: readonly PackRemittance[] | null;
+  /** Slice 3.11: absent unless someone's released cost in the year is split. */
+  costSplit?: readonly PackCostSplit[] | null;
   /** Parts left out, in plain words, for the README. */
   leftOut: readonly string[];
 }
@@ -820,6 +822,55 @@ export function payrollPerWorkerFile(rows: readonly PackPayslip[]): PackFile {
   };
 }
 
+/** Slice 3.11: one part of a split person's released labour cost in one month worked. */
+export interface PackCostSplit {
+  month: string;
+  workerName: string;
+  staffId: string;
+  /** "Grant", "Project", "Site" or "Overhead". */
+  kind: string;
+  name: string;
+  percent: string;
+  amountKobo: bigint;
+}
+
+export const COST_SPLIT_COLUMNS = [
+  "Month worked",
+  "Worker",
+  "Staff ID",
+  "Charged to",
+  "Name",
+  "Percentage",
+  "Employer cost",
+] as const;
+
+export function costSplitFile(rows: readonly PackCostSplit[]): PackFile {
+  const sorted = [...rows].sort(
+    (a, b) =>
+      a.month.localeCompare(b.month) ||
+      a.workerName.localeCompare(b.workerName, "en") ||
+      a.staffId.localeCompare(b.staffId) ||
+      a.kind.localeCompare(b.kind) ||
+      a.name.localeCompare(b.name, "en"),
+  );
+  return {
+    name: "labour-cost-by-split.csv",
+    rows: sorted.length,
+    content: csvFile(COST_SPLIT_COLUMNS, [
+      ...sorted.map((r) => [
+        r.month,
+        r.workerName,
+        r.staffId,
+        r.kind,
+        r.name,
+        r.percent,
+        naira(r.amountKobo),
+      ]),
+      ["Total", "", "", "", "", "", naira(sumKobo(rows, (r) => r.amountKobo))],
+    ]),
+  };
+}
+
 /** Slice 3.6: what one payslip paid under one named allowance, unpaid leave taken off. */
 export interface PackAllowance {
   payDate: string;
@@ -941,6 +992,11 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
           "- Payments entered by hand: a person recorded that the client paid and no bank statement shows it yet (cash may never be on one). They have their own columns in the files of payments and of VAT by month, dated the day typed, and are never in Amount, Cash received, VAT collected or Cash paid to invoices. Once a bank statement shows the payment it moves to those columns, in the month of the bank's value date. WHT and VAT withheld include what was recorded with them. Paid on invoices.csv includes them.",
         ]
       : []),
+    ...(input.costSplit
+      ? [
+          "- labour-cost-by-split.csv: the released employer cost of people whose cost is split across grants, projects, sites or overhead, by the month worked (not the pay date) and the percentages in force that month. It changes reports only, never anyone's pay.",
+        ]
+      : []),
     "- No account numbers, NIN, BVN, RSA PIN, phone numbers or email addresses are in this pack.",
   ];
   if (input.leftOut.length > 0) {
@@ -967,6 +1023,7 @@ export function accountantPackFiles(input: AccountantPackInput): PackFile[] {
   }
   if (input.runs) files.push(payrollByMonthFile(input.runs));
   if (input.payslips) files.push(payrollPerWorkerFile(input.payslips));
+  if (input.costSplit) files.push(costSplitFile(input.costSplit));
   if (input.allowances?.length) files.push(allowancesFile(input.allowances));
   if (input.remittances) files.push(remittancesFile(input.remittances));
   const notes = readme(input, files);

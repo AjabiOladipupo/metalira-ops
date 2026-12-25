@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { toKobo, type Kobo } from "@/lib/money";
 import { PAY_READERS } from "@/lib/pay-access";
+import { applyCostSplits } from "@/lib/revenue/cost-split";
 import {
   allocateLabourCost,
   monthOf,
@@ -15,6 +16,7 @@ import {
 import { loadPayPeriod } from "@/server/payroll/inputs";
 import { calculateRun } from "@/server/payroll/run";
 import { readAllPages } from "@/server/supabase/read-all";
+import { loadCostSplits } from "./cost-split-data";
 import type { Database } from "@/types/db";
 
 /**
@@ -95,6 +97,9 @@ export interface LabourCostLine {
   /** The released run, for actual lines. */
   runId: string | null;
   currency: "NGN";
+  /** Slice 3.11: set on a part of a cost split: "kind|id" and its basis points. */
+  costTag?: string;
+  splitBps?: number;
 }
 
 export interface LabourCostResult {
@@ -125,6 +130,8 @@ export async function loadLabourCost(
   supabase: Client,
   organisationId: string,
   input: LabourCostInput,
+  /** `actualOnly`: released pay only, without pricing open days (the accountant pack). */
+  { actualOnly = false }: { actualOnly?: boolean } = {},
 ): Promise<LabourCostResult> {
   const { data, error } = await readAllPages(
     (after, limit) =>
@@ -164,6 +171,7 @@ export async function loadLabourCost(
       });
       continue;
     }
+    if (actualOnly) continue;
     const period = open.get(r.period_start) ?? { periodEnd: r.period_end, workers: new Map() };
     const buckets = period.workers.get(r.worker_id) ?? [];
     buckets.push({
@@ -241,7 +249,9 @@ export async function loadLabourCost(
       }
     }
   }
-  return { fromMonth, toMonth, lines, unpriced };
+  // Slice 3.11: months under a cost split are shared across its cost tags. Reports only.
+  const split = lines.length > 0 ? await loadCostSplits(supabase, organisationId) : [];
+  return { fromMonth, toMonth, lines: applyCostSplits(lines, split), unpriced };
 }
 
 /** The read's answer with kobo as digit strings (JSON has no bigint). */

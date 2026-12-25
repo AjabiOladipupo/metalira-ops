@@ -505,6 +505,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
   },
   {
+    "slug": "health-plans",
+    "title": "Health plan register",
+    "summary": "Keep the list of who is on which HMO plan.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 11,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/health-plans",
+      "/app/settings/health-plans"
+    ],
+    "updated": "2026-12-25",
+    "body": "The register is off until an owner, a super admin or HR switches it on in [Settings > Health plans](/app/settings/health-plans). Only those three see it.\n\nIt is a list only. You still enrol people with the health plan provider. Record the plan's name, the person's member number and the dates. Don't write anything about anyone's health.\n\n## Add your plans\n\nIn [Settings > Health plans](/app/settings/health-plans), add each provider and plan name you use. Retire a plan nobody new should join: people already on it stay listed.\n\n## Add people\n\n1. Open the [register](/app/people/health-plans).\n2. Under **Add someone**, choose the person and the plan, and enter the start date. The member number can wait until the provider sends it.\n3. Select **Add**.\n\nWhen someone leaves a plan, open their line and set the end date. Use **Remove** only for a line added by mistake.\n\n**Download CSV** gives the whole register, with member numbers in full. The download is recorded in the change history. Keep the file safe."
+  },
+  {
     "slug": "id-cards",
     "title": "ID cards",
     "summary": "Give each person a digital ID card that anyone can scan to check they work for you today.",
@@ -832,6 +854,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at."
   },
   {
+    "slug": "pay-grades",
+    "title": "Pay grades",
+    "summary": "A grade and step table. Put people on a step, and raise a step with a second person's approval.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 61,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/pay-grades"
+    ],
+    "updated": "2026-12-25",
+    "body": "A pay grade table holds amounts such as **Grade 4 step 2: ₦180,000 a month**. It is off until an owner or super admin switches it on.\n\n## Set up the table\n\n1. Open [Settings > Pay grades](/app/settings/pay-grades).\n2. Switch it on, add a grade, then add its steps with their monthly basic, housing, transport and other allowances, and the date each starts.\n\n## Put a person on a step\n\nOpen the person's **Pay** tab, choose the grade and step under **Put on a pay grade**, and the date. It saves a new monthly pay rate; other named allowances still in use stay. While new amounts for a step wait for approval, you can't put someone on it from that date or later. An owner or HR can do this. You can't do it for yourself.\n\n## Raise a step\n\n1. Choose **Propose new amounts** under the step, and the date they start (today or later).\n2. A second person opens the same page, checks who is affected and approves. An owner, super admin, HR or Finance can approve. Nobody approves their own proposal.\n3. Approve before the start date passes. A passed date is rejected and proposed again.\n4. On approval, everyone still on the step gets a new dated pay rate. If anyone can't get it, nobody does.\n\nPeople whose pay was changed by hand since they were put on the step are left as they are and listed. Past pay and payslips never change. Nobody on the step may be the person proposing or approving.\n\nLira can't change pay grades."
+  },
+  {
     "slug": "payslips",
     "title": "Payslips",
     "summary": "Workers see their payslips in the worker app once the run is released.",
@@ -852,6 +896,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents)."
+  },
+  {
+    "slug": "pension-files",
+    "title": "Pension file columns",
+    "summary": "Choose and order the columns of each pension schedule.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 20,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/payroll/pension-files"
+    ],
+    "updated": "2026-12-25",
+    "body": "Each pension schedule you download from [Statutory remittances](/app/payroll/remittances) has six columns: staff ID, name, RSA PIN, employee share, employer share and total.\n\nIf a pension fund administrator asks for something else, open [Pension file columns](/app/payroll/pension-files), choose the administrator, then add, remove and reorder the columns. Select **Save columns**. The next download for that administrator uses them. The other administrators keep theirs.\n\nOnly the columns change. The people and amounts are the same. **Use the standard file** goes back.\n\nNo administrator's own template is built in. Check the file against what they ask for before you send it.\n\nBasic pay, housing and transport are the run's own lines. Arrears are not added into them."
   },
   {
     "slug": "profile-picture",
@@ -1111,6 +1177,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "screens": [],
     "updated": "2026-12-23",
     "body": "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > App and features](/app/settings/app), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Costs** and **Stores** are left out of the menu. **Money overview** stays: what is left over each month once wages and other costs come off what you billed. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)"
+  },
+  {
+    "slug": "split-cost",
+    "title": "Split a person's cost across grants or projects",
+    "summary": "Share one salary across funders or budgets in reports, without changing what the person is paid.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 9,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [],
+    "updated": "2026-12-25",
+    "body": "A cost split says, for example, that a programme officer's salary is 60% one grant and 40% another. It changes reports only. Their pay and payslip stay the same.\n\n## Set a split\n\n1. Open the person under [People](/app/people), then **Pay**.\n2. Under **Cost split**, add a grant name if you need one.\n3. On each line, choose a grant, a project, a site or overhead, and a percentage. The lines add up to 100%.\n4. Choose the month it starts and say why, then **Save split**.\n\nA past month can be chosen. That month's reports then change.\n\n## Where it shows\n\n- **Money overview** and **project budgets** use the split. A grant's share is not tied to a site.\n- **The accountant pack** adds a file with each part by month, grant and project.\n\n## Change or end it\n\nSave a new split from a month, or choose **End the split from that month**. Earlier versions stay listed."
   },
   {
     "slug": "staff-documents",

@@ -125,6 +125,8 @@ export type PartRef =
       bucket: LabourBucketKind;
       minutes: number;
       periodStart: string;
+      /** Slice 3.11: this line's share of the person's cost, in basis points. */
+      splitBps?: number;
     }
   | {
       kind: "labour_total";
@@ -247,6 +249,9 @@ export interface LabourLineInput {
   basis: LabourBasis;
   /** The released run, for actual lines. */
   runId: string | null;
+  /** Slice 3.11: a part of a cost split. */
+  costTag?: string;
+  splitBps?: number;
 }
 
 /**
@@ -260,13 +265,15 @@ export function labourParts(lines: readonly LabourLineInput[]): MarginPart[] {
       month: l.month,
       measure: "labour" as const,
       siteId: l.bucket === "site" ? l.siteId : null,
-      contractId: l.bucket === "site" ? l.contractId : null,
+      // A split to a project with a contract and no site keeps the contract (slice 3.11).
+      contractId: l.contractId,
       clientId: null,
       amountKobo: l.costKobo,
       estimate: l.basis === "estimate",
       ref: {
         kind: "labour" as const,
-        key: `l|${l.basis}|${l.runId ?? ""}|${l.periodStart}|${l.workerId}|${l.month}|${l.bucket}|${l.siteId ?? ""}|${l.contractId ?? ""}`,
+        key: `l|${l.basis}|${l.runId ?? ""}|${l.periodStart}|${l.workerId}|${l.month}|${l.bucket}|${l.siteId ?? ""}|${l.contractId ?? ""}${l.costTag ? `|${l.costTag}` : ""}`,
+        ...(l.splitBps === undefined ? {} : { splitBps: l.splitBps }),
         workerId: l.workerId,
         bucket: l.bucket,
         minutes: l.approvedMinutes,
