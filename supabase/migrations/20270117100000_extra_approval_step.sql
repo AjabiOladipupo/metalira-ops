@@ -116,12 +116,12 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case when s.enabled then s end
-  from (
-    select e.* from public.approval_extra_steps e
+  select x.* from public.approval_extra_steps x
+  where x.enabled and x.id = (
+    select e.id from public.approval_extra_steps e
     where e.organisation_id = p_organisation_id and e.kind = p_kind
     order by e.seq desc limit 1
-  ) s
+  )
 $$;
 
 revoke all on function private.extra_rule_now(uuid, text) from public, anon, authenticated, service_role;
@@ -755,7 +755,7 @@ begin
     raise exception 'This isn''t yours to approve.' using errcode = '42501';
   end if;
   if private.expense_status(v_claim)
-      <> case when v_claim.needs_finance then 'waiting_finance' else 'waiting_manager' end
+      <> (case when v_claim.needs_finance then 'waiting_finance' else 'waiting_manager' end)
     or exists (
       select 1 from public.expense_claim_decisions d where d.claim_id = p_id and d.step = 'extra') then
     raise exception 'This claim has moved on. Refresh the page.' using errcode = 'MLXA4';
