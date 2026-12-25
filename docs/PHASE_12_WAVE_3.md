@@ -268,3 +268,8 @@ Slices that don't touch pay can be built side by side. Pay slices go one after a
 4. May an unpaid break be taken off automatically if the worker didn't record it?
 
 **Privacy:** the privacy assessment needs a short update for shift swaps and the shared tablet, before either goes live.
+
+### Undo for "Paid outside payroll" (owner, 25 Dec 2026)
+
+An owner or confirmed Finance can undo the mark, with a reason, never on their own claim. The claim goes back to
+approved and the next pay run takes it. Migration `20270113120000_expense_undo_outside.sql`; the undo is a new line.

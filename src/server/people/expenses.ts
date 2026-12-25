@@ -264,6 +264,27 @@ export const paidOutsideExpenseSpec: MutationSpec<typeof paidOutsideExpenseSchem
   },
 };
 
+export const undoPaidOutsideExpenseSchema = z.object({
+  claimId: z.uuid(),
+  reason: z.string("Say why.").trim().min(3, "Say why.").max(300),
+});
+
+export const undoPaidOutsideExpenseSpec: MutationSpec<typeof undoPaidOutsideExpenseSchema, null> = {
+  area: "people",
+  module: "people",
+  schema: undoPaidOutsideExpenseSchema,
+  roles: ["owner", "super_admin", "finance"],
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("unmark_expense_paid_outside", {
+      p_organisation_id: organisationId,
+      p_claim_id: data.claimId,
+      p_reason: data.reason,
+    });
+    if (error) fromExpenseDbError(error);
+    return null;
+  },
+};
+
 export const costExpenseSchema = z.object({
   claimId: z.uuid(),
   tag: z
