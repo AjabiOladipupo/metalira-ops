@@ -31,6 +31,20 @@ export const GROUP_MAKERS = ["owner", "super_admin", "admin", "hr"] as const;
 /** Who may filter a list or send a letter by one. */
 export const GROUP_READERS = [...GROUP_MAKERS, "ops_manager"] as const;
 
+/** Whether a letter still reaches people who join this group, private ones included (yes or no). */
+export async function groupLetterFollows(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+  groupId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("group_letter_follows", {
+    p_organisation_id: organisationId,
+    p_group_id: groupId,
+  });
+  if (error) throw new Error(`Couldn't read the group's letters: ${error.message}`);
+  return data === true;
+}
+
 /** The company's groups by name, as the caller may read them (none for other roles). */
 export async function loadGroups(supabase: Client, organisationId: string): Promise<PeopleGroup[]> {
   const { data, error } = await supabase
@@ -104,8 +118,10 @@ function fromDbError(error: PostgrestError): never {
     const message = "Check the name: no ID, phone or account numbers, and no < or >.";
     throw new MutationError("invalid", message, { name: message });
   }
-  if (error.code.startsWith("MLGP")) {
-    throw new MutationError("invalid", refusalText(error.code) ?? error.message);
+  // MLAR1: the People part is hidden or switched off, which a delete meets too.
+  if (error.code.startsWith("MLGP") || error.code === "MLAR1") {
+    const kind = error.code === "MLGP3" || error.code === "MLAR1" ? "forbidden" : "invalid";
+    throw new MutationError(kind, refusalText(error.code) ?? error.message);
   }
   throw new Error(`Database refused the change (${error.code}): ${error.message}`);
 }

@@ -9,7 +9,8 @@
 --
 -- private.group_worker_ids is the one answer to "who is in it" (slices 4.4a and 4.5 use it too).
 --
--- Error codes: MLGP0 never through Lira; MLGP1 the name or rules; MLGP2 100 groups a company.
+-- Error codes: MLGP0 never through Lira; MLGP1 the name or rules; MLGP2 100 groups a company;
+-- MLGP3 a private letter follows the group, so only the owner or HR change its rules or delete it.
 
 set local lock_timeout = '5s';
 
@@ -58,6 +59,23 @@ begin
     or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
     raise exception 'Groups are made on screen, not through Lira.' using errcode = 'MLGP0';
   end if;
+  -- A private letter for later joiners goes to whoever the rule says, so changing the rule, or ending
+  -- the send by deleting the group, takes someone who handles private letters. A new name doesn't.
+  if tg_op <> 'INSERT' then
+    if (tg_op = 'DELETE'
+        or not (new.site_ids @> old.site_ids and old.site_ids @> new.site_ids
+          and new.department_ids @> old.department_ids and old.department_ids @> new.department_ids
+          and new.categories @> old.categories and old.categories @> new.categories
+          and array(select distinct private.title_key(t) from unnest(new.job_titles) t order by 1)
+            = array(select distinct private.title_key(t) from unnest(old.job_titles) t order by 1)))
+      and not private.has_role(old.organisation_id, array['owner', 'hr'])
+      and exists (
+        select 1 from public.policy_sends s
+        where s.organisation_id = old.organisation_id and s.audience = 'group' and s.office_ids = array[old.id]
+          and s.private and s.new_joiners and s.stopped_at is null) then
+      raise exception 'A private letter follows this group.' using errcode = 'MLGP3';
+    end if;
+  end if;
   if tg_op = 'DELETE' then
     -- A policy that was to reach whoever joins this group later stops: there is no group to join.
     update public.policy_sends s set stopped_at = now(), stopped_by = coalesce(auth.uid(), s.sent_by)
@@ -79,6 +97,11 @@ begin
     new.created_at := old.created_at;
   end if;
   new.updated_at := now();
+  -- A title is shown as the name is, so it takes the same checks.
+  if exists (select 1 from unnest(new.job_titles) t
+      where t ~ '[\x01-\x1f\x7f-\x9f<>]' or private.has_personal_number(t)) then
+    raise exception 'Choose job titles from the list.' using errcode = 'MLGP1';
+  end if;
   new.job_titles := array(
     select distinct on (private.title_key(t)) regexp_replace(btrim(t), '\s+', ' ', 'g')
     from unnest(new.job_titles) t order by private.title_key(t), t);
@@ -253,3 +276,52 @@ end;
 $patch$;
 
 drop function private.patch_once(regprocedure, text, text);
+
+-- The send's audit row names the group it went to.
+create or replace function private.policy_sends_audit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
+  values (new.organisation_id, auth.uid(),
+    'letter_policy.' || case when tg_op = 'INSERT' then 'sent' else 'stopped' end, 'policy_sends', new.id,
+    jsonb_strip_nulls(jsonb_build_object('template_id', new.template_id, 'private', new.private,
+      'audience', new.audience, 'people', new.people, 'new_joiners', new.new_joiners,
+      'group_id', case when new.audience = 'group' then new.office_ids[1] end,
+      'name', case when not new.private then (select t.name from public.letter_templates t where t.id = new.template_id) end)));
+  return null;
+end;
+$$;
+
+-- Does a letter still reach whoever joins this group? Only yes or no, so the form can warn someone who
+-- doesn't see private letters before they are refused.
+create function private.group_letter_follows(p_organisation_id uuid, p_group_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr']))
+    and p_organisation_id not in (select private.hidden_area_org_ids(array['people']))
+    and exists (
+      select 1 from public.policy_sends s
+      where s.organisation_id = p_organisation_id and s.audience = 'group' and s.office_ids = array[p_group_id]
+        and s.new_joiners and s.stopped_at is null)
+$$;
+
+create function public.group_letter_follows(p_organisation_id uuid, p_group_id uuid)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select private.group_letter_follows(p_organisation_id, p_group_id) $$;
+
+revoke all on function private.group_letter_follows(uuid, uuid), public.group_letter_follows(uuid, uuid)
+  from public, anon;
+grant execute on function private.group_letter_follows(uuid, uuid), public.group_letter_follows(uuid, uuid)
+  to authenticated, service_role;

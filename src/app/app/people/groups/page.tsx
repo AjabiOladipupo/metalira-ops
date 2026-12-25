@@ -8,7 +8,7 @@ import { departmentOptions } from "@/lib/departments";
 import { siteLabel } from "@/lib/office-sites";
 import { groupRuleLines } from "@/lib/people-groups";
 import { pageSay } from "@/server/identity/company-words";
-import { groupWorkerIds, loadGroups } from "@/server/people/groups";
+import { groupWorkerIds, groupLetterFollows, loadGroups } from "@/server/people/groups";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadDepartments, loadPeopleDirectory } from "@/server/people/people-data";
 
@@ -60,10 +60,16 @@ async function Groups({
       ...(editing?.jobTitles ?? []),
     ]),
   ].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  const followed = await Promise.all(
+    groups.map((g) => groupLetterFollows(ctx.supabase, ctx.organisationId, g.id)),
+  );
   const form = (
     <GroupForm
       key={editing?.id ?? "new"}
       group={editing}
+      letterFollows={
+        editing ? followed[groups.findIndex((g) => g.id === editing.id)] === true : false
+      }
       sites={sites.data
         .filter((s) => s.status !== "archived" || editing?.siteIds.includes(s.id))
         .map((s) => ({ value: s.id, label: siteNames.get(s.id) ?? s.name }))}
@@ -124,7 +130,7 @@ async function Groups({
                       Change
                     </Link>
                   </Button>
-                  <DeleteGroup id={g.id} name={g.name} />
+                  <DeleteGroup id={g.id} name={g.name} letterFollows={followed[i] === true} />
                 </div>
               </li>
             ))}

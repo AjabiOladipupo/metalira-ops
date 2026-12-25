@@ -14,14 +14,18 @@ type Option = { value: string; label: string };
 const LIST = "/app/people/groups";
 const FAILED = "That wasn't saved. Check your connection and try again.";
 
+const FOLLOWS = "A letter reaches people who join this group.";
+
 /** Make or change a group: a name and ticks. Nothing ticked in a kind means that kind doesn't matter. */
 export function GroupForm({
   group,
+  letterFollows,
   sites,
   departments,
   jobTitles,
 }: {
   group: PeopleGroup | null;
+  letterFollows: boolean;
   sites: readonly Option[];
   departments: readonly Option[];
   jobTitles: readonly Option[];
@@ -60,6 +64,7 @@ export function GroupForm({
         save();
       }}
     >
+      {letterFollows ? <p className="m-0 text-sm">{FOLLOWS}</p> : null}
       <div className="max-w-md">
         <Field
           label="Group name"
@@ -157,7 +162,15 @@ function Ticks({
 }
 
 /** Delete, asked twice. */
-export function DeleteGroup({ id, name }: { id: string; name: string }) {
+export function DeleteGroup({
+  id,
+  name,
+  letterFollows,
+}: {
+  id: string;
+  name: string;
+  letterFollows: boolean;
+}) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -192,8 +205,8 @@ export function DeleteGroup({ id, name }: { id: string; name: string }) {
   return (
     <div className="flex w-full flex-col gap-2">
       <p className="m-0 text-sm">
-        Delete “{name}”? Nobody&apos;s record changes. A letter set to reach people who join this
-        group later stops.
+        Delete “{name}”? Nobody&apos;s record changes.
+        {letterFollows ? ` ${FOLLOWS} Deleting the group stops that.` : null}
       </p>
       <FormAlert message={error} />
       <div className="flex flex-wrap gap-2">

@@ -9600,6 +9600,9 @@ isOneToOne: false
               "identity_id": string,"user_id": string
             }[]
                            },
+"group_letter_follows":
+{ Args: { "p_group_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
 "group_worker_ids":
 { Args: { "p_group_id": string,"p_organisation_id": string }; Returns: (string)[]
                            },

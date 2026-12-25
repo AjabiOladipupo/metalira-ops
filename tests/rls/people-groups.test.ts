@@ -290,4 +290,66 @@ describe("who is in a group", () => {
     );
     expect(send.rows).toEqual([{ stopped: true }]);
   });
+
+  it("keeps a group a private letter follows to the owner and HR", async () => {
+    const template = await staff.hr.client.rpc("save_letter_template", {
+      p_organisation_id: owner.orgId,
+      p_name: "Quiet policy",
+      p_kind: "confirm",
+      p_private: true,
+      p_is_contract: false,
+      p_body: "Dear {{first_name}}, read this.",
+    });
+    expect(template.error).toBeNull();
+    const { id: templateId, version_id: versionId } = template.data as {
+      id: string;
+      version_id: string;
+    };
+    const id = await group({ job_titles: ["Cashier"] });
+    const follows = () =>
+      staff.admin.client.rpc("group_letter_follows", {
+        p_organisation_id: owner.orgId,
+        p_group_id: id,
+      });
+    expect((await follows()).data).toBe(false);
+    const sent = await staff.hr.client.rpc("send_letter", {
+      p_organisation_id: owner.orgId,
+      p_template_id: templateId,
+      p_version_id: versionId,
+      p_audience: "group",
+      p_office_ids: [id],
+      p_new_joiners: true,
+    });
+    expect(sent.error).toBeNull();
+    expect((await follows()).data).toBe(true);
+    const audit = await db.query<{ group_id: string }>(
+      "select after->>'group_id' as group_id from public.audit_log where entity = 'policy_sends' and entity_id = $1",
+      [(sent.data as { policy_send_id: string }).policy_send_id],
+    );
+    expect(audit.rows).toEqual([{ group_id: id }]);
+
+    const change = (who: TestUser, row: { name?: string; job_titles?: string[] }) =>
+      who.client.from("people_groups").update(row).eq("id", id);
+    expect((await change(staff.admin, { job_titles: ["Cashier", "Driver"] })).error?.code).toBe(
+      "MLGP3",
+    );
+    expect((await staff.admin.client.from("people_groups").delete().eq("id", id)).error?.code).toBe(
+      "MLGP3",
+    );
+    // A new name, and the same rule in other letters, change who gets nothing.
+    expect(
+      (await change(staff.admin, { name: "Cashiers again", job_titles: ["cashier"] })).error,
+    ).toBeNull();
+    expect((await change(staff.hr, { job_titles: ["Cashier", "Driver"] })).error).toBeNull();
+    expect((await staff.hr.client.from("people_groups").delete().eq("id", id)).error).toBeNull();
+  });
+
+  it("checks job titles as it checks the name", async () => {
+    for (const title of ["Call 08031234567", "<b>Cashier</b>", "Cash\tier"]) {
+      const { error } = await owner.client
+        .from("people_groups")
+        .insert({ organisation_id: owner.orgId, name: "Odd titles", job_titles: [title] });
+      expect(error?.code, title).toBe("MLGP1");
+    }
+  });
 });
