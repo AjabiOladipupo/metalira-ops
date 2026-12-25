@@ -2,6 +2,27 @@ import type { RefusalEntries } from "./types";
 
 /** MLFI to MLKP: chat files, pause switches, final pay, holidays, offices, imports, billing, invoices, incidents, jobs, simple projects, KPIs. */
 export const FK_KP: RefusalEntries = {
+  MLKI0: ["Lira can't set up clock-in tablets.", "", "Do it on screen."],
+  MLKI1: [
+    "This tablet is switched off.",
+    "An owner, admin or operations manager can add it again.",
+    "Ask them for a new code.",
+  ],
+  MLKI2: [
+    "Clock-in on a shared tablet is switched off for this company.",
+    "An owner or admin can switch it on.",
+    "Switch it on under Settings, Clock-in tablets.",
+  ],
+  MLKI4: [
+    "This person isn't working at the tablet's site now.",
+    "",
+    "Clock in at the right site, or ask a supervisor.",
+  ],
+  MLKI5: [
+    "That is the most clock-in tablets a company can have.",
+    "",
+    "Switch off one you no longer use.",
+  ],
   MLFI1: [
     "That file can't be sent in a chat.",
     "",

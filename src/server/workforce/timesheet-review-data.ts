@@ -50,6 +50,8 @@ export interface ReviewPunch {
   geofence: string | null;
   source: "self" | "supervisor";
   hasSelfie: boolean;
+  /** Made on a shared clock-in tablet (slice 3.4). A label only: the rules read `source`. */
+  onTablet?: boolean;
 }
 
 export interface ReviewDay {
@@ -258,12 +260,42 @@ export async function loadTimesheetReview(
       console.error("timesheets.refresh_on_open_failed:", errorCode(error));
     }
   }
-  const [rows, offices] = await Promise.all([
+  const [rows, offices, onTablet] = await Promise.all([
     loadReviewRows(supabase, organisationId, period),
     loadOfficeSiteIds(supabase, organisationId),
+    loadTabletPunchIds(supabase, organisationId, period.start),
   ]);
-  const days = rows.map((row) => toReviewDay(row, offices)).sort(reviewOrder);
+  const days = rows.map((row) => markTabletPunches(toReviewDay(row, offices), onTablet));
+  days.sort(reviewOrder);
   return { timeZone: settings.timeZone, today, period, days, refreshed };
+}
+
+/** The punches made on a shared tablet since a day (slice 3.4), read page by page. */
+async function loadTabletPunchIds(
+  supabase: Client,
+  organisationId: string,
+  from: string,
+): Promise<Set<string>> {
+  const ids = new Set<string>();
+  const since = `${addDays(from, -1)}T00:00:00Z`;
+  for (let start = 0; ; start += ROWS_AN_ANSWER) {
+    const { data, error } = await supabase
+      .from("tablet_punches")
+      .select("punch_id")
+      .eq("organisation_id", organisationId)
+      .gte("created_at", since)
+      .order("punch_id")
+      .range(start, start + ROWS_AN_ANSWER - 1);
+    if (error) throw new Error(`Could not read tablet punches (${error.code})`);
+    for (const row of data) ids.add(row.punch_id);
+    if (data.length < ROWS_AN_ANSWER) return ids;
+  }
+}
+
+function markTabletPunches(day: ReviewDay, onTablet: ReadonlySet<string>): ReviewDay {
+  const mark = (p: ReviewPunch | null): ReviewPunch | null =>
+    p && onTablet.has(p.id) ? { ...p, onTablet: true } : p;
+  return { ...day, inPunch: mark(day.inPunch), outPunch: mark(day.outPunch) };
 }
 
 /** Undecided first (disputed, flagged, needs review, clean), then decided; by date and name. */

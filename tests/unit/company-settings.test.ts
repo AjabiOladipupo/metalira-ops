@@ -59,6 +59,7 @@ describe("the four pages", () => {
       "Company details",
       "App and features",
       "Attendance",
+      "Clock-in tablets",
       "Lira",
       "Team",
       "Documents and PDFs",

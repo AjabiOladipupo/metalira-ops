@@ -111,8 +111,14 @@ async function drainLocked(
     .between(["queued", -Infinity], ["queued", Infinity])
     .toArray();
 
+  const held = new Set<string>();
   for (const item of queued) {
-    if (!force && item.next_attempt_at > clock.now()) continue;
+    const group = sender.groupOf?.(item) ?? null;
+    if (group !== null && held.has(group)) continue;
+    if (!force && item.next_attempt_at > clock.now()) {
+      if (group !== null) held.add(group);
+      continue;
+    }
     // Defence in depth: a row that is not this queue's owner's is never handed to the sender.
     if (item.organisation_id !== db.owner.organisationId || item.worker_id !== db.owner.workerId) {
       continue;
@@ -160,6 +166,10 @@ async function drainLocked(
       next_attempt_at: at + backoffDelay(attempts, random()),
     });
     report.retried += 1;
+    if (result.retryable && result.skip) {
+      if (group !== null) held.add(group);
+      continue;
+    }
     // The network is probably down: stop rather than fail every row in turn.
     break;
   }

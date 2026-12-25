@@ -376,6 +376,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   shifts_enabled: ["Shifts", "yes"],
   shift_swaps_enabled: ["Shift swaps and open shifts", "yes"],
   shift_swap_notice_hours: ["Hours of notice for a swap", "number"],
+  tablet_clock_in_enabled: ["Clock-in on a shared tablet", "yes"],
+  switched_off_at: ["Switched off", "time"],
+  registered_at: ["Set up", "time"],
   payroll_enabled: ["Payroll", "yes"],
   billing_enabled: ["Clients and billing", "yes"],
   projects_enabled: ["Projects", "yes"],
@@ -507,6 +510,9 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // 2.3. A line about a contract or final pay goes only to those who may know of it (private.audit_rules).
   shift_offers: part("a shift offered or posted", "kind shift_date status"),
   shift_claims: part("a request for a shift", "status"),
+  tablet_devices: part("a clock-in tablet", "name switched_off_at registered_at"),
+  tablet_punches: part("a clock-in made on a tablet"),
+  tablet_refusals: part("a clock-in a tablet refused", "reason"),
   checklist_templates: part("a joiner or leaver list", "name kind applies_to status", {
     named: "name",
   }),
@@ -823,7 +829,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -984,6 +990,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "checklist.reopened": did("opened a list of tasks again", "kind counts_from"),
   "checklist.cancelled": did("stopped a list of tasks", "kind"),
   "checklist.ticked": did("ticked a task", "task kind"),
+  "tablet.clock_in_switched": did("switched clock-in on a tablet on or off", "enabled"),
+  "tablet.added": did("added a clock-in tablet", "name"),
+  "tablet.registered": did("set up a clock-in tablet with its code"),
+  "tablet.switched_off": did("switched off a clock-in tablet"),
   "shift_swap.offered": did("offered a shift", "kind shift_date"),
   "shift_swap.open_posted": did("posted an open shift", "shift_date"),
   "shift_swap.offer_withdrawn": did("took down an offered or open shift", "shift_date"),
@@ -1041,6 +1051,10 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "worker_invites.resend_claimed": did("prepared worker app invites to send again"),
   "worker_auth.locked": did(
     "locked a worker app sign-in after wrong PINs",
+    "failed_attempts locked_until",
+  ),
+  "worker_auth.tablet_locked": did(
+    "locked a sign-in after wrong PINs at a shared tablet",
     "failed_attempts locked_until",
   ),
   "worker_auth.held": did("held a worker app sign-in until a manager unlocks it"),

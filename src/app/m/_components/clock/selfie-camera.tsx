@@ -17,10 +17,18 @@ export function SelfieCamera({
   busy,
   onPhoto,
   onSkip,
+  captureLabel,
+  skipLabel,
+  liveOnly = false,
 }: {
   busy: boolean;
   onPhoto: (photo: Blob) => void;
   onSkip: () => void;
+  captureLabel?: string;
+  /** Slice 3.4: a shared tablet offers to go on without a photo only when the camera fails. */
+  skipLabel?: string | null;
+  /** Slice 3.4: a shared tablet takes only a live photo, never a picture from a file. */
+  liveOnly?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -114,27 +122,31 @@ export function SelfieCamera({
           {problem}
         </p>
       ) : null}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        capture="user"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        data-testid="selfie-file"
-        onChange={(event) => void fromFile(event.target.files?.[0])}
-      />
+      {liveOnly ? null : (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="user"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          data-testid="selfie-file"
+          onChange={(event) => void fromFile(event.target.files?.[0])}
+        />
+      )}
       <div className="mt-auto flex flex-col gap-2.5">
         {cameraFailed ? (
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => fileRef.current?.click()}
-            className="h-[60px] w-full rounded-xl font-display text-xl font-bold"
-          >
-            {copy.usePhoto}
-          </Button>
+          liveOnly ? null : (
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              className="h-[60px] w-full rounded-xl font-display text-xl font-bold"
+            >
+              {copy.usePhoto}
+            </Button>
+          )
         ) : (
           <Button
             type="button"
@@ -142,10 +154,10 @@ export function SelfieCamera({
             onClick={() => void capture()}
             className="h-[60px] w-full rounded-xl font-display text-xl font-bold"
           >
-            {busy ? copy.saving : copy.capture}
+            {busy ? copy.saving : (captureLabel ?? copy.capture)}
           </Button>
         )}
-        {cameraFailed ? null : (
+        {cameraFailed || liveOnly ? null : (
           <Button
             type="button"
             variant="outline"
@@ -156,15 +168,17 @@ export function SelfieCamera({
             {copy.usePhoto}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          onClick={onSkip}
-          className="h-11 w-full text-[15px] text-fg-muted"
-        >
-          {copy.skipSelfie}
-        </Button>
+        {skipLabel === null && !cameraFailed ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={onSkip}
+            className="h-11 w-full text-[15px] text-fg-muted"
+          >
+            {skipLabel ?? copy.skipSelfie}
+          </Button>
+        )}
       </div>
     </div>
   );

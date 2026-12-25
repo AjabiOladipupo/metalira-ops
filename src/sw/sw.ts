@@ -25,6 +25,7 @@ import {
   isChatPath,
   OFFLINE_PATH,
   staticAssetsIn,
+  TABLET_PAGE_PATH,
 } from "../lib/offline/sw-routes";
 
 import { listenForAlerts } from "./alerts";
@@ -92,6 +93,12 @@ const serwist = new Serwist({
         matcher: ({ request }) =>
           request.mode === "navigate" && new URL(request.url).pathname === INCIDENT_PATH,
       },
+      // Slice 3.4: the shared clock-in tablet, static and holding nobody's data.
+      {
+        url: TABLET_PAGE_PATH,
+        matcher: ({ request }) =>
+          request.mode === "navigate" && new URL(request.url).pathname === TABLET_PAGE_PATH,
+      },
       // Slice 14.2: team chat. The page holds nobody's data and reads the phone's own store.
       {
         url: CHAT_OFFLINE_PATH,
@@ -114,7 +121,7 @@ const serwist = new Serwist({
 async function warmOfflinePage(): Promise<void> {
   try {
     const assets: string[] = [];
-    for (const page of [OFFLINE_PATH, CHECKPOINT_PATH, INCIDENT_PATH, CHAT_OFFLINE_PATH]) {
+    for (const page of [OFFLINE_PATH, CHECKPOINT_PATH, INCIDENT_PATH, CHAT_OFFLINE_PATH, TABLET_PAGE_PATH]) {
       const response = await fetch(page, { credentials: "same-origin", cache: "no-store" });
       if (response.ok) assets.push(...staticAssetsIn(await response.text()));
     }
