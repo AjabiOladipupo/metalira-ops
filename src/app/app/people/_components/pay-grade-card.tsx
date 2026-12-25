@@ -31,7 +31,7 @@ export function PayGradeForm({
         <h3 className="m-0 text-base font-semibold">Put on a pay grade</h3>
         <p className="m-0 text-sm text-fg-muted">
           Saves a new monthly pay rate from the step&apos;s amounts. Other named allowances they
-          already have stay.
+          have that are still in use stay.
         </p>
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">

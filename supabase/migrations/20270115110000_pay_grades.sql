@@ -357,7 +357,8 @@ $$;
 
 -- One new pay version with a step's amounts, through public.add_pay_rate (its date rules, the
 -- own-pay guard MLPOW and every other guard on pay_rates apply). Allowances the step doesn't list
--- stay as they are; ones the person had from their old step and the new one drops go with it.
+-- stay as they are, unless retired (3.6: a new pay rate doesn't carry those); ones the person had
+-- from their old step and the new one drops go with it.
 create function private.write_grade_pay(
   p_organisation_id uuid, p_worker_id uuid, p_version_id uuid, p_from date
 )
@@ -387,6 +388,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('pay_item_id', i.pay_item_id,
     'amount_kobo', i.amount_kobo::text)), '[]'::jsonb) into v_keep
   from public.pay_rate_items i
+  join public.pay_items p on p.id = i.pay_item_id and p.retired_at is null
   where i.pay_rate_id = v_current
     and not exists (
       select 1 from jsonb_array_elements(v.items || coalesce(v_old, '[]'::jsonb)) x
@@ -429,6 +431,15 @@ begin
   perform private.assert_area_visible(p_organisation_id, 'people');
   if p_from is null then
     raise exception 'Choose the date the pay rate starts.' using errcode = 'MLPG5';
+  end if;
+  -- A raise waiting from this date or before would never reach the person's new rate.
+  if exists (
+    select 1 from public.pay_grade_changes c
+    where c.organisation_id = p_organisation_id and c.grade_id = p_grade_id and c.step = p_step
+      and c.status = 'pending' and c.effective_from <= p_from
+  ) then
+    raise exception 'New amounts for this step are already waiting for approval.'
+      using errcode = 'MLPG3';
   end if;
   if exists (
     select 1 from public.pay_items i
@@ -551,6 +562,7 @@ begin
         + coalesce((select sum((x ->> 'amount_kobo')::bigint) from jsonb_array_elements(c.items) x), 0)
         + coalesce((
           select sum(i.amount_kobo) from public.pay_rate_items i
+          join public.pay_items n on n.id = i.pay_item_id and n.retired_at is null
           where i.pay_rate_id = r.id and p.state = 'raise' and not exists (
             select 1 from jsonb_array_elements(c.items || coalesce((
               select s.items from public.pay_grade_assignments a
@@ -651,6 +663,21 @@ begin
       raise exception 'An owner needs to confirm your access before you can approve pay.'
         using errcode = 'MLCR8';
     end if;
+    -- The floor add_pay_rate keeps: past it, this proposal can never be approved.
+    if c.effective_from < coalesce(private.payroll_posted_through(p_organisation_id) + 1,
+      private.org_today(p_organisation_id)) then
+      raise exception 'The start date has passed. Reject it and propose again with a later date.'
+        using errcode = 'MLPG5';
+    end if;
+    -- Lock the people first (in id order), then read the list again: a pay change in flight
+    -- finishes before the list is compared.
+    perform 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id in (
+      select p.worker_id
+      from private.pay_grade_people(p_organisation_id, c.grade_id, c.step, c.effective_from) p
+    )
+    order by w.id
+    for update;
     select coalesce(array_agg(p.worker_id order by p.worker_id), '{}') into v_people
     from private.pay_grade_people(p_organisation_id, c.grade_id, c.step, c.effective_from) p
     where p.state = 'raise';

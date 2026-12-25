@@ -182,10 +182,16 @@ export async function PersonPay({ ctx, worker, viewer }: PersonTabProps) {
   const onGrade =
     grades && current ? await gradeOfPayRate(ctx.supabase, ctx.organisationId, current.id) : null;
   const gradeOptions = (grades ?? []).flatMap((g) =>
-    g.steps.map((s) => ({
-      value: `${g.id}:${s.step}`,
-      label: `${g.name}, step ${s.step}: ${formatNaira(gradeTotal(s.versions.at(-1)!))}`,
-    })),
+    g.steps.map((s) => {
+      const inForce = s.versions.filter((v) => v.effectiveFrom <= today).at(-1);
+      const shown = inForce ?? s.versions[0]!;
+      return {
+        value: `${g.id}:${s.step}`,
+        label: `${g.name}, step ${s.step}: ${formatNaira(gradeTotal(shown))}${
+          inForce ? "" : ` from ${formatDate(shown.effectiveFrom)}`
+        }`,
+      };
+    }),
   );
   const latest = worker.payRates.at(-1) ?? null;
   // A new version starts after the latest one, and never before the floor: today until payroll

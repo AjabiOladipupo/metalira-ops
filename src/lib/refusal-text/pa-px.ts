@@ -257,7 +257,7 @@ export const PA_PX: RefusalEntries = {
   MLPG5: [
     "That date can't be used.",
     "",
-    "Choose today or later, after the step's latest amounts.",
+    "Choose today or later, after the step's latest amounts. A proposal whose date has passed is rejected and made again.",
   ],
   MLPG6: [
     "The people on this step changed while you were looking.",

@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { formatDate, lagosToday } from "@/lib/dates";
+import { firstOfNextMonth, formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, koboToMajorString } from "@/lib/money";
 import { PAY_EDITORS } from "@/lib/pay-access";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -136,6 +136,7 @@ async function PayGrades() {
   const people = await Promise.all(changes.map((c) => loadChangePeople(supabase, orgId, c.id)));
   const allowances = items.filter((i) => !i.retired);
   const today = lagosToday();
+  const nextMonth = firstOfNextMonth(today);
   const label = (gradeId: string, step: number) =>
     `${grades.find((g) => g.id === gradeId)?.name ?? "Grade"}, step ${step}`;
 
@@ -168,21 +169,27 @@ async function PayGrades() {
           <ul className="m-0 flex list-none flex-col p-0">
             {g.steps.map(({ step, versions }) => {
               const inForce = versions.filter((v) => v.effectiveFrom <= today).at(-1);
+              const later = versions.filter((v) => v.effectiveFrom > today);
               const latest = versions.at(-1)!;
-              const shown = inForce ?? latest;
               return (
                 <li key={step} className="flex flex-col gap-1 border-b border-line py-3">
                   <span className="font-semibold">
-                    Step {step}: {formatNaira(gradeTotal(shown))} a month
+                    Step {step}:{" "}
+                    {inForce
+                      ? `${formatNaira(gradeTotal(inForce))} a month`
+                      : "nothing in force yet"}
                   </span>
-                  <span className="text-sm text-fg-muted">
-                    {parts(shown, items)}. From {formatDate(shown.effectiveFrom)}.
-                  </span>
-                  {latest !== shown ? (
-                    <span className="text-sm">
-                      {formatNaira(gradeTotal(latest))} from {formatDate(latest.effectiveFrom)}.
+                  {inForce ? (
+                    <span className="text-sm text-fg-muted">
+                      {parts(inForce, items)}. From {formatDate(inForce.effectiveFrom)}.
                     </span>
                   ) : null}
+                  {later.map((v) => (
+                    <span key={v.id} className="text-sm">
+                      {formatNaira(gradeTotal(v))} from {formatDate(v.effectiveFrom)} (
+                      {parts(v, items)}).
+                    </span>
+                  ))}
                   {canEdit && !changes.some((c) => c.gradeId === g.id && c.step === step) ? (
                     <details>
                       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
@@ -191,7 +198,7 @@ async function PayGrades() {
                       <StepForm
                         gradeId={g.id}
                         step={step}
-                        defaultFrom={today > latest.effectiveFrom ? today : ""}
+                        defaultFrom={nextMonth > latest.effectiveFrom ? nextMonth : ""}
                         allowances={allowances}
                         defaults={{
                           basic: koboToMajorString(latest.basic),

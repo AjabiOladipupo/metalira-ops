@@ -351,7 +351,7 @@ checked (MLPG6). Pay changed by hand, or already dated on or after the start, is
 MLPG9). The MC.1 tick on payroll approval is unchanged.
 
 Claude's defaults (for the owner to confirm or change): the approver list above; a new step needs one person, only a
-later amount needs two; the person's other named allowances stay, ones only the old step gave go; grades can't be renamed
+later amount needs two; the person's other named allowances stay unless retired, ones only the old step gave go; grades can't be renamed
 or removed; at most 40 grades and 50 steps. About 12 ms a person on approval (1,500 people: 18 s; the limit on that call
 is 60 s).
 

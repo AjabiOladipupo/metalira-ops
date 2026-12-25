@@ -12,6 +12,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembership,
+  pgClient,
   type Client,
   type TenantUser,
   type TestUser,
@@ -76,6 +77,23 @@ async function rates(worker: string) {
   return data!;
 }
 
+const worker = async (first: string) => {
+  const { data, error } = await admin
+    .from("workers")
+    .insert({
+      organisation_id: owner.orgId,
+      staff_id: `PG-${randomUUID().slice(0, 6)}`,
+      first_name: first,
+      last_name: "Grade",
+      employment_type: "permanent",
+      start_date: START,
+    } as never)
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return (data as { id: string }).id;
+};
+
 beforeAll(async () => {
   admin = adminClient();
   owner = await createTenantUser("pg-owner", "Grades Org");
@@ -90,22 +108,6 @@ beforeAll(async () => {
   ] as const) {
     await insertMembership(admin, { organisation_id: owner.orgId, user_id: user.id, role });
   }
-  const worker = async (first: string) => {
-    const { data, error } = await admin
-      .from("workers")
-      .insert({
-        organisation_id: owner.orgId,
-        staff_id: `PG-${randomUUID().slice(0, 6)}`,
-        first_name: first,
-        last_name: "Grade",
-        employment_type: "permanent",
-        start_date: START,
-      } as never)
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-    return (data as { id: string }).id;
-  };
   ada = await worker("Ada");
   bola = await worker("Bola");
   chi = await worker("Chi");
@@ -225,6 +227,141 @@ describe("pay grades", () => {
     expect((await assign(hr.client, ada, inDays(30))).error?.code).toBe("MLPOW");
     expect((await decide(owner.client, "withdrawn", [], byOwner.data!)).error).toBeNull();
     expect((await propose(hr.client, "9600000", inDays(20))).error?.code).toBe("MLPOW");
+  });
+
+  it("keeps a person's own allowance, drops a retired one, and waits for a raise", async () => {
+    const add = async (name: string) =>
+      (await hr.client.rpc("add_pay_item", { ...org(), p_name: name, p_pensionable: false })).data!;
+    const hazard = await add("Hazard allowance");
+    const old = await add("Old allowance");
+    const dayo = await worker("Dayo");
+    const own = await hr.client.rpc("add_pay_rate", {
+      ...org(),
+      p_worker_id: dayo,
+      p_rate: {
+        pay_type: "monthly",
+        basic_kobo: "7000000",
+        housing_kobo: "0",
+        transport_kobo: "0",
+        other_allowances_kobo: "0",
+        daily_rate_kobo: null,
+        hourly_rate_kobo: null,
+        effective_from: START,
+        items: [
+          { pay_item_id: hazard, amount_kobo: "300000" },
+          { pay_item_id: old, amount_kobo: "400000" },
+        ],
+      } as never,
+    });
+    expect(own.error).toBeNull();
+    expect(
+      (await hr.client.rpc("set_pay_item_retired", { ...org(), p_item_id: old, p_retired: true }))
+        .error,
+    ).toBeNull();
+
+    // A later version is approved first: putting someone on from before it writes both.
+    const raise = await propose(owner.client, "9900000", inDays(40));
+    expect(raise.error).toBeNull();
+    expect((await assign(owner.client, dayo, inDays(40))).error?.code).toBe("MLPG3");
+    const seen = await finance.client.rpc("pay_grade_change_people", {
+      ...org(),
+      p_change_id: raise.data!,
+    });
+    const ids = (seen.data as { worker_id: string; state: string }[])
+      .filter((p) => p.state === "raise")
+      .map((p) => p.worker_id);
+    expect((await decide(finance.client, "approved", ids, raise.data!)).error).toBeNull();
+    expect((await assign(owner.client, dayo, inDays(2))).error).toBeNull();
+
+    const mine = await rates(dayo);
+    expect(mine.map((r) => [r.effective_from, r.basic_kobo])).toEqual([
+      [START, 7000000],
+      [inDays(2), 9000000],
+      [inDays(40), 9900000],
+    ]);
+    for (const r of mine.slice(1)) {
+      const items = await admin
+        .from("pay_rate_items")
+        .select("pay_item_id")
+        .eq("pay_rate_id", r.id);
+      expect(items.data).toEqual([{ pay_item_id: hazard }]);
+    }
+  });
+
+  it("refuses a proposal whose start date has passed", async () => {
+    const db = await pgClient();
+    const { rows } = await db.query(
+      `insert into public.pay_grade_changes (organisation_id, grade_id, step, effective_from,
+         basic_kobo, housing_kobo, transport_kobo, other_allowances_kobo, proposed_by)
+       values ($1, $2, 2, $3, 100, 0, 0, 0, gen_random_uuid()) returning id`,
+      [owner.orgId, grade, inDays(-3)],
+    );
+    await db.end();
+    const late = await decide(owner.client, "approved", [], rows[0].id);
+    expect(late.error?.code).toBe("MLPG5");
+    expect(late.error?.message).toContain("start date has passed");
+    expect((await decide(owner.client, "rejected", [], rows[0].id)).error).toBeNull();
+  });
+
+  it("refuses unconfirmed Finance, a role hiding Payroll, another company and Lira", async () => {
+    const made = await propose(owner.client, "9990000", inDays(60));
+    expect(made.error).toBeNull();
+    const id = made.data!;
+
+    const db = await pgClient();
+    try {
+      await db.query(
+        `update public.memberships set payroll_approver_confirmed_at = null
+         where organisation_id = $1 and user_id = $2`,
+        [owner.orgId, finance.id],
+      );
+      expect((await decide(finance.client, "approved", [], id)).error?.code).toBe("MLCR8");
+
+      expect((await decide(other.client, "approved", [], id)).error?.code).toBe("42501");
+      expect((await assign(other.client, ada, inDays(70))).error?.code).toBe("42501");
+
+      const role = await owner.client.rpc("create_custom_role", {
+        ...org(),
+        p_name: "People only",
+        p_packs: ["hr"],
+        p_areas: ["people"],
+      });
+      expect(role.error).toBeNull();
+      const plain = await createTestUser("pg-hidden");
+      const roleData = role.data as unknown as { id?: string } | string;
+      const invite = await owner.client.rpc("create_membership_invite", {
+        ...org(),
+        p_email: plain.email,
+        p_role: "custom",
+        p_custom_role_id: typeof roleData === "string" ? roleData : roleData.id!,
+      });
+      expect(invite.error).toBeNull();
+      const joined = await plain.client.rpc("accept_membership_invite", { p_token: invite.data! });
+      expect(joined.error).toBeNull();
+      expect((await propose(plain.client)).error?.code).toBe("MLAR1");
+      expect((await decide(plain.client, "approved", [], id)).error?.code).toBe("MLAR1");
+      expect(
+        (await plain.client.from("pay_grades").select("id").eq("organisation_id", owner.orgId))
+          .data,
+      ).toEqual([]);
+
+      await db.query("begin");
+      await db.query("select set_config('request.headers', $1, true)", [
+        JSON.stringify({ "x-metalira-lira-card": owner.orgId }),
+      ]);
+      for (const [sql, args] of [
+        ["select public.set_pay_grades($1, false)", [owner.orgId]],
+        ["select public.add_pay_grade($1, 'Grade 9')", [owner.orgId]],
+        ["select public.decide_pay_grade_change($1, $2, 'approved', '{}')", [owner.orgId, id]],
+      ] as const) {
+        await db.query("savepoint card");
+        await expect(db.query(sql, [...args])).rejects.toMatchObject({ code: "MLPG0" });
+        await db.query("rollback to savepoint card");
+      }
+      await db.query("rollback");
+    } finally {
+      await db.end();
+    }
   });
 
   it("shows nothing to an admin or another company, and can't be edited", async () => {
