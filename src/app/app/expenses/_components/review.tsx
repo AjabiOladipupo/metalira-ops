@@ -20,6 +20,7 @@ import {
   costExpenseAction,
   decideExpenseAction,
   paidOutsideExpenseAction,
+  undoPaidOutsideExpenseAction,
 } from "@/server/people/expense-actions";
 
 const INPUT =
@@ -225,10 +226,33 @@ function PaidOutside({ claimId }: { claimId: string }) {
           <input name="reason" required minLength={3} maxLength={300} className={INPUT} />
         </label>
         <p className="m-0 text-sm text-fg-muted">
-          No pay run will take it. Its cost stays. This can&apos;t be undone.
+          No pay run will take it. Its cost stays. You can undo this.
         </p>
         <Button type="submit" variant="outline" disabled={pending} className="self-start">
           Record as paid
+        </Button>
+        <Message state={state} />
+      </form>
+    </details>
+  );
+}
+
+function UndoPaidOutside({ claimId }: { claimId: string }) {
+  const [state, action, pending] = useActionState(undoPaidOutsideExpenseAction, null);
+  return (
+    <details>
+      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
+        Undo paid outside payroll
+      </summary>
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-3 pt-2">
+        <input type="hidden" name="claimId" value={claimId} />
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Why? The person sees this.
+          <input name="reason" required minLength={3} maxLength={300} className={INPUT} />
+        </label>
+        <p className="m-0 text-sm text-fg-muted">The claim goes back to the next pay run.</p>
+        <Button type="submit" variant="outline" disabled={pending} className="self-start">
+          Undo
         </Button>
         <Message state={state} />
       </form>
@@ -321,6 +345,9 @@ export function ReviewCard({
       >
         See receipt
       </a>
+      {finance && !claim.own && claim.status === "paid_outside" ? (
+        <UndoPaidOutside claimId={claim.id} />
+      ) : null}
       {claim.own ? (
         <p className="m-0 text-sm text-fg-muted">Your own claim. Someone else decides it.</p>
       ) : null}

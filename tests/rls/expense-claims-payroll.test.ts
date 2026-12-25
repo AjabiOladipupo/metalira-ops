@@ -445,6 +445,35 @@ describe("paying claims with salary", () => {
     expect((await slipOf(made.runId, chi.workerId))!.expenses_kobo).toBe(40_000);
   });
 
+  it("undoing paid outside payroll puts the claim back for the next run", async () => {
+    const efe = await addWorker("Efe");
+    const claim = await approved(efe, 12_000);
+    const call = (
+      client: Client,
+      fn: "mark_expense_paid_outside" | "unmark_expense_paid_outside",
+    ) =>
+      client.rpc(fn, { p_organisation_id: owner.orgId, p_claim_id: claim, p_reason: "By mistake" });
+    // Nothing to undo yet; HR may not undo.
+    expect((await call(finance.client, "unmark_expense_paid_outside")).error?.code).toBe("MLEX6");
+    expect((await call(finance.client, "mark_expense_paid_outside")).error).toBeNull();
+    expect((await call(hr.client, "unmark_expense_paid_outside")).error?.code).toBe("42501");
+    expect((await call(finance.client, "unmark_expense_paid_outside")).error).toBeNull();
+    expect((await call(finance.client, "unmark_expense_paid_outside")).error?.code).toBe("MLEX6");
+    // Marked and undone again: the latest line decides.
+    expect((await call(finance.client, "mark_expense_paid_outside")).error).toBeNull();
+    expect((await call(finance.client, "unmark_expense_paid_outside")).error).toBeNull();
+    const made = await runMutation(ctxOf(hr, "hr"), createOffCycleRunSpec, {
+      periodStart: OCT,
+      payDate: "2026-11-11",
+      reason: "missed_worker",
+      note: "After undo",
+      workerIds: [efe.workerId],
+    });
+    expect(await claimsOn(made.runId)).toEqual([claim]);
+    // In a run that isn't submitted yet, it can't be marked as paid another way.
+    expect((await call(finance.client, "mark_expense_paid_outside")).error?.code).toBe("MLEXC");
+  });
+
   it("paid outside payroll: off every run, its cost kept and never named", async () => {
     const dayo = await addWorker("Dayo");
     const claim = await approved(dayo, 55_000);
