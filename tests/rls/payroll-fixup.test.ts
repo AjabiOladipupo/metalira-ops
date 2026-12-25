@@ -833,13 +833,18 @@ describe("the rule set and pay rate guards are ENABLE ALWAYS", () => {
   });
 
   it("refuses truncating pay rates, and the Phase 4 pay-input guards fire always", async () => {
-    const truncated = await asDbOwner("truncate public.pay_rates", [], true);
+    // Named allowances (3.6) reference pay rates, so Postgres refuses a plain truncate itself (0A000); with
+    // cascade it goes on to our own guard.
+    const plain = await asDbOwner("truncate public.pay_rates", [], true);
+    expect(plain.error?.code).toBe("0A000");
+    const truncated = await asDbOwner("truncate public.pay_rates cascade", [], true);
     expect(truncated.error?.code).toBe("MLFX2");
     const { rows } = await db.query<{ tgname: string; tgenabled: string }>(
       `select tgname, tgenabled from pg_trigger
        where tgname in ('pay_rates_no_truncate', 'timesheets_no_truncate',
                         'timesheet_lines_no_truncate', 'leave_requests_no_truncate',
-                        'leave_request_pay_insert_only', 'leave_request_pay_no_truncate')
+                        'leave_request_pay_insert_only', 'leave_request_pay_no_truncate',
+                        'pay_rate_items_no_truncate', 'pay_items_no_truncate')
        order by tgname`,
     );
     expect(rows).toEqual(
@@ -847,6 +852,8 @@ describe("the rule set and pay rate guards are ENABLE ALWAYS", () => {
         "leave_request_pay_insert_only",
         "leave_request_pay_no_truncate",
         "leave_requests_no_truncate",
+        "pay_items_no_truncate",
+        "pay_rate_items_no_truncate",
         "pay_rates_no_truncate",
         "timesheet_lines_no_truncate",
         "timesheets_no_truncate",
