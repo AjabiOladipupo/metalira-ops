@@ -422,6 +422,7 @@ import { detailLinkIdSchema } from "@/server/people/detail-links-schemas";
 import { lookupWorkerBankSchema } from "@/server/people/bank-lookups";
 import { CHANGE_REQUEST_HANDLERS, resolveChangeRequestSpec } from "@/server/people/change-requests";
 import { createDepartmentSpec, updateDepartmentSpec } from "@/server/people/departments";
+import { deleteGroupSpec, saveGroupSpec } from "@/server/people/groups";
 import {
   CALENDAR_READERS,
   addEntitlementVersionSpec,
@@ -1287,6 +1288,7 @@ const OFFERS_NOTE =
   "Slice 2.2b: job offers are done on screen only. Lira isn't told of them, and the database refuses it (MLJF0).";
 const CHECKLISTS_NOTE =
   "Lira ticks or skips one ordinary task at a time, as a card, and nothing else (slice 2.3). The database refuses the rest.";
+const GROUPS_NOTE = "Saved groups are made on screen. Lira gets nothing new (wave 4).";
 const LETTERS_NOTE =
   "Lira never writes, sends, opens, signs, declines or withdraws a letter, and never reads what one says (slice 2.2a). The database refuses it too.";
 /** What a person's own answer names; each action has its own fields beside it. */
@@ -6619,6 +6621,28 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/offer-actions", "joinOfferAction"),
     agent: false,
     agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "people.save_group",
+    description: "Make or change a saved group of people.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveGroupSpec),
+    changes: "one",
+    action: at("people/group-actions", "saveGroupAction"),
+    agent: false,
+    agentNote: GROUPS_NOTE,
+  },
+  {
+    name: "people.delete_group",
+    description: "Delete a saved group.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(deleteGroupSpec),
+    changes: "one",
+    action: at("people/group-actions", "deleteGroupAction"),
+    agent: false,
+    agentNote: GROUPS_NOTE,
   },
   {
     name: "letters.save_template",

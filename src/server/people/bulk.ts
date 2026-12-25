@@ -8,7 +8,7 @@ import { z } from "zod";
 import { type Access } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { decodeLineManager } from "@/lib/people";
-import { parseOwnFilters, parsePeopleFilters } from "@/lib/people-filters";
+import { parseGroupFilter, parseOwnFilters, parsePeopleFilters } from "@/lib/people-filters";
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import {
   MutationError,
@@ -73,7 +73,13 @@ export const peopleSelectionSchema = z.discriminatedUnion("kind", [
     filters: z.record(z.string(), z.string().max(200)).transform((raw) => {
       // Slice 2.5: only when one is used, so other filters read nothing more.
       const own = parseOwnFilters(raw);
-      return { ...parsePeopleFilters(raw), ...(Object.keys(own).length > 0 ? { own } : {}) };
+      // Slice 4.3a: left out, "everyone matching" would be wider than the list shown.
+      const group = parseGroupFilter(raw);
+      return {
+        ...parsePeopleFilters(raw),
+        ...(Object.keys(own).length > 0 ? { own } : {}),
+        ...(group ? { group } : {}),
+      };
     }),
   }),
 ]);
@@ -245,6 +251,7 @@ async function resolve(
     ctx.access,
     lagosToday(),
     selection.kind === "filters" && selection.filters.own !== undefined,
+    selection.kind === "filters" ? selection.filters.group : undefined,
   );
   return selectPeople(people, selection).sort(
     (a, b) =>

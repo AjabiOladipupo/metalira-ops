@@ -4693,6 +4693,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"people_groups": {
+                  Row: {
+                    "categories": (Database["public"]['Enums']["worker_category"])[],"created_at": string,"created_by": string | null,"department_ids": (string)[],"id": string,"job_titles": (string)[],"name": string,"organisation_id": string,"site_ids": (string)[],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "categories"?: (Database["public"]['Enums']["worker_category"])[],"created_at"?: string,"created_by"?: string | null,"department_ids"?: (string)[],"id"?: string,"job_titles"?: (string)[],"name": string,"organisation_id": string,"site_ids"?: (string)[],"updated_at"?: string
+                  }
+                  Update: {
+                    "categories"?: (Database["public"]['Enums']["worker_category"])[],"created_at"?: string,"created_by"?: string | null,"department_ids"?: (string)[],"id"?: string,"job_titles"?: (string)[],"name"?: string,"organisation_id"?: string,"site_ids"?: (string)[],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "people_groups_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"person_field_values": {
                   Row: {
                     "created_at": string,"created_by": string,"field_id": string,"id": string,"organisation_id": string,"seq": number,"value": string | null,"worker_id": string
@@ -9579,6 +9599,12 @@ isOneToOne: false
 { Args: { "p_limit": number }; Returns: {
               "identity_id": string,"user_id": string
             }[]
+                           },
+"group_letter_follows":
+{ Args: { "p_group_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
+"group_worker_ids":
+{ Args: { "p_group_id": string,"p_organisation_id": string }; Returns: (string)[]
                            },
 "half_leave_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {

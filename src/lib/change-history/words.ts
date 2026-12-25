@@ -121,6 +121,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   end_date: ["End date", "date"],
   supervisor_clock_in: ["Supervisor clocks them in", "yes"],
   usual_work_days: ["Usual working days", "days"],
+  job_titles: ["Job titles", "list"],
+  categories: ["Categories", "list"],
   phone: ["Phone", "text"],
   email: ["Email", "text"],
   next_of_kin_name: ["Next of kin", "text"],
@@ -602,6 +604,8 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     added: "sent a message to the worker app",
   }),
   departments: part("a department", "name parent_id head_worker_id", { named: "name" }),
+  // Slice 4.3a. The places and departments of a rule are ids, so they show only as changed.
+  people_groups: part("a saved group", "name job_titles categories", { named: "name" }),
 
   // Rota and attendance
   shifts: part("a shift", "shift_date starts_at ends_at required_count status"),

@@ -1235,6 +1235,12 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "documents",
   },
+  // Slice 4.3a: saved groups. Operations managers pick one on a list or a letter, and don't make them.
+  {
+    href: "/app/people/groups",
+    roles: ["owner", "super_admin", "admin", "hr"],
+    areas: ["people"],
+  },
   // Slice 2.2a: letters sent, who has answered, and sending one.
   {
     href: "/app/people/letters",

@@ -219,6 +219,7 @@ describe("who reads and changes a category", () => {
       "private.attendance_change_authors", // who switched their clocking in, so can't approve (12.8d)
       "private.cost_entry_write", // a cost's category
       "private.end_employment_with_notice", // the reason someone leaves
+      "private.group_worker_ids", // who is in a saved group, for lists and letters only (4.3a)
       "private.letter_audience", // who a letter goes to (2.2a)
       "private.my_reportees", // shows it to the line manager
       "private.payroll_expense_claims", // an expense claim's own category, never workers.category (3.2)

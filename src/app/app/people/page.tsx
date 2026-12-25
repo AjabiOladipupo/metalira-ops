@@ -35,9 +35,11 @@ import {
 import { initials, notSetText, parseMissingPlace } from "@/lib/people";
 import {
   isFiltered,
+  parseGroupFilter,
   parseOwnFilters,
   parsePeopleFilters,
   peopleFilterParams,
+  withOfferedGroup,
   withOfferedOwnFilters,
   type PeopleFilters,
 } from "@/lib/people-filters";
@@ -226,7 +228,11 @@ async function PeopleList({
 }) {
   const say = await pageSay();
   const params = await searchParams;
-  const asked: PeopleFilters = { ...parsePeopleFilters(params), own: parseOwnFilters(params) };
+  const asked: PeopleFilters = {
+    ...parsePeopleFilters(params),
+    own: parseOwnFilters(params),
+    group: parseGroupFilter(params),
+  };
   const mapId = firstParam(params.map).slice(0, 64);
   const mapAt = parseMissingPlace(firstParam(params.set));
   // Page size: the URL first (shareable links), then the choice remembered on this device.
@@ -252,7 +258,7 @@ async function PeopleList({
         }
         people={team.people}
         options={options}
-        filters={withOfferedOwnFilters(asked, options)}
+        filters={withOfferedGroup(withOfferedOwnFilters(asked, options), options)}
         requestedPage={requestedPage}
         today={ctx.today}
       />
@@ -284,7 +290,10 @@ async function PeopleList({
         : Promise.resolve(false),
     ]);
   // Slice 2.5: from here on without a filter this person isn't offered, so no link carries it on.
-  const filters = withOfferedOwnFilters(asked, directory.filterOptions);
+  const filters = withOfferedGroup(
+    withOfferedOwnFilters(asked, directory.filterOptions),
+    directory.filterOptions,
+  );
   const parts = await getStaffParts(ctx.organisationId);
   const expenses = await loadExpenseState(ctx.supabase, ctx.organisationId);
   const actions = (
@@ -298,6 +307,7 @@ async function PeopleList({
         canOnboard={canAccessHref(ctx.access, "/app/people/onboarding")}
         canDetails={canAccessHref(ctx.access, "/app/people/details")}
         canInviteManagers={canAccessHref(ctx.access, "/app/settings/team")}
+        canGroups={canAccessHref(ctx.access, "/app/people/groups")}
         canIdCards={cardsOn}
         canDocuments={parts.documents && canAccessHref(ctx.access, "/app/people/documents")}
         canLetters={parts.letters && canAccessHref(ctx.access, "/app/people/letters")}

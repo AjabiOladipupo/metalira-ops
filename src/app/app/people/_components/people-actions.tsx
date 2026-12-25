@@ -1,4 +1,13 @@
-import { BadgeCheck, FileText, IdCard, KeyRound, ListChecks, Mail, Network } from "lucide-react";
+import {
+  BadgeCheck,
+  FileText,
+  IdCard,
+  KeyRound,
+  ListChecks,
+  Mail,
+  Network,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -38,6 +47,7 @@ export function PeopleActions({
   canEquipment,
   canChecklists,
   canExpenses,
+  canGroups,
 }: {
   canEdit: boolean;
   /** Owner and HR only: the file carries pay (owner decision, 23 Nov 2026). */
@@ -46,6 +56,8 @@ export function PeopleActions({
   canOnboard: boolean;
   canDetails: boolean;
   canInviteManagers: boolean;
+  /** Slice 4.3a: saved groups, for those who make them. */
+  canGroups: boolean;
   canCertificates: boolean;
   canIdCards: boolean;
   /** Slice 2.1: once the company has Documents on. */
@@ -113,6 +125,14 @@ export function PeopleActions({
       {canExpenses ? (
         <Button asChild variant="outline" className="h-10 rounded-lg">
           <Link href="/app/expenses">Expense claims</Link>
+        </Button>
+      ) : null}
+      {canGroups ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/groups">
+            <Users strokeWidth={1.75} aria-hidden />
+            Groups
+          </Link>
         </Button>
       ) : null}
       {canCertificates ? (

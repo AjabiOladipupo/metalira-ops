@@ -35,7 +35,7 @@ import {
 import { throwAttendanceRefusal } from "./attendance-refusal";
 import { BulkRefusal, peopleSelectionSchema } from "./bulk";
 import type { SavedMapping } from "./mapping";
-import { loadScopedPeople, selectPeople } from "./people-scope";
+import { loadScopedPeople, selectPeople, type PeopleSelection } from "./people-scope";
 import { PEOPLE_EDITORS } from "./workers";
 
 /**
@@ -157,8 +157,16 @@ function scopeOf(
   };
 }
 
-async function scopedPeople(ctx: MutationContext) {
-  return loadScopedPeople(ctx.supabase, ctx.organisationId, accessOf(ctx), lagosToday());
+async function scopedPeople(ctx: MutationContext, selection?: PeopleSelection) {
+  const filters = selection?.kind === "filters" ? selection.filters : undefined;
+  return loadScopedPeople(
+    ctx.supabase,
+    ctx.organisationId,
+    accessOf(ctx),
+    lagosToday(),
+    filters?.own !== undefined,
+    filters?.group,
+  );
 }
 
 async function run(
@@ -186,8 +194,8 @@ export const previewBulkMapSpec: MutationSpec<typeof previewBulkMapSchema, BulkM
   schema: previewBulkMapSchema,
   roles: PEOPLE_EDITORS,
   run: async (ctx) => {
-    const everyone = await scopedPeople(ctx);
     const { selection } = ctx.data;
+    const everyone = await scopedPeople(ctx, selection);
     const ids =
       selection.kind === "ids"
         ? resolveSelection(selection.ids, idSet(everyone.map((p) => p.id)))

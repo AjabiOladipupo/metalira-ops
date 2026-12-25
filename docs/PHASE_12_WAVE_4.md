@@ -219,3 +219,11 @@ The manager inbox at `/app/inbox`, linked from Home's "Needs you today". No new 
 - **Migration:** `20270116160000` adds only when a shift was asked to what the rota already reads.
 - **Code:** `src/server/home/inbox.ts`, `src/lib/manager-inbox.ts`, `src/app/app/inbox/page.tsx`.
 - **Tests:** `tests/rls/inbox.test.ts`, one case in `tests/rls/shift-swaps.test.ts`, `tests/e2e/inbox.spec.ts`.
+
+## What 4.3a built
+
+People > Groups: saved groups by place, department (with sub-departments), job title and staff category, made by the
+owner, super admin, admin and HR; operations managers read them. A person needs one match from each kind used; 100 a
+company. The People list and its bulk actions filter by group, and letters can go to a group. Groups never decide pay,
+clock-in or access. Reports and reminders use `private.group_worker_ids` and `groupWorkerIds` (not wired yet).
+Migration `20270116150000_people_groups.sql`.
