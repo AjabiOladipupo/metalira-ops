@@ -332,9 +332,14 @@ describe("contractor payments", () => {
     expect(wrong.error?.code).toBe("MLBKC");
     await expect(
       db.query(
-        "select * from private.contractor_tax('company', true, null, 'other', '2024-12-31', 100)",
+        "select * from private.contractor_tax('company', true, null, 'other', '2024-06-30', 100)",
       ),
     ).rejects.toMatchObject({ code: "MLPY6" });
+    // The accountant's follow-up: the rates apply from 1 July 2024, 2% doubled without a TIN.
+    const first = await db.query(
+      "select rate_bps from private.contractor_tax('company', true, null, 'other', '2024-07-01', 100)",
+    );
+    expect(first.rows[0]).toMatchObject({ rate_bps: 400 });
   });
 
   it("asks for the account again when the name changes, and leaves archived ones out", async () => {
