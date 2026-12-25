@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 
-import { BRANCH_HOME_PATH } from "@/lib/auth/routes";
+import { APP_HOME_PATH, BRANCH_HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { getSession } from "@/server/identity/session";
 import { errorSummary } from "@/lib/observability/scrub";
 import { refusalText } from "@/lib/refusals";
 import { formFields } from "@/server/identity/schemas";
@@ -18,7 +21,6 @@ import {
   publishBranchSchema,
   removeBranchSchema,
 } from "./branch-schemas";
-import { requireBranch } from "./branch-work";
 import { notifyLeaveDeciders, notifyWorkerOfLeave } from "./leave-notices";
 
 /**
@@ -26,6 +28,17 @@ import { notifyLeaveDeciders, notifyWorkerOfLeave } from "./leave-notices";
  * checks the person, the branch and the worker again, and writes the audit rows.
  */
 export type BranchState = { ok: boolean; message: string } | null;
+
+/** The verified session of a limited manager. The database checks again on every call. */
+async function requireBranch() {
+  const session = await getSession();
+  if (!session) redirect(SIGN_IN_PATH);
+  if (!session.branch) redirect(APP_HOME_PATH);
+  return {
+    organisationId: session.branch.organisationId,
+    supabase: await createServerSupabase(),
+  };
+}
 
 function failed(error: { code?: string; message: string }): BranchState {
   const plain = refusalText(error.code);

@@ -52,6 +52,7 @@ const PAGE_MODULES = new Set([
   "src/server/identity/company-words.ts",
   // Slice 4.3b: read by the /branch pages only.
   "src/server/people/branch-staff.ts",
+  "src/server/people/branch-work.ts",
 ]);
 
 const isServerActionModule = (text: string) => /^\s*["']use server["']/m.test(text);

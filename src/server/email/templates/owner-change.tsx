@@ -9,7 +9,8 @@ export type OwnerChangeEvent =
   | "joined"
   /** Someone was given the admin, finance or HR role (owner decision, 19 Nov 2026). */
   | "role_given"
-  | "approval_steps";
+  | "approval_steps"
+  | "branch_limit";
 
 export type OwnerChangeEmailProps = {
   /** The company, or null when its name can't safely go in an email (looks like a web address). */
@@ -38,6 +39,7 @@ const HEADINGS: Record<OwnerChangeEvent, string> = {
   joined: "A new owner joined",
   role_given: "Someone was given a role that approves money changes",
   approval_steps: "The approval steps changed",
+  branch_limit: "A manager's branches changed",
 };
 
 export const ownerChangeSubject = (organisationName: string | null, event: OwnerChangeEvent) => {
@@ -57,6 +59,8 @@ export const ownerChangeSubject = (organisationName: string | null, event: Owner
       return `New admin, finance or HR manager at ${where}`;
     case "approval_steps":
       return `Approval steps changed at ${where}`;
+    case "branch_limit":
+      return `A manager's branches changed at ${where}`;
   }
 };
 
@@ -68,6 +72,8 @@ function body(
   needsPayrollConfirmation: boolean,
 ): string {
   switch (event) {
+    case "branch_limit":
+      return `${actor} changed what a manager sees. ${summary} You can see this in Settings, Team.`;
     case "approval_steps":
       return `${actor} changed the approval steps. ${summary} Requests already waiting keep the steps they were made under. You can see this in Settings, Approvals.`;
     case "requested":

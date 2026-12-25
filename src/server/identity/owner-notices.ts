@@ -412,3 +412,54 @@ export async function sendApprovalStepNotices(deps?: Partial<OwnerNoticeDeps>): 
   }
   return sent;
 }
+
+/**
+ * Slice 4.3c: emails every owner when a manager's branches are chosen or lifted (decision 13).
+ * Sent once from the action; never throws.
+ */
+export async function notifyBranchLimit(
+  organisationId: string,
+  memberUserId: string,
+  actorId: string,
+  branches: readonly string[] | null,
+  deps?: Partial<OwnerNoticeDeps>,
+): Promise<number> {
+  try {
+    const all: OwnerNoticeDeps = {
+      admin: deps?.admin ?? createAdminSupabase(),
+      send: deps?.send ?? sendOwnerChangeEmail,
+    };
+    const { data: org, error } = await all.admin
+      .from("organisations")
+      .select("name")
+      .eq("id", organisationId)
+      .single();
+    if (error) throw new Error(`Could not read the company: ${error.code}`);
+    const [person, actorName] = await Promise.all([
+      nameOf(all.admin, memberUserId),
+      nameOf(all.admin, actorId),
+    ]);
+    const who = person ?? "A manager";
+    const places = (branches ?? []).map((b) => emailDisplayName(b) ?? "a branch").join(", ");
+    const summary = (
+      branches ? `${who} now sees only: ${places}.` : `${who} now sees the whole company again.`
+    ).slice(0, 400);
+    const stamp = Date.now();
+    return await sendAll(
+      all,
+      await ownerIds(all.admin, organisationId),
+      (to, recipientId) => ({
+        to,
+        idempotencyKey: `branch-limit/${organisationId}/${memberUserId}/${stamp}/${recipientId}`,
+        organisationName: org.name,
+        event: "branch_limit",
+        summary,
+        actorName,
+        singleOwner: false,
+      }),
+    );
+  } catch (error) {
+    logFailure("branch_limit_notice_failed", error);
+    return 0;
+  }
+}

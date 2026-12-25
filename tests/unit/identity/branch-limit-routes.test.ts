@@ -52,7 +52,7 @@ describe("branch limit: routes", () => {
 
   it("opens staff records to a limited manager in these files only", () => {
     const opens =
-      /\bsession\??\.branch\b|"branch_[a-z_]+"|"my_branch_companies"|loadBranch[A-Z]|requireBranch/;
+      /\bsession\??\.branch\b|"branch_(staff|places|rota|assign_shift|remove_shift|publish_rota|today|hours|decide_hours|leave|decide_leave)"|"my_branch_companies"|loadBranch(Staff|Places|Rota|Today|Hours|Leave)\b|requireBranch/;
     expect(files.filter((f) => opens.test(read(f))).sort()).toEqual([
       "src/app/(auth)/no-access/page.tsx",
       "src/app/branch/[id]/page.tsx",

@@ -41,6 +41,8 @@ import { CreateCustomRoleForm, CustomRoleRowView } from "./custom-role-forms";
 import { ConfirmPayrollForm, InviteForm, InviteRow, MemberRow, type Option } from "./team-forms";
 
 import { TwoStepTeam } from "./two-step-section";
+import { loadBranchLimits } from "@/server/identity/branch-limit";
+import { BranchLimitForm } from "./branch-limits";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -62,6 +64,10 @@ async function TeamSettings() {
       ? loadAreaApprovalInputs(supabase, organisationId)
       : Promise.resolve({ waiting: [], members: [] }),
   ]);
+  // Branch limits (slice 4.3c): owners and super admins only.
+  const branchLimits = managesRoles
+    ? await loadBranchLimits(supabase, organisationId)
+    : { managers: [], sites: [] };
   const photos = await loadPeoplePhotos(supabase, organisationId, {
     membershipIds: team.members.map((m) => m.membershipId),
   });
@@ -152,6 +158,34 @@ async function TeamSettings() {
           })}
         </ul>
       </section>
+
+      {branchLimits.managers.length > 0 && branchLimits.sites.length > 0 ? (
+        <section aria-labelledby="team-branches" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="team-branches" className="m-0 type-h3">
+              Branch managers
+            </h2>
+            <p className="m-0 text-sm text-fg-muted">
+              A limited operations manager sees staff, today, rota, hours and leave at their branches.
+              Pay, invoices, bank details, settings, reports and Lira are closed to them.
+            </p>
+          </div>
+          {branchLimits.managers.map((m) => {
+            const member = team.members.find((t) => t.membershipId === m.membershipId);
+            if (!member || m.userId === session.user.id) return null;
+            return (
+              <BranchLimitForm
+                key={`${m.membershipId}-${m.siteIds.join()}`}
+                membershipId={m.membershipId}
+                name={member.fullName?.trim() || member.email}
+                limited={m.limited}
+                siteIds={m.siteIds}
+                sites={branchLimits.sites}
+              />
+            );
+          })}
+        </section>
+      ) : null}
 
       <TwoStepTeam
         organisationId={organisationId}

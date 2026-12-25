@@ -301,7 +301,7 @@ begin
     raise exception 'That employee wasn''t found.' using errcode = 'P0002';
   end if;
   if p_worker_id in (select private.my_identity_worker_ids()) then
-    raise exception 'You can''t change your own shifts. Ask an owner.' using errcode = 'MLPOW';
+    raise exception 'You can''t change your own shifts. Ask an owner.' using errcode = '42501';
   end if;
   perform private.branch_mark(p_organisation_id);
   v_result := private.assign_worker_to_shift(p_organisation_id, p_post_id, p_shift_date, p_worker_id);
@@ -329,7 +329,7 @@ begin
     raise exception 'That assignment wasn''t found.' using errcode = 'P0002';
   end if;
   if v_row.worker_id in (select private.my_identity_worker_ids()) then
-    raise exception 'You can''t change your own shifts. Ask an owner.' using errcode = 'MLPOW';
+    raise exception 'You can''t change your own shifts. Ask an owner.' using errcode = '42501';
   end if;
   perform private.branch_mark(p_organisation_id);
   v_result := private.remove_assignment(p_organisation_id, p_assignment_id);
