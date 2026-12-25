@@ -16,8 +16,9 @@ export default function BranchHoursPage() {
 const hm = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 async function Hours() {
-  const { today, people } = await loadBranchPlaces();
+  const { today, people, shifts } = await loadBranchPlaces();
   if (!people) return <p className="m-0 text-sm">Your company has People switched off.</p>;
+  if (!shifts) return <p className="m-0 text-sm">Your company has shifts switched off.</p>;
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - 31 * 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -53,7 +54,12 @@ async function Hours() {
                 {d.exceptions.map((e) => e.replaceAll("_", " ")).join(", ")}
               </p>
             ) : null}
-            {!d.mine && (d.status === "pending" || d.status === "disputed") ? (
+            {d.status === "disputed" || (d.status === "pending" && d.needs_review) ? (
+              <p className="m-0 text-sm text-fg-muted">
+                {d.status === "disputed" ? "Disputed" : "Needs a closer look"}. An owner or another
+                manager decides this day on Timesheets.
+              </p>
+            ) : !d.mine && d.status === "pending" ? (
               <DecideHoursForm lineId={d.id} name={d.name} />
             ) : null}
           </li>

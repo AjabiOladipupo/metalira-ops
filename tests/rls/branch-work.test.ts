@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   adminClient,
@@ -18,6 +18,8 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
+
+import { sendBranchLimitNotices } from "@/server/identity/owner-notices";
 
 const addDays = (date: string, n: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -103,7 +105,7 @@ async function seedRaw(sql: string, params: unknown[]) {
   }
 }
 
-async function workedDay(workerId: string, siteId: string, date: string) {
+async function workedDay(workerId: string, siteId: string, date: string, flags = "{no_shift}") {
   for (const [kind, hour] of [
     ["in", "08"],
     ["out", "16"],
@@ -113,8 +115,8 @@ async function workedDay(workerId: string, siteId: string, date: string) {
          site_id, device_time, received_at, recorded_at, time_source, clock_drift_seconds, geofence_result,
          flags, payload_hash, created_at)
        values ($1, $2, $3, 'self', gen_random_uuid(), gen_random_uuid(), $4, $5, $5, $5, 'elapsed', 0,
-         'inside', '{no_shift}', md5(gen_random_uuid()::text), $5) returning id`,
-      [owner.orgId, workerId, kind, siteId, `${date}T${hour}:00:00+01:00`],
+         'inside', $6, md5(gen_random_uuid()::text), $5) returning id`,
+      [owner.orgId, workerId, kind, siteId, `${date}T${hour}:00:00+01:00`, flags],
     );
   }
 }
@@ -481,5 +483,139 @@ describe("files and email", () => {
          and 'pgrst.db_pre_request=public.request_gate' = any (s.setconfig)`,
     );
     expect(rows[0]!.n).toBe(1);
+  });
+});
+
+describe("review fixes", () => {
+  const hours = () =>
+    limited.client.rpc("branch_hours", { ...org(), p_from: addDays(TODAY, -20), p_to: TODAY });
+  const decide = (line: string) =>
+    limited.client.rpc("branch_decide_hours", {
+      ...org(),
+      p_line_id: line,
+      p_decision: "rejected",
+      p_reason: "Checked",
+    });
+
+  it("needs the Shifts part for hours, shown or decided", async () => {
+    await db.query("update public.organisations set shifts_enabled = false where id = $1", [
+      owner.orgId,
+    ]);
+    try {
+      expect((await hours()).error?.code).toBe("MLAR1");
+      expect((await decide(randomUUID())).error?.code).toBe("MLAR1");
+    } finally {
+      await db.query("update public.organisations set shifts_enabled = true where id = $1", [
+        owner.orgId,
+      ]);
+    }
+  });
+
+  it("leaves a disputed day, and one that needs a look, to the Timesheets screen", async () => {
+    const disputed = await worker("Dayo", ikeja);
+    const unclear = await worker("Uche", ikeja);
+    await workedDay(disputed, ikeja, PAST);
+    await workedDay(unclear, ikeja, PAST, "{time_unverified}");
+    const first = await hours();
+    expect(first.error).toBeNull();
+    const days = first.data as { id: string; name: string; needs_review: boolean }[];
+    const theirs = days.find((d) => d.name === "Dayo Worker")!;
+    const review = days.find((d) => d.name === "Uche Worker")!;
+    expect(review.needs_review).toBe(true);
+    await seedRaw("update public.timesheet_lines set status = 'disputed' where id = $1", [
+      theirs.id,
+    ]);
+    for (const id of [theirs.id, review.id]) {
+      expect((await decide(id)).error?.code).toBe("42501");
+    }
+  });
+
+  it("adds someone only for a day they are at these branches", async () => {
+    const leaving = await worker("Lami", ikeja);
+    await db.query("update public.worker_assignments set effective_to = $2 where worker_id = $1", [
+      leaving,
+      addDays(WEEK, 4),
+    ]);
+    expect((await assign(ikejaPost, leaving, addDays(WEEK, 3))).error).toBeNull();
+    expect((await assign(ikejaPost, leaving, addDays(WEEK, 4))).error?.code).toBe("22023");
+  });
+
+  it("says nothing about the other shift in an overlap", async () => {
+    const day = addDays(WEEK, 5);
+    const there = await owner.client.rpc("assign_worker_to_shift", {
+      ...org(),
+      p_post_id: lekkiPost,
+      p_shift_date: day,
+      p_worker_id: amina,
+    });
+    expect(there.error).toBeNull();
+    const here = await assign(ikejaPost, amina, day);
+    expect(here.error).toMatchObject({
+      code: "MLRS5",
+      message: "That person is already on another shift then.",
+    });
+  });
+
+  it("counts an unlinked record with their sign-in address as their own", async () => {
+    const twin = await worker("Twin", ikeja);
+    await db.query("update public.workers set email = $2 where id = $1", [twin, limited.email]);
+    expect((await assign(ikejaPost, twin, addDays(WEEK, 6))).error?.code).toBe("42501");
+    await workedDay(twin, ikeja, PAST);
+    const list = await hours();
+    const day = (list.data as { id: string; name: string; mine: boolean }[]).find(
+      (d) => d.name === "Twin Worker",
+    )!;
+    expect(day.mine).toBe(true);
+    expect((await decide(day.id)).error?.code).toBe("MLTA1");
+    const own = await leave(twin);
+    const rows = (await limited.client.rpc("branch_leave", org())).data as {
+      id: string;
+      can_decide: boolean;
+    }[];
+    expect(rows.find((r) => r.id === own)!.can_decide).toBe(false);
+    const decided = await limited.client.rpc("branch_decide_leave", {
+      ...org(),
+      p_request_id: own,
+      p_decision: "approved",
+    });
+    expect(decided.error?.code).toBe("MLLQ6");
+    const deciders = await admin.rpc("branch_leave_deciders", { ...org(), p_worker_id: twin });
+    expect(deciders.data).toEqual([]);
+  });
+
+  it("closes client documents for the sending company only", async () => {
+    const closed = async (organisationId?: string) =>
+      (
+        await admin.rpc("email_closed_to", {
+          p_email: limited.email,
+          ...(organisationId ? { p_organisation_id: organisationId } : {}),
+        })
+      ).data;
+    expect(await closed(owner.orgId)).toBe(true);
+    expect(await closed(randomUUID())).toBe(false);
+    expect(await closed()).toBe(true);
+  });
+
+  it("marks a direct change of the limit for the owners' email, and clears it once sent", async () => {
+    const set = await owner.client.rpc("set_branch_limit", {
+      ...org(),
+      p_membership_id: membershipId,
+      p_limited: true,
+      p_site_ids: [ikeja],
+    });
+    expect(set.error).toBeNull();
+    const marked = () =>
+      db.query<{ branch_notice_at: Date | null; branch_notice_by: string | null }>(
+        "select branch_notice_at, branch_notice_by from public.memberships where id = $1",
+        [membershipId],
+      );
+    expect((await marked()).rows[0]).toMatchObject({ branch_notice_by: owner.id });
+    expect((await marked()).rows[0]!.branch_notice_at).not.toBeNull();
+    const send = vi.fn().mockResolvedValue({ status: "sent", id: "1" });
+    await sendBranchLimitNotices({ admin, send });
+    const told = send.mock.calls.map(([m]) => m).find((m) => m.to === owner.email);
+    expect(told).toMatchObject({ event: "branch_limit" });
+    expect(told!.summary).toContain("Ikeja");
+    expect((await marked()).rows[0]!.branch_notice_at).toBeNull();
   });
 });

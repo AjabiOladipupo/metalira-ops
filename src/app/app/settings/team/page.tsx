@@ -159,7 +159,8 @@ async function TeamSettings() {
         </ul>
       </section>
 
-      {branchLimits.managers.length > 0 && branchLimits.sites.length > 0 ? (
+      {branchLimits.managers.length > 0 &&
+      (branchLimits.sites.length > 0 || branchLimits.managers.some((m) => m.limited)) ? (
         <section aria-labelledby="team-branches" className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <h2 id="team-branches" className="m-0 type-h3">

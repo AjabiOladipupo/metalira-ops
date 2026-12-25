@@ -362,6 +362,14 @@ They call the existing private functions, which accept a mark set inside these t
 Pages: `/branch` (staff, search of that list, what waits), `/branch/today`, `/branch/rota`, `/branch/hours`,
 `/branch/leave`. Search and inbox are those pages; they have no bell, notices or company search.
 
+**Review fixes (money and security, 25 Dec 2026, same migration):** a day rejected from Hours tells the worker
+as Timesheets does; hours need Shifts too, and disputed or needs-review days are decided on Timesheets only; client
+documents leave out the sending company's limited managers before the send is claimed (all left out: a plain
+refusal; another company's limit doesn't count); an employee record with the manager's sign-in address counts as
+their own; a shift needs the person at their branches on that day, and an overlap never names the other post or
+time; the database marks each limit change (`memberships.branch_notice_at`) so owners are emailed even when the
+function is called directly (the daily job, if not the screen); the limit can be removed with no active places.
+
 **4.3b's list, closed:** an address on their own employee record gets no company email either; client email
 copies are filtered; Storage and Realtime are closed to a limited login, their own files included; a platform
 admin and oneself can't be limited; the public setter is owner or super admin only, never Lira; the limit is

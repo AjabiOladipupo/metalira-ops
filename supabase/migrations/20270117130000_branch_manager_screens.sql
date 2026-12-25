@@ -40,6 +40,24 @@ as $$
   )
 $$;
 
+-- Who counts as the manager themselves: their linked records, and any employee record of the
+-- company that carries their sign-in address, linked or not.
+create function private.my_branch_own_ids(p_organisation_id uuid)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.my_identity_worker_ids()
+  union
+  select w.id
+  from auth.users u
+  join public.workers w on lower(btrim(w.email)) = lower(u.email)
+  where u.id = coalesce((select private.session_uid()), auth.uid())
+    and w.organisation_id = p_organisation_id
+$$;
+
 -- True only inside a branch function (the mark), for a limited manager, and, when a worker is
 -- named, only for someone at their branches who isn't themselves.
 create function private.branch_acting(p_organisation_id uuid, p_worker_id uuid default null)
@@ -56,13 +74,14 @@ as $$
       p_worker_id is null
       or (
         p_worker_id in (select private.my_branch_worker_ids(p_organisation_id))
-        and p_worker_id not in (select private.my_identity_worker_ids())
+        and p_worker_id not in (select private.my_branch_own_ids(p_organisation_id))
       )
     )
 $$;
 
 revoke all on function private.my_branch_site_ids(uuid), private.is_branch_limited(uuid),
-  private.branch_acting(uuid, uuid) from public, anon, authenticated;
+  private.branch_acting(uuid, uuid), private.my_branch_own_ids(uuid)
+  from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- The existing rules learn the branch mark (each from the definition in force)
@@ -258,7 +277,7 @@ begin
             'assignment_id', q.id, 'worker_id', q.worker_id,
             'name', w.first_name || ' ' || w.last_name,
             'starts_at', q.starts_at, 'ends_at', q.ends_at,
-            'mine', q.worker_id in (select private.my_identity_worker_ids()))
+            'mine', q.worker_id in (select private.my_branch_own_ids(p_organisation_id)))
           order by w.first_name, w.last_name, q.id)
         from people q
         join public.workers w on w.id = q.worker_id and w.organisation_id = p_organisation_id
@@ -300,11 +319,24 @@ begin
     or p_worker_id not in (select private.my_branch_worker_ids(p_organisation_id)) then
     raise exception 'That employee wasn''t found.' using errcode = 'P0002';
   end if;
-  if p_worker_id in (select private.my_identity_worker_ids()) then
+  if p_worker_id in (select private.my_branch_own_ids(p_organisation_id)) then
     raise exception 'You can''t change your own shifts. Ask an owner.' using errcode = '42501';
   end if;
+  if not exists (select 1
+    from public.worker_assignments a
+    where a.organisation_id = p_organisation_id and a.worker_id = p_worker_id
+      and a.site_id in (select private.my_branch_site_ids(p_organisation_id))
+      and a.effective_from <= p_shift_date
+      and (a.effective_to is null or a.effective_to > p_shift_date)) then
+    raise exception 'That person isn''t at your branches on that day.' using errcode = '22023';
+  end if;
   perform private.branch_mark(p_organisation_id);
-  v_result := private.assign_worker_to_shift(p_organisation_id, p_post_id, p_shift_date, p_worker_id);
+  -- The other shift may be at a branch that isn't theirs: its post and time aren't said.
+  begin
+    v_result := private.assign_worker_to_shift(p_organisation_id, p_post_id, p_shift_date, p_worker_id);
+  exception when sqlstate 'MLRS5' or sqlstate '23P01' then
+    raise exception 'That person is already on another shift then.' using errcode = 'MLRS5';
+  end;
   perform private.branch_mark(null);
   return v_result;
 end;
@@ -328,7 +360,7 @@ begin
     or v_row.worker_id not in (select private.my_branch_worker_ids(p_organisation_id)) then
     raise exception 'That assignment wasn''t found.' using errcode = 'P0002';
   end if;
-  if v_row.worker_id in (select private.my_identity_worker_ids()) then
+  if v_row.worker_id in (select private.my_branch_own_ids(p_organisation_id)) then
     raise exception 'You can''t change your own shifts. Ask an owner.' using errcode = '42501';
   end if;
   perform private.branch_mark(p_organisation_id);
@@ -408,6 +440,7 @@ declare
   v_rows jsonb;
 begin
   perform private.branch_require(p_organisation_id, 'people');
+  perform private.branch_require(p_organisation_id, 'shifts');
   if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 31 then
     raise exception 'Choose up to 31 days.' using errcode = '22023';
   end if;
@@ -419,7 +452,8 @@ begin
       'id', l.id, 'name', w.first_name || ' ' || w.last_name, 'date', l.work_date, 'place', s.name,
       'worked_minutes', l.worked_minutes, 'ot_minutes', l.ot_minutes, 'late_minutes', l.late_minutes,
       'early_minutes', l.early_minutes, 'exceptions', l.exceptions, 'status', l.status,
-      'mine', l.worker_id in (select private.my_identity_worker_ids())
+      'needs_review', l.needs_review,
+      'mine', l.worker_id in (select private.my_branch_own_ids(p_organisation_id))
     ) order by (l.status not in ('pending', 'disputed')), l.work_date, w.first_name, w.last_name, l.id), '[]'::jsonb)
   into v_rows
   from public.timesheet_lines l
@@ -445,6 +479,7 @@ declare
   v_result jsonb;
 begin
   perform private.branch_require(p_organisation_id, 'people');
+  perform private.branch_require(p_organisation_id, 'shifts');
   if p_decision is null or p_decision not in ('approved', 'rejected') then
     raise exception 'Approve or reject.' using errcode = '22023';
   end if;
@@ -455,8 +490,18 @@ begin
     or v_line.worker_id not in (select private.my_branch_worker_ids(p_organisation_id)) then
     raise exception 'That timesheet day wasn''t found.' using errcode = 'P0002';
   end if;
-  if v_line.worker_id in (select private.my_identity_worker_ids()) then
+  if v_line.worker_id in (select private.my_branch_own_ids(p_organisation_id)) then
     raise exception 'You can''t decide your own timesheet.' using errcode = 'MLTA1';
+  end if;
+  -- A disputed day, or one whose times need a look, is decided with the dispute and the clock-ins
+  -- in view, on the Timesheets screen. Rebuilt first, so the check is of the day as it now is.
+  perform private.timesheet_refresh(p_organisation_id, v_line.work_date, v_line.work_date,
+    array[v_line.worker_id]);
+  if exists (select 1 from public.timesheet_lines l
+    where l.organisation_id = p_organisation_id and l.id = p_line_id
+      and (l.status = 'disputed' or l.needs_review)) then
+    raise exception 'This day is disputed or needs a closer look. An owner or another manager decides it on Timesheets.'
+      using errcode = '42501';
   end if;
   perform private.branch_mark(p_organisation_id);
   if p_decision = 'approved' then
@@ -492,7 +537,7 @@ begin
       'start_date', r.start_date, 'end_date', r.end_date, 'days', r.days, 'half', r.half,
       'status', r.status,
       'can_decide', r.status = 'pending_line_manager'
-        and r.worker_id not in (select private.my_identity_worker_ids())
+        and r.worker_id not in (select private.my_branch_own_ids(p_organisation_id))
         and not private.leave_has_line_manager(p_organisation_id, r.worker_id)
     ) order by (r.status <> 'pending_line_manager'), r.start_date, w.first_name, w.last_name, r.id), '[]'::jsonb)
   into v_rows
@@ -525,6 +570,9 @@ begin
   if v_worker is null
     or v_worker not in (select private.my_branch_worker_ids(p_organisation_id)) then
     raise exception 'That leave request wasn''t found.' using errcode = 'P0002';
+  end if;
+  if v_worker in (select private.my_branch_own_ids(p_organisation_id)) then
+    raise exception 'You can''t decide your own leave.' using errcode = 'MLLQ6';
   end if;
   perform private.branch_mark(p_organisation_id);
   v_result := private.decide_leave_line_manager(p_organisation_id, p_request_id, p_decision, p_note, false);
@@ -624,6 +672,14 @@ create policy branch_limit_closed on realtime.messages as restrictive for all to
 -- Choosing a manager's branches: an owner or super admin, on screen
 -- ---------------------------------------------------------------------------------------------
 
+-- The database records that the owners are to be told, so a change made by calling the function
+-- directly is emailed too (the server sends it at once from the screen, else the daily job).
+alter table public.memberships
+  add column branch_notice_at timestamptz,
+  add column branch_notice_by uuid;
+comment on column public.memberships.branch_notice_at is
+  'Slice 4.3c: set when a signed-in person changes the branch limit; cleared once every owner is emailed.';
+
 do $$
 declare
   v_def text := pg_get_functiondef('private.set_branch_limit(uuid, uuid, boolean, uuid[])'::regprocedure);
@@ -648,7 +704,10 @@ declare
         using errcode = ''MLBH8'';
     end if;
   end if;
-' || v_old;
+' || '  update public.memberships set branch_limited = p_limited, packs = packs,
+    branch_notice_at = case when auth.uid() is null then branch_notice_at else clock_timestamp() end,
+    branch_notice_by = coalesce(auth.uid(), branch_notice_by)
+  where id = v_member.id;';
 begin
   if length(v_def) - length(replace(v_def, v_old, '')) <> length(v_old) then
     raise exception 'Slice 4.3c: set_branch_limit is not as expected';
@@ -673,8 +732,11 @@ grant execute on function public.set_branch_limit(uuid, uuid, boolean, uuid[]),
 -- Email
 -- ---------------------------------------------------------------------------------------------
 
--- Also the address on the employee record linked to a limited login.
-create or replace function private.email_closed_to(p_email text)
+-- Also the address on the employee record linked to a limited login. With a company given (client
+-- documents), only that company's limited managers count.
+drop function public.email_closed_to(text);
+drop function private.email_closed_to(text);
+create function private.email_closed_to(p_email text, p_organisation_id uuid default null)
 returns boolean
 language sql
 stable
@@ -685,9 +747,21 @@ as $$
     select 1 from public.memberships m
     join auth.users u on u.id = m.user_id
     left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
-    where m.branch_limited and lower(btrim(p_email)) in (lower(u.email), lower(w.email))
+    where m.branch_limited and (p_organisation_id is null or m.organisation_id = p_organisation_id)
+      and lower(btrim(p_email)) in (lower(u.email), lower(w.email))
   )
 $$;
+create function public.email_closed_to(p_email text, p_organisation_id uuid default null)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select private.email_closed_to(p_email, p_organisation_id) $$;
+revoke all on function public.email_closed_to(text, uuid), private.email_closed_to(text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.email_closed_to(text, uuid), private.email_closed_to(text, uuid)
+  to service_role;
 
 -- The limited managers who may hear about this worker: the worker is at one of their branches
 -- and isn't them. For the server, which sends the leave request email.
@@ -709,6 +783,7 @@ as $$
     and u.email_confirmed_at is not null
     and a.worker_id = p_worker_id and w.status <> 'ended'
     and m.worker_id is distinct from p_worker_id
+    and lower(btrim(coalesce(w.email, ''))) <> lower(u.email)
     and a.effective_from <= private.org_today(p_organisation_id)
     and (a.effective_to is null or a.effective_to > private.org_today(p_organisation_id))
 $$;

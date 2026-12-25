@@ -9,6 +9,7 @@ import { formatNaira, type Kobo } from "@/lib/money";
 import type { ManagerRole } from "@/lib/roles";
 import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
 import { emailAppUrl } from "@/server/email/config";
+import { emailClosedTo } from "@/server/email/branch-closed";
 import { EmailConfigError, EmailSendError, sendClientEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { InvoiceEmail, invoiceEmailSubject } from "@/server/email/templates/invoice";
@@ -100,6 +101,21 @@ export interface SendRecipients {
   /** Billing contacts, or ops contacts when the client has none. */
   role: "billing" | "ops";
   ccInvoiceEmail: string | null;
+  /** Someone was left out as a manager limited to branches (slice 4.3c). */
+  limitedLeftOut: boolean;
+}
+
+export const LIMITED_RECIPIENT_MESSAGE =
+  "Managers limited to branches aren't sent money documents, and nobody else is listed. Add another billing contact for this client.";
+
+export const LIMITED_REFUSED_MESSAGE =
+  "Nothing was sent: an address belongs to a manager limited to branches. Reload the page and try again.";
+
+/** Why nobody can be sent to. */
+export function noContactMessage(recipients: SendRecipients): string {
+  return recipients.limitedLeftOut
+    ? LIMITED_RECIPIENT_MESSAGE
+    : "Add a billing contact with an email address for this client first.";
 }
 
 /** "2 billing contacts", "1 ops contact". */
@@ -134,14 +150,23 @@ export async function loadRecipients(
   if (org.error) fromInvoiceDbError(org.error);
   const rows = (contacts.data ?? []).map((r) => contactRow.parse(r));
   const valid = (r: { email: string }) => z.email().safeParse(r.email).success;
-  const billing = rows.filter((r) => r.role === "billing" && valid(r));
-  const ops = rows.filter((r) => r.role === "ops" && valid(r));
-  const chosen = billing.length > 0 ? billing : ops;
+  // Slice 4.3c: left out here, before any claim, so they are never recorded as sent to.
+  const closed = new Set<string>();
   const cc = org.data?.invoice_email ?? null;
+  await Promise.all(
+    [...rows.map((r) => r.email), ...(cc ? [cc] : [])].map(async (address) => {
+      if (await emailClosedTo(address, ctx.organisationId)) closed.add(address);
+    }),
+  );
+  const open = (r: { email: string }) => valid(r) && !closed.has(r.email);
+  const billing = rows.filter((r) => r.role === "billing" && open(r));
+  const ops = rows.filter((r) => r.role === "ops" && open(r));
+  const chosen = billing.length > 0 ? billing : ops;
   return {
     contacts: chosen.slice(0, 10).map(({ id, email }) => ({ id, email })),
     role: billing.length > 0 ? "billing" : "ops",
-    ccInvoiceEmail: cc && z.email().safeParse(cc).success ? cc : null,
+    ccInvoiceEmail: cc && !closed.has(cc) && z.email().safeParse(cc).success ? cc : null,
+    limitedLeftOut: closed.size > 0,
   };
 }
 
@@ -186,10 +211,7 @@ export async function planSend(
   }
   const recipients = await loadRecipients(ctx, head.client_id);
   if (recipients.contacts.length === 0) {
-    throw new MutationError(
-      "invalid",
-      "Add a billing contact with an email address for this client first.",
-    );
+    throw new MutationError("invalid", noContactMessage(recipients));
   }
   return {
     invoiceId: head.id,
@@ -309,6 +331,7 @@ export async function sendInvoiceNow(
       to: r.contacts.map((c) => c.email),
       cc: r.ccInvoiceEmail ? [r.ccInvoiceEmail] : undefined,
       replyTo: r.ccInvoiceEmail ?? undefined,
+      organisationId: ctx.organisationId,
       companyName,
       subject: invoiceEmailSubject(companyName, plan.number, amount),
       react: createElement(InvoiceEmail, {
@@ -380,6 +403,9 @@ export async function sendInvoiceNow(
       p_error_name: name,
     });
     if (finishError) console.error("invoice.send_record_failed:", `code ${finishError.code}`);
+    if (error instanceof EmailSendError && error.code === "branch_limit") {
+      throw new MutationError("invalid", LIMITED_REFUSED_MESSAGE);
+    }
     throw new MutationError(
       "failed",
       error instanceof EmailConfigError
@@ -464,10 +490,7 @@ export async function previewPostAndSend(
   if (!head) throw new MutationError("invalid", "That invoice wasn't found. Reload the page.");
   const r = await loadRecipients(ctx, head.client_id);
   if (r.contacts.length === 0) {
-    throw new MutationError(
-      "invalid",
-      "Add a billing contact with an email address for this client first.",
-    );
+    throw new MutationError("invalid", noContactMessage(r));
   }
   const client = (head.clients as { name: string } | null)?.name ?? "the client";
   return {

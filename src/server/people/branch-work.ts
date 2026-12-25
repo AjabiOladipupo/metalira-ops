@@ -108,6 +108,7 @@ const hoursSchema = z.array(
     early_minutes: z.number(),
     exceptions: z.array(z.string()),
     status: z.string(),
+    needs_review: z.boolean(),
     mine: z.boolean(),
   }),
 );

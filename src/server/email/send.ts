@@ -262,6 +262,8 @@ export const clientEmailSchema = z.object({
   to: z.array(z.email()).min(1).max(10),
   cc: z.array(z.email()).max(1).optional(),
   replyTo: z.email().optional(),
+  /** The company sending, so only its own limited managers are refused. */
+  organisationId: z.uuid().optional(),
   /** The company sending, shown as "<name> via Metalira Ops". */
   companyName: z.string().max(300).nullable(),
   subject: sendEmailSchema.shape.subject,
@@ -339,15 +341,19 @@ async function sendToSink(
  * `not_configured`, except in the Playwright build, which sends to the local test inbox.
  */
 export async function sendClientEmail(input: ClientEmailInput): Promise<ClientEmailResult> {
-  const parsed = clientEmailSchema.parse(input);
-  // Slice 4.3c: client documents (money) never reach a manager limited to branches, copies included.
-  const open = async (list: string[]) =>
-    (await Promise.all(list.map(async (a) => ((await emailClosedTo(a)) ? null : a)))).filter(
-      (a): a is string => a !== null,
-    );
-  const to = await open(parsed.to);
-  if (to.length === 0) throw new EmailSendError("Nobody left to send to", "branch_limit", null);
-  const email = { ...parsed, to, cc: parsed.cc ? await open(parsed.cc) : undefined };
+  const email = clientEmailSchema.parse(input);
+  // Slice 4.3c: client documents (money) never reach a manager of this company who is limited to
+  // branches. The billing senders leave them out before claiming the send (loadRecipients), so
+  // this only refuses whole what slipped through: nobody dropped is ever recorded as sent.
+  for (const address of [...email.to, ...(email.cc ?? [])]) {
+    if (await emailClosedTo(address, email.organisationId)) {
+      throw new EmailSendError(
+        "A recipient is a manager limited to branches",
+        "branch_limit",
+        null,
+      );
+    }
+  }
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const fromRaw = process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
   const from = { name: clientSenderName(email.companyName), address: senderAddress(fromRaw) };

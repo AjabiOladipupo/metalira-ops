@@ -18,15 +18,21 @@ export function isAccountEmail(type: string | undefined): boolean {
   return type !== undefined && ACCOUNT_EMAILS.some((pattern) => pattern.test(type));
 }
 
-/** Whether this address belongs to a limited manager. Without a database, nobody is limited. */
-export async function emailClosedTo(address: string): Promise<boolean> {
+/**
+ * Whether this address belongs to a limited manager: of the company given, or of any company when
+ * the sender isn't one company's. Without a database, nobody is limited.
+ */
+export async function emailClosedTo(address: string, organisationId?: string): Promise<boolean> {
   let admin;
   try {
     admin = createAdminSupabase();
   } catch {
     return false;
   }
-  const { data, error } = await admin.rpc("email_closed_to", { p_email: address });
+  const { data, error } = await admin.rpc("email_closed_to", {
+    p_email: address,
+    ...(organisationId ? { p_organisation_id: organisationId } : {}),
+  });
   // The app can deploy before the migration: without the function nobody can be limited yet.
   if (error?.code === "PGRST202") return false;
   if (error) throw new Error(`Could not check the recipient: ${error.message}`);

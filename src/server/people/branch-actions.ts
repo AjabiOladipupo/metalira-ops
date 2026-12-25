@@ -13,6 +13,7 @@ import { refusalText } from "@/lib/refusals";
 import { formFields } from "@/server/identity/schemas";
 import { toPublishResult } from "@/lib/roster-publish";
 import { notifyPublishedRoster } from "@/server/workforce/roster-notify";
+import { rejectedNotice, tellWorker } from "@/server/workforce/timesheet-approval";
 
 import {
   assignBranchSchema,
@@ -112,13 +113,24 @@ export async function decideBranchHoursAction(
   const input = decideBranchHoursSchema.safeParse(formFields(formData));
   if (!input.success) return invalid;
   const { organisationId, supabase } = await requireBranch();
-  const { error } = await supabase.rpc("branch_decide_hours", {
+  const { data, error } = await supabase.rpc("branch_decide_hours", {
     p_organisation_id: organisationId,
     p_line_id: input.data.lineId,
     p_decision: input.data.decision,
     p_reason: input.data.reason,
   });
   if (error) return failed(error);
+  // The worker is told of a rejection as from the Timesheets screen (rejectLineSpec).
+  if (input.data.decision === "rejected") {
+    const day = z.object({ worker_id: z.string(), work_date: z.string() }).safeParse(data);
+    if (day.success) {
+      await tellWorker(
+        organisationId,
+        day.data.worker_id,
+        rejectedNotice(day.data.work_date, input.data.reason ?? ""),
+      );
+    }
+  }
   revalidatePath(BRANCH_HOME_PATH, "layout");
   return { ok: true, message: input.data.decision === "approved" ? "Approved." : "Rejected." };
 }

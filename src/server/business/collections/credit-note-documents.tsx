@@ -41,6 +41,8 @@ import {
   billingCompanyCap,
   billingPlatformCap,
   loadRecipients,
+  LIMITED_REFUSED_MESSAGE,
+  noContactMessage,
   type SendRecipients,
 } from "../invoicing/invoice-sends";
 
@@ -497,10 +499,7 @@ export async function planCreditNoteSend(
   if (!doc) throw new MutationError("invalid", "That credit note wasn't found. Reload the page.");
   const recipients = await loadRecipients(ctx, doc.clientId);
   if (recipients.contacts.length === 0) {
-    throw new MutationError(
-      "invalid",
-      "Add a billing contact with an email address for this client first.",
-    );
+    throw new MutationError("invalid", noContactMessage(recipients));
   }
   return { doc, recipients };
 }
@@ -550,6 +549,7 @@ export async function sendCreditNoteNow(
     to: r.contacts.map((c) => c.email),
     cc: r.ccInvoiceEmail ? [r.ccInvoiceEmail] : undefined,
     replyTo: r.ccInvoiceEmail ?? undefined,
+    organisationId: ctx.organisationId,
     companyName,
     subject: creditNoteEmailSubject(companyName, doc.number, doc.invoiceNumber),
     react: createElement(CreditNoteEmail, {
@@ -606,6 +606,9 @@ export async function sendCreditNoteNow(
       p_error_name: name,
     });
     if (finishError) console.error("credit_note.send_record_failed:", `code ${finishError.code}`);
+    if (error instanceof EmailSendError && error.code === "branch_limit") {
+      throw new MutationError("invalid", LIMITED_REFUSED_MESSAGE);
+    }
     throw new MutationError(
       "failed",
       error instanceof EmailConfigError

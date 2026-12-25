@@ -632,6 +632,7 @@ async function sendClientReminder(
       to: recipients.contacts.map((c) => c.email),
       cc: recipients.ccInvoiceEmail ? [recipients.ccInvoiceEmail] : undefined,
       replyTo: recipients.ccInvoiceEmail ?? undefined,
+      organisationId,
       companyName,
       subject: reminderSubject(
         companyName,

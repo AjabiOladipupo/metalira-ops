@@ -52,14 +52,16 @@ export function BranchLimitForm({
           </label>
         ))}
       </fieldset>
-      <button
-        type="submit"
-        name="limited"
-        value="yes"
-        className="h-11 rounded-lg bg-foreground text-sm text-background"
-      >
-        {say("Limit to these {branches}")}
-      </button>
+      {sites.length > 0 ? (
+        <button
+          type="submit"
+          name="limited"
+          value="yes"
+          className="h-11 rounded-lg bg-foreground text-sm text-background"
+        >
+          {say("Limit to these {branches}")}
+        </button>
+      ) : null}
       {limited ? (
         <button
           type="submit"

@@ -32,6 +32,7 @@ async function Rota({ searchParams }: { searchParams: PageProps<"/branch/rota">[
     asked && !Number.isNaN(Date.parse(params.week as string)) ? (params.week as string) : today,
   );
   const [rota, { staff }] = await Promise.all([loadBranchRota(place.id, week), loadBranchStaff()]);
+  const now = new Date();
   const href = (placeId: string, weekStart: string) =>
     `${BRANCH_HOME_PATH}/rota?place=${placeId}&week=${weekStart}`;
   const time = (at: string) =>
@@ -85,7 +86,7 @@ async function Rota({ searchParams }: { searchParams: PageProps<"/branch/rota">[
                     <span className="text-sm">
                       {p.name}, {time(p.starts_at)} to {time(p.ends_at)}
                     </span>
-                    {!p.mine && slot.date >= today ? (
+                    {!p.mine && new Date(p.starts_at) > now ? (
                       <RemoveForm assignmentId={p.assignment_id} name={p.name} />
                     ) : null}
                   </div>

@@ -24,7 +24,8 @@ To give them the whole company again, select **Remove the limit**.
 At their own places only: the people mapped there, who has clocked in today, the rota, hours waiting for a decision and leave.
 
 - They can add people to shifts, take them off and publish a week.
-- They approve or reject a day of hours.
+- They approve or reject a day of hours. A disputed day, or one whose times need a closer look, is left for an owner or another manager on Timesheets.
+- They can add someone only for a day that person is at their places, and can't take anyone off a shift that has started.
 - They give the first leave approval for people with no line manager.
 
 ## What stays closed

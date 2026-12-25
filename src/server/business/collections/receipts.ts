@@ -28,6 +28,7 @@ import {
   billingPlatformCap,
   contactsLabel,
   loadRecipients,
+  noContactMessage,
   type SendRecipients,
 } from "@/server/business/invoicing/invoice-sends";
 import {
@@ -442,6 +443,7 @@ export async function sendReceipt(
     to: recipients.contacts.map((c) => c.email),
     cc: recipients.ccInvoiceEmail ? [recipients.ccInvoiceEmail] : undefined,
     replyTo: recipients.ccInvoiceEmail ?? undefined,
+    organisationId,
     companyName,
     subject: receiptEmailSubject(companyName, receipt.number, view.amount),
     react: createElement(ReceiptEmail, {
@@ -740,10 +742,7 @@ async function planReceiptSend(
   }
   const recipients = await loadRecipients(ctx, data.client_id);
   if (recipients.contacts.length === 0) {
-    throw new MutationError(
-      "invalid",
-      "Add a billing contact with an email address for this client first.",
-    );
+    throw new MutationError("invalid", noContactMessage(recipients));
   }
   return {
     receiptId: data.id,

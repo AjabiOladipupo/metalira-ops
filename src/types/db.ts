@@ -3397,14 +3397,14 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "approver_since": string | null,"branch_limited": boolean,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at": string | null,"payroll_approver_confirmed_by": string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
+                    "approver_since": string | null,"branch_limited": boolean,"branch_notice_at": string | null,"branch_notice_by": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at": string | null,"payroll_approver_confirmed_by": string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_since"?: string | null,"branch_limited"?: boolean,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"branch_limited"?: boolean,"branch_notice_at"?: string | null,"branch_notice_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "approver_since"?: string | null,"branch_limited"?: boolean,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"branch_limited"?: boolean,"branch_notice_at"?: string | null,"branch_notice_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -9645,7 +9645,7 @@ isOneToOne: false
 { Args: { "p_line_id": string,"p_reason": string }; Returns: Json
                            },
 "email_closed_to":
-{ Args: { "p_email": string }; Returns: boolean
+{ Args: { "p_email": string,"p_organisation_id"?: string }; Returns: boolean
                            },
 "email_link_allowed":
 { Args: { "p_keys": (string)[] }; Returns: boolean
