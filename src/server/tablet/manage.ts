@@ -139,7 +139,9 @@ export async function loadTablets(supabase: Client, organisationId: string) {
       .limit(EVENTS_SHOWN),
     supabase
       .from("tablet_refusals")
-      .select("reason, created_at, tablet_devices ( name ), workers ( first_name, last_name )")
+      .select(
+        "reason, happened_at, created_at, tablet_devices ( name ), workers ( first_name, last_name )",
+      )
       .eq("organisation_id", organisationId)
       .order("created_at", { ascending: false })
       .limit(EVENTS_SHOWN),
@@ -176,7 +178,7 @@ export async function loadTablets(supabase: Client, organisationId: string) {
       hasPhoto: Boolean(p.punches?.selfie_path),
     })),
     refusals: (refusals.data ?? []).map((r): TabletEvent => ({
-      at: r.created_at,
+      at: r.happened_at,
       who: r.reason === "limit_reached" ? "This tablet" : fullName(r.workers),
       tablet: r.tablet_devices?.name ?? "",
       what: r.reason,

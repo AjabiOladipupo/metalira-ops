@@ -6595,14 +6595,14 @@ isOneToOne: false
                   ]
                 },"tablet_refusals": {
                   Row: {
-                    "client_event_id": string,"created_at": string,"device_id": string,"id": string,"organisation_id": string,"reason": string,"worker_id": string | null
+                    "client_event_id": string,"created_at": string,"device_id": string,"happened_at": string,"id": string,"organisation_id": string,"reason": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_event_id": string,"created_at"?: string,"device_id": string,"id"?: string,"organisation_id": string,"reason": string,"worker_id"?: string | null
+                    "client_event_id": string,"created_at"?: string,"device_id": string,"happened_at"?: string,"id"?: string,"organisation_id": string,"reason": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "client_event_id"?: string,"created_at"?: string,"device_id"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string,"worker_id"?: string | null
+                    "client_event_id"?: string,"created_at"?: string,"device_id"?: string,"happened_at"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -11070,7 +11070,7 @@ isOneToOne: false
             }[]
                            },
 "tablet_log_refusal":
-{ Args: { "p_client_event_id": string,"p_device_id": string,"p_reason": string,"p_secret_hash": string,"p_staff_id": string }; Returns: undefined
+{ Args: { "p_client_event_id": string,"p_device_id": string,"p_device_time"?: string,"p_elapsed_ms"?: number,"p_reason": string,"p_secret_hash": string,"p_sent_device_time"?: string,"p_staff_id": string }; Returns: undefined
                            },
 "tablet_punch_seen":
 { Args: { "p_client_event_id": string,"p_device_id": string,"p_secret_hash": string }; Returns: {

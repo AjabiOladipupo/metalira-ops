@@ -163,6 +163,11 @@ export type SendResult =
 export interface QueueSender {
   /** `owner` is the queue's owner; it always equals the item's organisation_id and worker_id. */
   send(item: AnyQueueItem, timing: SendTiming, owner: QueueOwner): Promise<SendResult>;
+  /**
+   * Whose item it is, on a queue that holds several people's (slice 3.4, a shared tablet): while one
+   * of theirs waits, their later items wait behind it and other people's go on.
+   */
+  groupOf?(item: AnyQueueItem): string | null;
 }
 
 /** Whose queue it is: one queue per signed-in worker in one organisation. */

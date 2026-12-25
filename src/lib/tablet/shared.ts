@@ -49,6 +49,8 @@ export type TabletKind = "clock_in" | "clock_out";
 
 export interface TabletPayload {
   envelope: Envelope;
+  /** Which punches are one person's, to keep their order: a short hash, not the staff ID. */
+  who: string;
   location_notice: string;
   selfie_notice: string;
   latitude: number | null;
@@ -60,6 +62,13 @@ declare module "@/lib/offline/types" {
   interface QueuePayloads {
     tablet_punch: TabletPayload & { kind: TabletKind };
   }
+}
+
+/** The same for the same staff ID on this tablet. Deleted with its punch. */
+export async function personTag(deviceId: string, staffId: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${deviceId}:${staffId.trim().toLowerCase()}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash.slice(0, 4), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** What the tablet learns about itself. No worker's data is ever in it. */

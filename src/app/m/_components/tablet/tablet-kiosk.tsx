@@ -13,6 +13,7 @@ import { sealForServer } from "@/lib/tablet/envelope";
 import {
   formatCode,
   normaliseCode,
+  personTag,
   TABLET_MESSAGES,
   type TabletAnswer,
   type TabletInfo,
@@ -104,7 +105,11 @@ export function TabletKiosk() {
   // Not recognised (no cookie, or the server has no such tablet): the queue stays, a code is asked for.
   const unrecognised = useCallback(() => {
     engine.current?.stop();
-    setScreen({ name: "register", problem: "This tablet isn't recognised. Enter a new code." });
+    setScreen({
+      name: "register",
+      problem:
+        "This tablet isn't recognised. Tell your supervisor about any clock-ins still waiting, then enter a new code.",
+    });
   }, []);
 
   const checkStatus = useCallback(
@@ -237,6 +242,7 @@ export function TabletKiosk() {
           payload: {
             kind: who.kind,
             envelope,
+            who: await personTag(info.deviceId, who.staffId),
             location_notice: CONSENT_NOTICES.location.version,
             selfie_notice: CONSENT_NOTICES.selfie.version,
             latitude: point?.lat ?? null,

@@ -63,6 +63,7 @@ export function tabletSender(
   onAnswer: (eventId: string, answer: TabletAnswer) => void,
 ): QueueSender {
   return {
+    groupOf: (item) => (item.kind === "tablet_punch" ? (item.payload as TabletPayload).who : null),
     async send(item, timing): Promise<SendResult> {
       if (item.kind !== "tablet_punch") return { ok: false, retryable: false, error: "invalid" };
       const payload = item.payload as TabletPayload & { kind: TabletKind };

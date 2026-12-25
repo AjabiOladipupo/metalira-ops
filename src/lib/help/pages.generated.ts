@@ -3,235 +3,148 @@ import type { HelpPage } from "./types";
 
 export const HELP_PAGES: readonly HelpPage[] = [
   {
-    "slug": "add-a-site",
-    "title": "Add a client site or an office",
-    "summary": "Sites are where your people work. Workers clock in against a site's geofence.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "add-a-site",
+    title: "Add a client site or an office",
+    summary: "Sites are where your people work. Workers clock in against a site's geofence.",
+    audience: "manager",
+    group: "First steps",
+    order: 2,
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    industries: ["all"],
+    screens: [
       "/app/clients/[clientId]/sites/new",
       "/app/clients/[clientId]/sites/[siteId]",
       "/app/settings/offices",
       "/app/settings/offices/new",
-      "/app/settings/offices/[siteId]"
+      "/app/settings/offices/[siteId]",
     ],
-    "updated": "2026-12-21",
-    "body": "A site belongs to a client. Your own offices (head office and branches) are kept apart, under Settings.\n\n## Add a client's site\n\n1. Open [Clients](/app/clients). If the client isn't there, choose **Add client**: only the name is needed now.\n2. Open the client and choose **Add site**.\n3. Give the site a name and where it is (address, landmark, state), then **Save details**.\n4. On the site's page, set the **Geofence**: the area clock-in is checked against. Stand at the site and use your location, or type the coordinates. A pin with a radius is best on a phone.\n\n## Add an office\n\nStaff who don't work at a client's site (HR, finance, operations, admin) are mapped to an office. Open [Your offices](/app/settings/offices) and add one. Office pay is overhead, never a client's labour cost.\n\n## Patrol checkpoints (optional)\n\nA site's page also has **QR checkpoints**: points a guard scans on patrol. See [Patrol rounds and checkpoints](/app/help/patrols).\n\n## Next\n\n[Add your people](/app/help/add-people) and map them to the site."
+    updated: "2026-12-21",
+    body: "A site belongs to a client. Your own offices (head office and branches) are kept apart, under Settings.\n\n## Add a client's site\n\n1. Open [Clients](/app/clients). If the client isn't there, choose **Add client**: only the name is needed now.\n2. Open the client and choose **Add site**.\n3. Give the site a name and where it is (address, landmark, state), then **Save details**.\n4. On the site's page, set the **Geofence**: the area clock-in is checked against. Stand at the site and use your location, or type the coordinates. A pin with a radius is best on a phone.\n\n## Add an office\n\nStaff who don't work at a client's site (HR, finance, operations, admin) are mapped to an office. Open [Your offices](/app/settings/offices) and add one. Office pay is overhead, never a client's labour cost.\n\n## Patrol checkpoints (optional)\n\nA site's page also has **QR checkpoints**: points a guard scans on patrol. See [Patrol rounds and checkpoints](/app/help/patrols).\n\n## Next\n\n[Add your people](/app/help/add-people) and map them to the site.",
   },
   {
-    "slug": "add-people",
-    "title": "Add your people",
-    "summary": "Import your staff list from a file, or add people one at a time.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people",
-      "/app/people/new",
-      "/app/people/import",
-      "/app/people/onboarding"
-    ],
-    "updated": "2026-12-23",
-    "body": "On [People](/app/people), **Add or invite** has every way in, with a line on when to use each.\n\n## Import a file (fastest for more than a few people)\n\nOwners, super admins and HR can import.\n\n1. Choose **Add or invite**, then [Import a list](/app/people/import).\n2. **Fill the template**: download it and put one row per employee, with who they report to and which client and project they work on.\n3. **Upload it** as CSV or Excel (.xlsx), up to 5 MB.\n4. Fix any **Rows that need attention** in your file and upload it again, or import the rows that are ready.\n\nBank details in an import wait for a second person to approve them in Bank-detail approvals. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Add one person\n\nChoose **Add or invite**, then [Add one person](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, and choose where they work, then save. They are at that place from the next day, or from their start date if that is later. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).\n\n## Let someone fill in their own details\n\nOwners, super admins and HR can email a person a link instead of typing everything.\n\n1. Choose **Add or invite**, then [Onboard someone new](/app/people/onboarding), and type their email.\n2. Owners and super admins choose **Phone app** or **Manager app**. HR invites to the phone app only.\n3. For the phone app, type their **Job title**: Cashier, Machine operator, Store keeper or anything else. For someone who leads a crew, choose **Crew supervisor**. For the manager app, choose the **Role**, which decides what they can see and do.\n4. Choose **Send invite**. The link works once, for 7 days.\n5. When their details arrive, open **Review**, check them and approve.\n\nA job title is up to 60 characters, with no web addresses or phone numbers, and it is only a title: it never gives access to anything. It can't change once the invite is sent. To correct it, cancel the invite and send a new one, or change the job title on the person's page after you approve them.\n\n## Give someone a category\n\n**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, pension, leave or probation. Pay details and the employment type still decide those.\n\nSet it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.\n\n## Map them to a site\n\nA worker can be put on the rota at a site only when they are mapped to it. The Add form asks for their site. For someone already on the list, **Not set: site, line manager** says what is missing: select it to open the right box. You can also open their page and choose **Change department, line manager or site**. For several people, tick them on [People](/app/people) and choose **Map to a site**, or **Map to site and project** if you run projects. An import maps people to a client's site for you; put people at your own offices or branches from People. A new place starts the next day.\n\n## Next\n\n[Get workers onto the worker app](/app/help/invite-workers)."
+    slug: "add-people",
+    title: "Add your people",
+    summary: "Import your staff list from a file, or add people one at a time.",
+    audience: "manager",
+    group: "First steps",
+    order: 3,
+    roles: ["owner", "super_admin", "admin", "hr"],
+    industries: ["all"],
+    screens: ["/app/people", "/app/people/new", "/app/people/import", "/app/people/onboarding"],
+    updated: "2026-12-23",
+    body: "On [People](/app/people), **Add or invite** has every way in, with a line on when to use each.\n\n## Import a file (fastest for more than a few people)\n\nOwners, super admins and HR can import.\n\n1. Choose **Add or invite**, then [Import a list](/app/people/import).\n2. **Fill the template**: download it and put one row per employee, with who they report to and which client and project they work on.\n3. **Upload it** as CSV or Excel (.xlsx), up to 5 MB.\n4. Fix any **Rows that need attention** in your file and upload it again, or import the rows that are ready.\n\nBank details in an import wait for a second person to approve them in Bank-detail approvals. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Add one person\n\nChoose **Add or invite**, then [Add one person](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, and choose where they work, then save. They are at that place from the next day, or from their start date if that is later. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).\n\n## Let someone fill in their own details\n\nOwners, super admins and HR can email a person a link instead of typing everything.\n\n1. Choose **Add or invite**, then [Onboard someone new](/app/people/onboarding), and type their email.\n2. Owners and super admins choose **Phone app** or **Manager app**. HR invites to the phone app only.\n3. For the phone app, type their **Job title**: Cashier, Machine operator, Store keeper or anything else. For someone who leads a crew, choose **Crew supervisor**. For the manager app, choose the **Role**, which decides what they can see and do.\n4. Choose **Send invite**. The link works once, for 7 days.\n5. When their details arrive, open **Review**, check them and approve.\n\nA job title is up to 60 characters, with no web addresses or phone numbers, and it is only a title: it never gives access to anything. It can't change once the invite is sent. To correct it, cancel the invite and send a new one, or change the job title on the person's page after you approve them.\n\n## Give someone a category\n\n**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, pension, leave or probation. Pay details and the employment type still decide those.\n\nSet it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.\n\n## Map them to a site\n\nA worker can be put on the rota at a site only when they are mapped to it. The Add form asks for their site. For someone already on the list, **Not set: site, line manager** says what is missing: select it to open the right box. You can also open their page and choose **Change department, line manager or site**. For several people, tick them on [People](/app/people) and choose **Map to a site**, or **Map to site and project** if you run projects. An import maps people to a client's site for you; put people at your own offices or branches from People. A new place starts the next day.\n\n## Next\n\n[Get workers onto the worker app](/app/help/invite-workers).",
   },
   {
-    "slug": "approve-timesheets",
-    "title": "Approve timesheets",
-    "summary": "Approved days are what payroll pays and what you bill clients for.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "hr",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/timesheets"
-    ],
-    "updated": "2026-12-22",
-    "body": "Every shift worked becomes a day on [Timesheets](/app/timesheets). Nothing is paid or billed until the day is approved.\n\n## Who came, and who didn't\n\nThe top of the page counts the days you can see: present, late, missed and waiting for approval. Choose the dates, the site or the department to narrow everything on the page. **By site** shows the same days for each site.\n\nA **missed** shift is one with no clock-in. Check it before you decide: the person may have worked with a phone problem. People on approved leave, on a public holiday or who don't clock in are not counted as missed.\n\n## The quick way\n\nDays that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once. A long list goes 100 days at a time; if it stops part way, press again to finish.\n\n## Days that need a look\n\nThe list shows disputed days first, then days that need review (with why), then flagged days. Open a day to see the clock-in and clock-out, the distance from the site and the selfie. Then:\n\n- **Approve** it as it is.\n- **Adjust hours** when a time is wrong, for example a missing clock-out. You give a reason; the clock-ins and clock-outs stay as they were.\n- **Reject** it with a reason. The worker is told by inbox and email.\n\nTo work on many days at once, tick them and choose what to do with the selected days.\n\nA long list shows 200 days at a time, those waiting for approval first. Choose **Show 200 more** for the next ones. The totals, the filters, **Approve N clean** and **Export all** always cover every day; ticking the box at the top takes only the days shown.\n\n## Who decides\n\nA line manager decides the days of the people who report to them. Nobody decides their own days.\n\n## Changed your mind?\n\n**Reopen** an approved or rejected day. It goes back to needing a decision. Some days can't be reopened, for example once a payroll run holds their pay; the screen says why."
+    slug: "approve-timesheets",
+    title: "Approve timesheets",
+    summary: "Approved days are what payroll pays and what you bill clients for.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 3,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/timesheets"],
+    updated: "2026-12-22",
+    body: "Every shift worked becomes a day on [Timesheets](/app/timesheets). Nothing is paid or billed until the day is approved.\n\n## Who came, and who didn't\n\nThe top of the page counts the days you can see: present, late, missed and waiting for approval. Choose the dates, the site or the department to narrow everything on the page. **By site** shows the same days for each site.\n\nA **missed** shift is one with no clock-in. Check it before you decide: the person may have worked with a phone problem. People on approved leave, on a public holiday or who don't clock in are not counted as missed.\n\n## The quick way\n\nDays that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once. A long list goes 100 days at a time; if it stops part way, press again to finish.\n\n## Days that need a look\n\nThe list shows disputed days first, then days that need review (with why), then flagged days. Open a day to see the clock-in and clock-out, the distance from the site and the selfie. Then:\n\n- **Approve** it as it is.\n- **Adjust hours** when a time is wrong, for example a missing clock-out. You give a reason; the clock-ins and clock-outs stay as they were.\n- **Reject** it with a reason. The worker is told by inbox and email.\n\nTo work on many days at once, tick them and choose what to do with the selected days.\n\nA long list shows 200 days at a time, those waiting for approval first. Choose **Show 200 more** for the next ones. The totals, the filters, **Approve N clean** and **Export all** always cover every day; ticking the box at the top takes only the days shown.\n\n## Who decides\n\nA line manager decides the days of the people who report to them. Nobody decides their own days.\n\n## Changed your mind?\n\n**Reopen** an approved or rejected day. It goes back to needing a decision. Some days can't be reopened, for example once a payroll run holds their pay; the screen says why.",
   },
   {
-    "slug": "ask-for-details",
-    "title": "Ask your people for their details",
-    "summary": "Send each person a link to fill in their own bank account, RSA PIN and other details. You check what they send.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "ask-for-details",
+    title: "Ask your people for their details",
+    summary:
+      "Send each person a link to fill in their own bank account, RSA PIN and other details. You check what they send.",
+    audience: "manager",
+    group: "People and leave",
+    order: 3,
+    roles: ["owner", "super_admin", "hr"],
+    industries: ["all"],
+    screens: [
       "/app/people/details",
       "/app/people/details/[id]",
       "/app/people/new",
-      "/app/people/[id]"
+      "/app/people/[id]",
     ],
-    "updated": "2026-12-23",
-    "body": "When you add someone, you only need their name, phone, job and pay. The rest (bank account, NIN, RSA PIN, pension fund, date of birth, address and next of kin) is best given by the person themselves, on their phone.\n\n## Ask one person\n\n1. Open the person from [People](/app/people).\n2. In **Ask for their details**, the things still missing are ticked. Untick what you don't need.\n3. Choose **Email the link** (the person has an email address on file) or **Copy a link**.\n\nMetalira doesn't send text messages or WhatsApp messages. With **Copy a link**, the link is shown to you once. Paste it into your own message to them. It can't be shown again: if you lose it, ask again and the old link stops working.\n\n## What the person does\n\nThey open the link on their phone and type the phone number your company holds for them (or their staff ID, when the phone number is shared or missing). That shows the link is theirs. Then they fill in only what you asked for. The link works once, for 7 days. After five wrong answers it stops working.\n\n## What you do next\n\n1. On [People](/app/people), choose **Add or invite**, then [Ask for missing details](/app/people/details). People who sent details are under **Waiting for your review**.\n2. Check what they sent. Numbers show only their last four digits.\n3. Choose **Apply details**. Only what they gave replaces what is on file. Anything they left blank stays as it was.\n\nNothing changes until you apply. Details nobody reviews within 14 days are cleared.\n\n## Bank accounts need two more people\n\nA bank account they send is handled with extra care, because it decides where pay goes:\n\n1. The person who asked for the details can't apply the bank account. Another owner, super admin or HR does. You can apply everything else with **Apply without the bank account**. That discards the bank details the employee entered, so they will need to type them again.\n2. Before applying, the person reviewing presses **Check the account name**. The bank's name for the account must match the employee's name, or be close with a reason. A different name can't be applied.\n3. The bank account becomes a request that a third person approves in People, Approvals. They see who asked, who applied, the name the employee typed and the bank's name. It waits 72 hours before payroll uses it.\n\nSo the person who asked, the person who applied and the person who approves are three different people. If your company has fewer than three people who can do those steps, the Bank account box is switched off on the ask form. Ask for everything except the bank account by link, then add the bank account in People, Change bank details, where two people are enough. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Missing a bank account or RSA PIN\n\n[Ask for missing details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.\n\nOnly the owner, super admins and HR can ask for details, and nobody can ask for their own. If your company is paused, links can't be asked for or applied until it is back on. Lira never does this for you."
+    updated: "2026-12-23",
+    body: "When you add someone, you only need their name, phone, job and pay. The rest (bank account, NIN, RSA PIN, pension fund, date of birth, address and next of kin) is best given by the person themselves, on their phone.\n\n## Ask one person\n\n1. Open the person from [People](/app/people).\n2. In **Ask for their details**, the things still missing are ticked. Untick what you don't need.\n3. Choose **Email the link** (the person has an email address on file) or **Copy a link**.\n\nMetalira doesn't send text messages or WhatsApp messages. With **Copy a link**, the link is shown to you once. Paste it into your own message to them. It can't be shown again: if you lose it, ask again and the old link stops working.\n\n## What the person does\n\nThey open the link on their phone and type the phone number your company holds for them (or their staff ID, when the phone number is shared or missing). That shows the link is theirs. Then they fill in only what you asked for. The link works once, for 7 days. After five wrong answers it stops working.\n\n## What you do next\n\n1. On [People](/app/people), choose **Add or invite**, then [Ask for missing details](/app/people/details). People who sent details are under **Waiting for your review**.\n2. Check what they sent. Numbers show only their last four digits.\n3. Choose **Apply details**. Only what they gave replaces what is on file. Anything they left blank stays as it was.\n\nNothing changes until you apply. Details nobody reviews within 14 days are cleared.\n\n## Bank accounts need two more people\n\nA bank account they send is handled with extra care, because it decides where pay goes:\n\n1. The person who asked for the details can't apply the bank account. Another owner, super admin or HR does. You can apply everything else with **Apply without the bank account**. That discards the bank details the employee entered, so they will need to type them again.\n2. Before applying, the person reviewing presses **Check the account name**. The bank's name for the account must match the employee's name, or be close with a reason. A different name can't be applied.\n3. The bank account becomes a request that a third person approves in People, Approvals. They see who asked, who applied, the name the employee typed and the bank's name. It waits 72 hours before payroll uses it.\n\nSo the person who asked, the person who applied and the person who approves are three different people. If your company has fewer than three people who can do those steps, the Bank account box is switched off on the ask form. Ask for everything except the bank account by link, then add the bank account in People, Change bank details, where two people are enough. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Missing a bank account or RSA PIN\n\n[Ask for missing details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.\n\nOnly the owner, super admins and HR can ask for details, and nobody can ask for their own. If your company is paused, links can't be asked for or applied until it is back on. Lira never does this for you.",
   },
   {
-    "slug": "bank-detail-changes",
-    "title": "Bank-detail changes and why two people are needed",
-    "summary": "A changed account number is the easiest way to steal pay or client payments, so a second person checks every change.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/approvals",
-      "/app/settings/bank-account"
-    ],
-    "updated": "2026-12-21",
-    "body": "## Why two people\n\nIf one person could change where pay or client payments go, one mistake or one bad actor could send money to the wrong account. So the person who asks for a change can never approve it.\n\n## A worker's bank details\n\n1. On the employee's page, in **Pay and bank**, choose **Change bank details** and say why (for example \"Moved to GTBank, letter on file\").\n2. A second person (an owner, super admin, HR or Finance user) opens [Bank-detail approvals](/app/people/approvals), checks the new account against the employee's own letter or statement, and approves it.\n3. The change waits 72 hours before it is used. In that time anyone allowed can **stop** it if the employee didn't ask for it.\n\nBank details in a people import wait for a second person in the same way.\n\nHR or Finance access that a super admin gave can't approve a worker's bank-detail change until an owner confirms it. Ask an owner to press **Confirm** next to that person in [Settings > Team](/app/settings/team). An owner's own grant counts at once.\n\n## Your company's own account (where clients pay)\n\nOpen [Where clients pay](/app/settings/bank-account). Add or change the account and **Send for approval**. A second owner, super admin or Finance user checks it against your bank's own letter or statement and approves it. Finance or HR access a super admin gave can't approve it until an owner confirms that access in [Settings > Team](/app/settings/team). It then waits out 72 hours, or 7 days if someone new was involved, before invoices show it.\n\nIf you are the company's only owner and nobody else can approve, the page offers **Confirm on your own**. It asks for your password, waits 7 days, and emails every owner a link to cancel it.\n\nClients' invoices say the account has been checked once you verify it in [Bank account verification](/app/settings/bank-account/verification)."
+    slug: "bank-detail-changes",
+    title: "Bank-detail changes and why two people are needed",
+    summary:
+      "A changed account number is the easiest way to steal pay or client payments, so a second person checks every change.",
+    audience: "manager",
+    group: "People and leave",
+    order: 2,
+    roles: ["owner", "super_admin", "admin", "hr", "finance"],
+    industries: ["all"],
+    screens: ["/app/people/approvals", "/app/settings/bank-account"],
+    updated: "2026-12-21",
+    body: "## Why two people\n\nIf one person could change where pay or client payments go, one mistake or one bad actor could send money to the wrong account. So the person who asks for a change can never approve it.\n\n## A worker's bank details\n\n1. On the employee's page, in **Pay and bank**, choose **Change bank details** and say why (for example \"Moved to GTBank, letter on file\").\n2. A second person (an owner, super admin, HR or Finance user) opens [Bank-detail approvals](/app/people/approvals), checks the new account against the employee's own letter or statement, and approves it.\n3. The change waits 72 hours before it is used. In that time anyone allowed can **stop** it if the employee didn't ask for it.\n\nBank details in a people import wait for a second person in the same way.\n\nHR or Finance access that a super admin gave can't approve a worker's bank-detail change until an owner confirms it. Ask an owner to press **Confirm** next to that person in [Settings > Team](/app/settings/team). An owner's own grant counts at once.\n\n## Your company's own account (where clients pay)\n\nOpen [Where clients pay](/app/settings/bank-account). Add or change the account and **Send for approval**. A second owner, super admin or Finance user checks it against your bank's own letter or statement and approves it. Finance or HR access a super admin gave can't approve it until an owner confirms that access in [Settings > Team](/app/settings/team). It then waits out 72 hours, or 7 days if someone new was involved, before invoices show it.\n\nIf you are the company's only owner and nobody else can approve, the page offers **Confirm on your own**. It asks for your password, waits 7 days, and emails every owner a link to cancel it.\n\nClients' invoices say the account has been checked once you verify it in [Bank account verification](/app/settings/bank-account/verification).",
   },
   {
-    "slug": "bill-approved-work",
-    "title": "Bill approved work",
-    "summary": "Approved days wait in Ready to bill. Draft invoices from them, post, then send.",
-    "audience": "manager",
-    "group": "Clients and billing",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "finance",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/unbilled",
-      "/app/invoices",
-      "/app/invoices/[invoiceId]"
-    ],
-    "updated": "2026-12-22",
-    "body": "Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.\n\n## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits in [Ready to bill](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\nWork that started before a price was agreed is listed apart as **No rate agreed yet**, in days and never as an amount. Choose **Agree rates** there. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## New invoice\n\n**New invoice** on [Invoices](/app/invoices) lists each way to make one and when to use it: from approved work, a finished job, a cost to pass on and, for services companies, a deposit. You see the ones your role and company can use.\n\n## Draft, post, send\n\n1. In [Ready to bill](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## Find an invoice\n\n[Invoices](/app/invoices) can be narrowed by month (the issue date), client and status. The figures above the list follow the month and the client; the status changes the list only. See [Record money in](/app/help/money-in) for what each figure counts.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes)."
+    slug: "bill-approved-work",
+    title: "Bill approved work",
+    summary: "Approved days wait in Ready to bill. Draft invoices from them, post, then send.",
+    audience: "manager",
+    group: "Clients and billing",
+    order: 2,
+    roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
+    industries: ["all"],
+    screens: ["/app/unbilled", "/app/invoices", "/app/invoices/[invoiceId]"],
+    updated: "2026-12-22",
+    body: "Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.\n\n## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits in [Ready to bill](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\nWork that started before a price was agreed is listed apart as **No rate agreed yet**, in days and never as an amount. Choose **Agree rates** there. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## New invoice\n\n**New invoice** on [Invoices](/app/invoices) lists each way to make one and when to use it: from approved work, a finished job, a cost to pass on and, for services companies, a deposit. You see the ones your role and company can use.\n\n## Draft, post, send\n\n1. In [Ready to bill](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## Find an invoice\n\n[Invoices](/app/invoices) can be narrowed by month (the issue date), client and status. The figures above the list follow the month and the client; the status changes the list only. See [Record money in](/app/help/money-in) for what each figure counts.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes).",
   },
   {
-    "slug": "cancel-your-plan",
-    "title": "Cancel your plan",
-    "summary": "Stop paying at the end of what you have paid for. You keep everything until then and nothing is deleted.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 6,
-    "roles": [
-      "owner"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [],
-    "updated": "2026-12-23",
-    "body": "Only an owner cancels the plan. Open [Settings > Your Metalira plan](/app/settings/subscription) and find **Cancel my plan**.\n\n## What cancelling does\n\n- **You keep everything until the end of the period you have paid for.** The page shows the last day. On a trial that is the trial's last day. On annual billing it is the end of the year.\n- **After that your account is read-only** until you choose a plan again. **Nothing is deleted.** Workers keep clocking in, you can approve timesheets and leave, release payroll that was already approved, and download every export.\n- **No new plan invoice is made** for the next period. On monthly billing you get one last invoice for the workers who were active in your final month, due at once: workers are billed after the month, so that month would otherwise never be charged. On annual billing you get a last invoice, or one for each month not yet invoiced, for workers above your committed number. Paying those invoices doesn't lift read-only: that happens when you choose a plan and its period starts.\n- **No refund for part of a period.** You have the plan to the end of what you paid for.\n\n## Cancel it\n\n1. Choose **Cancel my plan**.\n2. Read the date and choose **Yes, cancel my plan**. Choose **Keep my plan** to go back.\n\nEvery owner is emailed.\n\n## Change your mind\n\nUntil the last day, choose **Undo cancel**. The plan carries on and renews as before. While a cancel is waiting you can't choose another plan: undo it first.\n\n## Start again later\n\nWhen the account is read-only, choose a plan on the same page and pay its first invoice (and your last invoice, if it is still open). Everything opens again once the new period starts.\n\n## Cancelling is not closing\n\nCancelling deletes nothing. To close the account, which starts the deletion of your company's data, see [Download your data or close the account](/app/help/data-export-and-closing)."
+    slug: "cancel-your-plan",
+    title: "Cancel your plan",
+    summary:
+      "Stop paying at the end of what you have paid for. You keep everything until then and nothing is deleted.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 6,
+    roles: ["owner"],
+    industries: ["all"],
+    screens: [],
+    updated: "2026-12-23",
+    body: "Only an owner cancels the plan. Open [Settings > Your Metalira plan](/app/settings/subscription) and find **Cancel my plan**.\n\n## What cancelling does\n\n- **You keep everything until the end of the period you have paid for.** The page shows the last day. On a trial that is the trial's last day. On annual billing it is the end of the year.\n- **After that your account is read-only** until you choose a plan again. **Nothing is deleted.** Workers keep clocking in, you can approve timesheets and leave, release payroll that was already approved, and download every export.\n- **No new plan invoice is made** for the next period. On monthly billing you get one last invoice for the workers who were active in your final month, due at once: workers are billed after the month, so that month would otherwise never be charged. On annual billing you get a last invoice, or one for each month not yet invoiced, for workers above your committed number. Paying those invoices doesn't lift read-only: that happens when you choose a plan and its period starts.\n- **No refund for part of a period.** You have the plan to the end of what you paid for.\n\n## Cancel it\n\n1. Choose **Cancel my plan**.\n2. Read the date and choose **Yes, cancel my plan**. Choose **Keep my plan** to go back.\n\nEvery owner is emailed.\n\n## Change your mind\n\nUntil the last day, choose **Undo cancel**. The plan carries on and renews as before. While a cancel is waiting you can't choose another plan: undo it first.\n\n## Start again later\n\nWhen the account is read-only, choose a plan on the same page and pay its first invoice (and your last invoice, if it is still open). Everything opens again once the new period starts.\n\n## Cancelling is not closing\n\nCancelling deletes nothing. To close the account, which starts the deletion of your company's data, see [Download your data or close the account](/app/help/data-export-and-closing).",
   },
   {
-    "slug": "change-history",
-    "title": "See who changed what",
-    "summary": "Find who changed a record, when and why, and download the list.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 4,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/history"
-    ],
-    "updated": "2026-12-23",
-    "body": "Open [Settings > Change history](/app/settings/history). It lists what was changed, newest first, with who did it, when, and the reason if they gave one. Nobody can edit or remove a line.\n\n## Find a change\n\n1. Type a person's name or staff ID to see only what changed about them. You can also open their page and choose **History** under **More**.\n2. Choose who made the change. People who have left keep their name in the list.\n3. Choose a kind of change, such as Leave or Clients and contracts.\n4. Set the dates. The page starts with the last 90 days and shows up to 12 months at a time.\n\n## What you see\n\n- Owners see everything. Super admins see everything except reports about themselves. Admins don't see pay, the Metalira plan or why someone left.\n- If your role hides a part of the app, its changes are left out.\n- Phone numbers, emails, addresses and other private details read \"changed\", without what they were. BVN, NIN and bank account numbers are never kept in the history.\n- A change made through Lira says \"with Lira\", with the name of the person who confirmed it. \"Metalira support\" is our team, and \"The app\" is a job that ran by itself.\n- Tick **Also show the app's own records** to add each clock-in, counter and copy, and the lists the app added when the company was made.\n\n## Download it\n\n**Download CSV** gives you the list as filtered, up to 5,000 lines, 5 times an hour. The download is itself added to the history."
+    slug: "change-history",
+    title: "See who changed what",
+    summary: "Find who changed a record, when and why, and download the list.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 4,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["all"],
+    screens: ["/app/settings/history"],
+    updated: "2026-12-23",
+    body: 'Open [Settings > Change history](/app/settings/history). It lists what was changed, newest first, with who did it, when, and the reason if they gave one. Nobody can edit or remove a line.\n\n## Find a change\n\n1. Type a person\'s name or staff ID to see only what changed about them. You can also open their page and choose **History** under **More**.\n2. Choose who made the change. People who have left keep their name in the list.\n3. Choose a kind of change, such as Leave or Clients and contracts.\n4. Set the dates. The page starts with the last 90 days and shows up to 12 months at a time.\n\n## What you see\n\n- Owners see everything. Super admins see everything except reports about themselves. Admins don\'t see pay, the Metalira plan or why someone left.\n- If your role hides a part of the app, its changes are left out.\n- Phone numbers, emails, addresses and other private details read "changed", without what they were. BVN, NIN and bank account numbers are never kept in the history.\n- A change made through Lira says "with Lira", with the name of the person who confirmed it. "Metalira support" is our team, and "The app" is a job that ran by itself.\n- Tick **Also show the app\'s own records** to add each clock-in, counter and copy, and the lists the app added when the company was made.\n\n## Download it\n\n**Download CSV** gives you the list as filtered, up to 5,000 lines, 5 times an hour. The download is itself added to the history.',
   },
   {
-    "slug": "checklists",
-    "title": "Joining and leaving checklists",
-    "summary": "A list of tasks starts by itself when somebody joins or leaves. See what is left, whose it is and what is late.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 8,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/checklists",
-      "/app/settings/checklists"
-    ],
-    "updated": "2026-12-24",
-    "body": "Checklists is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. You then have two lists to edit, one for joining and one for leaving. They are suggestions, not legal advice.\n\n## When a list starts\n\n- **Joining:** when you add somebody whose start date is ahead or in the last 30 days. Loading existing staff starts nothing.\n- **Leaving:** when somebody's employment ends, however it is ended.\n- **By hand:** on the person's page, under **Joining and leaving**, select **Start a list**.\n\nIf the start date or last day changes, the dates move. A task is never due before the day its list started, so nobody added late starts out behind. If an ending was a mistake and you put the person back, the leaving list is stopped and kept, and their joining list goes on.\n\n## Who does what\n\nThe owner, super admins, admins and HR tick any task. A line manager ticks theirs for their own team, and a manager you name ticks what you gave them. Nobody ticks their own list, except the tasks meant for the new person.\n\nIf somebody leaves or changes role, their tasks go to HR, and the task says whose it was.\n\n## Tasks the app ticks itself\n\nContract signed, a document on file, bank details approved, pay rate set, first clock-in, equipment returned, final pay released and others are ticked from the record. Nobody can tick them by hand, and the tick goes away if the record changes. If one doesn't apply, say so and why.\n\n**Equipment returned** is done while nothing is with them. If something was lost or written off, the task says so. Somebody who never had anything has nothing to return.\n\nIf its part of the app is off when the list starts, somebody ticks it by hand instead.\n\n## What you may not see\n\nOnly the owner, super admins and HR see tasks about contracts, and only people who can open Payroll see final pay. Line managers don't see bank details, pay rates or restricted papers either. A line under each list says what your role never sees, done or not.\n\n## Nothing waits for a list\n\nPeople can start, clock in, be paid, leave and get their final pay with tasks still open. A list closes by itself 60 days after its date and shows what was left.\n\n## Change your lists\n\nOpen [Settings > Checklists](/app/settings/checklists). You can keep 10 lists of up to 30 tasks, for everyone, some departments or some staff categories. When more than one fits, the nearest department's is used. A change touches new lists only.\n\n## Reminders\n\nLate tasks of yours are on Home and in the morning email. A manager named on new lists gets one email that morning.\n\nIf you add or end many people at once, some lists start the next morning."
+    slug: "checklists",
+    title: "Joining and leaving checklists",
+    summary:
+      "A list of tasks starts by itself when somebody joins or leaves. See what is left, whose it is and what is late.",
+    audience: "manager",
+    group: "People and leave",
+    order: 8,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/people/checklists", "/app/settings/checklists"],
+    updated: "2026-12-24",
+    body: "Checklists is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. You then have two lists to edit, one for joining and one for leaving. They are suggestions, not legal advice.\n\n## When a list starts\n\n- **Joining:** when you add somebody whose start date is ahead or in the last 30 days. Loading existing staff starts nothing.\n- **Leaving:** when somebody's employment ends, however it is ended.\n- **By hand:** on the person's page, under **Joining and leaving**, select **Start a list**.\n\nIf the start date or last day changes, the dates move. A task is never due before the day its list started, so nobody added late starts out behind. If an ending was a mistake and you put the person back, the leaving list is stopped and kept, and their joining list goes on.\n\n## Who does what\n\nThe owner, super admins, admins and HR tick any task. A line manager ticks theirs for their own team, and a manager you name ticks what you gave them. Nobody ticks their own list, except the tasks meant for the new person.\n\nIf somebody leaves or changes role, their tasks go to HR, and the task says whose it was.\n\n## Tasks the app ticks itself\n\nContract signed, a document on file, bank details approved, pay rate set, first clock-in, equipment returned, final pay released and others are ticked from the record. Nobody can tick them by hand, and the tick goes away if the record changes. If one doesn't apply, say so and why.\n\n**Equipment returned** is done while nothing is with them. If something was lost or written off, the task says so. Somebody who never had anything has nothing to return.\n\nIf its part of the app is off when the list starts, somebody ticks it by hand instead.\n\n## What you may not see\n\nOnly the owner, super admins and HR see tasks about contracts, and only people who can open Payroll see final pay. Line managers don't see bank details, pay rates or restricted papers either. A line under each list says what your role never sees, done or not.\n\n## Nothing waits for a list\n\nPeople can start, clock in, be paid, leave and get their final pay with tasks still open. A list closes by itself 60 days after its date and shows what was left.\n\n## Change your lists\n\nOpen [Settings > Checklists](/app/settings/checklists). You can keep 10 lists of up to 30 tasks, for everyone, some departments or some staff categories. When more than one fits, the nearest department's is used. A change touches new lists only.\n\n## Reminders\n\nLate tasks of yours are on Home and in the morning email. A manager named on new lists gets one email that morning.\n\nIf you add or end many people at once, some lists start the next morning.",
   },
   {
-    "slug": "clients-and-contracts",
-    "title": "Clients and contracts",
-    "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you put on the rota.",
-    "audience": "manager",
-    "group": "Clients and billing",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "clients-and-contracts",
+    title: "Clients and contracts",
+    summary:
+      "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you put on the rota.",
+    audience: "manager",
+    group: "Clients and billing",
+    order: 1,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "finance"],
+    industries: ["all"],
+    screens: [
       "/app/clients",
       "/app/clients/new",
       "/app/clients/[clientId]",
@@ -240,1255 +153,783 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/clients/[clientId]/contracts/[contractId]",
       "/app/clients/[clientId]/contracts/[contractId]/rates",
       "/app/clients/[clientId]/contracts/[contractId]/activate",
-      "/app/clients/[clientId]/contracts/[contractId]/agree"
+      "/app/clients/[clientId]/contracts/[contractId]/agree",
     ],
-    "updated": "2026-12-23",
-    "body": "## Add a client\n\nOpen [Clients](/app/clients) and choose **Add client**. Only the name is needed now. Before you invoice them, add a billing address and a billing contact on the client's page.\n\nOwners, super admins, admins and operations managers add and change clients and contracts.\n\n## Add a contract\n\n1. On the client's page, choose **Add contract**. It is saved as a draft.\n2. Add the **rate card**: what the client pays per shift, hour, visit, month or job, without VAT.\n3. Add the **headcount**: each post the client wants staffed, where, which role, which days and hours, and how many people.\n4. The draft shows what is still missing, one thing at a time, with a button to it. When nothing is left, choose **Activate contract**. The page lists anything still missing, such as a billing contact. Activation turns the headcount into posts, ready for the rota.\n\nNothing is billed until the contract is active.\n\n## Work before rates are agreed\n\nIf the client hasn't agreed a price, choose **Start without rates** on the Activate page, or **Start a client's rota** on the rota. The work goes on and staff are paid. Its days wait as **No rate agreed yet** on the contract and in [Ready to bill](/app/unbilled), and are never put on an invoice.\n\nWhen the price is agreed, open the contract's **Rate card** and choose **Agree rates**:\n\n1. Check how the client pays: a month, a shift, an hour or a visit. **Change it** if it's different from what you chose at the start. The days already worked follow it.\n2. Enter the price and the date it starts. If the price changed on a later date, **Add a price from another date**. Each day takes the price for its own date.\n3. **See what it comes to** shows the days, each price and the total. Check it, then confirm. No invoice is made: the days move to Ready to bill.\n\nOne contract is priced all together. If one post's price isn't agreed, close that post and mark its days **Won't be billed**, or wait until every price is agreed.\n\n**A wrong price?** Choose **Take these rates back** on the Rate card, until a draft or an invoice has used them. After that, add a line by hand to the draft if the price was too low, or post it and issue a [credit note](/app/help/credit-notes) if it was too high.\n\n**The client won't pay for some days?** An owner, a super admin or Finance marks them **Won't be billed** on the Rate card, with a reason. They leave Ready to bill, staff are still paid, and the days can be put back.\n\n## Changing rates later\n\nRates can change freely until the contract is active. After that, **Change rates from** a date adds a new version; the old rates stay on record and end the day before. Past invoices never change.\n\n## Tax on the contract\n\nThe contract page shows its VAT treatment and the withholding tax rate on each rate line. Whether the client deducts WHT is set on the client. If you aren't sure which applies, ask your accountant; the app doesn't decide this for you.\n\n## Next\n\n[Bill approved work](/app/help/bill-approved-work)."
+    updated: "2026-12-23",
+    body: "## Add a client\n\nOpen [Clients](/app/clients) and choose **Add client**. Only the name is needed now. Before you invoice them, add a billing address and a billing contact on the client's page.\n\nOwners, super admins, admins and operations managers add and change clients and contracts.\n\n## Add a contract\n\n1. On the client's page, choose **Add contract**. It is saved as a draft.\n2. Add the **rate card**: what the client pays per shift, hour, visit, month or job, without VAT.\n3. Add the **headcount**: each post the client wants staffed, where, which role, which days and hours, and how many people.\n4. The draft shows what is still missing, one thing at a time, with a button to it. When nothing is left, choose **Activate contract**. The page lists anything still missing, such as a billing contact. Activation turns the headcount into posts, ready for the rota.\n\nNothing is billed until the contract is active.\n\n## Work before rates are agreed\n\nIf the client hasn't agreed a price, choose **Start without rates** on the Activate page, or **Start a client's rota** on the rota. The work goes on and staff are paid. Its days wait as **No rate agreed yet** on the contract and in [Ready to bill](/app/unbilled), and are never put on an invoice.\n\nWhen the price is agreed, open the contract's **Rate card** and choose **Agree rates**:\n\n1. Check how the client pays: a month, a shift, an hour or a visit. **Change it** if it's different from what you chose at the start. The days already worked follow it.\n2. Enter the price and the date it starts. If the price changed on a later date, **Add a price from another date**. Each day takes the price for its own date.\n3. **See what it comes to** shows the days, each price and the total. Check it, then confirm. No invoice is made: the days move to Ready to bill.\n\nOne contract is priced all together. If one post's price isn't agreed, close that post and mark its days **Won't be billed**, or wait until every price is agreed.\n\n**A wrong price?** Choose **Take these rates back** on the Rate card, until a draft or an invoice has used them. After that, add a line by hand to the draft if the price was too low, or post it and issue a [credit note](/app/help/credit-notes) if it was too high.\n\n**The client won't pay for some days?** An owner, a super admin or Finance marks them **Won't be billed** on the Rate card, with a reason. They leave Ready to bill, staff are still paid, and the days can be put back.\n\n## Changing rates later\n\nRates can change freely until the contract is active. After that, **Change rates from** a date adds a new version; the old rates stay on record and end the day before. Past invoices never change.\n\n## Tax on the contract\n\nThe contract page shows its VAT treatment and the withholding tax rate on each rate line. Whether the client deducts WHT is set on the client. If you aren't sure which applies, ask your accountant; the app doesn't decide this for you.\n\n## Next\n\n[Bill approved work](/app/help/bill-approved-work).",
   },
   {
-    "slug": "clock-in-tablet",
-    "title": "Shared clock-in tablet",
-    "summary": "One tablet at the gate, for people without a smartphone.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/tablets"
-    ],
-    "updated": "2026-12-25",
-    "body": "A tablet at one site lets people clock in and out with their staff ID and PIN. When they clock in, the tablet takes a photo. It is off until an owner or an admin switches it on in [Settings > Clock-in tablets](/app/settings/tablets).\n\n## Set one up\n\n1. Choose the site and name the tablet, then **Add tablet**. A code appears. It works once, for 30 minutes.\n2. On the tablet, open your app's address ending in **/m/tablet** and type the code.\n3. Add the page to the home screen, and allow the camera and location when asked.\n\nDon't sign in to a manager's account on the tablet.\n\n## People using it\n\nEach person needs their own PIN. They set it with the invite link from [People](/app/people), on any phone or computer. They type their staff ID and PIN, read the notice and tap **Clock in** or **Clock out**. They must be on the rota at that site, or mapped to it.\n\n## With no network\n\nThe clock-in is saved on the tablet and sent when the network returns. The PIN is sealed so the tablet itself can't read it, and it is checked when it is sent. A wrong PIN is then listed under **Not recorded**, so look there.\n\n## Check who clocked in\n\nA PIN can be shared. Open the photos under **Latest tablet clock-ins**, or on a day in [Timesheets](/app/timesheets). Days show **on a tablet**.\n\n## Wrong PINs and a lost tablet\n\nFive wrong PINs in a row lock that person for 15 minutes, on the tablet and in the worker app. Wrong PINs at a tablet never hold their sign-in for longer. A photo is taken only with the tablet's camera; if it fails, the day is flagged **No selfie**. If a tablet is lost or stolen, select **Switch off** at once. It stops working, and clock-ins still waiting on it are lost."
+    slug: "clock-in-tablet",
+    title: "Shared clock-in tablet",
+    summary: "One tablet at the gate, for people without a smartphone.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 3,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr"],
+    industries: ["all"],
+    screens: ["/app/settings/tablets"],
+    updated: "2026-12-25",
+    body: "A tablet at one site lets people clock in and out with their staff ID and PIN. When they clock in, the tablet takes a photo. It is off until an owner or an admin switches it on in [Settings > Clock-in tablets](/app/settings/tablets).\n\n## Set one up\n\n1. Choose the site and name the tablet, then **Add tablet**. A code appears. It works once, for 30 minutes.\n2. On the tablet, open your app's address ending in **/m/tablet** and type the code.\n3. Add the page to the home screen, and allow the camera and location when asked.\n\nDon't sign in to a manager's account on the tablet.\n\n## People using it\n\nEach person needs their own PIN. They set it with the invite link from [People](/app/people), on any phone or computer. They type their staff ID and PIN, read the notice and tap **Clock in** or **Clock out**. They must be on the rota at that site, or mapped to it.\n\n## With no network\n\nThe clock-in is saved on the tablet and sent when the network returns. The PIN is sealed so the tablet itself can't read it, and it is checked when it is sent. A wrong PIN is then listed under **Not recorded**, so look there.\n\n## If the tablet isn't recognised\n\nThe tablet asks for a new code when it has lost its secret, for example after its browser data was cleared. Clock-ins still waiting on it can't be sent once it is set up again, so people should tell their supervisor about them, who adds them on [Timesheets](/app/timesheets). **Not recorded** shows the time of each refused clock-in, so you can add the right one.\n\n## Check who clocked in\n\nA PIN can be shared. Open the photos under **Latest tablet clock-ins**, or on a day in [Timesheets](/app/timesheets). Days show **on a tablet**.\n\n## Wrong PINs and a lost tablet\n\nFive wrong PINs in a row lock that person for 15 minutes, on the tablet and in the worker app. A lock set by a try at a tablet never counts towards holding their sign-in. A photo is taken only with the tablet's camera; if it fails, the day is flagged **No selfie**. If a tablet is lost or stolen, select **Switch off** at once. It stops working, and clock-ins still waiting on it are lost.",
   },
   {
-    "slug": "clock-in",
-    "title": "How clock-in works",
-    "summary": "Workers clock in on their phone at the site. Supervisors can clock in their crew.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "hr",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/attendance"
-    ],
-    "updated": "2026-12-21",
-    "body": "## A worker clocking in\n\n1. The worker opens **Clock** in the worker app.\n2. The phone finds their location (up to 20 seconds) and checks it against the site's geofence.\n3. They take a small selfie, then tap to clock in. At the end of the shift they tap to clock out.\n\nBefore their first clock-in, each worker reads the location and selfie notices. A worker who would rather not clock in with their phone is clocked in and out by their supervisor instead.\n\n## When something isn't right\n\n- **Outside the site area:** they can still clock in and say why. The day is flagged for a manager to check on [Timesheets](/app/timesheets).\n- **No location or no selfie:** it is sent for review.\n- **No network:** it is saved on the phone and sent when the network returns. See [The worker app with weak network](/app/help/worker-app-offline).\n\n## Shared tablet\n\nPeople without a smartphone can clock in on a [shared tablet](/app/help/clock-in-tablet) at the gate.\n\n## Crew clock-in\n\nSupervisors and line managers can clock in their crew from [Clock in crew](/m/crew), during the shift (from 2 hours before it starts). They tick who is there, take a group photo of the ticked crew, and mark them present or clocked out. Each clock-in is marked as made by the supervisor.\n\n## Watching it happen\n\n[Live attendance](/app/attendance) shows clock-ins as they happen, by site.\n\n## Next\n\n[Approve timesheets](/app/help/approve-timesheets)."
+    slug: "clock-in",
+    title: "How clock-in works",
+    summary: "Workers clock in on their phone at the site. Supervisors can clock in their crew.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 2,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/attendance"],
+    updated: "2026-12-21",
+    body: "## A worker clocking in\n\n1. The worker opens **Clock** in the worker app.\n2. The phone finds their location (up to 20 seconds) and checks it against the site's geofence.\n3. They take a small selfie, then tap to clock in. At the end of the shift they tap to clock out.\n\nBefore their first clock-in, each worker reads the location and selfie notices. A worker who would rather not clock in with their phone is clocked in and out by their supervisor instead.\n\n## When something isn't right\n\n- **Outside the site area:** they can still clock in and say why. The day is flagged for a manager to check on [Timesheets](/app/timesheets).\n- **No location or no selfie:** it is sent for review.\n- **No network:** it is saved on the phone and sent when the network returns. See [The worker app with weak network](/app/help/worker-app-offline).\n\n## Shared tablet\n\nPeople without a smartphone can clock in on a [shared tablet](/app/help/clock-in-tablet) at the gate.\n\n## Crew clock-in\n\nSupervisors and line managers can clock in their crew from [Clock in crew](/m/crew), during the shift (from 2 hours before it starts). They tick who is there, take a group photo of the ticked crew, and mark them present or clocked out. Each clock-in is marked as made by the supervisor.\n\n## Watching it happen\n\n[Live attendance](/app/attendance) shows clock-ins as they happen, by site.\n\n## Next\n\n[Approve timesheets](/app/help/approve-timesheets).",
   },
   {
-    "slug": "company-details",
-    "title": "Set up your company details",
-    "summary": "Your business name, logo, pay day and invoice settings, all on one page.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/company"
-    ],
-    "updated": "2026-12-23",
-    "body": "Open [Settings > Company details](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** in [Settings > App and features](/app/settings/app) you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
+    slug: "company-details",
+    title: "Set up your company details",
+    summary: "Your business name, logo, pay day and invoice settings, all on one page.",
+    audience: "manager",
+    group: "First steps",
+    order: 1,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["all"],
+    screens: ["/app/settings/company"],
+    updated: "2026-12-23",
+    body: "Open [Settings > Company details](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** in [Settings > App and features](/app/settings/app) you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)",
   },
   {
-    "slug": "costs",
-    "title": "See and log what the company spends",
-    "summary": "Log each cost once, see it by month, category and place, and see how it fits Money overview.",
-    "audience": "manager",
-    "group": "Clients and billing",
-    "order": 5,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "finance",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/costs"
-    ],
-    "updated": "2026-12-22",
-    "body": "[Costs](/app/costs) shows what you logged as spent in a month. Pick the month, a category or a site at the top of the page. On a phone, the other filters are behind **Filters**.\n\n## What the cards say\n\n- **Costs logged** is every cost that counts in the month. A cost spread over 12 months counts one twelfth each month, and a monthly cost counts every month until it ends.\n- **Direct costs** are for a client's site, a contract, a client or a person. **Overheads** are the company's own, including costs at your own offices. The two add up to Costs logged.\n- **To rebill** is what you can still charge a client for: costs not yet on an invoice, before your markup and VAT. A spread cost waits as one whole amount, so this isn't a part of Costs logged. It can include materials from your stores.\n\nA figure your role can't see says **Not shown**.\n\n## Why Money overview has a bigger number\n\n[Money overview](/app/revenue) calls everything besides wages at your sites \"Other costs\". That is the costs you log, plus materials from your stores and office staff pay. **How this fits Money overview**, under the charts, shows each part. If your role doesn't see pay, the total isn't shown there either.\n\n## Log a cost\n\n1. Open **Log a cost**.\n2. Choose the category, the amount and the date.\n3. Say what it is for: a site, a contract, a client, a person, or overhead.\n4. Choose one-off, every month, or spread over months.\n5. Tick **Rebill to the client** if a client will pay for it, and add the receipt if you have it.\n\n## Fix a mistake\n\nA cost is never edited. Open **Reverse** under it, say why, then log it again correctly. Both stay on the list and cancel out.\n\n## Next\n\n- [Bill approved work](/app/help/bill-approved-work)\n- [Show less or more of the app](/app/help/simple-or-full)"
+    slug: "costs",
+    title: "See and log what the company spends",
+    summary:
+      "Log each cost once, see it by month, category and place, and see how it fits Money overview.",
+    audience: "manager",
+    group: "Clients and billing",
+    order: 5,
+    roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
+    industries: ["all"],
+    screens: ["/app/costs"],
+    updated: "2026-12-22",
+    body: "[Costs](/app/costs) shows what you logged as spent in a month. Pick the month, a category or a site at the top of the page. On a phone, the other filters are behind **Filters**.\n\n## What the cards say\n\n- **Costs logged** is every cost that counts in the month. A cost spread over 12 months counts one twelfth each month, and a monthly cost counts every month until it ends.\n- **Direct costs** are for a client's site, a contract, a client or a person. **Overheads** are the company's own, including costs at your own offices. The two add up to Costs logged.\n- **To rebill** is what you can still charge a client for: costs not yet on an invoice, before your markup and VAT. A spread cost waits as one whole amount, so this isn't a part of Costs logged. It can include materials from your stores.\n\nA figure your role can't see says **Not shown**.\n\n## Why Money overview has a bigger number\n\n[Money overview](/app/revenue) calls everything besides wages at your sites \"Other costs\". That is the costs you log, plus materials from your stores and office staff pay. **How this fits Money overview**, under the charts, shows each part. If your role doesn't see pay, the total isn't shown there either.\n\n## Log a cost\n\n1. Open **Log a cost**.\n2. Choose the category, the amount and the date.\n3. Say what it is for: a site, a contract, a client, a person, or overhead.\n4. Choose one-off, every month, or spread over months.\n5. Tick **Rebill to the client** if a client will pay for it, and add the receipt if you have it.\n\n## Fix a mistake\n\nA cost is never edited. Open **Reverse** under it, say why, then log it again correctly. Both stay on the list and cancel out.\n\n## Next\n\n- [Bill approved work](/app/help/bill-approved-work)\n- [Show less or more of the app](/app/help/simple-or-full)",
   },
   {
-    "slug": "credit-notes",
-    "title": "Credit notes",
-    "summary": "A posted invoice is never edited. To lower or cancel it, issue a credit note.",
-    "audience": "manager",
-    "group": "Clients and billing",
-    "order": 4,
-    "roles": [
-      "owner",
-      "super_admin",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [],
-    "updated": "2026-12-21",
-    "body": "## When to use one\n\n- The invoice charged too much, or for work that shouldn't have been billed.\n- The client disputes a line and you agree.\n- The whole invoice was a mistake.\n\n## Issue a credit note\n\n1. Open the posted invoice on [Invoices](/app/invoices).\n2. Choose **Credit this invoice**. Owners and Finance users can do this.\n3. Tick the lines to credit. For each, enter an amount, or leave it empty to credit all of it.\n4. If the work should go on a later invoice, tick **Bill its work again**.\n5. Give a **Reason** and choose **Preview credit note**. Check the figures, then **Post credit note**.\n\nYou can email it to the client's billing contacts straight away, or send it later from the invoice.\n\n## What changes\n\nThe invoice's balance goes down by the credit note. The original invoice stays as it was, with the credit note listed under it."
+    slug: "credit-notes",
+    title: "Credit notes",
+    summary: "A posted invoice is never edited. To lower or cancel it, issue a credit note.",
+    audience: "manager",
+    group: "Clients and billing",
+    order: 4,
+    roles: ["owner", "super_admin", "finance"],
+    industries: ["all"],
+    screens: [],
+    updated: "2026-12-21",
+    body: "## When to use one\n\n- The invoice charged too much, or for work that shouldn't have been billed.\n- The client disputes a line and you agree.\n- The whole invoice was a mistake.\n\n## Issue a credit note\n\n1. Open the posted invoice on [Invoices](/app/invoices).\n2. Choose **Credit this invoice**. Owners and Finance users can do this.\n3. Tick the lines to credit. For each, enter an amount, or leave it empty to credit all of it.\n4. If the work should go on a later invoice, tick **Bill its work again**.\n5. Give a **Reason** and choose **Preview credit note**. Check the figures, then **Post credit note**.\n\nYou can email it to the client's billing contacts straight away, or send it later from the invoice.\n\n## What changes\n\nThe invoice's balance goes down by the credit note. The original invoice stays as it was, with the credit note listed under it.",
   },
   {
-    "slug": "data-export-and-closing",
-    "title": "Download your data or close the account",
-    "summary": "Download everything your company holds, answer a person's data request, or close the account.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/data"
-    ],
-    "updated": "2026-12-21",
-    "body": "Open [Settings > Data and export](/app/settings/data).\n\n## Download everything\n\nOwners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.\n\nIf your files come to more than 2 GB, download the data without files, then each part under **Files in parts**. Unzip them all into one folder.\n\n## A person asks for their data\n\nWorkers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.\n\n## Close the account\n\nOnly an owner can close the account.\n\n1. Download the full export first.\n2. Choose **Close the account**, say why, type CLOSE and enter your password.\n\nThe page shows the date your company's data will be deleted. Until then the app keeps working and any owner can **Reopen the account**. Every owner is emailed when it closes, 14 days before the deletion and the day before.\n\nYour company may have to keep payroll, tax and invoice records for longer: check with your accountant or lawyer before you close."
+    slug: "data-export-and-closing",
+    title: "Download your data or close the account",
+    summary:
+      "Download everything your company holds, answer a person's data request, or close the account.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 3,
+    roles: ["owner", "super_admin", "hr"],
+    industries: ["all"],
+    screens: ["/app/settings/data"],
+    updated: "2026-12-21",
+    body: "Open [Settings > Data and export](/app/settings/data).\n\n## Download everything\n\nOwners and super admins can download the **company export**: a ZIP of every table your company holds, one CSV each, with the documents and photos kept for it and a README that explains each file. It is built when you click and never stored or emailed.\n\nIf your files come to more than 2 GB, download the data without files, then each part under **Files in parts**. Unzip them all into one folder.\n\n## A person asks for their data\n\nWorkers can ask for a copy of their data from the worker app. Their requests show under **Data requests**. Owners, super admins and HR make the copy from the person's page, in **More** under **Their data**, and give it to them. It holds their personal numbers in full, so hand it only to them.\n\n## Close the account\n\nOnly an owner can close the account.\n\n1. Download the full export first.\n2. Choose **Close the account**, say why, type CLOSE and enter your password.\n\nThe page shows the date your company's data will be deleted. Until then the app keeps working and any owner can **Reopen the account**. Every owner is emailed when it closes, 14 days before the deletion and the day before.\n\nYour company may have to keep payroll, tax and invoice records for longer: check with your accountant or lawyer before you close.",
   },
   {
-    "slug": "equipment",
-    "title": "Equipment",
-    "summary": "See who has each laptop, key, radio and uniform, give things out and take them back.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 9,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager",
-      "line_manager",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "equipment",
+    title: "Equipment",
+    summary: "See who has each laptop, key, radio and uniform, give things out and take them back.",
+    audience: "manager",
+    group: "People and leave",
+    order: 9,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager", "finance"],
+    industries: ["all"],
+    screens: [
       "/app/people/equipment",
       "/app/people/equipment/[id]",
       "/app/people/equipment/new",
       "/app/people/equipment/import",
-      "/app/settings/equipment-kinds"
+      "/app/settings/equipment-kinds",
     ],
-    "updated": "2026-12-24",
-    "body": "Equipment is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add what you hand out\n\n1. Open [People > Equipment](/app/people/equipment) and select **Add equipment**.\n2. Choose the kind: laptop, key, radio, uniform. Add your own in [Settings > Equipment kinds](/app/settings/equipment-kinds).\n3. Give it a tag, such as R-014 or the serial number. No two items share one.\n\nThings like shirts and ID lanyards are handed out **in numbers**. They have a name and no tag.\n\nMany to add? [Import a file](/app/people/equipment/import). It is checked first and says how many people will be asked to confirm. Nothing is confirmed for them.\n\n## Give something\n\n1. Open the person's page and find **Equipment**.\n2. Select **Give something**, find it by tag or name, tap it, then **Give it**.\n\nThe person gets a message in the app, and an email if they have an address. Until they tap **I received this**, it says **Not confirmed**. If they signed a form instead, select **Signed on paper**.\n\n## Take it back\n\nOn the person's page, or the item's, select **Take back**, check the condition and confirm. **More** has the rest: give it to someone else, put it at a site, damaged, lost, write off.\n\n## Recorded by mistake?\n\nSelect **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history. Managers can read the reason; the person sees only that it was undone.\n\n## When someone leaves\n\nWhat they still have shows where you end their employment, on their final-pay run and under **Not returned**. It stays with them in the register until you record it as returned, lost or written off.\n\nIt never holds final pay back.\n\n## Pay is never touched\n\nMarking something lost takes nothing from anyone's pay. If a person signed an agreement about company property, HR records it on their final-pay run in [Payroll](/app/payroll), under Set-off agreements.\n\n## Good to know\n\n- Nobody gives something to themselves or takes back their own. Your own things are in **My equipment** if your login is linked to your employee record.\n- Whoever recorded a hand-over can't confirm it.\n- A line manager gives and takes back for their own team, on [My team](/app/team). Finance reads the register.\n- A person holds up to 50 things. A company keeps up to 5,000 items.\n- What an item cost is for your own reference. Owners, Finance and operations managers see it. It reaches no cost, margin or invoice, and your stores don't change."
+    updated: "2026-12-24",
+    body: "Equipment is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add what you hand out\n\n1. Open [People > Equipment](/app/people/equipment) and select **Add equipment**.\n2. Choose the kind: laptop, key, radio, uniform. Add your own in [Settings > Equipment kinds](/app/settings/equipment-kinds).\n3. Give it a tag, such as R-014 or the serial number. No two items share one.\n\nThings like shirts and ID lanyards are handed out **in numbers**. They have a name and no tag.\n\nMany to add? [Import a file](/app/people/equipment/import). It is checked first and says how many people will be asked to confirm. Nothing is confirmed for them.\n\n## Give something\n\n1. Open the person's page and find **Equipment**.\n2. Select **Give something**, find it by tag or name, tap it, then **Give it**.\n\nThe person gets a message in the app, and an email if they have an address. Until they tap **I received this**, it says **Not confirmed**. If they signed a form instead, select **Signed on paper**.\n\n## Take it back\n\nOn the person's page, or the item's, select **Take back**, check the condition and confirm. **More** has the rest: give it to someone else, put it at a site, damaged, lost, write off.\n\n## Recorded by mistake?\n\nSelect **More**, then **That was a mistake**, and say what was wrong. The item goes back to where it was. Both lines stay in the history. Managers can read the reason; the person sees only that it was undone.\n\n## When someone leaves\n\nWhat they still have shows where you end their employment, on their final-pay run and under **Not returned**. It stays with them in the register until you record it as returned, lost or written off.\n\nIt never holds final pay back.\n\n## Pay is never touched\n\nMarking something lost takes nothing from anyone's pay. If a person signed an agreement about company property, HR records it on their final-pay run in [Payroll](/app/payroll), under Set-off agreements.\n\n## Good to know\n\n- Nobody gives something to themselves or takes back their own. Your own things are in **My equipment** if your login is linked to your employee record.\n- Whoever recorded a hand-over can't confirm it.\n- A line manager gives and takes back for their own team, on [My team](/app/team). Finance reads the register.\n- A person holds up to 50 things. A company keeps up to 5,000 items.\n- What an item cost is for your own reference. Owners, Finance and operations managers see it. It reaches no cost, margin or invoice, and your stores don't change.",
   },
   {
-    "slug": "expense-claims",
-    "title": "Expense claims",
-    "summary": "Approve receipts staff ask to be repaid, or claim your own.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 10,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager",
-      "line_manager",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/expenses",
-      "/app/my-expenses",
-      "/app/settings/expenses"
-    ],
-    "updated": "2026-12-24",
-    "body": "Expense claims are off until an owner or a super admin switches them on in [Settings > Expense claims](/app/settings/expenses).\n\nAn approved claim is paid with the next monthly salary, as **Expenses repaid** on the payslip. It is added to net pay and is not part of gross pay, so no PAYE, pension, NHF, NSITF or ITF is taken on it. Confirm unusual cases with a tax adviser.\n\nEvery claim needs a receipt. Personal or household items, and travel between home and your usual workplace, can't be claimed.\n\n## Claim your own\n\nIn the phone app, open **Me**, then **Expenses**. A manager whose login is linked to their own employee record uses [My expenses](/app/my-expenses).\n\n1. Select **New claim** and add a photo of the receipt.\n2. Enter the amount, the date on the receipt, the kind and what it was for.\n3. Select **Send claim**. Your line manager is asked to approve it.\n\nThe same photo can't be claimed twice. You can take a claim back while it is waiting.\n\n## Approve\n\nOpen [Expense claims](/app/expenses). Look at the receipt. To approve, tick that it was a business expense and not more than the receipt, then **Approve**. Or **Reject**. A rejection needs a reason, which the person sees.\n\n- The person's line manager approves. An owner or a super admin can stand in.\n- Above the company's limit (₦50,000 to start with), a second person also approves: an owner, a super admin or Finance.\n- Nobody approves their own claim, and one person can't give both approvals.\n\n## Where it shows as a cost\n\nAn approved claim appears in [Costs](/app/costs) by itself. Whoever approves last can say which site it was for. An owner, super admin or Finance can also choose a client or project and tick the box to charge it on; the usual rules for rebilled costs then apply.\n\n## When it is repaid\n\nThe claim shows **In the pay run** once the month is sent for approval, then **Paid with salary** once it is released. A claim approved after that waits for the next month. Each claim is paid once. It waits while the person isn't paid through the app, and a leaver's final pay repays what is waiting.\n\n## Paid another way\n\nIf salary won't repay an approved claim (the person has left, or isn't paid through the app), pay it yourself and then an owner or Finance selects **Paid outside payroll** and says how. No month's salary will take it, and its cost stays. The card warns you when this is likely. Someone who left is still taken into the next monthly salary run until you record it.\n\n## Put a mistake right\n\nA claim never changes. If it was not approved, make a new one. If it was approved by mistake, an owner, super admin or Finance selects **Cancel this claim**: its cost is reversed. A cost already charged to a client must be credited first. A claim already sent for approval with salary, or paid, can't be cancelled until that month is returned or reversed. If a draft already holds a cancelled claim, work it out again."
+    slug: "expense-claims",
+    title: "Expense claims",
+    summary: "Approve receipts staff ask to be repaid, or claim your own.",
+    audience: "manager",
+    group: "People and leave",
+    order: 10,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager", "finance"],
+    industries: ["all"],
+    screens: ["/app/expenses", "/app/my-expenses", "/app/settings/expenses"],
+    updated: "2026-12-24",
+    body: "Expense claims are off until an owner or a super admin switches them on in [Settings > Expense claims](/app/settings/expenses).\n\nAn approved claim is paid with the next monthly salary, as **Expenses repaid** on the payslip. It is added to net pay and is not part of gross pay, so no PAYE, pension, NHF, NSITF or ITF is taken on it. Confirm unusual cases with a tax adviser.\n\nEvery claim needs a receipt. Personal or household items, and travel between home and your usual workplace, can't be claimed.\n\n## Claim your own\n\nIn the phone app, open **Me**, then **Expenses**. A manager whose login is linked to their own employee record uses [My expenses](/app/my-expenses).\n\n1. Select **New claim** and add a photo of the receipt.\n2. Enter the amount, the date on the receipt, the kind and what it was for.\n3. Select **Send claim**. Your line manager is asked to approve it.\n\nThe same photo can't be claimed twice. You can take a claim back while it is waiting.\n\n## Approve\n\nOpen [Expense claims](/app/expenses). Look at the receipt. To approve, tick that it was a business expense and not more than the receipt, then **Approve**. Or **Reject**. A rejection needs a reason, which the person sees.\n\n- The person's line manager approves. An owner or a super admin can stand in.\n- Above the company's limit (₦50,000 to start with), a second person also approves: an owner, a super admin or Finance.\n- Nobody approves their own claim, and one person can't give both approvals.\n\n## Where it shows as a cost\n\nAn approved claim appears in [Costs](/app/costs) by itself. Whoever approves last can say which site it was for. An owner, super admin or Finance can also choose a client or project and tick the box to charge it on; the usual rules for rebilled costs then apply.\n\n## When it is repaid\n\nThe claim shows **In the pay run** once the month is sent for approval, then **Paid with salary** once it is released. A claim approved after that waits for the next month. Each claim is paid once. It waits while the person isn't paid through the app, and a leaver's final pay repays what is waiting.\n\n## Paid another way\n\nIf salary won't repay an approved claim (the person has left, or isn't paid through the app), pay it yourself and then an owner or Finance selects **Paid outside payroll** and says how. No month's salary will take it, and its cost stays. The card warns you when this is likely. Someone who left is still taken into the next monthly salary run until you record it.\n\n## Put a mistake right\n\nA claim never changes. If it was not approved, make a new one. If it was approved by mistake, an owner, super admin or Finance selects **Cancel this claim**: its cost is reversed. A cost already charged to a client must be credited first. A claim already sent for approval with salary, or paid, can't be cancelled until that month is returned or reversed. If a draft already holds a cancelled claim, work it out again.",
   },
   {
-    "slug": "first-payroll-run",
-    "title": "Run payroll for the first time",
-    "summary": "HR prepares the run, a second person approves it, then you upload the bank file to your own bank.",
-    "audience": "manager",
-    "group": "Payroll",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "hr",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/payroll",
-      "/app/payroll/[id]"
-    ],
-    "updated": "2026-12-23",
-    "body": "Metalira never holds or moves your money. It works out the pay and makes a bank file; you upload the file to your own bank.\n\n## Before you start\n\nHome shows a **Get ready for payroll** checklist for owners, super admins and HR until the first run is released. It ticks from your real records: the pay day, a pay rate, bank details and an RSA PIN for everyone (it names who is missing), enough people to approve and release it, and the first run. Each person it names opens at the part to fill in. Choose **Hide this checklist** on it if you don't want it.\n\n- **Pay day and pay cycle** are set in [Settings > Company details](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).\n- **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).\n- **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before you make the bank file, counting from the last working day when pay day is a weekend or a holiday; the checklist and [Approvals](/app/people/approvals) show the last safe day.\n- **Enough people to finish.** The person who prepares the run can't approve or release it, and the person who makes the bank file can't release it. Two owners, or an owner and a Finance user, are enough when one prepares and makes the file and the other approves and releases. An owner and HR aren't: add a Finance user or a second owner. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).\n\nA run has four parts: **Check**, **Approve**, **Pay** and **Payslips**. A tick means a part is finished. The top of the run says whose turn it is, what they do next and by when, and the run opens there.\n\n## 1. Check (owner, super admin or HR)\n\n1. Open [Payroll run](/app/payroll) and choose **Prepare a payroll run**.\n2. Pick the **Pay period** (it starts on the one with the next pay day; if you already paid that one outside Metalira, choose the next) and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.\n3. Open **Problems**. Everything under **Must fix** is put right first, for example someone with no pay rate: the link opens that person at the part to fill in. Then **Recalculate**. Look at each one under **Please check**, tick it and choose **Mark selected as checked**, with a note if it helps.\n4. Open **Approve** and choose **Submit to Finance**.\n\n**Leave on days with no shift?** Nobody can be put on a shift during approved leave, so leave approved before the rota is planned shows nothing on those days. Metalira counts the days they would have worked: from their rotation, their steady week, or their usual working days. So 5 days of unpaid leave come off as 5 days, whichever you did first. If their week changes and no rotation is recorded, the run asks instead of guessing. Open **Leave days with no shift** on the run, tick the working days, give a reason, and check the pay before you confirm. Tick a public holiday too if they were due to work it: it is never taken as leave. Whoever answers can't approve that run. You can also acknowledge the warning and leave the pay as it is. This starts from your first pay cycle after the update; until then the run asks about every such day that could change pay. If leave is approved after its cycle was paid, for someone who joined or left in that cycle, the run names the days and you settle them by hand. If the run says too much was taken back for leave, add an earning adjustment of the amount it shows, then acknowledge. First check it isn't already in their adjustments on this run: a reversed run's adjustments are copied across. Tick **Counts toward pension** if it came off basic, housing or transport.\n\n**Someone paid elsewhere?** On their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example \"2 people not paid here\", so whoever approves sees who was left out. If they have approved days or leave in that cycle, the run says so and you pay those yourself. Days still owed from earlier cycles you paid here wait, and are paid here when they come back: don't pay those outside. A cycle whose run is already submitted or approved can't be stopped.\n\n**Coming back?** Choose **Pay them here again** and the cycle. The next run names them, and their loan repayments go on from where they stopped. If you go back to a cycle whose run is already approved, pay that cycle with a missed-worker run. If it's too late for one, use a one-off payment in a cycle they're paid here in. Every run reminds you until it's paid or settled. If they were paid elsewhere in the middle of the tax year, ask your accountant about PAYE.\n\n**Paid it yourself?** On their page, in **Pay and bank**, choose **Mark a pay cycle settled outside** or **Mark owed days settled outside** and say how. Runs here don't pay it after that, and the reminders stop. If the run for that cycle is made again, it asks you to leave them out of it or undo the record. Made a mistake? **Undo this** is next to the record.\n\nNobody does this on their own record.\n\n## 2. Approve (a different person: owner, super admin or Finance)\n\nOpen the run. It shows the totals, what changed since the last released run (who joined, who is no longer on it, whose pay changed), who is left out, and everything HR checked. Then **Approve the run**. If something is wrong, choose **Return to HR** with a reason. The first run, and off-cycle runs, have no earlier run to compare with.\n\nWhoever switched someone's clocking in on or off, or changed a rotation that decides someone's leave days or days off on the run, can't approve it either. Setting it back clears them.\n\nHR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see \"An owner needs to confirm your Finance access\" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.\n\n## 3. Pay\n\n1. An owner or Finance user chooses **Make the bank file** and downloads it. Its security code is under **File details**.\n2. Upload it to your company's bank as you normally would.\n3. Back in the run, choose **I uploaded it to the bank** and give the date. This releases the run. It can't be done by whoever prepared the run or made the file.\n\nOnce released, payslips go out to workers. See [Payslips](/app/help/payslips)."
+    slug: "first-payroll-run",
+    title: "Run payroll for the first time",
+    summary:
+      "HR prepares the run, a second person approves it, then you upload the bank file to your own bank.",
+    audience: "manager",
+    group: "Payroll",
+    order: 1,
+    roles: ["owner", "super_admin", "hr", "finance"],
+    industries: ["all"],
+    screens: ["/app/payroll", "/app/payroll/[id]"],
+    updated: "2026-12-23",
+    body: "Metalira never holds or moves your money. It works out the pay and makes a bank file; you upload the file to your own bank.\n\n## Before you start\n\nHome shows a **Get ready for payroll** checklist for owners, super admins and HR until the first run is released. It ticks from your real records: the pay day, a pay rate, bank details and an RSA PIN for everyone (it names who is missing), enough people to approve and release it, and the first run. Each person it names opens at the part to fill in. Choose **Hide this checklist** on it if you don't want it.\n\n- **Pay day and pay cycle** are set in [Settings > Company details](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).\n- **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).\n- **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before you make the bank file, counting from the last working day when pay day is a weekend or a holiday; the checklist and [Approvals](/app/people/approvals) show the last safe day.\n- **Enough people to finish.** The person who prepares the run can't approve or release it, and the person who makes the bank file can't release it. Two owners, or an owner and a Finance user, are enough when one prepares and makes the file and the other approves and releases. An owner and HR aren't: add a Finance user or a second owner. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).\n\nA run has four parts: **Check**, **Approve**, **Pay** and **Payslips**. A tick means a part is finished. The top of the run says whose turn it is, what they do next and by when, and the run opens there.\n\n## 1. Check (owner, super admin or HR)\n\n1. Open [Payroll run](/app/payroll) and choose **Prepare a payroll run**.\n2. Pick the **Pay period** (it starts on the one with the next pay day; if you already paid that one outside Metalira, choose the next) and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.\n3. Open **Problems**. Everything under **Must fix** is put right first, for example someone with no pay rate: the link opens that person at the part to fill in. Then **Recalculate**. Look at each one under **Please check**, tick it and choose **Mark selected as checked**, with a note if it helps.\n4. Open **Approve** and choose **Submit to Finance**.\n\n**Leave on days with no shift?** Nobody can be put on a shift during approved leave, so leave approved before the rota is planned shows nothing on those days. Metalira counts the days they would have worked: from their rotation, their steady week, or their usual working days. So 5 days of unpaid leave come off as 5 days, whichever you did first. If their week changes and no rotation is recorded, the run asks instead of guessing. Open **Leave days with no shift** on the run, tick the working days, give a reason, and check the pay before you confirm. Tick a public holiday too if they were due to work it: it is never taken as leave. Whoever answers can't approve that run. You can also acknowledge the warning and leave the pay as it is. This starts from your first pay cycle after the update; until then the run asks about every such day that could change pay. If leave is approved after its cycle was paid, for someone who joined or left in that cycle, the run names the days and you settle them by hand. If the run says too much was taken back for leave, add an earning adjustment of the amount it shows, then acknowledge. First check it isn't already in their adjustments on this run: a reversed run's adjustments are copied across. Tick **Counts toward pension** if it came off basic, housing or transport.\n\n**Someone paid elsewhere?** On their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example \"2 people not paid here\", so whoever approves sees who was left out. If they have approved days or leave in that cycle, the run says so and you pay those yourself. Days still owed from earlier cycles you paid here wait, and are paid here when they come back: don't pay those outside. A cycle whose run is already submitted or approved can't be stopped.\n\n**Coming back?** Choose **Pay them here again** and the cycle. The next run names them, and their loan repayments go on from where they stopped. If you go back to a cycle whose run is already approved, pay that cycle with a missed-worker run. If it's too late for one, use a one-off payment in a cycle they're paid here in. Every run reminds you until it's paid or settled. If they were paid elsewhere in the middle of the tax year, ask your accountant about PAYE.\n\n**Paid it yourself?** On their page, in **Pay and bank**, choose **Mark a pay cycle settled outside** or **Mark owed days settled outside** and say how. Runs here don't pay it after that, and the reminders stop. If the run for that cycle is made again, it asks you to leave them out of it or undo the record. Made a mistake? **Undo this** is next to the record.\n\nNobody does this on their own record.\n\n## 2. Approve (a different person: owner, super admin or Finance)\n\nOpen the run. It shows the totals, what changed since the last released run (who joined, who is no longer on it, whose pay changed), who is left out, and everything HR checked. Then **Approve the run**. If something is wrong, choose **Return to HR** with a reason. The first run, and off-cycle runs, have no earlier run to compare with.\n\nWhoever switched someone's clocking in on or off, or changed a rotation that decides someone's leave days or days off on the run, can't approve it either. Setting it back clears them.\n\nHR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see \"An owner needs to confirm your Finance access\" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.\n\n## 3. Pay\n\n1. An owner or Finance user chooses **Make the bank file** and downloads it. Its security code is under **File details**.\n2. Upload it to your company's bank as you normally would.\n3. Back in the run, choose **I uploaded it to the bank** and give the date. This releases the run. It can't be done by whoever prepared the run or made the file.\n\nOnce released, payslips go out to workers. See [Payslips](/app/help/payslips).",
   },
   {
-    "slug": "google-sign-in",
-    "title": "Sign in with Google",
-    "summary": "Managers can sign in with their Google account. Some steps still ask for your password.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 4,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/account"
-    ],
-    "updated": "2026-12-21",
-    "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
+    slug: "google-sign-in",
+    title: "Sign in with Google",
+    summary:
+      "Managers can sign in with their Google account. Some steps still ask for your password.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 4,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/settings/account"],
+    updated: "2026-12-21",
+    body: "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in.",
   },
   {
-    "slug": "id-cards",
-    "title": "ID cards",
-    "summary": "Give each person a digital ID card that anyone can scan to check they work for you today.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 5,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/id-cards",
-      "/app/settings/id-cards"
-    ],
-    "updated": "2026-12-22",
-    "body": "Cards are off until an owner or a super admin turns them on in [Settings > ID cards](/app/settings/id-cards).\n\n## Make cards\n\n1. Ask each person to open **Me > My ID card** in the app and read the short notice, and to add a profile picture.\n2. Open [People > ID cards](/app/people/id-cards).\n3. Look at each picture. Tick it if it is that person, then select **Make cards**. Up to 50 at a time.\n\nThe same page lists who isn't ready and why. An owner, a super admin or HR makes cards; nobody checks their own picture unless they are the only one who can.\n\n## Someone who doesn't use the app\n\n1. Open **The notice, to show or print** and give it to them.\n2. On their page, in **Documents** under **ID card**, record that you gave it.\n3. Take their picture there. It is used on the card only.\n\n## Lost, worn or running out\n\nOpen the person's page, then **Documents**, then **ID card**.\n\n- **Lost, or stop this card:** it stops at once. An older card still in its 14 days stops too.\n- **Renew or replace:** makes a new one. Tick **Keep the old card working for 14 days** if you need time to hand it over.\n\nA card works for one year and stops after the person's last day. Blocking their sign-in doesn't stop it: stop the card too. A new job title or name doesn't change a card: replace it.\n\n## Print them\n\n1. Open [People > ID cards](/app/people/id-cards) and select **Print cards**.\n2. Choose everyone, a department, a site or office, or tick people.\n3. Choose **Card size** for a card printer or a print shop, or **A4 sheets** to print and cut yourself.\n4. Download. Big companies get several files of up to 90 cards, each listed on the page.\n\nThis file holds working cards. Send it only to your printer and delete it afterwards. If you lose it, replace the cards in it: a card's history on the person's page says when it was last downloaded.\n\nPrint on both sides, turning on the long edge, at 100% size. Scan one printed card with your phone before you print the rest. To print one card, open the person's page and select **Print this card**.\n\n## What a scan shows\n\nThe picture, name, job title, staff ID, your company, its phone number and the card's last day. A card that doesn't work says only that it isn't valid."
+    slug: "id-cards",
+    title: "ID cards",
+    summary:
+      "Give each person a digital ID card that anyone can scan to check they work for you today.",
+    audience: "manager",
+    group: "People and leave",
+    order: 5,
+    roles: ["owner", "super_admin", "admin", "hr"],
+    industries: ["all"],
+    screens: ["/app/people/id-cards", "/app/settings/id-cards"],
+    updated: "2026-12-22",
+    body: "Cards are off until an owner or a super admin turns them on in [Settings > ID cards](/app/settings/id-cards).\n\n## Make cards\n\n1. Ask each person to open **Me > My ID card** in the app and read the short notice, and to add a profile picture.\n2. Open [People > ID cards](/app/people/id-cards).\n3. Look at each picture. Tick it if it is that person, then select **Make cards**. Up to 50 at a time.\n\nThe same page lists who isn't ready and why. An owner, a super admin or HR makes cards; nobody checks their own picture unless they are the only one who can.\n\n## Someone who doesn't use the app\n\n1. Open **The notice, to show or print** and give it to them.\n2. On their page, in **Documents** under **ID card**, record that you gave it.\n3. Take their picture there. It is used on the card only.\n\n## Lost, worn or running out\n\nOpen the person's page, then **Documents**, then **ID card**.\n\n- **Lost, or stop this card:** it stops at once. An older card still in its 14 days stops too.\n- **Renew or replace:** makes a new one. Tick **Keep the old card working for 14 days** if you need time to hand it over.\n\nA card works for one year and stops after the person's last day. Blocking their sign-in doesn't stop it: stop the card too. A new job title or name doesn't change a card: replace it.\n\n## Print them\n\n1. Open [People > ID cards](/app/people/id-cards) and select **Print cards**.\n2. Choose everyone, a department, a site or office, or tick people.\n3. Choose **Card size** for a card printer or a print shop, or **A4 sheets** to print and cut yourself.\n4. Download. Big companies get several files of up to 90 cards, each listed on the page.\n\nThis file holds working cards. Send it only to your printer and delete it afterwards. If you lose it, replace the cards in it: a card's history on the person's page says when it was last downloaded.\n\nPrint on both sides, turning on the long edge, at 100% size. Scan one printed card with your phone before you print the rest. To print one card, open the person's page and select **Print this card**.\n\n## What a scan shows\n\nThe picture, name, job title, staff ID, your company, its phone number and the card's last day. A card that doesn't work says only that it isn't valid.",
   },
   {
-    "slug": "incidents",
-    "title": "Incidents",
-    "summary": "Workers report incidents from the worker app. Managers log them too, add notes and share a summary with the client.",
-    "audience": "manager",
-    "group": "Site work",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "incidents",
+    title: "Incidents",
+    summary:
+      "Workers report incidents from the worker app. Managers log them too, add notes and share a summary with the client.",
+    audience: "manager",
+    group: "Site work",
+    order: 2,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: [
       "/app/incidents",
       "/app/incidents/new",
       "/app/incidents/[id]",
-      "/app/incidents/kinds"
+      "/app/incidents/kinds",
     ],
-    "updated": "2026-12-22",
-    "body": "## How incidents come in\n\n- **From the worker app:** a worker reports what happened at their site, with up to 4 photos. It works with weak network.\n- **On screen:** choose **Log an incident** on [Incidents](/app/incidents) and pick the site, when it happened, the kind, the severity and what happened.\n\nUse plain words. No phone, account or ID numbers.\n\n## Severity\n\n**High** emails the operations managers once, with the site, kind and time only.\n\n## After it is logged\n\nA report stays as it was sent. Later changes are **notes** or **corrections** with a reason, so the record is never rewritten.\n\n## Telling the client\n\nNothing is shared with the client until you write a **summary for the client** and share it. The client sees only that summary, the site, kind, severity and dates: never the report, the notes, the photos or who reported it.\n\n## Kinds\n\nOwners, super admins, admins and operations managers can add your own incident kinds, for example \"Gate left open\"."
+    updated: "2026-12-22",
+    body: '## How incidents come in\n\n- **From the worker app:** a worker reports what happened at their site, with up to 4 photos. It works with weak network.\n- **On screen:** choose **Log an incident** on [Incidents](/app/incidents) and pick the site, when it happened, the kind, the severity and what happened.\n\nUse plain words. No phone, account or ID numbers.\n\n## Severity\n\n**High** emails the operations managers once, with the site, kind and time only.\n\n## After it is logged\n\nA report stays as it was sent. Later changes are **notes** or **corrections** with a reason, so the record is never rewritten.\n\n## Telling the client\n\nNothing is shared with the client until you write a **summary for the client** and share it. The client sees only that summary, the site, kind, severity and dates: never the report, the notes, the photos or who reported it.\n\n## Kinds\n\nOwners, super admins, admins and operations managers can add your own incident kinds, for example "Gate left open".',
   },
   {
-    "slug": "invite-managers",
-    "title": "Invite managers",
-    "summary": "Give HR, Finance, operations and line managers their own login and role.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 5,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/team"
-    ],
-    "updated": "2026-12-21",
-    "body": "Every manager has their own login. Never share yours.\n\n## Invite someone\n\n1. Open [Settings > Team](/app/settings/team).\n2. Under **Invite a manager**, type their work email and choose a **Role**. The hint under the role says what it can do.\n3. Choose **Send invite**. If the email didn't go out, copy the invite link shown and send it yourself. Only that email can use it, once, within 7 days.\n\n## Which role\n\n- **HR**: people, pay details and bank-detail approvals. HR prepares payroll.\n- **Finance**: payroll, invoices, money in and bank-detail approvals. Finance approves payroll.\n- **Operations manager**: rotas, attendance, sites and projects.\n- **Line manager**: their own team's timesheets and leave.\n- **Admin**: settings and the team, except owner-only steps. Admins see no payroll.\n- **Super admin**: everything an owner can do except changing owners and super admins. Only an owner makes a super admin.\n\nOnly an owner or a super admin can give the Admin, HR or Finance role.\n\n## Why a second person matters\n\nPayroll and bank-detail changes need a second person who didn't prepare or ask for them. Invite at least one other owner or Finance user before your first payroll. See [Run payroll for the first time](/app/help/first-payroll-run).\n\nOwners and super admins can also make your own roles under **Your roles** on the same page."
+    slug: "invite-managers",
+    title: "Invite managers",
+    summary: "Give HR, Finance, operations and line managers their own login and role.",
+    audience: "manager",
+    group: "First steps",
+    order: 5,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["all"],
+    screens: ["/app/settings/team"],
+    updated: "2026-12-21",
+    body: "Every manager has their own login. Never share yours.\n\n## Invite someone\n\n1. Open [Settings > Team](/app/settings/team).\n2. Under **Invite a manager**, type their work email and choose a **Role**. The hint under the role says what it can do.\n3. Choose **Send invite**. If the email didn't go out, copy the invite link shown and send it yourself. Only that email can use it, once, within 7 days.\n\n## Which role\n\n- **HR**: people, pay details and bank-detail approvals. HR prepares payroll.\n- **Finance**: payroll, invoices, money in and bank-detail approvals. Finance approves payroll.\n- **Operations manager**: rotas, attendance, sites and projects.\n- **Line manager**: their own team's timesheets and leave.\n- **Admin**: settings and the team, except owner-only steps. Admins see no payroll.\n- **Super admin**: everything an owner can do except changing owners and super admins. Only an owner makes a super admin.\n\nOnly an owner or a super admin can give the Admin, HR or Finance role.\n\n## Why a second person matters\n\nPayroll and bank-detail changes need a second person who didn't prepare or ask for them. Invite at least one other owner or Finance user before your first payroll. See [Run payroll for the first time](/app/help/first-payroll-run).\n\nOwners and super admins can also make your own roles under **Your roles** on the same page.",
   },
   {
-    "slug": "invite-workers",
-    "title": "Get workers onto the worker app",
-    "summary": "Workers sign in on their phone with your company code, their staff ID and a PIN.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 4,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/invites"
-    ],
-    "updated": "2026-12-23",
-    "body": "Workers use the worker app on their own phone. They don't need an email address.\n\n## Send invites\n\n1. Open [Worker invites](/app/people/invites). The top shows how many have signed up, been invited or not invited yet.\n2. Choose the employees to invite.\n3. Workers with an email get the invite by email. For everyone else, print a sheet of QR codes and hand it out.\n4. Each worker opens their invite, checks it is them, and sets a 6-digit PIN.\n\nAn invite lasts 7 days. A new invite for someone who already signed up resets their PIN, so use it when a worker forgets theirs.\n\n## How they sign in afterwards\n\nWith your **company code** (on [Settings > Company details](/app/settings/company)), their **staff ID** and their **PIN**.\n\n## Next\n\n[Publish a rota](/app/help/publish-a-roster) so they have shifts to clock in to."
+    slug: "invite-workers",
+    title: "Get workers onto the worker app",
+    summary: "Workers sign in on their phone with your company code, their staff ID and a PIN.",
+    audience: "manager",
+    group: "First steps",
+    order: 4,
+    roles: ["owner", "super_admin", "admin", "hr"],
+    industries: ["all"],
+    screens: ["/app/people/invites"],
+    updated: "2026-12-23",
+    body: "Workers use the worker app on their own phone. They don't need an email address.\n\n## Send invites\n\n1. Open [Worker invites](/app/people/invites). The top shows how many have signed up, been invited or not invited yet.\n2. Choose the employees to invite.\n3. Workers with an email get the invite by email. For everyone else, print a sheet of QR codes and hand it out.\n4. Each worker opens their invite, checks it is them, and sets a 6-digit PIN.\n\nAn invite lasts 7 days. A new invite for someone who already signed up resets their PIN, so use it when a worker forgets theirs.\n\n## How they sign in afterwards\n\nWith your **company code** (on [Settings > Company details](/app/settings/company)), their **staff ID** and their **PIN**.\n\n## Next\n\n[Publish a rota](/app/help/publish-a-roster) so they have shifts to clock in to.",
   },
   {
-    "slug": "job-offers",
-    "title": "Job offers",
-    "summary": "Offer a job by email. The person accepts or declines from a link, before they work here.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 8,
-    "roles": [
-      "owner",
-      "super_admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/letters/offers"
-    ],
-    "updated": "2026-12-24",
-    "body": "Offers are part of Letters, which an owner or an admin turns on in [Settings > App and features](/app/settings/app). Only the owner, super admins and HR know of them.\n\n## Offer somebody a job\n\n1. Write the wording once in [Settings > Letter templates](/app/settings/letter-templates): **Sign it**, **Private**, and no staff ID. The app gives a layout, not legal wording: check with your lawyer.\n2. Open [People > Letters > Job offers](/app/people/letters/offers) and select **Send an offer**.\n3. Type their name, email address and the details the letter gives. The pay is for the letter only.\n4. Select **See it filled in**, read it, and send it.\n\nThey get an email that says your company sent a letter. It doesn't say what about. The link works for 14 days.\n\n## What they do\n\nThey open the link and type the email address it went to. They read the letter, then accept with their name or say why not. Five wrong addresses end the link: send a new one from the offer's page, up to 5 for an offer.\n\nNobody at your company sees the link. With it, somebody here could answer for them.\n\n## What an acceptance is worth\n\nIt is weaker than signing in the app: whoever reads that mailbox could have accepted. The offer's page and its PDF say so. So once they join, they sign this letter in the app.\n\n## When they accept\n\n1. Select **Invite them to fill in their details**, and approve them as usual.\n2. Open the offer again and select **This is them: send it to sign**. The app offers only a record with the same email address whose person joined through an invite sent to it, or signs in with it. If the names differ, tick that you checked.\n3. Once they sign, both copies go on their file, under **Signed letters**.\n\nNot joining after all? Close the offer and say why.\n\n## Something wrong?\n\n- **No answer:** after 14 days the offer says so. Send a new link or withdraw it. The app doesn't remind them by itself.\n- **Wrong address:** withdraw it and choose **It went to the wrong address**. Every link ends at once. If somebody else answered it already, choose the same under **Links**: their answer stays on record.\n- **The email didn't go:** a link they already have goes on working. Send a new one later.\n- **Daily limit:** 20 offers a day, and 20 emails with a link, new links included. While your company is on trial: 5 offers and 8 emails.\n\n## If they ask what you hold about them\n\nOn the offer's page, tick that you checked who is asking, then download the copy. How long to keep the offer of somebody who never joined is for your lawyer."
+    slug: "job-offers",
+    title: "Job offers",
+    summary:
+      "Offer a job by email. The person accepts or declines from a link, before they work here.",
+    audience: "manager",
+    group: "People and leave",
+    order: 8,
+    roles: ["owner", "super_admin", "hr"],
+    industries: ["all"],
+    screens: ["/app/people/letters/offers"],
+    updated: "2026-12-24",
+    body: "Offers are part of Letters, which an owner or an admin turns on in [Settings > App and features](/app/settings/app). Only the owner, super admins and HR know of them.\n\n## Offer somebody a job\n\n1. Write the wording once in [Settings > Letter templates](/app/settings/letter-templates): **Sign it**, **Private**, and no staff ID. The app gives a layout, not legal wording: check with your lawyer.\n2. Open [People > Letters > Job offers](/app/people/letters/offers) and select **Send an offer**.\n3. Type their name, email address and the details the letter gives. The pay is for the letter only.\n4. Select **See it filled in**, read it, and send it.\n\nThey get an email that says your company sent a letter. It doesn't say what about. The link works for 14 days.\n\n## What they do\n\nThey open the link and type the email address it went to. They read the letter, then accept with their name or say why not. Five wrong addresses end the link: send a new one from the offer's page, up to 5 for an offer.\n\nNobody at your company sees the link. With it, somebody here could answer for them.\n\n## What an acceptance is worth\n\nIt is weaker than signing in the app: whoever reads that mailbox could have accepted. The offer's page and its PDF say so. So once they join, they sign this letter in the app.\n\n## When they accept\n\n1. Select **Invite them to fill in their details**, and approve them as usual.\n2. Open the offer again and select **This is them: send it to sign**. The app offers only a record with the same email address whose person joined through an invite sent to it, or signs in with it. If the names differ, tick that you checked.\n3. Once they sign, both copies go on their file, under **Signed letters**.\n\nNot joining after all? Close the offer and say why.\n\n## Something wrong?\n\n- **No answer:** after 14 days the offer says so. Send a new link or withdraw it. The app doesn't remind them by itself.\n- **Wrong address:** withdraw it and choose **It went to the wrong address**. Every link ends at once. If somebody else answered it already, choose the same under **Links**: their answer stays on record.\n- **The email didn't go:** a link they already have goes on working. Send a new one later.\n- **Daily limit:** 20 offers a day, and 20 emails with a link, new links included. While your company is on trial: 5 offers and 8 emails.\n\n## If they ask what you hold about them\n\nOn the offer's page, tick that you checked who is asking, then download the copy. How long to keep the offer of somebody who never joined is for your lawyer.",
   },
   {
-    "slug": "leave",
-    "title": "Leave requests and balances",
-    "summary": "Workers ask in the worker app; the line manager decides, then HR.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/leave",
-      "/app/leave/[requestId]",
-      "/app/leave/balances",
-      "/app/settings/leave"
-    ],
-    "updated": "2026-12-21",
-    "body": "## Set up leave types first\n\nOwners, admins and HR set the leave types, days a year and carry-over in [Settings > Leave](/app/settings/leave). Workers can't ask for leave until there is at least one type.\n\n## How a request moves\n\n1. A worker asks from **Leave** in the worker app, with their first and last day and a short reason.\n2. Their **line manager** decides first. With no line manager set, an owner, admin or operations manager decides.\n3. **HR** decides second.\n4. The worker gets a message when it is decided. When declining, give a reason: the worker is told why.\n\nOpen [Leave](/app/leave) to see requests waiting and who is away. To decide many at once, tick them and approve the selected requests; any that need a look first are skipped and listed.\n\nSome leave types need a certificate (for example a doctor's note). Tick **Certificate seen** when the worker has shown it.\n\n## Balances\n\n[Leave balances](/app/leave/balances) shows each person's days left. Cancelling approved leave puts the days back into the balance.\n\nApproved leave also shows on the rota, so nobody is put on a shift while away. You can approve leave before or after planning the rota: the days they would normally work count as leave either way. For how pay follows, see [Run payroll](/app/help/first-payroll-run)."
+    slug: "leave",
+    title: "Leave requests and balances",
+    summary: "Workers ask in the worker app; the line manager decides, then HR.",
+    audience: "manager",
+    group: "People and leave",
+    order: 1,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/leave", "/app/leave/[requestId]", "/app/leave/balances", "/app/settings/leave"],
+    updated: "2026-12-21",
+    body: "## Set up leave types first\n\nOwners, admins and HR set the leave types, days a year and carry-over in [Settings > Leave](/app/settings/leave). Workers can't ask for leave until there is at least one type.\n\n## How a request moves\n\n1. A worker asks from **Leave** in the worker app, with their first and last day and a short reason.\n2. Their **line manager** decides first. With no line manager set, an owner, admin or operations manager decides.\n3. **HR** decides second.\n4. The worker gets a message when it is decided. When declining, give a reason: the worker is told why.\n\nOpen [Leave](/app/leave) to see requests waiting and who is away. To decide many at once, tick them and approve the selected requests; any that need a look first are skipped and listed.\n\nSome leave types need a certificate (for example a doctor's note). Tick **Certificate seen** when the worker has shown it.\n\n## Balances\n\n[Leave balances](/app/leave/balances) shows each person's days left. Cancelling approved leave puts the days back into the balance.\n\nApproved leave also shows on the rota, so nobody is put on a shift while away. You can approve leave before or after planning the rota: the days they would normally work count as leave either way. For how pay follows, see [Run payroll](/app/help/first-payroll-run).",
   },
   {
-    "slug": "letters",
-    "title": "Letters and policies",
-    "summary": "Contracts people sign and policies they read, in the app. Write once, then see who has answered.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 7,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/letters",
-      "/app/settings/letter-templates"
-    ],
-    "updated": "2026-12-24",
-    "body": "Letters is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Write it once\n\nThe owner, super admins and HR write letters in [Settings > Letter templates](/app/settings/letter-templates).\n\n1. Start from an outline or an empty page. An outline holds a layout and blanks, not legal wording: check with your lawyer.\n2. Choose **Sign it** for contracts and warnings, or **Read it** for policies.\n3. Put in blanks, such as **Full name** or **Pay rate**. The app fills them in from each person's record.\n4. Keep **Private** ticked unless admins and operations managers may know of the letter. One with pay in it is always private.\n\nChanging the wording makes a new version. Letters already sent keep theirs.\n\n## Who gets it\n\nOpen [People > Letters](/app/people/letters) and select **Send a letter**.\n\n1. Choose the letter, who gets it, and the days to answer.\n2. Select **Look at it first**. You see one real person's letter, filled in.\n3. If somebody has a detail missing, add it on their page, or send to the others.\n4. Send it. Your name goes on it.\n\nA policy can go to everyone, to departments, categories or offices, and to people who join later, on their first day. A letter to sign goes to people you choose.\n\n## See who has answered\n\nThe lists show who is waiting, late, signed or read, and who doesn't agree and why. **Remind** sends one more notice, at most every 3 days. The app reminds them itself after 3 days and on the date.\n\nIf a name or detail has something a PDF can't show, such as an emoji, the app names it and that person's letter waits until you change it.\n\n## Signed letters\n\n- A signed letter is never changed or withdrawn. Send a new one that takes its place.\n- The signed copy goes on the person's file under **Signed letters**. If Documents is off, it waits until you turn it on.\n- Its last page says who signed, when and how, and gives the fingerprint of the PDF as sent, stored before they signed. They read the text on screen; opening the PDF is up to them. The same fingerprint later means the file hasn't changed.\n- **I have read this** isn't a signature.\n\n## No app sign-in?\n\nThey can't answer in the app. Download the PDF from the letter's page, print it and have them sign. Add the scan to their Documents, then choose it on the letter's page.\n\n## Sent by mistake?\n\nOpen the letter and select **Withdraw**. They read your reason and see who withdrew it. Say if it was about somebody else: then they see only that a letter was sent by mistake and taken back, when and by whom, not its name or your reason. A copy of their data says the same.\n\n## Good to know\n\n- Nobody sends, withdraws or checks their own letter, or signs one they sent.\n- A letter never changes pay. Change the rate on the person's page.\n- A signature here doesn't replace the signed agreement for taking a loan or property from final pay.\n- When somebody leaves, letters they haven't answered are closed.\n- If you gave somebody a new PIN, they can't sign a letter from you for 24 hours."
+    slug: "letters",
+    title: "Letters and policies",
+    summary:
+      "Contracts people sign and policies they read, in the app. Write once, then see who has answered.",
+    audience: "manager",
+    group: "People and leave",
+    order: 7,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    industries: ["all"],
+    screens: ["/app/people/letters", "/app/settings/letter-templates"],
+    updated: "2026-12-24",
+    body: "Letters is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Write it once\n\nThe owner, super admins and HR write letters in [Settings > Letter templates](/app/settings/letter-templates).\n\n1. Start from an outline or an empty page. An outline holds a layout and blanks, not legal wording: check with your lawyer.\n2. Choose **Sign it** for contracts and warnings, or **Read it** for policies.\n3. Put in blanks, such as **Full name** or **Pay rate**. The app fills them in from each person's record.\n4. Keep **Private** ticked unless admins and operations managers may know of the letter. One with pay in it is always private.\n\nChanging the wording makes a new version. Letters already sent keep theirs.\n\n## Who gets it\n\nOpen [People > Letters](/app/people/letters) and select **Send a letter**.\n\n1. Choose the letter, who gets it, and the days to answer.\n2. Select **Look at it first**. You see one real person's letter, filled in.\n3. If somebody has a detail missing, add it on their page, or send to the others.\n4. Send it. Your name goes on it.\n\nA policy can go to everyone, to departments, categories or offices, and to people who join later, on their first day. A letter to sign goes to people you choose.\n\n## See who has answered\n\nThe lists show who is waiting, late, signed or read, and who doesn't agree and why. **Remind** sends one more notice, at most every 3 days. The app reminds them itself after 3 days and on the date.\n\nIf a name or detail has something a PDF can't show, such as an emoji, the app names it and that person's letter waits until you change it.\n\n## Signed letters\n\n- A signed letter is never changed or withdrawn. Send a new one that takes its place.\n- The signed copy goes on the person's file under **Signed letters**. If Documents is off, it waits until you turn it on.\n- Its last page says who signed, when and how, and gives the fingerprint of the PDF as sent, stored before they signed. They read the text on screen; opening the PDF is up to them. The same fingerprint later means the file hasn't changed.\n- **I have read this** isn't a signature.\n\n## No app sign-in?\n\nThey can't answer in the app. Download the PDF from the letter's page, print it and have them sign. Add the scan to their Documents, then choose it on the letter's page.\n\n## Sent by mistake?\n\nOpen the letter and select **Withdraw**. They read your reason and see who withdrew it. Say if it was about somebody else: then they see only that a letter was sent by mistake and taken back, when and by whom, not its name or your reason. A copy of their data says the same.\n\n## Good to know\n\n- Nobody sends, withdraws or checks their own letter, or signs one they sent.\n- A letter never changes pay. Change the rate on the person's page.\n- A signature here doesn't replace the signed agreement for taking a loan or property from final pay.\n- When somebody leaves, letters they haven't answered are closed.\n- If you gave somebody a new PIN, they can't sign a letter from you for 24 hours.",
   },
   {
-    "slug": "lira",
-    "title": "Lira, your assistant",
-    "summary": "Ask questions in plain English. Lira can prepare some changes, but you always press Confirm.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [],
-    "updated": "2026-12-23",
-    "body": "## Turning it on\n\nLira is off until an owner turns it on in [Settings > Lira](/app/settings/lira). While it is on, managers see Lira in the bottom-left corner of the screen. An owner also sees a card about it on Home while it is off; the card only opens the setting. A custom role can have Lira switched off, so a manager on such a role won't see it.\n\n## What Lira can do\n\n- **Answer questions** from the same records and screens you can open, with a link to the screen that shows the full answer. For example: \"Who hasn't clocked in today?\" or \"Which invoices are overdue?\"\n- **Prepare a change** as a card: an invoice draft, a rota copy, a leave decision and more. Nothing changes until you press **Confirm** on the card.\n\n## What Lira never does\n\n- It is never the second approver. It never approves or releases payroll, makes a bank file or marks pay as paid.\n- It never moves money and never changes bank details, roles or owners.\n- It never sees full NIN, BVN, bank or RSA numbers, phone numbers or email addresses.\n- It never emails your clients.\n- It only sees what your own role can see.\n\n## Good to know\n\nYour company has a monthly allowance of questions. Lira can be wrong: check the screen it links to before you act on a number."
+    slug: "lira",
+    title: "Lira, your assistant",
+    summary:
+      "Ask questions in plain English. Lira can prepare some changes, but you always press Confirm.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 1,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: [],
+    updated: "2026-12-23",
+    body: '## Turning it on\n\nLira is off until an owner turns it on in [Settings > Lira](/app/settings/lira). While it is on, managers see Lira in the bottom-left corner of the screen. An owner also sees a card about it on Home while it is off; the card only opens the setting. A custom role can have Lira switched off, so a manager on such a role won\'t see it.\n\n## What Lira can do\n\n- **Answer questions** from the same records and screens you can open, with a link to the screen that shows the full answer. For example: "Who hasn\'t clocked in today?" or "Which invoices are overdue?"\n- **Prepare a change** as a card: an invoice draft, a rota copy, a leave decision and more. Nothing changes until you press **Confirm** on the card.\n\n## What Lira never does\n\n- It is never the second approver. It never approves or releases payroll, makes a bank file or marks pay as paid.\n- It never moves money and never changes bank details, roles or owners.\n- It never sees full NIN, BVN, bank or RSA numbers, phone numbers or email addresses.\n- It never emails your clients.\n- It only sees what your own role can see.\n\n## Good to know\n\nYour company has a monthly allowance of questions. Lira can be wrong: check the screen it links to before you act on a number.',
   },
   {
-    "slug": "money-in",
-    "title": "Record money in from bank statements",
-    "summary": "Upload the statement from your own bank; payments are matched to the invoices they pay.",
-    "audience": "manager",
-    "group": "Clients and billing",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/collections",
-      "/app/collections/statements"
-    ],
-    "updated": "2026-12-23",
-    "body": "Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.\n\n## The figures at the top\n\n[Money in](/app/collections) and [Invoices](/app/invoices) start with the same four figures:\n\n- **Owed to you** and **Overdue**: what is left to pay today on your posted invoices, after payments, credit notes and tax the client deducted. Choose a month to count only the invoices issued in it.\n- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them. Money you paid back to a client isn't taken off.\n- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it. Drafts you haven't posted are in neither figure, and a line under the cards says what else is left out, such as a contract with no monthly rate.\n\nChoose a month or a client to narrow the figures. A figure your role can't see says **Not shown**.\n\n## Upload a statement\n\n1. Export the statement from your bank as CSV or Excel.\n2. Open [Bank statements](/app/collections/statements) and import it.\n3. The first time, say which column holds each value (date, amount, narration). The mapping is saved for this account, so next time it is quicker.\n4. Check the lines, then import. Every line is read and kept. Lines already imported are skipped.\n\n## Matching\n\nOn [Money in](/app/collections), below the figures:\n\n- An exact match of amount and invoice number is recorded for you.\n- Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.\n\nRecording a payment issues a receipt. If the client deducted withholding tax or VAT, enter it on the payment so the invoice is settled correctly.\n\n## Paid, but not on a statement yet\n\nWhen a client has paid and your statement doesn't show it yet, open the invoice and choose **Mark as paid**: the date (up to 60 days back), the amount, and whether it was a bank transfer, a cheque or cash. Before you confirm, you see what the client will still owe and whether reminders stop. It only records what you were told; no money moves.\n\n- The invoice reads \"Paid, entered by hand, not yet seen on a statement\". The money has its own figure, **Entered by hand**, and is not in **Received**.\n- When the statement comes in, Money in asks about a bank credit that may be the same money. **It's the same payment** links the two, so it is counted once. If the bank shows another amount, use the bank's figures instead. If it is another payment, say so and match it as usual.\n- Cash gets a receipt at once. A transfer or cheque gets one when your bank shows it.\n- **Entered by hand** on Money in lists these payments. Some ask for a look: cash someone else should check, a payment no statement has shown after 7 days, one the statement for its day doesn't show, and one entered again after being reversed. Home shows how many.\n- Entered by mistake? Reverse it there with a reason. The invoice owes it again.\n\nAn owner, a super admin or Finance does this. If you run the company alone, you can do all of it yourself.\n\n## Who owes you what\n\n**Owed by age** shows how late the unpaid money is. **Ageing** lists it by client and invoice.\n\n## Got it wrong?\n\nA recorded payment is never edited. Use **Reverse it** on the payment, then record it again."
+    slug: "money-in",
+    title: "Record money in from bank statements",
+    summary:
+      "Upload the statement from your own bank; payments are matched to the invoices they pay.",
+    audience: "manager",
+    group: "Clients and billing",
+    order: 3,
+    roles: ["owner", "super_admin", "admin", "finance"],
+    industries: ["all"],
+    screens: ["/app/collections", "/app/collections/statements"],
+    updated: "2026-12-23",
+    body: "Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.\n\n## The figures at the top\n\n[Money in](/app/collections) and [Invoices](/app/invoices) start with the same four figures:\n\n- **Owed to you** and **Overdue**: what is left to pay today on your posted invoices, after payments, credit notes and tax the client deducted. Choose a month to count only the invoices issued in it.\n- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them. Money you paid back to a client isn't taken off.\n- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it. Drafts you haven't posted are in neither figure, and a line under the cards says what else is left out, such as a contract with no monthly rate.\n\nChoose a month or a client to narrow the figures. A figure your role can't see says **Not shown**.\n\n## Upload a statement\n\n1. Export the statement from your bank as CSV or Excel.\n2. Open [Bank statements](/app/collections/statements) and import it.\n3. The first time, say which column holds each value (date, amount, narration). The mapping is saved for this account, so next time it is quicker.\n4. Check the lines, then import. Every line is read and kept. Lines already imported are skipped.\n\n## Matching\n\nOn [Money in](/app/collections), below the figures:\n\n- An exact match of amount and invoice number is recorded for you.\n- Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.\n\nRecording a payment issues a receipt. If the client deducted withholding tax or VAT, enter it on the payment so the invoice is settled correctly.\n\n## Paid, but not on a statement yet\n\nWhen a client has paid and your statement doesn't show it yet, open the invoice and choose **Mark as paid**: the date (up to 60 days back), the amount, and whether it was a bank transfer, a cheque or cash. Before you confirm, you see what the client will still owe and whether reminders stop. It only records what you were told; no money moves.\n\n- The invoice reads \"Paid, entered by hand, not yet seen on a statement\". The money has its own figure, **Entered by hand**, and is not in **Received**.\n- When the statement comes in, Money in asks about a bank credit that may be the same money. **It's the same payment** links the two, so it is counted once. If the bank shows another amount, use the bank's figures instead. If it is another payment, say so and match it as usual.\n- Cash gets a receipt at once. A transfer or cheque gets one when your bank shows it.\n- **Entered by hand** on Money in lists these payments. Some ask for a look: cash someone else should check, a payment no statement has shown after 7 days, one the statement for its day doesn't show, and one entered again after being reversed. Home shows how many.\n- Entered by mistake? Reverse it there with a reason. The invoice owes it again.\n\nAn owner, a super admin or Finance does this. If you run the company alone, you can do all of it yourself.\n\n## Who owes you what\n\n**Owed by age** shows how late the unpaid money is. **Ageing** lists it by client and invoice.\n\n## Got it wrong?\n\nA recorded payment is never edited. Use **Reverse it** on the payment, then record it again.",
   },
   {
-    "slug": "morning-brief",
-    "title": "Lira's morning brief",
-    "summary": "What needs you today, who is away and what is coming up, in the app each morning.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 8,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/brief"
-    ],
-    "updated": "2026-12-23",
-    "body": "An owner turns it on in [Settings > App and features](/app/settings/app), under **Morning brief**, for managers only or for everyone, and chooses the time. It is off until then.\n\n## Read it\n\n1. On the days you work, Home says **Your brief for today is ready**. Press **Read it**, or **Dismiss**.\n2. Each line opens the screen it came from.\n3. If you use Chat, Lira's brief is also the first line of the chat list.\n\nYou get what your role already lets you see: what needs you on Home, who is on leave, open shifts, late people, the last safe day for bank details and certificates to renew. On the last day before your days off, open shifts cover those days too.\n\n## People on the phone app\n\nWhen it is on for everyone, they see their shift today and the next one, days waiting for approval or rejected, leave decided, tasks, unread notices and pay day when it is near.\n\n## Good to know\n\n- The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.\n- It never shows pay, bank details or why someone is on leave.\n- \"Couldn't check\" means just that. Reload the page.\n- With [phone alerts](/app/settings/account) on, your phone or computer tells you once when it is ready, inside your hours. Untick **Tell me when my morning brief is ready** to leave that out.\n- Nobody can see whether you read yours.\n- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account)."
+    slug: "morning-brief",
+    title: "Lira's morning brief",
+    summary: "What needs you today, who is away and what is coming up, in the app each morning.",
+    audience: "manager",
+    group: "People and leave",
+    order: 8,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/brief"],
+    updated: "2026-12-23",
+    body: "An owner turns it on in [Settings > App and features](/app/settings/app), under **Morning brief**, for managers only or for everyone, and chooses the time. It is off until then.\n\n## Read it\n\n1. On the days you work, Home says **Your brief for today is ready**. Press **Read it**, or **Dismiss**.\n2. Each line opens the screen it came from.\n3. If you use Chat, Lira's brief is also the first line of the chat list.\n\nYou get what your role already lets you see: what needs you on Home, who is on leave, open shifts, late people, the last safe day for bank details and certificates to renew. On the last day before your days off, open shifts cover those days too.\n\n## People on the phone app\n\nWhen it is on for everyone, they see their shift today and the next one, days waiting for approval or rejected, leave decided, tasks, unread notices and pay day when it is near.\n\n## Good to know\n\n- The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.\n- It never shows pay, bank details or why someone is on leave.\n- \"Couldn't check\" means just that. Reload the page.\n- With [phone alerts](/app/settings/account) on, your phone or computer tells you once when it is ready, inside your hours. Untick **Tell me when my morning brief is ready** to leave that out.\n- Nobody can see whether you read yours.\n- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account).",
   },
   {
-    "slug": "org-chart",
-    "title": "Org chart",
-    "summary": "See who reports to whom, find a person, and print it.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 8,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/org-chart"
-    ],
-    "updated": "2026-12-23",
-    "body": "Open [People > Org chart](/app/people/org-chart). It is drawn from each person's line manager, so there is nothing to keep up to date.\n\n- **Find a person:** type a name and pick them. The chart opens at their place.\n- **Open or close a team:** select the number of people under a name on the chart, the arrow next to a name on the list, or **Open all**.\n- **Chart or list:** on a computer, choose boxes joined by lines or an indented list. A phone shows the list.\n- **Print or save as PDF:** prints what is on screen, the open teams only. The chart prints on its side, as wide as the page.\n\nIt shows names, job titles and departments, nothing else. Employees don't see it.\n\n## People at the bottom\n\n**No line manager** lists people with nobody set above them, or whose line manager has left. Set one on [People](/app/people).\n\nA manager who isn't on the employee list still shows at the top, by name.\n\n## If you are a line manager\n\nYou see your own team, and the people above you by name."
+    slug: "org-chart",
+    title: "Org chart",
+    summary: "See who reports to whom, find a person, and print it.",
+    audience: "manager",
+    group: "People and leave",
+    order: 8,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/people/org-chart"],
+    updated: "2026-12-23",
+    body: "Open [People > Org chart](/app/people/org-chart). It is drawn from each person's line manager, so there is nothing to keep up to date.\n\n- **Find a person:** type a name and pick them. The chart opens at their place.\n- **Open or close a team:** select the number of people under a name on the chart, the arrow next to a name on the list, or **Open all**.\n- **Chart or list:** on a computer, choose boxes joined by lines or an indented list. A phone shows the list.\n- **Print or save as PDF:** prints what is on screen, the open teams only. The chart prints on its side, as wide as the page.\n\nIt shows names, job titles and departments, nothing else. Employees don't see it.\n\n## People at the bottom\n\n**No line manager** lists people with nobody set above them, or whose line manager has left. Set one on [People](/app/people).\n\nA manager who isn't on the employee list still shows at the top, by name.\n\n## If you are a line manager\n\nYou see your own team, and the people above you by name.",
   },
   {
-    "slug": "own-fields",
-    "title": "Your own fields",
-    "summary": "Keep details the app doesn't have, such as uniform size, languages or grant code.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 7,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/own-fields",
-      "/app/people/own-fields"
-    ],
-    "updated": "2026-12-23",
-    "body": "Your own fields are information only. Pay, tax, leave and rotas never read them.\n\n## Add a field\n\n1. Open [Settings > Your own fields](/app/settings/own-fields).\n2. Give it a name and a kind: short text, number, date, yes or no, or a choice from a list.\n3. Choose who sees it, then select **Add field**.\n\n- **Managers, and the person:** admins and operations managers see it for everyone, a line manager for their own team, and the person in the worker app.\n- **HR only:** the owner, a super admin and HR. Other managers never see the field's name or an answer. An admin can see in the history that an HR-only field was set up or filled in, but not for whom. The person doesn't see it in the app, but it is in a copy of their own data if they ask for one. Use it for anything sensitive, and leave out health or religion unless you truly need them.\n\nYou can have 30 fields, and 5 of them can filter the People list. An HR-only field can't: the answer would be in the page's address, and so in links people share. The kind is fixed once somebody has an answer, and an HR-only field with answers stays HR only. Archive a field you no longer use: what was written is kept.\n\nTen or more digits in a row are refused, so a NIN, BVN, bank account or pension number doesn't end up here by mistake. Those have their own protected place on the person's page. No check catches everything: don't write one with letters between the digits.\n\n## Fill them in\n\n**One person:** open their page and find **More details** under **Overview**. Nobody fills in their own: ask someone else.\n\n**Many people already in the app:**\n\n1. On [People](/app/people), tick the people and select **Export CSV**.\n2. Fill in the columns named after your fields. Keep the staff ID column.\n3. Open [Fill in from a file](/app/people/own-fields), choose the file and check what changes, then save.\n\nOnly your own fields change. Every other column is ignored, and an empty cell changes nothing. To clear an answer, do it on the person's page.\n\n**New people:** add columns with your fields' names to the people import. An answer that can't be kept is left out and listed, and the person still comes in."
+    slug: "own-fields",
+    title: "Your own fields",
+    summary: "Keep details the app doesn't have, such as uniform size, languages or grant code.",
+    audience: "manager",
+    group: "People and leave",
+    order: 7,
+    roles: ["owner", "super_admin", "admin", "hr"],
+    industries: ["all"],
+    screens: ["/app/settings/own-fields", "/app/people/own-fields"],
+    updated: "2026-12-23",
+    body: "Your own fields are information only. Pay, tax, leave and rotas never read them.\n\n## Add a field\n\n1. Open [Settings > Your own fields](/app/settings/own-fields).\n2. Give it a name and a kind: short text, number, date, yes or no, or a choice from a list.\n3. Choose who sees it, then select **Add field**.\n\n- **Managers, and the person:** admins and operations managers see it for everyone, a line manager for their own team, and the person in the worker app.\n- **HR only:** the owner, a super admin and HR. Other managers never see the field's name or an answer. An admin can see in the history that an HR-only field was set up or filled in, but not for whom. The person doesn't see it in the app, but it is in a copy of their own data if they ask for one. Use it for anything sensitive, and leave out health or religion unless you truly need them.\n\nYou can have 30 fields, and 5 of them can filter the People list. An HR-only field can't: the answer would be in the page's address, and so in links people share. The kind is fixed once somebody has an answer, and an HR-only field with answers stays HR only. Archive a field you no longer use: what was written is kept.\n\nTen or more digits in a row are refused, so a NIN, BVN, bank account or pension number doesn't end up here by mistake. Those have their own protected place on the person's page. No check catches everything: don't write one with letters between the digits.\n\n## Fill them in\n\n**One person:** open their page and find **More details** under **Overview**. Nobody fills in their own: ask someone else.\n\n**Many people already in the app:**\n\n1. On [People](/app/people), tick the people and select **Export CSV**.\n2. Fill in the columns named after your fields. Keep the staff ID column.\n3. Open [Fill in from a file](/app/people/own-fields), choose the file and check what changes, then save.\n\nOnly your own fields change. Every other column is ignored, and an empty cell changes nothing. To clear an answer, do it on the person's page.\n\n**New people:** add columns with your fields' names to the people import. An answer that can't be kept is left out and listed, and the person still comes in.",
   },
   {
-    "slug": "patrols",
-    "title": "Patrol rounds and checkpoints",
-    "summary": "Guards scan QR codes at each checkpoint. Patrols shows each round as done, part done or missed.",
-    "audience": "manager",
-    "group": "Site work",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "patrols",
+    title: "Patrol rounds and checkpoints",
+    summary:
+      "Guards scan QR codes at each checkpoint. Patrols shows each round as done, part done or missed.",
+    audience: "manager",
+    group: "Site work",
+    order: 1,
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    industries: ["all"],
+    screens: [
       "/app/attendance/patrols",
-      "/app/clients/[clientId]/sites/[siteId]/checkpoints/print"
+      "/app/clients/[clientId]/sites/[siteId]/checkpoints/print",
     ],
-    "updated": "2026-12-22",
-    "body": "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at."
+    updated: "2026-12-22",
+    body: "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at.",
   },
   {
-    "slug": "payslips",
-    "title": "Payslips",
-    "summary": "Workers see their payslips in the worker app once the run is released.",
-    "audience": "manager",
-    "group": "Payroll",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "hr",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/payroll/[id]/payslips"
-    ],
-    "updated": "2026-12-21",
-    "body": "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents)."
+    slug: "payslips",
+    title: "Payslips",
+    summary: "Workers see their payslips in the worker app once the run is released.",
+    audience: "manager",
+    group: "Payroll",
+    order: 2,
+    roles: ["owner", "super_admin", "hr", "finance"],
+    industries: ["all"],
+    screens: ["/app/payroll/[id]/payslips"],
+    updated: "2026-12-21",
+    body: "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents).",
   },
   {
-    "slug": "profile-picture",
-    "title": "Your profile picture",
-    "summary": "Add a picture of yourself, change it or remove it. It is optional.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 5,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "finance",
-      "hr",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/account"
-    ],
-    "updated": "2026-12-22",
-    "body": "Open your name at the top right, then [Your account](/app/settings/account).\n\n## Add or change it\n\n1. Under **Profile picture**, select **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one if you are on a phone.\n3. Drag it and use the zoom to fit your face in the square, then select **Save picture**.\n\nYour picture shows in place of your initials. **Remove picture** brings them back.\n\n## Who sees it\n\nSigned-in people in your company who can already open your record. It is never on invoices, payslips or emails, and it is never used to check clock-ins. If your company uses [ID cards](/app/people/id-cards), your card shows a copy of it.\n\n## Remove someone else's\n\nAn owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a profile picture for someone else. Removing a picture stops the ID card made from it.\n\nA picture stops showing when the person leaves and is deleted 30 days later."
+    slug: "profile-picture",
+    title: "Your profile picture",
+    summary: "Add a picture of yourself, change it or remove it. It is optional.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 5,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "finance", "hr", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/settings/account"],
+    updated: "2026-12-22",
+    body: "Open your name at the top right, then [Your account](/app/settings/account).\n\n## Add or change it\n\n1. Under **Profile picture**, select **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one if you are on a phone.\n3. Drag it and use the zoom to fit your face in the square, then select **Save picture**.\n\nYour picture shows in place of your initials. **Remove picture** brings them back.\n\n## Who sees it\n\nSigned-in people in your company who can already open your record. It is never on invoices, payslips or emails, and it is never used to check clock-ins. If your company uses [ID cards](/app/people/id-cards), your card shows a copy of it.\n\n## Remove someone else's\n\nAn owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a profile picture for someone else. Removing a picture stops the ID card made from it.\n\nA picture stops showing when the person leaves and is deleted 30 days later.",
   },
   {
-    "slug": "project-tasks",
-    "title": "Projects, tasks and checklists",
-    "summary": "Plan one-off or recurring work as tasks with checklists. Workers see their own tasks in the worker app.",
-    "audience": "manager",
-    "group": "Site work",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
+    slug: "project-tasks",
+    title: "Projects, tasks and checklists",
+    summary:
+      "Plan one-off or recurring work as tasks with checklists. Workers see their own tasks in the worker app.",
+    audience: "manager",
+    group: "Site work",
+    order: 3,
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    industries: ["all"],
+    screens: [
       "/app/projects",
       "/app/projects/new",
       "/app/projects/[id]",
       "/app/projects/[id]/tasks/[taskId]",
-      "/app/my-tasks"
+      "/app/my-tasks",
     ],
-    "updated": "2026-12-23",
-    "body": "Projects suit work like a deep clean, a fit-out or a site handover.\n\n## Start a project\n\n1. Open [Projects](/app/projects) and choose **New project**.\n2. Give it a name and say who it's for: a client, or your own company.\n\n## Stages and tasks\n\n- Add **stages** in order, or start from a template.\n- Add **tasks**: type the task name, then Enter. Click a task to open it and set who it's for, its date and its status.\n- Add a **checklist** to a task, for example the rooms to clean. The person the task is for ticks each item.\n\nWorkers see their own project tasks in the worker app, under **Me**. Managers see theirs on [My tasks](/app/my-tasks).\n\n## See how every project is doing\n\n[Projects](/app/projects) opens with the figures for your open projects, then the list.\n\n- **Overdue tasks**: due before today and not done.\n- **Off track**: past the end date. With Advanced project tools, a target off track counts too.\n- **Cost so far**: costs, materials and pay on released payslips, up to the end of this month. With Advanced, this is **Budget used** instead: what is spent against the approved budgets, and how many projects are over.\n\nUse the filters to see one status, manager or client. For finished work, set **Status** to Done. A figure your role doesn't see says \"Not shown\".\n\n**Show full breakdown** lists what each project has cost, part by part.\n\n## Billing a stage\n\nFor a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount in [Ready to bill](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.\n\nOwners and super admins can switch the company's project tools between Simple and Advanced in [Settings > App and features](/app/settings/app)."
+    updated: "2026-12-23",
+    body: "Projects suit work like a deep clean, a fit-out or a site handover.\n\n## Start a project\n\n1. Open [Projects](/app/projects) and choose **New project**.\n2. Give it a name and say who it's for: a client, or your own company.\n\n## Stages and tasks\n\n- Add **stages** in order, or start from a template.\n- Add **tasks**: type the task name, then Enter. Click a task to open it and set who it's for, its date and its status.\n- Add a **checklist** to a task, for example the rooms to clean. The person the task is for ticks each item.\n\nWorkers see their own project tasks in the worker app, under **Me**. Managers see theirs on [My tasks](/app/my-tasks).\n\n## See how every project is doing\n\n[Projects](/app/projects) opens with the figures for your open projects, then the list.\n\n- **Overdue tasks**: due before today and not done.\n- **Off track**: past the end date. With Advanced project tools, a target off track counts too.\n- **Cost so far**: costs, materials and pay on released payslips, up to the end of this month. With Advanced, this is **Budget used** instead: what is spent against the approved budgets, and how many projects are over.\n\nUse the filters to see one status, manager or client. For finished work, set **Status** to Done. A figure your role doesn't see says \"Not shown\".\n\n**Show full breakdown** lists what each project has cost, part by part.\n\n## Billing a stage\n\nFor a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount in [Ready to bill](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.\n\nOwners and super admins can switch the company's project tools between Simple and Advanced in [Settings > App and features](/app/settings/app).",
   },
   {
-    "slug": "publish-a-roster",
-    "title": "Publish a rota",
-    "summary": "Put people on shifts for a week, then publish so they see them and can clock in.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 1,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "hr",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/roster",
-      "/app/roster/publish",
-      "/app/roster/copy",
-      "/app/roster/start"
-    ],
-    "updated": "2026-12-23",
-    "body": "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, add them on an office's page in [Your offices](/app/settings/offices), or for clients see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Start a client's rota before rates are agreed\n\nYou don't need a price to start. On [Rota](/app/roster), choose **Start a client's rota** and enter the site, who is needed, the shift times, how many people and the first day. Owners, super admins, admins and operations managers can. The site needs its circle on the map, because clocking in uses it.\n\nSay how the client will pay: a fixed amount a month, per shift, per hour or per visit. If you choose **I don't know yet**, we treat it as a fixed monthly amount until you change it. You can change it on the contract until a price is agreed.\n\nPeople clock in and are paid as usual. The days wait as **No rate agreed yet** and are never invoiced. When you have a price, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Rota](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\n**Your own shifts at a client's site** are someone else's to change, also when you're sick: an admin, another operations manager or your line manager adds, moves or removes them. Copying a week and applying rotations leave yours out and say so. You can still publish a week you're on.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish rota**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in)."
+    slug: "publish-a-roster",
+    title: "Publish a rota",
+    summary: "Put people on shifts for a week, then publish so they see them and can clock in.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 1,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/roster", "/app/roster/publish", "/app/roster/copy", "/app/roster/start"],
+    updated: "2026-12-23",
+    body: "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, add them on an office's page in [Your offices](/app/settings/offices), or for clients see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Start a client's rota before rates are agreed\n\nYou don't need a price to start. On [Rota](/app/roster), choose **Start a client's rota** and enter the site, who is needed, the shift times, how many people and the first day. Owners, super admins, admins and operations managers can. The site needs its circle on the map, because clocking in uses it.\n\nSay how the client will pay: a fixed amount a month, per shift, per hour or per visit. If you choose **I don't know yet**, we treat it as a fixed monthly amount until you change it. You can change it on the contract until a price is agreed.\n\nPeople clock in and are paid as usual. The days wait as **No rate agreed yet** and are never invoiced. When you have a price, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Rota](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\n**Your own shifts at a client's site** are someone else's to change, also when you're sick: an admin, another operations manager or your line manager adds, moves or removes them. Copying a week and applying rotations leave yours out and say so. You can still publish a week you're on.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish rota**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in).",
   },
   {
-    "slug": "set-up-a-charity",
-    "title": "Set up a charity or NGO",
-    "summary": "An example centre with a front desk and a Saturday food post, and volunteers you don't pay here, to copy with your own names.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 9,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "charity"
-    ],
-    "screens": [],
-    "updated": "2026-12-23",
-    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own. Pay and tax settings are yours to enter with your accountant's advice; nothing here suggests an amount.\n\n## 1. Your centre\n\n1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Surulere centre**.\n2. On its page set the **Geofence**, the area clock-in is checked against. Stand at the centre and choose **Use my location**.\n\nTo say outlet, plant or facility instead of office and branch, open [Settings > App and features](/app/settings/app) and find **Words**.\n\n## 2. Who you need there\n\nOn the same page, under **Posts**, choose **Add a post** once for each. A post is one job at one place, with its days and hours:\n\n- **Front desk**: Monday to Friday, Starts 09:00, Ends 17:00, 1 person.\n- **Food parcels**: Saturday, Starts 10:00, Ends 14:00, 3 people.\n\n## 3. Your people\n\n1. Add **Programmes** and **Admin** in [Departments](/app/settings/departments), then **Food support** with **Sits under** set to Programmes.\n2. [Add your people](/app/help/add-people). Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.\n3. **Category** says who is a volunteer, a corps member or an intern. It is only a label. **Employment type** has no choice for them yet: ask your adviser which one fits.\n4. The Add form asks where they work. For people already on the list, tick them on [People](/app/people) and choose **Map to a site** to put them at the centre. It starts the next day.\n\n**Volunteers you don't pay here:** choose **Add pay later** when you add them. Then on their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here** and the first pay cycle you'll run. They can still be on the rota and clock in.\n\n## 4. The rota and the first clock-in\n\n1. On [Rota](/app/roster) choose the centre and put people on each shift, then **Publish rota**. A volunteer goes on a shift like anyone else.\n2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.\n3. They clock in at the centre, and it shows on [Live attendance](/app/attendance).\n\n## 5. A draft pay run\n\n1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.\n2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.\n3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).\n\nEverything above can be changed afterwards."
+    slug: "set-up-a-charity",
+    title: "Set up a charity or NGO",
+    summary:
+      "An example centre with a front desk and a Saturday food post, and volunteers you don't pay here, to copy with your own names.",
+    audience: "manager",
+    group: "First steps",
+    order: 9,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["charity"],
+    screens: [],
+    updated: "2026-12-23",
+    body: "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own. Pay and tax settings are yours to enter with your accountant's advice; nothing here suggests an amount.\n\n## 1. Your centre\n\n1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Surulere centre**.\n2. On its page set the **Geofence**, the area clock-in is checked against. Stand at the centre and choose **Use my location**.\n\nTo say outlet, plant or facility instead of office and branch, open [Settings > App and features](/app/settings/app) and find **Words**.\n\n## 2. Who you need there\n\nOn the same page, under **Posts**, choose **Add a post** once for each. A post is one job at one place, with its days and hours:\n\n- **Front desk**: Monday to Friday, Starts 09:00, Ends 17:00, 1 person.\n- **Food parcels**: Saturday, Starts 10:00, Ends 14:00, 3 people.\n\n## 3. Your people\n\n1. Add **Programmes** and **Admin** in [Departments](/app/settings/departments), then **Food support** with **Sits under** set to Programmes.\n2. [Add your people](/app/help/add-people). Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.\n3. **Category** says who is a volunteer, a corps member or an intern. It is only a label. **Employment type** has no choice for them yet: ask your adviser which one fits.\n4. The Add form asks where they work. For people already on the list, tick them on [People](/app/people) and choose **Map to a site** to put them at the centre. It starts the next day.\n\n**Volunteers you don't pay here:** choose **Add pay later** when you add them. Then on their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here** and the first pay cycle you'll run. They can still be on the rota and clock in.\n\n## 4. The rota and the first clock-in\n\n1. On [Rota](/app/roster) choose the centre and put people on each shift, then **Publish rota**. A volunteer goes on a shift like anyone else.\n2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.\n3. They clock in at the centre, and it shows on [Live attendance](/app/attendance).\n\n## 5. A draft pay run\n\n1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.\n2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.\n3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).\n\nEverything above can be changed afterwards.",
   },
   {
-    "slug": "set-up-a-cleaning-company",
-    "title": "Set up a cleaning company",
-    "summary": "An example office block with a morning and an evening team, and a room checklist, to copy with your own names.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 7,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager"
-    ],
-    "industries": [
-      "cleaning"
-    ],
-    "screens": [],
-    "updated": "2026-12-22",
-    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now.\n2. On the client's page choose **Add site**. Example site name: **Ikoyi Office Block**.\n3. Set the site's **Geofence** on its page. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. A morning team and an evening team\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post. Role **Cleaner**, billed **Per shift**:\n\n- **Floors morning**: Starts 06:00, Ends 14:00, 3 people.\n- **Washrooms evening**: Starts 14:00, Ends 22:00, 2 people.\n\nPick the days each post runs. A client that pays per visit or per hour can be billed **Per visit** or **Per hour** instead. Add the rate card from your signed contract, then **Activate contract**. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. A room checklist\n\nProjects hold task checklists. If you use them, start a project for the site, add a task such as \"Daily clean\" and give it a checklist, one item per area. Examples:\n\n1. Reception and lobby\n2. Washrooms\n3. Kitchenette\n4. Meeting rooms\n\nThe person the task is for ticks each item. There is also a **Cleaning contract mobilisation** template for a new contract's first weeks. See [Projects, tasks and checklists](/app/help/project-tasks).\n\n## 4. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster) for the morning and evening posts. When a cleaner clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards."
+    slug: "set-up-a-cleaning-company",
+    title: "Set up a cleaning company",
+    summary:
+      "An example office block with a morning and an evening team, and a room checklist, to copy with your own names.",
+    audience: "manager",
+    group: "First steps",
+    order: 7,
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    industries: ["cleaning"],
+    screens: [],
+    updated: "2026-12-22",
+    body: "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now.\n2. On the client's page choose **Add site**. Example site name: **Ikoyi Office Block**.\n3. Set the site's **Geofence** on its page. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. A morning team and an evening team\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post. Role **Cleaner**, billed **Per shift**:\n\n- **Floors morning**: Starts 06:00, Ends 14:00, 3 people.\n- **Washrooms evening**: Starts 14:00, Ends 22:00, 2 people.\n\nPick the days each post runs. A client that pays per visit or per hour can be billed **Per visit** or **Per hour** instead. Add the rate card from your signed contract, then **Activate contract**. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. A room checklist\n\nProjects hold task checklists. If you use them, start a project for the site, add a task such as \"Daily clean\" and give it a checklist, one item per area. Examples:\n\n1. Reception and lobby\n2. Washrooms\n3. Kitchenette\n4. Meeting rooms\n\nThe person the task is for ticks each item. There is also a **Cleaning contract mobilisation** template for a new contract's first weeks. See [Projects, tasks and checklists](/app/help/project-tasks).\n\n## 4. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster) for the morning and evening posts. When a cleaner clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards.",
   },
   {
-    "slug": "set-up-a-facility-management-company",
-    "title": "Set up a facility management company",
-    "summary": "An example estate with a security post, a cleaning team and a technician visit side by side, to copy with your own names.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 8,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager"
-    ],
-    "industries": [
-      "facility_management"
-    ],
-    "screens": [],
-    "updated": "2026-12-22",
-    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now.\n2. On the client's page choose **Add site**. Example site name: **Lekki Gardens Estate**.\n3. Set the site's **Geofence** on its page. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. Several kinds of work on one contract\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post, each with its own role. Billed **Per shift**:\n\n- **Main gate day**, role **Security guard**: Starts 07:00, Ends 19:00, 2 people.\n- **Common areas morning**, role **Cleaner**: Starts 06:00, Ends 14:00, 2 people.\n- **Generator and plant check**, role **Technician**: Starts 08:00, Ends 16:00, 1 person.\n\nPick the days each post runs. Add the rate card from your signed contract, then **Activate contract**. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. Checkpoints for plant rooms\n\nOn the site's page, under **QR checkpoints**, add the places your people check on a round. Examples:\n\n1. Generator house\n2. Water pump room\n3. Estate perimeter\n\nSee [Patrol rounds and checkpoints](/app/help/patrols).\n\n## 4. Planned work\n\nOne-off or repeating jobs, such as a deep clean or a service visit, fit **Projects**: tasks with checklists the worker ticks. See [Projects, tasks and checklists](/app/help/project-tasks).\n\n## 5. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster). When someone clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards."
+    slug: "set-up-a-facility-management-company",
+    title: "Set up a facility management company",
+    summary:
+      "An example estate with a security post, a cleaning team and a technician visit side by side, to copy with your own names.",
+    audience: "manager",
+    group: "First steps",
+    order: 8,
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    industries: ["facility_management"],
+    screens: [],
+    updated: "2026-12-22",
+    body: "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now.\n2. On the client's page choose **Add site**. Example site name: **Lekki Gardens Estate**.\n3. Set the site's **Geofence** on its page. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. Several kinds of work on one contract\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post, each with its own role. Billed **Per shift**:\n\n- **Main gate day**, role **Security guard**: Starts 07:00, Ends 19:00, 2 people.\n- **Common areas morning**, role **Cleaner**: Starts 06:00, Ends 14:00, 2 people.\n- **Generator and plant check**, role **Technician**: Starts 08:00, Ends 16:00, 1 person.\n\nPick the days each post runs. Add the rate card from your signed contract, then **Activate contract**. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. Checkpoints for plant rooms\n\nOn the site's page, under **QR checkpoints**, add the places your people check on a round. Examples:\n\n1. Generator house\n2. Water pump room\n3. Estate perimeter\n\nSee [Patrol rounds and checkpoints](/app/help/patrols).\n\n## 4. Planned work\n\nOne-off or repeating jobs, such as a deep clean or a service visit, fit **Projects**: tasks with checklists the worker ticks. See [Projects, tasks and checklists](/app/help/project-tasks).\n\n## 5. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster). When someone clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards.",
   },
   {
-    "slug": "set-up-a-factory",
-    "title": "Set up a factory",
-    "summary": "An example plant with three shifts on a packing line, and an accounts team that doesn't clock in, to copy with your own names.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 11,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "factory"
-    ],
-    "screens": [],
-    "updated": "2026-12-23",
-    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own. Pay and tax settings are yours to enter with your accountant's advice; nothing here suggests an amount.\n\n## 1. Your plant\n\n1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Sagamu plant**.\n2. On its page set the **Geofence**, the area clock-in is checked against. **Draw an outline** suits a large compound.\n\nTo say plant everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.\n\n## 2. Who you need there\n\nOn the same page, under **Posts**, choose **Add a post** once for each. A post is one job at one place, with its days and hours:\n\n- **Packing line morning**: Monday to Saturday, Starts 06:00, Ends 14:00, 6 people.\n- **Packing line afternoon**: Monday to Saturday, Starts 14:00, Ends 22:00, 6 people.\n- **Packing line night**: Monday to Friday, Starts 22:00, Ends 06:00, 4 people. An end at or before the start means the next day.\n- **Store keeper**: Monday to Friday, Starts 08:00, Ends 16:00, 1 person.\n\nIf the line runs at weekends, read [Let the rota decide working days for pay](/app/help/working-days-at-your-premises) before your first pay run.\n\n## 3. Your people\n\n1. Add **Production** and **Accounts** in [Departments](/app/settings/departments), then **Packing** with **Sits under** set to Production.\n2. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.\n3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the plant and choose **Map to a site** (or your own word). It starts the next day.\n\n**People who don't clock in:** in [Settings > Who clocks in](/app/settings/attendance) find Accounts, open **Change** and choose **Doesn't clock in**. It is for monthly paid people only. See [Choose who clocks in](/app/help/who-clocks-in).\n\n**Training to keep track of:** [Settings > Certificates](/app/settings/certificates) has a starting list for a factory. Edit it to what your company asks for.\n\n## 4. The rota and the first clock-in\n\n1. On [Rota](/app/roster) choose the plant and put people on each shift, then **Publish rota**. **Copy last week** repeats a week. To swap teams between shifts, change the names by hand: rotations don't run at your own premises yet.\n2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.\n3. They clock in at the plant, and it shows on [Live attendance](/app/attendance).\n\nStock and materials are in [Stores](/app/stores). A new company's menu leaves it out: choose **Show everything** in [Settings > App and features](/app/settings/app) to see it.\n\n## 5. A draft pay run\n\n1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.\n2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.\n3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).\n\nEverything above can be changed afterwards."
+    slug: "set-up-a-factory",
+    title: "Set up a factory",
+    summary:
+      "An example plant with three shifts on a packing line, and an accounts team that doesn't clock in, to copy with your own names.",
+    audience: "manager",
+    group: "First steps",
+    order: 11,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["factory"],
+    screens: [],
+    updated: "2026-12-23",
+    body: "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own. Pay and tax settings are yours to enter with your accountant's advice; nothing here suggests an amount.\n\n## 1. Your plant\n\n1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Sagamu plant**.\n2. On its page set the **Geofence**, the area clock-in is checked against. **Draw an outline** suits a large compound.\n\nTo say plant everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.\n\n## 2. Who you need there\n\nOn the same page, under **Posts**, choose **Add a post** once for each. A post is one job at one place, with its days and hours:\n\n- **Packing line morning**: Monday to Saturday, Starts 06:00, Ends 14:00, 6 people.\n- **Packing line afternoon**: Monday to Saturday, Starts 14:00, Ends 22:00, 6 people.\n- **Packing line night**: Monday to Friday, Starts 22:00, Ends 06:00, 4 people. An end at or before the start means the next day.\n- **Store keeper**: Monday to Friday, Starts 08:00, Ends 16:00, 1 person.\n\nIf the line runs at weekends, read [Let the rota decide working days for pay](/app/help/working-days-at-your-premises) before your first pay run.\n\n## 3. Your people\n\n1. Add **Production** and **Accounts** in [Departments](/app/settings/departments), then **Packing** with **Sits under** set to Production.\n2. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.\n3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the plant and choose **Map to a site** (or your own word). It starts the next day.\n\n**People who don't clock in:** in [Settings > Who clocks in](/app/settings/attendance) find Accounts, open **Change** and choose **Doesn't clock in**. It is for monthly paid people only. See [Choose who clocks in](/app/help/who-clocks-in).\n\n**Training to keep track of:** [Settings > Certificates](/app/settings/certificates) has a starting list for a factory. Edit it to what your company asks for.\n\n## 4. The rota and the first clock-in\n\n1. On [Rota](/app/roster) choose the plant and put people on each shift, then **Publish rota**. **Copy last week** repeats a week. To swap teams between shifts, change the names by hand: rotations don't run at your own premises yet.\n2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.\n3. They clock in at the plant, and it shows on [Live attendance](/app/attendance).\n\nStock and materials are in [Stores](/app/stores). A new company's menu leaves it out: choose **Show everything** in [Settings > App and features](/app/settings/app) to see it.\n\n## 5. A draft pay run\n\n1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.\n2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.\n3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).\n\nEverything above can be changed afterwards.",
   },
   {
-    "slug": "set-up-a-security-company",
-    "title": "Set up a security company",
-    "summary": "An example guard post with a day and a night shift, and three patrol checkpoints, to copy with your own names.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 6,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager"
-    ],
-    "industries": [
-      "security"
-    ],
-    "screens": [],
-    "updated": "2026-12-22",
-    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now. Example: a warehouse company.\n2. On the client's page choose **Add site**. Example site name: **Apapa Warehouse**.\n3. Set the site's **Geofence** on its page, so clock-in is checked against the real place. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. A day post and a night post\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post. Role **Security guard**, billed **Per shift**:\n\n- **Gate A day**: Starts 07:00, Ends 19:00, 2 people.\n- **Gate A night**: Starts 19:00, Ends 07:00, 2 people. An end at or before the start means the next day, so this is a night shift.\n\nPick the days of the week each post runs. Add the rate card from your signed contract, then **Activate contract**: activation turns the headcount into posts you can put on the rota. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. Patrol checkpoints\n\nOn the site's page, under **QR checkpoints**, add the points a guard scans, in round order. Examples:\n\n1. Main gate\n2. Generator house\n3. Back fence\n\nPrint the QR sheet and post each code at its place. Then set the rounds under **Patrol rounds**. See [Patrol rounds and checkpoints](/app/help/patrols).\n\n## 4. Incident kinds\n\nYour company already has incident kinds (Security, Safety, Property, Access, Client request, Other). Rename or add your own on [Incident kinds](/app/incidents/kinds). See [Incidents](/app/help/incidents).\n\n## 5. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster) for the day and night posts. When a guard clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards."
+    slug: "set-up-a-security-company",
+    title: "Set up a security company",
+    summary:
+      "An example guard post with a day and a night shift, and three patrol checkpoints, to copy with your own names.",
+    audience: "manager",
+    group: "First steps",
+    order: 6,
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    industries: ["security"],
+    screens: [],
+    updated: "2026-12-22",
+    body: "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now. Example: a warehouse company.\n2. On the client's page choose **Add site**. Example site name: **Apapa Warehouse**.\n3. Set the site's **Geofence** on its page, so clock-in is checked against the real place. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. A day post and a night post\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post. Role **Security guard**, billed **Per shift**:\n\n- **Gate A day**: Starts 07:00, Ends 19:00, 2 people.\n- **Gate A night**: Starts 19:00, Ends 07:00, 2 people. An end at or before the start means the next day, so this is a night shift.\n\nPick the days of the week each post runs. Add the rate card from your signed contract, then **Activate contract**: activation turns the headcount into posts you can put on the rota. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. Patrol checkpoints\n\nOn the site's page, under **QR checkpoints**, add the points a guard scans, in round order. Examples:\n\n1. Main gate\n2. Generator house\n3. Back fence\n\nPrint the QR sheet and post each code at its place. Then set the rounds under **Patrol rounds**. See [Patrol rounds and checkpoints](/app/help/patrols).\n\n## 4. Incident kinds\n\nYour company already has incident kinds (Security, Safety, Property, Access, Client request, Other). Rename or add your own on [Incident kinds](/app/incidents/kinds). See [Incidents](/app/help/incidents).\n\n## 5. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster) for the day and night posts. When a guard clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards.",
   },
   {
-    "slug": "set-up-a-shop",
-    "title": "Set up a shop",
-    "summary": "An example shop with a morning and an afternoon till, open six days a week, to copy with your own names.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 10,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "retail"
-    ],
-    "screens": [],
-    "updated": "2026-12-23",
-    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own. Pay and tax settings are yours to enter with your accountant's advice; nothing here suggests an amount.\n\n## 1. Your branch\n\n1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Abeokuta branch**.\n2. On its page set the **Geofence**, the area clock-in is checked against. Stand in the shop and choose **Use my location**.\n3. Add each of your other branches the same way.\n\nTo say branch or outlet everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.\n\n## 2. Who you need there\n\nOn the same page, under **Posts**, choose **Add a post** once for each. A post is one job at one place, with its days and hours:\n\n- **Till morning**: Monday to Saturday, Starts 08:00, Ends 14:00, 2 people.\n- **Till afternoon**: Monday to Saturday, Starts 14:00, Ends 20:00, 2 people.\n- **Stock room**: Monday to Friday, Starts 09:00, Ends 17:00, 1 person.\n\n**Open at weekends?** Look at **How working days count** on the same page before your first pay run. **Usual days** pays a day outside someone's usual days, such as Saturday for a Monday to Friday week, as an extra day. **The rota** treats every day with a shift as a normal working day. See [Let the rota decide working days for pay](/app/help/working-days-at-your-premises).\n\n## 3. Your people\n\n1. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Departments such as **Sales** and **Stock** come in with it.\n2. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.\n3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the branch and choose **Map to a site** (or your own word). It starts the next day.\n\n## 4. The rota and the first clock-in\n\n1. On [Rota](/app/roster) choose the branch and put people on each shift, then **Publish rota**. Next week, **Copy last week** puts everyone on the same shifts.\n2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.\n3. They clock in at the branch, and it shows on [Live attendance](/app/attendance).\n\n## 5. A draft pay run\n\n1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.\n2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.\n3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).\n\nEverything above can be changed afterwards."
+    slug: "set-up-a-shop",
+    title: "Set up a shop",
+    summary:
+      "An example shop with a morning and an afternoon till, open six days a week, to copy with your own names.",
+    audience: "manager",
+    group: "First steps",
+    order: 10,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["retail"],
+    screens: [],
+    updated: "2026-12-23",
+    body: "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own. Pay and tax settings are yours to enter with your accountant's advice; nothing here suggests an amount.\n\n## 1. Your branch\n\n1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Abeokuta branch**.\n2. On its page set the **Geofence**, the area clock-in is checked against. Stand in the shop and choose **Use my location**.\n3. Add each of your other branches the same way.\n\nTo say branch or outlet everywhere, open [Settings > App and features](/app/settings/app) and find **Words**.\n\n## 2. Who you need there\n\nOn the same page, under **Posts**, choose **Add a post** once for each. A post is one job at one place, with its days and hours:\n\n- **Till morning**: Monday to Saturday, Starts 08:00, Ends 14:00, 2 people.\n- **Till afternoon**: Monday to Saturday, Starts 14:00, Ends 20:00, 2 people.\n- **Stock room**: Monday to Friday, Starts 09:00, Ends 17:00, 1 person.\n\n**Open at weekends?** Look at **How working days count** on the same page before your first pay run. **Usual days** pays a day outside someone's usual days, such as Saturday for a Monday to Friday week, as an extra day. **The rota** treats every day with a shift as a normal working day. See [Let the rota decide working days for pay](/app/help/working-days-at-your-premises).\n\n## 3. Your people\n\n1. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Departments such as **Sales** and **Stock** come in with it.\n2. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.\n3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the branch and choose **Map to a site** (or your own word). It starts the next day.\n\n## 4. The rota and the first clock-in\n\n1. On [Rota](/app/roster) choose the branch and put people on each shift, then **Publish rota**. Next week, **Copy last week** puts everyone on the same shifts.\n2. On [Worker invites](/app/people/invites) choose everyone, then email the invites or print a sheet of QR codes. Each person sets a PIN on their phone.\n3. They clock in at the branch, and it shows on [Live attendance](/app/attendance).\n\n## 5. A draft pay run\n\n1. On [Pay staff](/app/payroll) choose the **Pay period**, then **Preview the run** and **Prepare the run**. Already paid this cycle outside Metalira? Choose the next one. It is a draft: nobody is paid by it, and you can discard it.\n2. Open **Problems** for what is missing. Bank details take longest, because a second person approves them.\n3. One person prepares a run and another releases it, so add a second owner or a Finance person in [Settings > Team](/app/settings/team). See [Run payroll for the first time](/app/help/first-payroll-run).\n\nEverything above can be changed afterwards.",
   },
   {
-    "slug": "set-up-your-company",
-    "title": "Start here: set up your company",
-    "summary": "Four answers on your first day switch on the parts you need and give you a short checklist.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 0,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/setup/start"
-    ],
-    "updated": "2026-12-23",
-    "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of organisation you are.** Charity or NGO, shop or retail, factory, office or professional, security, cleaning, facility management or other. For every kind except office or professional and other, Home's checklist offers a one-page example setup with made-up names to copy.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you do work for other organisations?** Three answers: yes, and we invoice them from Metalira; yes, but we invoice them somewhere else; or no. A charity that runs on donations or grants, or a shop or factory that sells what it makes, answers no.\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rotas and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Work for other organisations.** A yes answer leaves Clients and billing, and Projects, as they are. If you invoice from Metalira and have no staff to put on a rota, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.\n- **Kind of organisation.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > App and features](/app/settings/app) under **Modules**. The questions are asked once.\n\nIf you answered no and later take on a client, tick **Clients and billing** there and save. An owner or an admin can do it. If your company already has a running contract, an unpaid invoice or work waiting to be billed, the first-day screen won't accept no: choose one of the first two answers, then switch the part off in Settings, which shows you what is still waiting.\n\nTo change the kind of organisation, edit **Kind of organisation** in [Settings > Company details](/app/settings/company). It changes the examples and help you see first. It never switches a part on or off.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published rota and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead. A company with no staff that answered no gets its first branch instead of a client.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Your example setup\n\nThe checklist ends with **An example setup for your company**: a worked example with a place of work, its posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:\n\n- [Set up a charity or NGO](/app/help/set-up-a-charity)\n- [Set up a shop](/app/help/set-up-a-shop)\n- [Set up a factory](/app/help/set-up-a-factory)\n- [Set up a security company](/app/help/set-up-a-security-company)\n- [Set up a cleaning company](/app/help/set-up-a-cleaning-company)\n- [Set up a facility management company](/app/help/set-up-a-facility-management-company)\n\nThere is no example for an office or professional firm, or for other kinds, yet. If your staff work at your own office, the first three steps of [Set up a shop](/app/help/set-up-a-shop) are the same for you: your office, who you need there, and your people.\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company details](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
+    slug: "set-up-your-company",
+    title: "Start here: set up your company",
+    summary:
+      "Four answers on your first day switch on the parts you need and give you a short checklist.",
+    audience: "manager",
+    group: "First steps",
+    order: 0,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["all"],
+    screens: ["/app/setup/start"],
+    updated: "2026-12-23",
+    body: "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of organisation you are.** Charity or NGO, shop or retail, factory, office or professional, security, cleaning, facility management or other. For every kind except office or professional and other, Home's checklist offers a one-page example setup with made-up names to copy.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you do work for other organisations?** Three answers: yes, and we invoice them from Metalira; yes, but we invoice them somewhere else; or no. A charity that runs on donations or grants, or a shop or factory that sells what it makes, answers no.\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rotas and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Work for other organisations.** A yes answer leaves Clients and billing, and Projects, as they are. If you invoice from Metalira and have no staff to put on a rota, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.\n- **Kind of organisation.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > App and features](/app/settings/app) under **Modules**. The questions are asked once.\n\nIf you answered no and later take on a client, tick **Clients and billing** there and save. An owner or an admin can do it. If your company already has a running contract, an unpaid invoice or work waiting to be billed, the first-day screen won't accept no: choose one of the first two answers, then switch the part off in Settings, which shows you what is still waiting.\n\nTo change the kind of organisation, edit **Kind of organisation** in [Settings > Company details](/app/settings/company). It changes the examples and help you see first. It never switches a part on or off.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published rota and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead. A company with no staff that answered no gets its first branch instead of a client.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Your example setup\n\nThe checklist ends with **An example setup for your company**: a worked example with a place of work, its posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:\n\n- [Set up a charity or NGO](/app/help/set-up-a-charity)\n- [Set up a shop](/app/help/set-up-a-shop)\n- [Set up a factory](/app/help/set-up-a-factory)\n- [Set up a security company](/app/help/set-up-a-security-company)\n- [Set up a cleaning company](/app/help/set-up-a-cleaning-company)\n- [Set up a facility management company](/app/help/set-up-a-facility-management-company)\n\nThere is no example for an office or professional firm, or for other kinds, yet. If your staff work at your own office, the first three steps of [Set up a shop](/app/help/set-up-a-shop) are the same for you: your office, who you need there, and your people.\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company details](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)",
   },
   {
-    "slug": "shift-swaps",
-    "title": "Shift swaps and open shifts",
-    "summary": "Let workers give away or swap a shift, or ask for an open one. You approve before it starts.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 6,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "hr",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/roster/swaps"
-    ],
-    "updated": "2026-12-24",
-    "body": "Shift swaps are off until your company switches them on. An owner, super admin, admin or operations manager does that on [Swaps and open shifts](/app/roster/swaps) and sets how many hours' notice a swap needs (12 unless you change it).\n\n## How a swap goes\n\n1. A worker opens **My shifts** in the worker app, then **Swaps and open shifts**, and chooses **Swap it** or **Give it away**. The shift stays theirs.\n2. A colleague who works that site and is free asks for it. For a swap they offer one of their own shifts, and the first worker must accept.\n3. You see the request on Home and on [Swaps and open shifts](/app/roster/swaps), and get an email when it is yours to decide. Choose **Approve** or **Decline**.\n\nApproving changes the rota, publishes just that change and tells both people. Anything else you have changed but not published stays unpublished.\n\n## Open shifts\n\nPublish the week first. Then choose a post and day under **Post an open shift**. People mapped to the site who are free can ask; you pick one.\n\n## What is checked\n\nThe same rules as the rota: nobody on approved leave or on an overlapping shift, and only people mapped to that site. Nothing can be approved after the shift starts, or once someone has clocked in.\n\nIt says **Costs more** before you approve when a change gives a monthly-paid person an extra shift that week, or moves a monthly-paid person's shift to someone paid by the day or hour. Owners, HR and Finance also see who and about how much; others see only that the change adds pay. Pay and billing follow who actually clocks in; for monthly pay the rota's days also count, as for any rota change.\n\n## Who approves\n\nSomeone who can change that rota for everyone involved: owners, admins and operations managers anywhere; HR at your own premises; a line manager when the people are their own team. Never anyone the request is about."
+    slug: "shift-swaps",
+    title: "Shift swaps and open shifts",
+    summary:
+      "Let workers give away or swap a shift, or ask for an open one. You approve before it starts.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 6,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/roster/swaps"],
+    updated: "2026-12-24",
+    body: "Shift swaps are off until your company switches them on. An owner, super admin, admin or operations manager does that on [Swaps and open shifts](/app/roster/swaps) and sets how many hours' notice a swap needs (12 unless you change it).\n\n## How a swap goes\n\n1. A worker opens **My shifts** in the worker app, then **Swaps and open shifts**, and chooses **Swap it** or **Give it away**. The shift stays theirs.\n2. A colleague who works that site and is free asks for it. For a swap they offer one of their own shifts, and the first worker must accept.\n3. You see the request on Home and on [Swaps and open shifts](/app/roster/swaps), and get an email when it is yours to decide. Choose **Approve** or **Decline**.\n\nApproving changes the rota, publishes just that change and tells both people. Anything else you have changed but not published stays unpublished.\n\n## Open shifts\n\nPublish the week first. Then choose a post and day under **Post an open shift**. People mapped to the site who are free can ask; you pick one.\n\n## What is checked\n\nThe same rules as the rota: nobody on approved leave or on an overlapping shift, and only people mapped to that site. Nothing can be approved after the shift starts, or once someone has clocked in.\n\nIt says **Costs more** before you approve when a change gives a monthly-paid person an extra shift that week, or moves a monthly-paid person's shift to someone paid by the day or hour. Owners, HR and Finance also see who and about how much; others see only that the change adds pay. Pay and billing follow who actually clocks in; for monthly pay the rota's days also count, as for any rota change.\n\n## Who approves\n\nSomeone who can change that rota for everyone involved: owners, admins and operations managers anywhere; HR at your own premises; a line manager when the people are their own team. Never anyone the request is about.",
   },
   {
-    "slug": "simple-or-full",
-    "title": "Keep the menu simple, or show everything",
-    "summary": "Simple mode gives a shorter menu. Nothing is deleted or locked, and you can switch back at any time.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 5,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [],
-    "updated": "2026-12-23",
-    "body": "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > App and features](/app/settings/app), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Costs** and **Stores** are left out of the menu. **Money overview** stays: what is left over each month once wages and other costs come off what you billed. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)"
+    slug: "simple-or-full",
+    title: "Keep the menu simple, or show everything",
+    summary:
+      "Simple mode gives a shorter menu. Nothing is deleted or locked, and you can switch back at any time.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 5,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["all"],
+    screens: [],
+    updated: "2026-12-23",
+    body: "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > App and features](/app/settings/app), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Costs** and **Stores** are left out of the menu. **Money overview** stays: what is left over each month once wages and other costs come off what you billed. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)",
   },
   {
-    "slug": "staff-documents",
-    "title": "Staff documents",
-    "summary": "Keep each person's ID copy, signed contract and other papers, and see what is missing or running out.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 6,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/people/documents",
-      "/app/settings/document-types"
-    ],
-    "updated": "2026-12-23",
-    "body": "Documents is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Choose what you keep\n\nOpen [Settings > Document types](/app/settings/document-types). You start with ID copy, Signed contract, Guarantor form and Reference letter.\n\n1. Select **Change** on a type, or add your own.\n2. Choose who opens it. **Restricted** is the start: the owner, super admins, HR and the person.\n3. Choose who must have it: everyone, some staff categories or some departments.\n\nAdmins and operations managers see that a restricted paper is on file and when it expires. They can't open it. Making a type stricter closes its files at once. Making it more open tells you how many files that opens, and asks first.\n\n**HR only** hides a paper from the person in the app. It is still in a copy of their own data, if they ask for one.\n\n## Add a document\n\n1. Open the person's page, then **Documents**.\n2. Select **Add a document**, choose the type and the file, and add the expiry date.\n\nPDF, PNG or JPEG, up to 10 MB. The app keeps no file name.\n\n## Ask for one\n\nOpen [People > Documents](/app/people/documents). **Missing** lists who must have a paper and has none. **Expiring** lists what runs out soon.\n\nSelect **Ask for it**. The person gets a message in the app, and an email if they have an address. Choose one type above the list to ask everyone on the page at once.\n\nWhat a person sends shows under **To check**. Open it on their page. Is it theirs, and can you read it? Then accept it, or send it back with a reason they will read.\n\n## Put it on the wrong person?\n\nOn the person's page, an owner, a super admin or HR selects **Something is wrong** under the document.\n\n- **Wrong person:** it closes for that person at once and goes on the right person's file.\n- **Wrong type or dates:** it stays on this person's file, corrected.\n- **Wrong file:** it closes for everyone. Add the right one after.\n\nThe history keeps who changed it, when and why.\n\n## Good to know\n\n- Nobody adds to, checks or corrects their own file. Your own papers are in **My documents** if your login is linked to your employee record.\n- The change log records each time a manager opens a file. For a restricted paper it doesn't show why it was corrected: the history on the person's page does.\n- A line manager opens their own team's papers of the types that allow it, from [My team](/app/team).\n- Documents are kept while your company uses the app, for people who left too.\n- Keep your own copy of signed papers. Our daily backup covers records, not uploaded files. [Settings > Data and export](/app/settings/data) downloads all of them.\n- Licences and training stay in [Certificates](/app/people/certificates), because rotas read them."
+    slug: "staff-documents",
+    title: "Staff documents",
+    summary:
+      "Keep each person's ID copy, signed contract and other papers, and see what is missing or running out.",
+    audience: "manager",
+    group: "People and leave",
+    order: 6,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    industries: ["all"],
+    screens: ["/app/people/documents", "/app/settings/document-types"],
+    updated: "2026-12-23",
+    body: "Documents is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Choose what you keep\n\nOpen [Settings > Document types](/app/settings/document-types). You start with ID copy, Signed contract, Guarantor form and Reference letter.\n\n1. Select **Change** on a type, or add your own.\n2. Choose who opens it. **Restricted** is the start: the owner, super admins, HR and the person.\n3. Choose who must have it: everyone, some staff categories or some departments.\n\nAdmins and operations managers see that a restricted paper is on file and when it expires. They can't open it. Making a type stricter closes its files at once. Making it more open tells you how many files that opens, and asks first.\n\n**HR only** hides a paper from the person in the app. It is still in a copy of their own data, if they ask for one.\n\n## Add a document\n\n1. Open the person's page, then **Documents**.\n2. Select **Add a document**, choose the type and the file, and add the expiry date.\n\nPDF, PNG or JPEG, up to 10 MB. The app keeps no file name.\n\n## Ask for one\n\nOpen [People > Documents](/app/people/documents). **Missing** lists who must have a paper and has none. **Expiring** lists what runs out soon.\n\nSelect **Ask for it**. The person gets a message in the app, and an email if they have an address. Choose one type above the list to ask everyone on the page at once.\n\nWhat a person sends shows under **To check**. Open it on their page. Is it theirs, and can you read it? Then accept it, or send it back with a reason they will read.\n\n## Put it on the wrong person?\n\nOn the person's page, an owner, a super admin or HR selects **Something is wrong** under the document.\n\n- **Wrong person:** it closes for that person at once and goes on the right person's file.\n- **Wrong type or dates:** it stays on this person's file, corrected.\n- **Wrong file:** it closes for everyone. Add the right one after.\n\nThe history keeps who changed it, when and why.\n\n## Good to know\n\n- Nobody adds to, checks or corrects their own file. Your own papers are in **My documents** if your login is linked to your employee record.\n- The change log records each time a manager opens a file. For a restricted paper it doesn't show why it was corrected: the history on the person's page does.\n- A line manager opens their own team's papers of the types that allow it, from [My team](/app/team).\n- Documents are kept while your company uses the app, for people who left too.\n- Keep your own copy of signed papers. Our daily backup covers records, not uploaded files. [Settings > Data and export](/app/settings/data) downloads all of them.\n- Licences and training stay in [Certificates](/app/people/certificates), because rotas read them.",
   },
   {
-    "slug": "subscription",
-    "title": "Your subscription",
-    "summary": "The trial, choosing a plan, paying Metalira's invoices, and what read-only means.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 2,
-    "roles": [
-      "owner",
-      "super_admin",
-      "finance"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/subscription"
-    ],
-    "updated": "2026-12-23",
-    "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
+    slug: "subscription",
+    title: "Your subscription",
+    summary: "The trial, choosing a plan, paying Metalira's invoices, and what read-only means.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 2,
+    roles: ["owner", "super_admin", "finance"],
+    industries: ["all"],
+    screens: ["/app/settings/subscription"],
+    updated: "2026-12-23",
+    body: "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing).",
   },
   {
-    "slug": "switch-off-parts",
-    "title": "Switch off parts of the app you don't use",
-    "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
-    "audience": "manager",
-    "group": "First steps",
-    "order": 6,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/switched-off"
-    ],
-    "updated": "2026-12-23",
-    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents). **Letters** and **Checklists** work the same way: see [Letters and policies](/app/help/letters) and [Joining and leaving checklists](/app/help/checklists).\n\n**Equipment**, the list of who has which laptop, key or uniform, works the same way. See [Equipment](/app/help/equipment).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
+    slug: "switch-off-parts",
+    title: "Switch off parts of the app you don't use",
+    summary:
+      "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
+    audience: "manager",
+    group: "First steps",
+    order: 6,
+    roles: ["owner", "super_admin", "admin"],
+    industries: ["all"],
+    screens: ["/app/switched-off"],
+    updated: "2026-12-23",
+    body: "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rotas, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## Personal files\n\n**Documents** has its own switch in the same place, under **Personal files**, and is off until you turn it on. See [Staff documents](/app/help/staff-documents). **Letters** and **Checklists** work the same way: see [Letters and policies](/app/help/letters) and [Joining and leaving checklists](/app/help/checklists).\n\n**Equipment**, the list of who has which laptop, key or uniform, works the same way. See [Equipment](/app/help/equipment).\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)",
   },
   {
-    "slug": "team-chat",
-    "title": "Team chat",
-    "summary": "Message one person or a group, see who has read it, and fix a mistake.",
-    "audience": "manager",
-    "group": "People and leave",
-    "order": 7,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/chat"
-    ],
-    "updated": "2026-12-23",
-    "body": "Chat is in the menu once an owner turns it on in [Settings > App and features](/app/settings/app), under **Team chat**. It can be on for managers only, or for everyone.\n\n## Start a chat\n\n1. Open [Chat](/app/chat) and press **New**.\n2. Choose a person. You always get the same chat with that person.\n3. For several people, press **New group**, name it and choose them. Only managers make groups.\n\nYou can also type a name in the search box on the chat list.\n\n## Groups the app makes\n\nAn owner can turn these on in [Settings > App and features](/app/settings/app), under **Team chat**. They fill themselves from your records:\n\n- **Teams:** a supervisor and everyone who reports to them.\n- **Places of work:** everyone who works there today.\n- **Departments:** everyone in the department and those under it.\n- **Projects:** the project's manager, its members and everyone working on it.\n\nThe people they report to are in them too. When someone moves or leaves, they stop reading the old group at once. In the new one they read what is sent from then on.\n\nYou can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.\n\nNobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.\n\n## Write a message\n\n- On a computer, Enter sends and Shift with Enter starts a new line.\n- With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.\n- If a message says **Not sent**, press **Try again** or **Delete**.\n- The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.\n\n## Photos, files and voice notes\n\n1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.\n2. Look at what you chose, write some words if you want, and send.\n3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.\n\n- A file can be up to 10 MB. You can open 300 MB of files a day. Photos are made smaller by themselves and lose where they were taken.\n- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.\n- Files aren't scanned for viruses. Download only what you expected.\n- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.\n- Each company has a limit for chat files. The space used is in [Settings > App and features](/app/settings/app), under **Team chat**. When it is full, messages still work.\n\n## Answer, name and react\n\nPress the three dots beside a message:\n\n- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.\n- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.\n\nIn a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.\n\n## Phone alerts\n\nPress **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- You get 1 alert for a chat until you read it.\n- Choose the hours and days alerts may come. What comes in outside them waits in Chat.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Urgent messages\n\nPress the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.\n\nUrgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.\n\n## Change or remove a message\n\nPress the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days, unless someone reported it.\n\n## Report a message, or block someone\n\n- Press the three dots beside someone's message, then **Report**. Owners, super admins and HR see its words and file, and your name. The person isn't told.\n- You choose whether to send the messages around it too. They can be other people's.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. We don't tell them, but they'll see that they can't write. Neither of you can put the other in a group you make or run. Groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.\n\n## Look at reports\n\nOwners, super admins and HR find them in [Chat reports](/app/chat/reports), and on Home when one waits. A report about you is never shown to you.\n\n1. Press **Open**. Each opening is recorded.\n2. Write a note, or remove the message for everyone.\n3. Close it with a note. The person who reported it is told only that someone looked.\n\n## Who sees what\n\n- Only the people in a chat can read it. Owners, super admins and HR can't open a chat they aren't in. They read a message only when someone reports it.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months, or later if your company closes its account or is on hold. To keep what you wrote, press **Download the messages you wrote** under your chats.\n- People in a chat can see when you have read a message.\n- Someone you add to a group reads what is sent from then on.\n- A group needs a manager. If you are its only one, add another before you leave it.\n- Someone who leaves or is taken out can't read any of it any more."
+    slug: "team-chat",
+    title: "Team chat",
+    summary: "Message one person or a group, see who has read it, and fix a mistake.",
+    audience: "manager",
+    group: "People and leave",
+    order: 7,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/chat"],
+    updated: "2026-12-23",
+    body: "Chat is in the menu once an owner turns it on in [Settings > App and features](/app/settings/app), under **Team chat**. It can be on for managers only, or for everyone.\n\n## Start a chat\n\n1. Open [Chat](/app/chat) and press **New**.\n2. Choose a person. You always get the same chat with that person.\n3. For several people, press **New group**, name it and choose them. Only managers make groups.\n\nYou can also type a name in the search box on the chat list.\n\n## Groups the app makes\n\nAn owner can turn these on in [Settings > App and features](/app/settings/app), under **Team chat**. They fill themselves from your records:\n\n- **Teams:** a supervisor and everyone who reports to them.\n- **Places of work:** everyone who works there today.\n- **Departments:** everyone in the department and those under it.\n- **Projects:** the project's manager, its members and everyone working on it.\n\nThe people they report to are in them too. When someone moves or leaves, they stop reading the old group at once. In the new one they read what is sent from then on.\n\nYou can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.\n\nNobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.\n\n## Write a message\n\n- On a computer, Enter sends and Shift with Enter starts a new line.\n- With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.\n- If a message says **Not sent**, press **Try again** or **Delete**.\n- The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.\n\n## Photos, files and voice notes\n\n1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.\n2. Look at what you chose, write some words if you want, and send.\n3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.\n\n- A file can be up to 10 MB. You can open 300 MB of files a day. Photos are made smaller by themselves and lose where they were taken.\n- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.\n- Files aren't scanned for viruses. Download only what you expected.\n- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.\n- Each company has a limit for chat files. The space used is in [Settings > App and features](/app/settings/app), under **Team chat**. When it is full, messages still work.\n\n## Answer, name and react\n\nPress the three dots beside a message:\n\n- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.\n- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.\n\nIn a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.\n\n## Phone alerts\n\nPress **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- You get 1 alert for a chat until you read it.\n- Choose the hours and days alerts may come. What comes in outside them waits in Chat.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Urgent messages\n\nPress the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.\n\nUrgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.\n\n## Change or remove a message\n\nPress the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days, unless someone reported it.\n\n## Report a message, or block someone\n\n- Press the three dots beside someone's message, then **Report**. Owners, super admins and HR see its words and file, and your name. The person isn't told.\n- You choose whether to send the messages around it too. They can be other people's.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. We don't tell them, but they'll see that they can't write. Neither of you can put the other in a group you make or run. Groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.\n\n## Look at reports\n\nOwners, super admins and HR find them in [Chat reports](/app/chat/reports), and on Home when one waits. A report about you is never shown to you.\n\n1. Press **Open**. Each opening is recorded.\n2. Write a note, or remove the message for everyone.\n3. Close it with a note. The person who reported it is told only that someone looked.\n\n## Who sees what\n\n- Only the people in a chat can read it. Owners, super admins and HR can't open a chat they aren't in. They read a message only when someone reports it.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months, or later if your company closes its account or is on hold. To keep what you wrote, press **Download the messages you wrote** under your chats.\n- People in a chat can see when you have read a message.\n- Someone you add to a group reads what is sent from then on.\n- A group needs a manager. If you are its only one, add another before you leave it.\n- Someone who leaves or is taken out can't read any of it any more.",
   },
   {
-    "slug": "two-step-sign-in",
-    "title": "Two-step sign-in",
-    "summary": "After your password, type a 6-digit code from an app on your phone. A stolen password alone then opens nothing.",
-    "audience": "manager",
-    "group": "Lira and your account",
-    "order": 5,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/account",
-      "/app/settings/team"
-    ],
-    "updated": "2026-12-24",
-    "body": "It is free, and the code app works with no network. Nobody has to use it unless an owner of your company asks for it.\n\n## Turn it on\n\n1. Get a code app on your phone. Google Authenticator, Microsoft Authenticator, Apple Passwords and 2FAS are all free and all work.\n2. Open [Settings > Your account](/app/settings/account). Under **Two-step sign-in** choose **Email me a code**, and type the 8 digits we send you. This shows it is you.\n3. Choose **Set up my phone**. In the code app, add an account and point the camera at the picture. If you are on that phone already, choose **Open the code app**, or copy the key.\n4. Type the 6 digits it shows, and choose **Turn on**.\n\nYour other phones and computers are signed out. Sign in there again, with a code.\n\n## Add a spare now\n\nChoose **Add a spare phone app** and set up a second phone, a tablet or another code app. If your phone is lost, the spare gets you in. Do it within the hour. A phone app added or removed later means that for 14 days you can't change the company's bank account on your own.\n\n## When it asks\n\nAt each new sign-in, however you sign in: password, Google or an email link. Not on each visit. Steps that ask for your password again, such as changing where clients pay on your own, ask for a code too.\n\nWorkers and supervisors who sign in with a staff ID and PIN are never asked.\n\n## A code is refused\n\nType the one the app shows now: it changes every 30 seconds. If two in a row are refused, check that your phone sets its time automatically. After 5 wrong codes in 15 minutes, codes stop working for 15 minutes.\n\n## A lost phone\n\n- Use your spare.\n- No spare: an owner can reset it on [Settings > Team](/app/settings/team), under **Lost their phone**. A super admin can too, for anyone but an owner. You are signed out everywhere and sign in with your password.\n- You are the only owner, or you manage more than one company: write to Metalira support. We email you a link; once you confirm it, two-step sign-in comes off 3 days later. For 14 days after that you can't change the company's bank account on your own.\n\n## For owners: require it\n\nOn [Settings > Team](/app/settings/team), choose who must use it: everyone who sees pay and bank details, or every manager. Have it on yourself first. People without it have 14 days and see the date in the app. After that, the app opens only once they set it up. Asking fewer people later needs a code from your phone, and every owner is emailed."
+    slug: "two-step-sign-in",
+    title: "Two-step sign-in",
+    summary:
+      "After your password, type a 6-digit code from an app on your phone. A stolen password alone then opens nothing.",
+    audience: "manager",
+    group: "Lira and your account",
+    order: 5,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    industries: ["all"],
+    screens: ["/app/settings/account", "/app/settings/team"],
+    updated: "2026-12-24",
+    body: "It is free, and the code app works with no network. Nobody has to use it unless an owner of your company asks for it.\n\n## Turn it on\n\n1. Get a code app on your phone. Google Authenticator, Microsoft Authenticator, Apple Passwords and 2FAS are all free and all work.\n2. Open [Settings > Your account](/app/settings/account). Under **Two-step sign-in** choose **Email me a code**, and type the 8 digits we send you. This shows it is you.\n3. Choose **Set up my phone**. In the code app, add an account and point the camera at the picture. If you are on that phone already, choose **Open the code app**, or copy the key.\n4. Type the 6 digits it shows, and choose **Turn on**.\n\nYour other phones and computers are signed out. Sign in there again, with a code.\n\n## Add a spare now\n\nChoose **Add a spare phone app** and set up a second phone, a tablet or another code app. If your phone is lost, the spare gets you in. Do it within the hour. A phone app added or removed later means that for 14 days you can't change the company's bank account on your own.\n\n## When it asks\n\nAt each new sign-in, however you sign in: password, Google or an email link. Not on each visit. Steps that ask for your password again, such as changing where clients pay on your own, ask for a code too.\n\nWorkers and supervisors who sign in with a staff ID and PIN are never asked.\n\n## A code is refused\n\nType the one the app shows now: it changes every 30 seconds. If two in a row are refused, check that your phone sets its time automatically. After 5 wrong codes in 15 minutes, codes stop working for 15 minutes.\n\n## A lost phone\n\n- Use your spare.\n- No spare: an owner can reset it on [Settings > Team](/app/settings/team), under **Lost their phone**. A super admin can too, for anyone but an owner. You are signed out everywhere and sign in with your password.\n- You are the only owner, or you manage more than one company: write to Metalira support. We email you a link; once you confirm it, two-step sign-in comes off 3 days later. For 14 days after that you can't change the company's bank account on your own.\n\n## For owners: require it\n\nOn [Settings > Team](/app/settings/team), choose who must use it: everyone who sees pay and bank details, or every manager. Have it on yourself first. People without it have 14 days and see the date in the app. After that, the app opens only once they set it up. Asking fewer people later needs a code from your phone, and every owner is emailed.",
   },
   {
-    "slug": "who-clocks-in",
-    "title": "Choose who clocks in",
-    "summary": "Switch clocking in off for a department, a staff category, an office or one person, for example an accounts team on salary.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 6,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/attendance"
-    ],
-    "updated": "2026-12-23",
-    "body": "Everyone clocks in unless you say otherwise. An owner, a super admin or HR changes it in [Settings > Who clocks in](/app/settings/attendance).\n\n## Switch a group off\n\n1. Find the department, staff category or office and open **Change**.\n2. Choose **Doesn't clock in** and the date it starts: today or later.\n3. Press **Check**. It lists who changes and anything in the way.\n4. Press **Confirm and save**.\n\nFor one person, open their page, then **Time and leave**, and use **Change for this person** under **Clocks in**.\n\n## What changes for them\n\n- The worker app shows no clock, shifts or hours. Leave and payslips stay.\n- They aren't offered for a rota, and no late or missed-shift flags are made.\n- Their monthly salary is paid in full, with leave and deductions as usual.\n\n## Which setting counts\n\nA person's own setting comes first. Then their staff category, then their department (the nearest one above it if it has no setting), then their office.\n\n## If it can't be saved\n\n- **Paid by the day or hour:** those people are paid from the days they clock in, so they can't be switched off. Move them to monthly pay, or set **Clocks in** on their own page.\n- **Shifts to remove first:** take them off the rota after the start date, or choose a later date.\n- **Nobody left to approve payroll:** whoever switches clocking in can't approve the pay runs it affects. If you are the only one who approves, the check asks you to tick that you know. Better: ask HR to make the change.\n- **Your own record:** someone else sets it for you. If you switch off a group you are in, you stay as you are."
+    slug: "who-clocks-in",
+    title: "Choose who clocks in",
+    summary:
+      "Switch clocking in off for a department, a staff category, an office or one person, for example an accounts team on salary.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 6,
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    industries: ["all"],
+    screens: ["/app/settings/attendance"],
+    updated: "2026-12-23",
+    body: "Everyone clocks in unless you say otherwise. An owner, a super admin or HR changes it in [Settings > Who clocks in](/app/settings/attendance).\n\n## Switch a group off\n\n1. Find the department, staff category or office and open **Change**.\n2. Choose **Doesn't clock in** and the date it starts: today or later.\n3. Press **Check**. It lists who changes and anything in the way.\n4. Press **Confirm and save**.\n\nFor one person, open their page, then **Time and leave**, and use **Change for this person** under **Clocks in**.\n\n## What changes for them\n\n- The worker app shows no clock, shifts or hours. Leave and payslips stay.\n- They aren't offered for a rota, and no late or missed-shift flags are made.\n- Their monthly salary is paid in full, with leave and deductions as usual.\n\n## Which setting counts\n\nA person's own setting comes first. Then their staff category, then their department (the nearest one above it if it has no setting), then their office.\n\n## If it can't be saved\n\n- **Paid by the day or hour:** those people are paid from the days they clock in, so they can't be switched off. Move them to monthly pay, or set **Clocks in** on their own page.\n- **Shifts to remove first:** take them off the rota after the start date, or choose a later date.\n- **Nobody left to approve payroll:** whoever switches clocking in can't approve the pay runs it affects. If you are the only one who approves, the check asks you to tick that you know. Better: ask HR to make the change.\n- **Your own record:** someone else sets it for you. If you switch off a group you are in, you stay as you are.",
   },
   {
-    "slug": "worker-app-offline",
-    "title": "The worker app with weak network",
-    "summary": "Clock-ins are saved on the phone and sent when the network returns.",
-    "audience": "manager",
-    "group": "Rota and attendance",
-    "order": 4,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "ops_manager",
-      "hr",
-      "line_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [],
-    "updated": "2026-12-21",
-    "body": "Many sites have weak or no network. The worker app is built for that.\n\n## What works offline\n\n- **Clock in and clock out.** With no network, the clock-in or clock-out is saved on the phone (\"Saved on phone. Will send when network returns.\") and sent on its own when the network comes back. The time recorded is the time they tapped.\n- **Crew clock-in** by a supervisor works the same way.\n- **Incident reports** from the worker app are saved and sent later too.\n\n## What needs the network\n\nSeeing shifts, payslips, leave and messages, and asking Lira. Those screens say \"This screen needs the internet.\"\n\n## Tips for your workers\n\n- Add the app to the home screen: it opens like any other app, even on weak network.\n- Don't sign out while a clock-in or clock-out is waiting on the phone: it would be deleted. Stay signed in until there is network.\n- Use a normal browser window. Private browsing can't save clock-ins.\n\n## On your side\n\nClock-ins that arrive late still land on the right day on [Timesheets](/app/timesheets). If a phone's clock looks wrong, the day shows a device time warning for you to check."
+    slug: "worker-app-offline",
+    title: "The worker app with weak network",
+    summary: "Clock-ins are saved on the phone and sent when the network returns.",
+    audience: "manager",
+    group: "Rota and attendance",
+    order: 4,
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager"],
+    industries: ["all"],
+    screens: [],
+    updated: "2026-12-21",
+    body: 'Many sites have weak or no network. The worker app is built for that.\n\n## What works offline\n\n- **Clock in and clock out.** With no network, the clock-in or clock-out is saved on the phone ("Saved on phone. Will send when network returns.") and sent on its own when the network comes back. The time recorded is the time they tapped.\n- **Crew clock-in** by a supervisor works the same way.\n- **Incident reports** from the worker app are saved and sent later too.\n\n## What needs the network\n\nSeeing shifts, payslips, leave and messages, and asking Lira. Those screens say "This screen needs the internet."\n\n## Tips for your workers\n\n- Add the app to the home screen: it opens like any other app, even on weak network.\n- Don\'t sign out while a clock-in or clock-out is waiting on the phone: it would be deleted. Stay signed in until there is network.\n- Use a normal browser window. Private browsing can\'t save clock-ins.\n\n## On your side\n\nClock-ins that arrive late still land on the right day on [Timesheets](/app/timesheets). If a phone\'s clock looks wrong, the day shows a device time warning for you to check.',
   },
   {
-    "slug": "worker-chat",
-    "title": "Message your team",
-    "summary": "Write to your team, your supervisor, your manager or HR.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 5,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/chat"
-    ],
-    "updated": "2026-12-23",
-    "body": "Chat shows on your Home screen when your company has it on.\n\n1. Open [Chat](/m/chat).\n2. Press **New** and choose a person.\n3. Write your message and press the arrow to send it.\n\nYou can write to your team, your supervisor, your line manager and HR.\n\n## Photos, files and voice notes\n\n- **Photo or document:** press the paper clip, choose it, then press the arrow.\n- **Voice note:** press the microphone and allow it. Press **Stop**, listen, then **Send**.\n- Photos are made small to save your data. A voice note uses about 240 KB a minute.\n- Photos open when you tap them. Each file shows its size before you open it.\n\n## Answer, name and react\n\n- **Answer one message:** swipe it to the right, or press the three dots and **Reply**.\n- **React:** press the three dots, then **OK**, **Done**, **Thank you**, **Funny** or **Sorry**. Others see that it was you.\n- **Name someone in a group:** type **@** and choose the person. They get an alert even if they muted the group. You can name up to 5 people in a message.\n\n## Groups\n\nYour company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.\n\nToo many messages? Open the group, press the people sign, then **Mute this group**. You still get an alert when someone names or quotes you.\n\n## No network?\n\nYour 20 newest chats stay on your phone, so you can read them with no network. They go 3 days after you last opened Chat with a network.\n\nYou can also write. Your message says **Waiting for network** and is saved on your phone. It sends when you open the app with a network, even if you closed it before. After 7 days it stops waiting: open the chat to send it or delete it. A small photo or a voice note waits in the same way. For a document, keep the app open. If someone else signs in on your phone, a waiting message is deleted after those 7 days.\n\n## Phone alerts\n\nOpen [Me](/m/me), then **Phone alerts**, and turn them on. Your phone then tells you when someone writes, with the app closed. If you get a morning brief it tells you once a day that it is ready; you can untick that.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- Alerts come around your shifts and while you are clocked in. A message your manager marks **Urgent** can come at any time, at most 3 times a day outside your hours. It is not an emergency alarm: if someone's safety depends on it, phone.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Do you share the phone?\n\nPress **Me**, then **Sign out** when you finish. Your chats are deleted from the phone, alerts go off, and the next person can't see them. If a message hasn't been sent, the app tells you first.\n\n## Made a mistake?\n\nPress the three dots beside your message. You can edit it for 15 minutes, and remove it at any time.\n\n## Someone bothering you?\n\n- Press the three dots beside their message, then **Report**. Choose what is wrong and send the report. Owners, super admins and HR look at it. The person isn't told.\n- Taken out of a group? For 7 days you can press **Report someone in a group you were in**, under your chats. You can also report someone for 7 days after your company turns chat off.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. They also can't put you in a group they make or run. Groups you are both in already, and the ones the app makes, stay. We don't tell them, but they'll see that they can't write. You can't block an owner, HR, an operations manager or your supervisor: report the message instead.\n\n## Keep safe\n\n- People in a chat can see when you have read a message.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months. If your company closes its account or is on hold, they can be kept longer.\n- Files aren't scanned for viruses. Open only what you expected.\n- A Word or PDF file can show who made it and where its pictures were taken.\n- Don't send your BVN, NIN, bank account number, PIN or password."
+    slug: "worker-chat",
+    title: "Message your team",
+    summary: "Write to your team, your supervisor, your manager or HR.",
+    audience: "worker",
+    group: "Using the app",
+    order: 5,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/chat"],
+    updated: "2026-12-23",
+    body: "Chat shows on your Home screen when your company has it on.\n\n1. Open [Chat](/m/chat).\n2. Press **New** and choose a person.\n3. Write your message and press the arrow to send it.\n\nYou can write to your team, your supervisor, your line manager and HR.\n\n## Photos, files and voice notes\n\n- **Photo or document:** press the paper clip, choose it, then press the arrow.\n- **Voice note:** press the microphone and allow it. Press **Stop**, listen, then **Send**.\n- Photos are made small to save your data. A voice note uses about 240 KB a minute.\n- Photos open when you tap them. Each file shows its size before you open it.\n\n## Answer, name and react\n\n- **Answer one message:** swipe it to the right, or press the three dots and **Reply**.\n- **React:** press the three dots, then **OK**, **Done**, **Thank you**, **Funny** or **Sorry**. Others see that it was you.\n- **Name someone in a group:** type **@** and choose the person. They get an alert even if they muted the group. You can name up to 5 people in a message.\n\n## Groups\n\nYour company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.\n\nToo many messages? Open the group, press the people sign, then **Mute this group**. You still get an alert when someone names or quotes you.\n\n## No network?\n\nYour 20 newest chats stay on your phone, so you can read them with no network. They go 3 days after you last opened Chat with a network.\n\nYou can also write. Your message says **Waiting for network** and is saved on your phone. It sends when you open the app with a network, even if you closed it before. After 7 days it stops waiting: open the chat to send it or delete it. A small photo or a voice note waits in the same way. For a document, keep the app open. If someone else signs in on your phone, a waiting message is deleted after those 7 days.\n\n## Phone alerts\n\nOpen [Me](/m/me), then **Phone alerts**, and turn them on. Your phone then tells you when someone writes, with the app closed. If you get a morning brief it tells you once a day that it is ready; you can untick that.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- Alerts come around your shifts and while you are clocked in. A message your manager marks **Urgent** can come at any time, at most 3 times a day outside your hours. It is not an emergency alarm: if someone's safety depends on it, phone.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Do you share the phone?\n\nPress **Me**, then **Sign out** when you finish. Your chats are deleted from the phone, alerts go off, and the next person can't see them. If a message hasn't been sent, the app tells you first.\n\n## Made a mistake?\n\nPress the three dots beside your message. You can edit it for 15 minutes, and remove it at any time.\n\n## Someone bothering you?\n\n- Press the three dots beside their message, then **Report**. Choose what is wrong and send the report. Owners, super admins and HR look at it. The person isn't told.\n- Taken out of a group? For 7 days you can press **Report someone in a group you were in**, under your chats. You can also report someone for 7 days after your company turns chat off.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. They also can't put you in a group they make or run. Groups you are both in already, and the ones the app makes, stay. We don't tell them, but they'll see that they can't write. You can't block an owner, HR, an operations manager or your supervisor: report the message instead.\n\n## Keep safe\n\n- People in a chat can see when you have read a message.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months. If your company closes its account or is on hold, they can be kept longer.\n- Files aren't scanned for viruses. Open only what you expected.\n- A Word or PDF file can show who made it and where its pictures were taken.\n- Don't send your BVN, NIN, bank account number, PIN or password.",
   },
   {
-    "slug": "worker-checklist",
-    "title": "Your to-do list",
-    "summary": "What to do as you join, such as sending a paper or entering your bank details.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 10,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/checklist"
-    ],
-    "updated": "2026-12-24",
-    "body": "When your company asks you to do a few things as you join, **Home** says how many are left. Tap it to open the list.\n\n- Each thing has a button that does it, such as **Send it** or **Read and sign**.\n- **Sent. Somebody is checking it** means you did your part. You don't need to send it again.\n- For anything else, tap **I have done this** when you have done it. Pressed it too soon? Tap **Not done yet**.\n\nYou can work while some are still open. If something on the list isn't for you, tell HR."
+    slug: "worker-checklist",
+    title: "Your to-do list",
+    summary: "What to do as you join, such as sending a paper or entering your bank details.",
+    audience: "worker",
+    group: "Using the app",
+    order: 10,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/checklist"],
+    updated: "2026-12-24",
+    body: "When your company asks you to do a few things as you join, **Home** says how many are left. Tap it to open the list.\n\n- Each thing has a button that does it, such as **Send it** or **Read and sign**.\n- **Sent. Somebody is checking it** means you did your part. You don't need to send it again.\n- For anything else, tap **I have done this** when you have done it. Pressed it too soon? Tap **Not done yet**.\n\nYou can work while some are still open. If something on the list isn't for you, tell HR.",
   },
   {
-    "slug": "worker-clock-in",
-    "title": "Clock in and out",
-    "summary": "Tap Clock at your site at the start and end of your shift.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 1,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/clock"
-    ],
-    "updated": "2026-12-21",
-    "body": "1. Open [Clock](/m/clock) when you get to your site.\n2. Wait while the phone finds your location. It takes up to 20 seconds. Stay outside if you can.\n3. Put your face in the oval and take the selfie.\n4. Tap to clock in.\n\nAt the end of your shift, open Clock again and tap to clock out.\n\n## The first time\n\nRead the location and selfie notices and tap **I have read this**. If you would rather not clock in with your phone, tell your supervisor: they clock you in and out instead.\n\n## If something goes wrong\n\n- **Outside the site area:** you can still clock in. Say why. Your supervisor will check it.\n- **Location is blocked:** allow location for this app in your phone's settings, then try again.\n- **No network:** it is saved on the phone and sent when the network returns. See [No network](/m/help/guide/worker-offline).\n\nYour shifts are under [My shifts](/m/shifts)."
+    slug: "worker-clock-in",
+    title: "Clock in and out",
+    summary: "Tap Clock at your site at the start and end of your shift.",
+    audience: "worker",
+    group: "Using the app",
+    order: 1,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/clock"],
+    updated: "2026-12-21",
+    body: "1. Open [Clock](/m/clock) when you get to your site.\n2. Wait while the phone finds your location. It takes up to 20 seconds. Stay outside if you can.\n3. Put your face in the oval and take the selfie.\n4. Tap to clock in.\n\nAt the end of your shift, open Clock again and tap to clock out.\n\n## The first time\n\nRead the location and selfie notices and tap **I have read this**. If you would rather not clock in with your phone, tell your supervisor: they clock you in and out instead.\n\n## If something goes wrong\n\n- **Outside the site area:** you can still clock in. Say why. Your supervisor will check it.\n- **Location is blocked:** allow location for this app in your phone's settings, then try again.\n- **No network:** it is saved on the phone and sent when the network returns. See [No network](/m/help/guide/worker-offline).\n\nYour shifts are under [My shifts](/m/shifts).",
   },
   {
-    "slug": "worker-documents",
-    "title": "Your documents",
-    "summary": "See your papers on file, and send the ones your company asks for.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 8,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/me/documents"
-    ],
-    "updated": "2026-12-23",
-    "body": "Open [Me](/m/me), then **My documents**. It shows if your company keeps documents in the app.\n\n## Send a document\n\n1. Under **Your company needs**, choose the type.\n2. Take a photo or choose a file. Lay the paper flat, in good light, with all four corners showing.\n3. Add the expiry date if there is one, then tap **Send**.\n\nIt says **Waiting for a check** until HR looks at it. If it isn't accepted, you see why and can send it again.\n\n## Open one\n\nTap **Open**. The file downloads to your phone. If others use your phone, delete it from your downloads after.\n\n## Something is wrong\n\nIf a paper isn't yours, or a date is wrong, tell HR. They can correct it."
+    slug: "worker-documents",
+    title: "Your documents",
+    summary: "See your papers on file, and send the ones your company asks for.",
+    audience: "worker",
+    group: "Using the app",
+    order: 8,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/me/documents"],
+    updated: "2026-12-23",
+    body: "Open [Me](/m/me), then **My documents**. It shows if your company keeps documents in the app.\n\n## Send a document\n\n1. Under **Your company needs**, choose the type.\n2. Take a photo or choose a file. Lay the paper flat, in good light, with all four corners showing.\n3. Add the expiry date if there is one, then tap **Send**.\n\nIt says **Waiting for a check** until HR looks at it. If it isn't accepted, you see why and can send it again.\n\n## Open one\n\nTap **Open**. The file downloads to your phone. If others use your phone, delete it from your downloads after.\n\n## Something is wrong\n\nIf a paper isn't yours, or a date is wrong, tell HR. They can correct it.",
   },
   {
-    "slug": "worker-equipment",
-    "title": "Your equipment",
-    "summary": "See what your company gave you, and say you received it.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 10,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/me/equipment"
-    ],
-    "updated": "2026-12-24",
-    "body": "Open [Me](/m/me), then **My equipment**. It shows if your company keeps its equipment list in the app.\n\n## Say you received it\n\nWhen someone gives you a phone, a key or a uniform, you get a message. Check what it says, then tap **I received this**.\n\n## Something is wrong\n\nTap **This is wrong** if you never got it, got a different one, or the number is wrong. Choose the reason and tap **Send**. Your managers see it and put it right.\n\n## Give it back\n\nHand it to your manager. They record it, and it leaves your list. If it stays on your list, ask them.\n\n## Lost or broken\n\nTell your manager. Nothing on this page is taken from your pay."
+    slug: "worker-equipment",
+    title: "Your equipment",
+    summary: "See what your company gave you, and say you received it.",
+    audience: "worker",
+    group: "Using the app",
+    order: 10,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/me/equipment"],
+    updated: "2026-12-24",
+    body: "Open [Me](/m/me), then **My equipment**. It shows if your company keeps its equipment list in the app.\n\n## Say you received it\n\nWhen someone gives you a phone, a key or a uniform, you get a message. Check what it says, then tap **I received this**.\n\n## Something is wrong\n\nTap **This is wrong** if you never got it, got a different one, or the number is wrong. Choose the reason and tap **Send**. Your managers see it and put it right.\n\n## Give it back\n\nHand it to your manager. They record it, and it leaves your list. If it stays on your list, ask them.\n\n## Lost or broken\n\nTell your manager. Nothing on this page is taken from your pay.",
   },
   {
-    "slug": "worker-id-card",
-    "title": "Your ID card",
-    "summary": "Show your ID card on your phone, with or without network.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 7,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/me/id-card"
-    ],
-    "updated": "2026-12-22",
-    "body": "Open [Me](/m/me), then **My ID card**.\n\n## Get your card\n\n1. Read the short notice and tap **I have read this**.\n2. Add your profile picture on [Me](/m/me).\n3. HR checks the picture and makes your card.\n\n## Show it\n\n- **Turn over** shows the back. **Bigger code** makes it easy to scan.\n- With no network, your card still opens for 24 hours after it was last checked. It says when that was.\n\nAnyone who scans the code sees your picture, name, job title, staff ID and company, and your company's phone number. They never see your phone number, address or pay.\n\n## Lost phone or card\n\nTell HR. They stop the old card and make a new one.\n\n## Take your picture off\n\nTap **Remove the picture on my card**. The card stops working."
+    slug: "worker-id-card",
+    title: "Your ID card",
+    summary: "Show your ID card on your phone, with or without network.",
+    audience: "worker",
+    group: "Using the app",
+    order: 7,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/me/id-card"],
+    updated: "2026-12-22",
+    body: "Open [Me](/m/me), then **My ID card**.\n\n## Get your card\n\n1. Read the short notice and tap **I have read this**.\n2. Add your profile picture on [Me](/m/me).\n3. HR checks the picture and makes your card.\n\n## Show it\n\n- **Turn over** shows the back. **Bigger code** makes it easy to scan.\n- With no network, your card still opens for 24 hours after it was last checked. It says when that was.\n\nAnyone who scans the code sees your picture, name, job title, staff ID and company, and your company's phone number. They never see your phone number, address or pay.\n\n## Lost phone or card\n\nTell HR. They stop the old card and make a new one.\n\n## Take your picture off\n\nTap **Remove the picture on my card**. The card stops working.",
   },
   {
-    "slug": "worker-leave",
-    "title": "Ask for leave",
-    "summary": "Choose the type and your days. You get a message when it is decided.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 2,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/leave"
-    ],
-    "updated": "2026-12-21",
-    "body": "1. Open [Leave](/m/leave).\n2. Choose the leave type.\n3. Choose your first and last day. The app shows how many days and shifts that is.\n4. Add a short reason. It helps your manager decide.\n5. Send it.\n\nYour line manager decides first, then HR. You get a message when it is decided.\n\n## Changed your mind?\n\nYou can cancel a request while it is waiting.\n\n## Your days left\n\nThe Leave screen shows how many days you have left of each type.\n\nIf there are no leave types yet, ask HR."
+    slug: "worker-leave",
+    title: "Ask for leave",
+    summary: "Choose the type and your days. You get a message when it is decided.",
+    audience: "worker",
+    group: "Using the app",
+    order: 2,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/leave"],
+    updated: "2026-12-21",
+    body: "1. Open [Leave](/m/leave).\n2. Choose the leave type.\n3. Choose your first and last day. The app shows how many days and shifts that is.\n4. Add a short reason. It helps your manager decide.\n5. Send it.\n\nYour line manager decides first, then HR. You get a message when it is decided.\n\n## Changed your mind?\n\nYou can cancel a request while it is waiting.\n\n## Your days left\n\nThe Leave screen shows how many days you have left of each type.\n\nIf there are no leave types yet, ask HR.",
   },
   {
-    "slug": "worker-letters",
-    "title": "Your letters",
-    "summary": "Read letters and policies from your company, and sign them on your phone.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 9,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/letters"
-    ],
-    "updated": "2026-12-24",
-    "body": "When a letter waits for you, **Home** says so. You can also open [Me](/m/me), then **My letters**. You need to be online.\n\n## Sign a letter\n\n1. Read it to the end.\n2. Tap **Sign it**.\n3. Type your full name, tick **I agree to this letter**, and type your PIN again.\n\nDon't agree? Tap **I don't agree** and say why. HR and the owner read it.\n\n## Read a policy\n\nRead it to the end, then tap **I have read this**. That isn't a signature.\n\n## Your PIN\n\n5 wrong PINs lock signing in for 15 minutes. You stay signed in on this phone, so you can still clock in. Don't sign out until the 15 minutes are over.\n\nIf the person who sent the letter gave you a new PIN, wait 24 hours before you sign.\n\n## Keep a copy\n\nTap **Download the signed copy**. If others use your phone, delete it from your downloads after.\n\nNobody can sign for you, not even your supervisor."
+    slug: "worker-letters",
+    title: "Your letters",
+    summary: "Read letters and policies from your company, and sign them on your phone.",
+    audience: "worker",
+    group: "Using the app",
+    order: 9,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/letters"],
+    updated: "2026-12-24",
+    body: "When a letter waits for you, **Home** says so. You can also open [Me](/m/me), then **My letters**. You need to be online.\n\n## Sign a letter\n\n1. Read it to the end.\n2. Tap **Sign it**.\n3. Type your full name, tick **I agree to this letter**, and type your PIN again.\n\nDon't agree? Tap **I don't agree** and say why. HR and the owner read it.\n\n## Read a policy\n\nRead it to the end, then tap **I have read this**. That isn't a signature.\n\n## Your PIN\n\n5 wrong PINs lock signing in for 15 minutes. You stay signed in on this phone, so you can still clock in. Don't sign out until the 15 minutes are over.\n\nIf the person who sent the letter gave you a new PIN, wait 24 hours before you sign.\n\n## Keep a copy\n\nTap **Download the signed copy**. If others use your phone, delete it from your downloads after.\n\nNobody can sign for you, not even your supervisor.",
   },
   {
-    "slug": "worker-offline",
-    "title": "No network",
-    "summary": "Your clock-ins are saved on the phone and sent when the network returns.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 4,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [],
-    "updated": "2026-12-21",
-    "body": "When there is no network, a black bar says \"No network. Saved on phone, will send when network returns.\"\n\n## What still works\n\n- **Clock in and out.** Each one is saved on the phone with the time you tapped, and sent by itself when the network comes back.\n- **Reporting an incident.**\n\nOther screens need the internet. They show again when the network returns.\n\n## Keep your clock-ins safe\n\n- **Don't sign out** while a clock-in or clock-out is waiting on the phone: it would be deleted. Stay signed in until you have network.\n- Use a normal browser window, not private browsing.\n- If the phone's storage is nearly full, free up some space.\n\n## Add it to your home screen\n\nAdd Metalira Ops to your home screen. It opens like any other app, even with weak network."
+    slug: "worker-offline",
+    title: "No network",
+    summary: "Your clock-ins are saved on the phone and sent when the network returns.",
+    audience: "worker",
+    group: "Using the app",
+    order: 4,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: [],
+    updated: "2026-12-21",
+    body: "When there is no network, a black bar says \"No network. Saved on phone, will send when network returns.\"\n\n## What still works\n\n- **Clock in and out.** Each one is saved on the phone with the time you tapped, and sent by itself when the network comes back.\n- **Reporting an incident.**\n\nOther screens need the internet. They show again when the network returns.\n\n## Keep your clock-ins safe\n\n- **Don't sign out** while a clock-in or clock-out is waiting on the phone: it would be deleted. Stay signed in until you have network.\n- Use a normal browser window, not private browsing.\n- If the phone's storage is nearly full, free up some space.\n\n## Add it to your home screen\n\nAdd Metalira Ops to your home screen. It opens like any other app, even with weak network.",
   },
   {
-    "slug": "worker-payslips",
-    "title": "Your payslips",
-    "summary": "Your payslip shows on pay day, once your company releases payroll.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 3,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/payslips"
-    ],
-    "updated": "2026-12-21",
-    "body": "Open [Payslips](/m/payslips).\n\n## What you see\n\n- **What you earned**, **Total taken out** (tax, pension and other deductions) and what you are paid.\n- **Your employer also paid**: what your company paid on top, such as its pension share.\n- **This year so far**.\n\nTap **Download PDF** to keep a copy.\n\n## Pay so far this cycle\n\nBefore pay day, **Pay so far this cycle** shows an estimate from your approved days. It is an estimate. Your payslip is final.\n\n## Something looks wrong\n\nAsk about it from the payslip. HR sees your question on your record and gets back to you. Don't type phone or account numbers."
+    slug: "worker-payslips",
+    title: "Your payslips",
+    summary: "Your payslip shows on pay day, once your company releases payroll.",
+    audience: "worker",
+    group: "Using the app",
+    order: 3,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/payslips"],
+    updated: "2026-12-21",
+    body: "Open [Payslips](/m/payslips).\n\n## What you see\n\n- **What you earned**, **Total taken out** (tax, pension and other deductions) and what you are paid.\n- **Your employer also paid**: what your company paid on top, such as its pension share.\n- **This year so far**.\n\nTap **Download PDF** to keep a copy.\n\n## Pay so far this cycle\n\nBefore pay day, **Pay so far this cycle** shows an estimate from your approved days. It is an estimate. Your payslip is final.\n\n## Something looks wrong\n\nAsk about it from the payslip. HR sees your question on your record and gets back to you. Don't type phone or account numbers.",
   },
   {
-    "slug": "worker-profile-picture",
-    "title": "Your profile picture",
-    "summary": "Add a picture of yourself if you want to. You can change or remove it any time.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 5,
-    "roles": [
-      "worker",
-      "supervisor"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/me"
-    ],
-    "updated": "2026-12-22",
-    "body": "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off. If your ID card uses it, the card stops too.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another."
+    slug: "worker-profile-picture",
+    title: "Your profile picture",
+    summary: "Add a picture of yourself if you want to. You can change or remove it any time.",
+    audience: "worker",
+    group: "Using the app",
+    order: 5,
+    roles: ["worker", "supervisor"],
+    industries: ["all"],
+    screens: ["/m/me"],
+    updated: "2026-12-22",
+    body: "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off. If your ID card uses it, the card stops too.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another.",
   },
   {
-    "slug": "worker-swaps",
-    "title": "Swap a shift or take an open one",
-    "summary": "Offer a shift you can't do, or ask for one that is going. A manager approves.",
-    "audience": "worker",
-    "group": "Using the app",
-    "order": 8,
-    "roles": [
-      "worker"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/m/swaps"
-    ],
-    "updated": "2026-12-24",
-    "body": "You see this only if your company has switched it on. Open **My shifts**, then **Swaps and open shifts**.\n\n## Can't do a shift\n\nChoose **Swap it** if you want one of a colleague's shifts in return, or **Give it away** if not. The shift stays yours until a manager approves a change, so go unless you have been told it is approved. Your company sets how much notice it needs.\n\n## Want a shift\n\nUnder **Shifts you can take**, choose **Ask for this shift**. For a swap, choose which of your shifts they take; they say yes or no first.\n\n## After you ask\n\nA manager approves or declines. You get a message either way, and an approved shift shows in **My shifts**."
+    slug: "worker-swaps",
+    title: "Swap a shift or take an open one",
+    summary: "Offer a shift you can't do, or ask for one that is going. A manager approves.",
+    audience: "worker",
+    group: "Using the app",
+    order: 8,
+    roles: ["worker"],
+    industries: ["all"],
+    screens: ["/m/swaps"],
+    updated: "2026-12-24",
+    body: "You see this only if your company has switched it on. Open **My shifts**, then **Swaps and open shifts**.\n\n## Can't do a shift\n\nChoose **Swap it** if you want one of a colleague's shifts in return, or **Give it away** if not. The shift stays yours until a manager approves a change, so go unless you have been told it is approved. Your company sets how much notice it needs.\n\n## Want a shift\n\nUnder **Shifts you can take**, choose **Ask for this shift**. For a swap, choose which of your shifts they take; they say yes or no first.\n\n## After you ask\n\nA manager approves or declines. You get a message either way, and an approved shift shows in **My shifts**.",
   },
   {
-    "slug": "working-days-at-your-premises",
-    "title": "Let the rota decide working days for pay",
-    "summary": "At a shop, factory or office with weekend shifts, choose whether pay counts the usual days or the rota.",
-    "audience": "manager",
-    "group": "Payroll",
-    "order": 3,
-    "roles": [
-      "owner",
-      "super_admin",
-      "admin",
-      "hr",
-      "finance",
-      "ops_manager"
-    ],
-    "industries": [
-      "all"
-    ],
-    "screens": [
-      "/app/settings/offices",
-      "/app/payroll"
-    ],
-    "updated": "2026-12-23",
-    "body": "At your own premises, pay counts each person's usual days, for example Monday to Friday. If a place works weekends, you can let the rota decide instead. The owner, a super admin or HR changes it.\n\n## Usual days or the rota\n\n- **Usual days** (how every place starts): a day outside someone's usual days, such as Saturday for a Monday to Friday week, is paid as an extra day, on top of the salary.\n- **The rota:** a day with a shift is a normal working day. A day without a shift is a day off, and work on it is paid extra.\n\nFor someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦40,000 extra under **Usual days** and nothing extra under **The rota**. Tell people before you change it.\n\n## Change it\n\n1. Open [Settings > Your offices](/app/settings/offices) and choose the place.\n2. Under **How working days count**, open **Change how working days count**.\n3. Choose **The rota** and the pay cycle it starts in.\n4. Press **Check**. It shows who is based there and what your last paid payroll would have cost.\n5. Press **Confirm and save**, then recalculate any draft pay run.\n\n## What stays the same\n\n- A full month's salary, overtime and public holidays.\n- Daily and hourly staff: they are paid for what they work.\n- A missed shift is shown on the pay run. Nothing is deducted by itself.\n\n## Plan the whole pay cycle\n\n- **Plan the next pay cycle before you submit this one.** After someone's last shift, their usual days count again, so the end of this cycle can be paid differently. The pay run warns you when it matters.\n- **Settle moves and next week's shifts before you submit.** Changing who is based here, or the shifts in the week after the pay cycle, can send a submitted run back to be recalculated. The refusal names who and where.\n- **Someone who moves here from a client's site, or away to one:** days with no shift between their last shift at one place and the first at the other are days off. If that gap is a week or more, or nothing is planned after the move, their usual days count and the pay run asks you to check.\n- Someone never on the rota stays on their usual days.\n- Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days.\n- Someone with no shift at all in the pay cycle is paid by their usual days. The pay run asks you to confirm it.\n\n## If someone's shifts were never planned\n\nA shift can't be added once its day has passed. Use their usual days for this pay cycle instead.\n\n1. Open the draft pay run and find **Usual days instead of the rota**.\n2. Open **Use usual days for someone**, choose the person and give a reason.\n3. Press **Use usual days**, check it, then press **Confirm**.\n4. Recalculate the run.\n\nIt lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves. **Back to the rota** undoes it. The pay run shows that too, and someone who undoes another person's change can't approve the run either.\n\n## Leave approved before the rota is planned\n\nNobody can be put on a shift during approved leave, so those days show nothing on the rota. Metalira counts the days the person's own steady week says they would have worked. If their rota changes from week to week, the pay run asks you under **Leave days with no shift**.\n\n## If it can't be saved\n\n- **The pay run is already submitted, approved or paid:** choose a later pay cycle.\n- **You are based there:** someone else sets it, because it could change your own pay. For the same reason someone else must change your shifts there, or move you to or from the place."
-  }
+    slug: "working-days-at-your-premises",
+    title: "Let the rota decide working days for pay",
+    summary:
+      "At a shop, factory or office with weekend shifts, choose whether pay counts the usual days or the rota.",
+    audience: "manager",
+    group: "Payroll",
+    order: 3,
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager"],
+    industries: ["all"],
+    screens: ["/app/settings/offices", "/app/payroll"],
+    updated: "2026-12-23",
+    body: "At your own premises, pay counts each person's usual days, for example Monday to Friday. If a place works weekends, you can let the rota decide instead. The owner, a super admin or HR changes it.\n\n## Usual days or the rota\n\n- **Usual days** (how every place starts): a day outside someone's usual days, such as Saturday for a Monday to Friday week, is paid as an extra day, on top of the salary.\n- **The rota:** a day with a shift is a normal working day. A day without a shift is a day off, and work on it is paid extra.\n\nFor someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦40,000 extra under **Usual days** and nothing extra under **The rota**. Tell people before you change it.\n\n## Change it\n\n1. Open [Settings > Your offices](/app/settings/offices) and choose the place.\n2. Under **How working days count**, open **Change how working days count**.\n3. Choose **The rota** and the pay cycle it starts in.\n4. Press **Check**. It shows who is based there and what your last paid payroll would have cost.\n5. Press **Confirm and save**, then recalculate any draft pay run.\n\n## What stays the same\n\n- A full month's salary, overtime and public holidays.\n- Daily and hourly staff: they are paid for what they work.\n- A missed shift is shown on the pay run. Nothing is deducted by itself.\n\n## Plan the whole pay cycle\n\n- **Plan the next pay cycle before you submit this one.** After someone's last shift, their usual days count again, so the end of this cycle can be paid differently. The pay run warns you when it matters.\n- **Settle moves and next week's shifts before you submit.** Changing who is based here, or the shifts in the week after the pay cycle, can send a submitted run back to be recalculated. The refusal names who and where.\n- **Someone who moves here from a client's site, or away to one:** days with no shift between their last shift at one place and the first at the other are days off. If that gap is a week or more, or nothing is planned after the move, their usual days count and the pay run asks you to check.\n- Someone never on the rota stays on their usual days.\n- Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days.\n- Someone with no shift at all in the pay cycle is paid by their usual days. The pay run asks you to confirm it.\n\n## If someone's shifts were never planned\n\nA shift can't be added once its day has passed. Use their usual days for this pay cycle instead.\n\n1. Open the draft pay run and find **Usual days instead of the rota**.\n2. Open **Use usual days for someone**, choose the person and give a reason.\n3. Press **Use usual days**, check it, then press **Confirm**.\n4. Recalculate the run.\n\nIt lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves. **Back to the rota** undoes it. The pay run shows that too, and someone who undoes another person's change can't approve the run either.\n\n## Leave approved before the rota is planned\n\nNobody can be put on a shift during approved leave, so those days show nothing on the rota. Metalira counts the days the person's own steady week says they would have worked. If their rota changes from week to week, the pay run asks you under **Leave days with no shift**.\n\n## If it can't be saved\n\n- **The pay run is already submitted, approved or paid:** choose a later pay cycle.\n- **You are based there:** someone else sets it, because it could change your own pay. For the same reason someone else must change your shifts there, or move you to or from the place.",
+  },
 ];

@@ -476,22 +476,57 @@ describe("shared clock-in tablet", () => {
     expect(await audited("worker_auth.held")).toBe(0);
     expect(await audited("worker_auth.tablet_locked")).toBeGreaterThanOrEqual(5);
 
-    // Four at the tablet and one on the phone: a lock a tablet helped to set isn't counted either.
-    await later();
-    for (let i = 0; i < 4; i += 1) await send(tablet, worker.d, { pin: "000003", photo: false });
     const phone = databaseSignInStore(admin);
     const key = createHash("sha256").update("phone").digest("hex");
     const wrongOnPhone = async () => {
       await phone.begin(companyCode, worker.d.staffId, key);
       return phone.finish(worker.d.id, false, key);
     };
-    await wrongOnPhone();
+    const wrongOnTablet = () => send(tablet, worker.d, { pin: "000003", photo: false });
+
+    // Four on the phone and the fifth at the tablet: the tablet's try set the lock, so it isn't counted.
+    await later();
+    for (let i = 0; i < 4; i += 1) await wrongOnPhone();
+    await wrongOnTablet();
     expect(await audited("worker_auth.locked")).toBe(0);
-    // Locks made on the phone alone are counted as before.
+
+    // Four at the tablet and the fifth on the phone: the phone's lock counts, as on the phone alone.
     await later();
-    for (let i = 0; i < 5; i += 1) await wrongOnPhone();
+    for (let i = 0; i < 4; i += 1) await wrongOnTablet();
+    await wrongOnPhone();
     expect(await audited("worker_auth.locked")).toBe(1);
+    expect((await cred()).held_at).toBeNull();
     await later();
+  });
+
+  it("keeps a refusal's own time, and nobody writes a tablet lock by hand", async () => {
+    const at = Date.now() - 3 * 60 * 60_000;
+    const id = randomUUID();
+    const logged = await admin.rpc("tablet_log_refusal", {
+      p_device_id: tablet.deviceId,
+      p_secret_hash: tablet.secretHash,
+      p_client_event_id: id,
+      p_staff_id: worker.a.staffId,
+      p_reason: "refused",
+      p_device_time: new Date(at).toISOString(),
+      p_sent_device_time: new Date().toISOString(),
+      p_elapsed_ms: 3 * 60 * 60_000,
+    });
+    expect(logged.error).toBeNull();
+    const { rows } = await db.query(
+      "select happened_at, created_at from public.tablet_refusals where client_event_id = $1",
+      [id],
+    );
+    expect(rows[0].created_at.getTime() - rows[0].happened_at.getTime()).toBeGreaterThan(
+      2.9 * 60 * 60_000,
+    );
+    const forged = await owner.client.rpc("log_audit", {
+      p_organisation_id: owner.orgId,
+      p_action: "worker_auth.tablet_locked",
+      p_entity: "workers",
+      p_entity_id: worker.a.id,
+    });
+    expect(forged.error?.code).toBe("42501");
   });
 
   it("says when a tablet's list of refusals is full", async () => {

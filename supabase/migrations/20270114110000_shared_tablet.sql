@@ -85,6 +85,8 @@ create table public.tablet_refusals (
   reason text not null constraint tablet_refusals_reason_value check (reason in (
     'wrong_pin', 'held', 'locked', 'not_here', 'left', 'attendance_off', 'no_login', 'refused',
     'limit_reached')),
+  -- The punch's own time, corrected as a punch's is, so a supervisor can add the right one.
+  happened_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   constraint tablet_refusals_event_key unique (device_id, client_event_id),
   constraint tablet_refusals_device_fkey foreign key (organisation_id, device_id)
@@ -442,7 +444,8 @@ $$;
 
 -- What a tablet refused, at most 200 a tablet a day, once an event.
 create function private.tablet_log_refusal(
-  p_device_id uuid, p_secret_hash text, p_client_event_id uuid, p_staff_id text, p_reason text
+  p_device_id uuid, p_secret_hash text, p_client_event_id uuid, p_staff_id text, p_reason text,
+  p_device_time timestamptz, p_sent_device_time timestamptz, p_elapsed_ms bigint
 )
 returns void
 language plpgsql
@@ -472,11 +475,17 @@ begin
     values (v_org, p_device_id, gen_random_uuid(), 'limit_reached');
     return;
   end if;
-  insert into public.tablet_refusals (organisation_id, device_id, worker_id, client_event_id, reason)
+  insert into public.tablet_refusals (organisation_id, device_id, worker_id, client_event_id, reason,
+    happened_at)
   values (v_org, p_device_id,
     (select w.id from public.workers w
      where w.organisation_id = v_org and lower(w.staff_id) = lower(btrim(p_staff_id))),
-    p_client_event_id, p_reason)
+    p_client_event_id, p_reason,
+    coalesce(
+      (select t.recorded_at
+       from private.punch_corrected_time(p_device_time, p_sent_device_time, p_elapsed_ms, now()) t
+       where p_device_time is not null),
+      now()))
   on conflict (device_id, client_event_id) do nothing;
 end;
 $$;
@@ -526,17 +535,16 @@ create trigger punches_tablet_mark after insert on public.punches
   when (coalesce(current_setting('metalira.tablet_device', true), '') <> '')
   execute function private.tablet_mark_punch();
 
--- A wrong PIN typed at a tablet locks sign-in for the usual 15 minutes, but never counts towards the hold:
--- somebody at a gate could otherwise hold a colleague's sign-in. A lock that any tablet PIN helped to set is
--- written as worker_auth.tablet_locked, which the hold rule doesn't count.
-create table private.tablet_pin_marks (
-  worker_id uuid primary key references public.workers (id) on delete cascade
-);
-revoke all on table private.tablet_pin_marks from public, anon, authenticated, service_role;
-
+-- A wrong PIN typed at a tablet locks sign-in for the usual 15 minutes, but a lock set by a try from a tablet
+-- never counts towards the hold: somebody at a gate could otherwise hold a colleague's sign-in. It is written
+-- as worker_auth.tablet_locked, which the hold rule doesn't count. A lock set by a try on a phone counts as
+-- before, whatever came before it.
 insert into private.audit_rules (scope, name, areas, admin_reads, kind, background) values
   ('action', 'worker_auth.tablet_locked', '{people}', true, 'team', false);
 insert into private.audit_database_events (name) values ('worker_auth.tablet_locked');
+-- Both kinds of lock are looked up by the person (the once-a-lock check, the support desk).
+create index audit_log_worker_any_lock_idx on public.audit_log (entity_id, at)
+  where action in ('worker_auth.locked', 'worker_auth.tablet_locked');
 
 create function private.tablet_pin()
 returns boolean
@@ -631,28 +639,26 @@ begin
     'from unnest(case when private.tablet_pin() then v_times else v_times || now() end) as u (x) /* 3.4 */');
   perform private.patch_once(v_begin, 'holds_on_failure := v_count >= hold_after_lockouts;',
     'holds_on_failure := v_count >= hold_after_lockouts and not private.tablet_pin(); -- 3.4');
-  -- 3.4, finish: remember a wrong PIN from a tablet, and don't count the lock it helped to set.
-  perform private.patch_once(v_finish, E'  if p_ok then\n    update public.worker_credentials c\n',
-    E'  if p_ok then\n    delete from private.tablet_pin_marks m where m.worker_id = cred.worker_id; -- 3.4\n'
-    || E'    update public.worker_credentials c\n');
-  perform private.patch_once(v_finish, E'  if cred.held_at is not null then\n',
-    E'  if private.tablet_pin() then -- 3.4\n'
-    || E'    insert into private.tablet_pin_marks (worker_id) values (cred.worker_id) on conflict do nothing;\n'
-    || E'  end if;\n'
-    || E'  if cred.held_at is not null then\n');
+  -- 3.4, finish: a lock set by a tablet's try isn't counted towards the hold.
   perform private.patch_once(v_finish, 'where a.action = ''worker_auth.locked''',
     'where a.action in (''worker_auth.locked'', ''worker_auth.tablet_locked'') /* 3.4 */');
   perform private.patch_once(v_finish,
     E'    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)\n'
     || E'    values (\n      cred.organisation_id,\n      null,\n      ''worker_auth.locked'',',
-    E'    if exists (select 1 from private.tablet_pin_marks m where m.worker_id = cred.worker_id) then -- 3.4\n'
-    || E'      delete from private.tablet_pin_marks m where m.worker_id = cred.worker_id;\n'
+    E'    if private.tablet_pin() then -- 3.4\n'
     || E'      insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)\n'
     || E'      values (cred.organisation_id, null, ''worker_auth.tablet_locked'', ''workers'', cred.worker_id,\n'
     || E'        jsonb_build_object(''failed_attempts'', cred.failed_attempts, ''locked_until'', cred.locked_until));\n'
     || E'      outcome := ''locked'';\n      return next;\n      return;\n    end if;\n'
     || E'    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)\n'
     || E'    values (\n      cred.organisation_id,\n      null,\n      ''worker_auth.locked'',');
+  -- 3.4: the support desk counts both kinds of lock, and nobody writes the new one by hand.
+  perform private.patch_once('private.platform_support_worker_section(public.workers)'::regprocedure,
+    'where a.action = ''worker_auth.locked''',
+    'where a.action in (''worker_auth.locked'', ''worker_auth.tablet_locked'') /* 3.4 */');
+  perform private.patch_once(
+    'public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure,
+    '''worker_auth.locked'',', '''worker_auth.locked'', ''worker_auth.tablet_locked'', /* 3.4 */');
   perform private.patch_once(v_punch, 'v_uid uuid := private.session_uid();',
     'v_uid uuid := coalesce(private.tablet_user(), private.session_uid()); -- 3.4');
   perform private.patch_once(v_mine, '(select private.session_uid())',
@@ -764,10 +770,15 @@ language sql stable security invoker set search_path = ''
 as $$ select * from private.tablet_punch_seen(p_device_id, p_secret_hash, p_client_event_id) $$;
 
 create function public.tablet_log_refusal(
-  p_device_id uuid, p_secret_hash text, p_client_event_id uuid, p_staff_id text, p_reason text
+  p_device_id uuid, p_secret_hash text, p_client_event_id uuid, p_staff_id text, p_reason text,
+  p_device_time timestamptz default null, p_sent_device_time timestamptz default null,
+  p_elapsed_ms bigint default null
 )
 returns void language sql volatile security invoker set search_path = ''
-as $$ select private.tablet_log_refusal(p_device_id, p_secret_hash, p_client_event_id, p_staff_id, p_reason) $$;
+as $$
+  select private.tablet_log_refusal(p_device_id, p_secret_hash, p_client_event_id, p_staff_id, p_reason,
+    p_device_time, p_sent_device_time, p_elapsed_ms)
+$$;
 
 create function public.record_tablet_punch(
   p_device_id uuid, p_secret_hash text, p_worker_id uuid, p_auth_user_id uuid, p_location_notice text,
@@ -798,7 +809,7 @@ begin
   foreach f in array array[
     'tablet_sign_in_begin(text, text, text)', 'tablet_sign_in_finish(uuid, boolean, text, timestamptz)',
     'claim_tablet(text, text, text)', 'tablet_context(uuid, text)', 'tablet_punch_seen(uuid, text, uuid)',
-    'tablet_log_refusal(uuid, text, uuid, text, text)',
+    'tablet_log_refusal(uuid, text, uuid, text, text, timestamptz, timestamptz, bigint)',
     'record_tablet_punch(uuid, text, uuid, uuid, text, text, uuid, text, timestamptz, timestamptz, bigint, double precision, double precision, double precision, boolean)'
   ] loop
     execute format('revoke all on function public.%s from public, anon, authenticated, service_role', f);

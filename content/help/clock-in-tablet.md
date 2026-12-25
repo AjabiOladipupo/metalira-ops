@@ -27,10 +27,14 @@ Each person needs their own PIN. They set it with the invite link from [People](
 
 The clock-in is saved on the tablet and sent when the network returns. The PIN is sealed so the tablet itself can't read it, and it is checked when it is sent. A wrong PIN is then listed under **Not recorded**, so look there.
 
+## If the tablet isn't recognised
+
+The tablet asks for a new code when it has lost its secret, for example after its browser data was cleared. Clock-ins still waiting on it can't be sent once it is set up again, so people should tell their supervisor about them, who adds them on [Timesheets](/app/timesheets). **Not recorded** shows the time of each refused clock-in, so you can add the right one.
+
 ## Check who clocked in
 
 A PIN can be shared. Open the photos under **Latest tablet clock-ins**, or on a day in [Timesheets](/app/timesheets). Days show **on a tablet**.
 
 ## Wrong PINs and a lost tablet
 
-Five wrong PINs in a row lock that person for 15 minutes, on the tablet and in the worker app. Wrong PINs at a tablet never hold their sign-in for longer. A photo is taken only with the tablet's camera; if it fails, the day is flagged **No selfie**. If a tablet is lost or stolen, select **Switch off** at once. It stops working, and clock-ins still waiting on it are lost.
+Five wrong PINs in a row lock that person for 15 minutes, on the tablet and in the worker app. A lock set by a try at a tablet never counts towards holding their sign-in. A photo is taken only with the tablet's camera; if it fails, the day is flagged **No selfie**. If a tablet is lost or stolen, select **Switch off** at once. It stops working, and clock-ins still waiting on it are lost.

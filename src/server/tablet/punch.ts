@@ -163,6 +163,9 @@ export async function runTabletPunch(
       p_client_event_id: data.client_event_id,
       p_staff_id: sealed.s,
       p_reason: reason,
+      p_device_time: new Date(data.device_time).toISOString(),
+      p_sent_device_time: new Date(data.sent_device_time).toISOString(),
+      p_elapsed_ms: data.elapsed_ms as number,
     });
     if (error) console.error("tablet.refusal_not_logged:", error.code ?? "unknown");
     return refused(reason);

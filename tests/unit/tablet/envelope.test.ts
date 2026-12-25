@@ -79,4 +79,30 @@ describe("the tablet's page and queue", () => {
     expect(await db.punchQueue.count()).toBe(1);
     await db.delete();
   });
+
+  it("never sends a person's later punch ahead of one that is waiting", async () => {
+    const db = new QueueDb({ organisationId: device, workerId: other });
+    for (const note of ["a-in", "a-out", "b-in"]) {
+      await enqueue(db, { kind: "test_ping", payload: { note } });
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    const tried: string[] = [];
+    const sender = {
+      groupOf: (item: { kind: string; payload: unknown }) =>
+        (item.payload as { note: string }).note[0]!,
+      async send(item: { payload: unknown }) {
+        const { note } = item.payload as { note: string };
+        tried.push(note);
+        return note === "a-in"
+          ? ({ ok: false, retryable: true, error: "server_error", skip: true } as const)
+          : ({ ok: true } as const);
+      },
+    };
+    await drainQueue(db, sender, { locks: null, force: true });
+    // The next run too, while the first is still backing off.
+    await drainQueue(db, sender, { locks: null });
+    expect(tried).toEqual(["a-in", "b-in"]);
+    expect(await db.punchQueue.count()).toBe(2);
+    await db.delete();
+  });
 });
