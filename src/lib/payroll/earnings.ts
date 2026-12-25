@@ -681,6 +681,8 @@ interface LeaveDeductionArgs {
   maxDays?: number;
   /** At most this much (late leave: what is left of the cycle's leave days' pay). */
   atMost?: Kobo;
+  /** Slice 3.3: a half-day request, so each of its days is half a day. */
+  half?: boolean;
   step: "leave_deduction" | "leave_arrears";
 }
 
@@ -740,12 +742,14 @@ const leaveWeights = (perRate: ReturnType<typeof leaveDaysByRate>, percent: numb
  */
 function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
   const perRate = leaveDaysByRate(a);
-  const days = [...perRate.values()].reduce((n, e) => n + e.days, 0);
-  if (days === 0 || a.rostered === 0) return null;
+  const counted = [...perRate.values()].reduce((n, e) => n + e.days, 0);
+  if (counted === 0 || a.rostered === 0) return null;
+  // Slice 3.3: a half day divides by twice the base, in whole numbers, rounded once.
+  const days = a.half ? counted / 2 : counted;
   const weights = leaveWeights(perRate, a.percent);
   const exact = roundHalfUp(
     weights.reduce((x, y) => x + y, 0n),
-    BigInt(a.rostered) * 100n,
+    BigInt(a.rostered) * (a.half ? 200n : 100n),
   );
   const total = a.atMost !== undefined && a.atMost < exact ? a.atMost : exact;
   if (total === 0n) return null;
@@ -1559,6 +1563,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       payRates: worker.payRates,
       label: `${what}, ${formatLeaveRange(from, to, false)}`,
       step: "leave_deduction",
+      ...(leave.half ? { half: true } : {}),
     });
     if (!out) continue;
     leaveDeducted += out.days;
@@ -1642,7 +1647,12 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       c.rosteredDays === 0 || !joins
         ? c.rosteredDays
         : c.rosteredDays + earlier.length - workedDays(known).length;
-    const weightOf = (l: Pick<LeaveArrearsInput, "from" | "to" | "counting">, percent: number) =>
+    // Slice 3.3: in half days, so the sums below divide by twice the base.
+    const weightOf = (
+      l: Pick<LeaveArrearsInput, "from" | "to" | "counting" | "half">,
+      percent: number,
+    ) =>
+      (l.half ? 1n : 2n) *
       leaveWeights(
         leaveDaysByRate({
           from: l.from,
@@ -1704,7 +1714,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
         weightOf(leave, percent) +
         settled.reduce((n, o) => n + weightOf(o, o.payBelowService ? 0 : o.payPercent!), 0n);
       const taken = before.kobo + settled.reduce((n, o) => n + o.takenKobo!, 0n);
-      const left = roundHalfUp(weight, BigInt(base) * 100n) - taken;
+      const left = roundHalfUp(weight, BigInt(base) * 200n) - taken;
       atMost = left > 0n ? left : 0n;
     }
     const what = percent === 0 ? "Unpaid leave" : `Leave paid at ${percent}%`;
@@ -1733,6 +1743,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       // Never more days than the posted payslip's base (money review L6).
       maxDays: base,
       ...(atMost === undefined ? {} : { atMost }),
+      ...(leave.half ? { half: true } : {}),
     });
     if (atMost !== undefined) {
       const before = takenBack.get(leave.periodStart) ?? NONE_TAKEN;
@@ -1807,7 +1818,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       taken += l.takenKobo ?? 0n;
       if (l.payPercent !== null) weight += weightOf(l, l.payBelowService ? 0 : l.payPercent);
     }
-    const kobo = taken - roundHalfUp(weight, BigInt(base) * 100n) - cycle.toldKobo;
+    const kobo = taken - roundHalfUp(weight, BigInt(base) * 200n) - cycle.toldKobo;
     if (kobo >= OVER_TAKEN_FROM) {
       overTaken.push({
         periodStart: cycle.periodStart,

@@ -75,6 +75,7 @@ export function hrLeave(over: Partial<LeaveRequestRow> = {}): LeaveRequestRow {
     startDate: "2026-12-14",
     endDate: "2026-12-18",
     leaveYear: 2026,
+    half: null,
     days: 5,
     reason: null,
     status: "pending_hr",

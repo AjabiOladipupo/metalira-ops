@@ -1,6 +1,6 @@
 # Wave 3: pay and time for more kinds of work
 
-**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batches B, C and D are not approved. Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
+**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); C and D are not approved. Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
 
 Wave 3 makes the app fit organisations whose pay and time are less standard than "monthly salary, fixed shifts".
 
@@ -145,6 +145,54 @@ removes photos with no claim.
 - Leave is counted in whole days today. This adds half days.
 - Each company chooses: all at once each year (as now), or a share each month.
 - Existing balances don't change when a company switches this on.
+
+#### What 3.3 built (25 Dec 2026)
+
+Migration `20270114100000_half_days_accrual.sql`. Everything is off until the company switches it on in
+[Settings > Leave] (owner, admin or HR; never through Lira). With all three left alone, nothing changes.
+
+**Settings.** `organisations.leave_half_days`, `leave_accrual` (`yearly` or `monthly`) and `leave_borrow_days`
+(days that can be taken before they are earned; empty: none), changed only through `set_leave_rules`, audited as
+`leave.rules_changed`.
+
+**Half days.** One date, morning or afternoon, on a leave type counted in working days (refusals MLHF1 to MLHF3).
+Day columns are `numeric(5,1)` with a halves check, and the database does the arithmetic. The worker app, Lira's
+request card, lists, notices and the rota show which half. A half day keeps the shift on the rota, doesn't block
+a new shift, doesn't mark the person on leave at the gate, on the team board or on the timesheet, and opens no
+shifts at approval. One live request a date, so a morning and an afternoon are one whole day.
+
+**Pay.** A half-day item carries `half` into the payroll inputs (nothing is added for whole days). Unpaid or
+part-paid half days take half a day's pay, on the run, in arrears, and in refunds (line by line, as before).
+Pay in lieu of untaken leave takes half days.
+
+**Leave that builds up.** A person's year runs the way it started: the grant row says whether it accrues, so
+switching changes no balance. Switching first grants this year, the old way, to everyone not yet granted. A
+monthly year credits a share on the 1st (a joiner's first on the start date), whole days, reaching the same
+total by December. A request may use what will be earned by its first day, plus the company's cap, without
+leaving a later booked or waiting request short. At final pay HR sees days taken before they were earned and
+their value at basic pay; nothing is deducted by itself.
+
+Claude's defaults (for the owner to confirm or change):
+
+1. A month's share is earned at its start, rounded down to whole days.
+2. The cap counts days beyond what is earned by the leave's first day, never beyond the year's days.
+3. A half day has no time of day: morning or afternoon is a label for people.
+4. A rotation worker's day with approved half-day leave is never deducted as a day off.
+5. Switching back to yearly leaves a monthly year building up until 31 December.
+6. A version of a type's days that starts mid-year still adjusts a monthly balance in one step, as before.
+7. Lira's fill-and-approve card leaves every day with half-day leave for a person ("half-day leave: check by
+   hand") and the adjust-day card refuses it; the database refuses filling or adjusting such a day too.
+8. HR may adjust by half days once half days are on, or to put right a half already in the ledger.
+
+Checked, no change: `private.labour_off_days` (labour cost reporting only) leaves a day with any approved leave
+out of unworked days as before, and no pay reads it; `private.payroll_leave_days` asks about dates with no
+shift, and the half weight is applied by the engine to whichever dates count.
+
+Not built: half days at the start or end of a longer request; a timesheet note for a half day (a late or early
+flag can show on the worked half); e2e tests of the new screens.
+
+How to check: in Settings > Leave switch on half days, ask for half a day in the worker app, approve it, and look
+at the balance, the rota and a draft payroll run.
 
 ### 3.4 Shared clock-in tablet
 

@@ -248,6 +248,8 @@ export interface LeaveExportRow {
   status: LeaveStatus;
   lineManagerStep: "approved" | "declined" | null;
   hrStep: "approved" | "declined" | null;
+  /** Slice 3.3: morning or afternoon for a half day. */
+  half?: string | null;
 }
 
 export const LEAVE_EXPORT_COLUMNS = [
@@ -267,8 +269,10 @@ const stepText = (s: "approved" | "declined" | null) =>
   s === "approved" ? "Approved" : s === "declined" ? "Declined" : "";
 
 export function leaveCsv(rows: readonly LeaveExportRow[]): string {
+  // Slice 3.3: a last column only when the file holds a half day.
+  const halves = rows.some((r) => r.half);
   return file(
-    LEAVE_EXPORT_COLUMNS,
+    halves ? [...LEAVE_EXPORT_COLUMNS, "Half day"] : LEAVE_EXPORT_COLUMNS,
     rows.map((r) => [
       r.workerName,
       r.staffId,
@@ -280,6 +284,7 @@ export function leaveCsv(rows: readonly LeaveExportRow[]): string {
       LEAVE_STATUS_LABELS[r.status],
       stepText(r.lineManagerStep),
       stepText(r.hrStep),
+      ...(halves ? [r.half ?? ""] : []),
     ]),
   );
 }

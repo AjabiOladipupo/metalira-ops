@@ -9,6 +9,7 @@ import {
   FINAL_PAY_ITEMS,
   FINAL_PAY_ITEM_TYPES,
   basicDailyRateText,
+  borrowedLeaveText,
   finalPayDaysAmount,
   isFinalPayItemType,
   leavePrefillText,
@@ -80,7 +81,9 @@ function koboOf(text: string): Kobo | null {
 function computed(type: FinalPayItemType, days: string, p: FinalPayPrefill | null): Kobo | null {
   if (!p || !FINAL_PAY_ITEMS[type].byDays || p.basicMonthlyKobo === null) return null;
   const n = Number(days);
-  if (!Number.isInteger(n) || n < 1 || n > 366) return null;
+  // Slice 3.3: untaken leave can end in half a day; notice is whole days.
+  const step = type === "leave_in_lieu" ? 2 : 1;
+  if (!Number.isInteger(n * step) || n <= 0 || n > 366) return null;
   return finalPayDaysAmount(type, n, p);
 }
 
@@ -130,6 +133,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
   const amountChanged = rule.byDays && (prefilled === null || amountKobo !== prefilled);
   const needsChange = rule.byDays && (daysChanged || amountChanged);
   const rate = prefill ? basicDailyRateText(prefill, type) : null;
+  const borrowed = prefill ? borrowedLeaveText(prefill) : null;
 
   const warned = workers.filter((w) => w.noticeWarning !== null);
 
@@ -186,14 +190,20 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
           options={FINAL_PAY_ITEM_TYPES.map((t) => ({ value: t, label: FINAL_PAY_ITEMS[t].label }))}
           error={errors?.itemType}
         />
+        {borrowed ? (
+          <p role="note" className="col-span-full m-0 rounded-lg bg-surface px-3 py-2.5 text-sm">
+            {borrowed}
+          </p>
+        ) : null}
         {rule.byDays ? (
           <Field
             label={type === "leave_in_lieu" ? "Untaken leave days" : "Notice days"}
             name="days"
             type="number"
-            min={1}
+            min={type === "leave_in_lieu" ? 0.5 : 1}
+            step={type === "leave_in_lieu" ? 0.5 : 1}
             max={366}
-            inputMode="numeric"
+            inputMode={type === "leave_in_lieu" ? "decimal" : "numeric"}
             required
             value={days}
             onChange={(e) => {

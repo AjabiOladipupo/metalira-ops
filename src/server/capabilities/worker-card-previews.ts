@@ -92,11 +92,13 @@ export const previewMyLeaveRequest: PreviewFn<typeof requestLeaveSchema> = async
   }
   const count = countLeaveDays(ctx.data.startDate, ctx.data.endDate, type.counting, leave.calendar);
   const balance = leave.balances.find((b) => b.leaveTypeId === type.id);
+  const asked = ctx.data.half ? count.days * 0.5 : count.days;
   const changes: CapabilityPreview["changes"] = [
     { label: "Leave type", after: type.name },
     { label: "From", after: day(ctx.data.startDate) },
     { label: "To", after: day(ctx.data.endDate) },
-    { label: "Days", after: formatDayCount(count.days, type.counting) },
+    ...(ctx.data.half ? [{ label: "Half", after: `${ctx.data.half} only` }] : []),
+    { label: "Days", after: formatDayCount(asked, type.counting) },
     { label: "Shifts", after: formatShiftCover(count) },
   ];
   if (balance?.limited) {
@@ -115,7 +117,7 @@ export const previewMyLeaveRequest: PreviewFn<typeof requestLeaveSchema> = async
       : "Your line manager, then HR",
   });
   return {
-    summary: `Asks for ${formatDayCount(count.days, type.counting)} of ${type.name}, ${day(ctx.data.startDate)} to ${day(ctx.data.endDate)}. Nothing is sent until you press Confirm.`,
+    summary: `Asks for ${formatDayCount(asked, type.counting)} of ${type.name}, ${day(ctx.data.startDate)} to ${day(ctx.data.endDate)}. Nothing is sent until you press Confirm.`,
     changes,
   };
 };

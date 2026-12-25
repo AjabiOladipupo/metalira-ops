@@ -23,7 +23,13 @@
 
 import { plainSay, type Say } from "@/lib/words";
 import { labelInWords } from "@/lib/label-words";
-import { leaveOn, onLeaveLabel, pendingLeaveLabel, type LeaveSpan } from "./leave/roster";
+import {
+  halfDayOn,
+  leaveOn,
+  onLeaveLabel,
+  pendingLeaveLabel,
+  type LeaveSpan,
+} from "./leave/roster";
 import { dayLabel, formatHoursTotal, formatShortDay, minutesBetween, timeIn } from "./roster";
 
 /** Four hours: the margin for "within 4 h of the weekly standard". */
@@ -202,6 +208,8 @@ export function rankCandidates(
     if (flags.includes("over_standard")) parts.push("over the weekly standard with this shift");
     else if (flags.includes("near_standard")) parts.push("within 4 h of the weekly standard");
     if (pending) parts.push(pendingLeaveLabel(pending));
+    const halfDay = halfDayOn(spans, worker.id, slot.date);
+    if (halfDay) parts.push(halfDay);
 
     const suggestion: Suggestion = {
       workerId: worker.id,

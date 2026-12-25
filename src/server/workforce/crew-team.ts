@@ -124,6 +124,8 @@ export interface CrewLeave {
   startDate: string;
   endDate: string;
   days: number;
+  /** Slice 3.3: morning or afternoon for a half day, else null. */
+  half: string | null;
   reason: string | null;
   /** The ledger sum for the type and year, before this request. */
   balance: number;
@@ -203,6 +205,7 @@ export async function readCrewLeave(
     startDate: r.start_date,
     endDate: r.end_date,
     days: r.days,
+    half: str(r.half),
     reason: str(r.reason),
     balance: r.balance ?? 0,
     otherPending: r.other_pending ?? 0,

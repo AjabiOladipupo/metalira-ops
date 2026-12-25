@@ -200,6 +200,7 @@ export async function readMyLeaveBalance(ctx: ReadContext): Promise<Record<strin
       from: dayLabel(r.startDate),
       to: dayLabel(r.endDate),
       days: formatDayCount(r.days, r.counting),
+      ...(r.half ? { half: `${r.half} only` } : {}),
       status: LEAVE_STATUS[r.status] ?? r.status,
       hasNote: Boolean(r.note || r.cancelReason),
     })),

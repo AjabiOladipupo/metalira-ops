@@ -6,7 +6,7 @@ import { z } from "zod";
 import { todayIn } from "@/lib/dates";
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { formatDayCount } from "@/lib/leave/days";
-import { formatLeaveRange } from "@/lib/leave/requests";
+import { formatLeaveSpan } from "@/lib/leave/requests";
 import { emailAppUrl } from "@/server/email/config";
 import { membersHidingArea } from "@/server/identity/area-members";
 import { sendEmail } from "@/server/email/send";
@@ -50,6 +50,7 @@ interface RequestFacts {
   startDate: string;
   endDate: string;
   days: number;
+  half: string | null;
   status: string;
   lineManagerMembershipId: string | null;
   lineManagerWorkerId: string | null;
@@ -64,7 +65,7 @@ async function loadFacts(
   const { data, error } = await admin
     .from("leave_requests")
     .select(
-      "id, worker_id, start_date, end_date, days, status, leave_types ( name, counting ), workers!leave_requests_worker_fkey ( first_name, last_name, line_manager_membership_id, line_manager_worker_id ), organisations ( name )",
+      "id, worker_id, start_date, end_date, days, half, status, leave_types ( name, counting ), workers!leave_requests_worker_fkey ( first_name, last_name, line_manager_membership_id, line_manager_worker_id ), organisations ( name )",
     )
     .eq("organisation_id", organisationId)
     .eq("id", requestId)
@@ -81,6 +82,7 @@ async function loadFacts(
     startDate: data.start_date,
     endDate: data.end_date,
     days: data.days,
+    half: data.half,
     status: data.status,
     lineManagerMembershipId: data.workers.line_manager_membership_id,
     lineManagerWorkerId: data.workers.line_manager_worker_id,
@@ -203,7 +205,7 @@ export async function notifyLeaveDeciders(
         await notifyWorker(organisationId, supervisor, {
           kind: "leave_step1",
           title: `${emailDisplayName(facts.workerName)} asked for leave`,
-          body: `${emailDisplayName(facts.leaveTypeName)}: ${formatDayCount(facts.days, facts.counting)}, ${formatLeaveRange(facts.startDate, facts.endDate)}.\nOpen My team to approve or decline.`,
+          body: `${emailDisplayName(facts.leaveTypeName)}: ${formatDayCount(facts.days, facts.counting)}, ${formatLeaveSpan(facts.startDate, facts.endDate, facts.half)}.\nOpen My team to approve or decline.`,
           link: "/m/team",
         });
         return 1;
@@ -249,7 +251,7 @@ export async function notifyLeaveDeciders(
 
     const appUrl = emailAppUrl();
     const workerName = emailDisplayName(facts.workerName);
-    const summary = `${formatDayCount(facts.days, facts.counting)}, ${formatLeaveRange(facts.startDate, facts.endDate)}`;
+    const summary = `${formatDayCount(facts.days, facts.counting)}, ${formatLeaveSpan(facts.startDate, facts.endDate, facts.half)}`;
     let sent = 0;
     for (const to of addresses) {
       try {
@@ -302,7 +304,7 @@ export async function notifyWorkerOfLeave(
     const admin = createAdminSupabase({ channel: "system" });
     const facts = await loadFacts(admin, organisationId, requestId);
     if (!facts) return;
-    const range = formatLeaveRange(facts.startDate, facts.endDate);
+    const range = formatLeaveSpan(facts.startDate, facts.endDate, facts.half);
     const type = facts.leaveTypeName;
     const count = formatDayCount(facts.days, facts.counting);
     const lower = type.toLowerCase();

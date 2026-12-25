@@ -388,6 +388,7 @@ describe("HR's approval opens the range's shifts", () => {
       start_date: day(1),
       end_date: day(3),
       status: "approved",
+      half: null,
     });
     const removals = await ops.client.rpc("roster_leave_removals", {
       p_organisation_id: owner.orgId,

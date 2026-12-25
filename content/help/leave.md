@@ -7,11 +7,21 @@ order: 1
 roles: owner, super_admin, admin, hr, ops_manager, line_manager
 industries: all
 screens: /app/leave, /app/leave/[requestId], /app/leave/balances, /app/settings/leave
-updated: 2026-12-21
+updated: 2026-12-25
 ---
 ## Set up leave types first
 
 Owners, admins and HR set the leave types, days a year and carry-over in [Settings > Leave](/app/settings/leave). Workers can't ask for leave until there is at least one type.
+
+## Half days and leave that builds up
+
+In [Settings > Leave](/app/settings/leave), under **Half days and how leave is given**:
+
+- **Allow half-day leave.** One date, morning or afternoon, on leave counted in working days. They still work the other half, so the shift stays on the rota.
+- **A share each month** instead of all at once. A share is added on the 1st of each month, and by December it adds up to the same total. A new joiner gets their first share on the day they start.
+- **Days that can be taken before they are earned.** Optional. Empty means none. At final pay you see any days taken early and what they are worth. Nothing is taken from pay by itself; that needs a recorded written agreement.
+
+Balances already given don't change when you switch these on. A share each month starts with new joiners and the next year. Check with a lawyer that your contracts allow it.
 
 ## How a request moves
 

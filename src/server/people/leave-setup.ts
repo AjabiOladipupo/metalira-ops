@@ -20,6 +20,7 @@ import {
   copyHolidaysSchema,
   createLeaveTypeSchema,
   entitlementVersionSchema,
+  leaveRulesSchema,
   removeHolidaySchema,
   saveLeaveTypeSchema,
   workWeekSchema,
@@ -76,7 +77,7 @@ export function fromLeaveDbError(error: PostgrestError): never {
   if (error.code === "MLLV1") {
     throw new MutationError("invalid", error.message, { effectiveFrom: error.message });
   }
-  if (/^ML(LV|HD)\d$/.test(error.code) || error.code === "22023" || error.code === "23514") {
+  if (/^ML(LV|HD|HF)\d$/.test(error.code) || error.code === "22023" || error.code === "23514") {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "23P01") {
@@ -154,6 +155,32 @@ export const setWorkWeekSpec: MutationSpec<typeof workWeekSchema, { days: number
     });
     if (error) fromLeaveDbError(error);
     return { days: days ?? data.days };
+  },
+};
+
+/** Slice 3.3: half days, and leave given at once or month by month. */
+export const setLeaveRulesSpec: MutationSpec<
+  typeof leaveRulesSchema,
+  { halfDays: boolean; accrual: string; changed: boolean }
+> = {
+  area: "settings",
+  module: "people",
+  schema: leaveRulesSchema,
+  roles: LEAVE_SETUP_ROLES,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: result, error } = await supabase.rpc("set_leave_rules", {
+      p_organisation_id: organisationId,
+      p_half_days: data.halfDays,
+      p_accrual: data.accrual,
+      p_borrow_days: data.borrowDays,
+    });
+    if (error) fromLeaveDbError(error);
+    const o = (result ?? {}) as { half_days?: boolean; accrual?: string; changed?: boolean };
+    return {
+      halfDays: o.half_days === true,
+      accrual: o.accrual ?? data.accrual,
+      changed: o.changed === true,
+    };
   },
 };
 

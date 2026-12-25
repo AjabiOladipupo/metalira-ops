@@ -84,6 +84,14 @@ export const FK_KP: RefusalEntries = {
   ],
   MLHD1: ["That day is already a holiday.", "", "Nothing more to do."],
   MLHD2: ["A holiday is never deleted or changed.", "", "Remove it and add the right one."],
+  MLHF0: ["Leave rules are changed in Settings, not through Lira.", "", "Open Settings, Leave."],
+  MLHF1: ["Your company doesn't offer half days.", "", "Ask for the whole day."],
+  MLHF2: ["A half day is one date.", "", "Choose the same first and last day."],
+  MLHF3: [
+    "This leave type is counted in calendar days, so it has no half days.",
+    "",
+    "Ask for the whole day.",
+  ],
   MLHE0: ["Payments are entered by hand on screen, not through Lira.", "", "Open the invoice."],
   MLHE1: [
     "This may be a payment you already entered by hand.",

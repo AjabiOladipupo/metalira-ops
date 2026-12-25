@@ -120,6 +120,13 @@ const noClockOut = (over: Partial<FillDay> = {}) =>
   day({ workedMinutes: 0, exceptions: ["no_clock_out"], outPunch: null, ...over });
 
 describe("which days are filled, approved or left (owner's answers 1 and 2)", () => {
+  it("leaves a day with half-day leave for a person", () => {
+    expect(classifyFillDay({ ...noClockOut(), halfLeave: true })).toEqual({
+      kind: "left",
+      reason: "half_leave",
+    });
+  });
+
   it("fills a clock-in with no clock-out to the rostered minutes", () => {
     expect(classifyFillDay(noClockOut())).toEqual({ kind: "fill", afterMinutes: 720 });
   });
@@ -945,6 +952,7 @@ function fakeDb(db: FakeDb = {}) {
         : { data: db.review ?? [noShowRow()], error: null };
     }
     if (fn === "lira_timesheet_posted_days") return { data: db.posted ?? [], error: null };
+    if (fn === "half_leave_days") return { data: [], error: null };
     if (fn === "lira_fill_approve_day") {
       return (
         db.dayRpc?.(args) ?? {

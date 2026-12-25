@@ -12,7 +12,7 @@ import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-s
 import { Status, type StatusTone } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { addDays } from "@/lib/dates";
-import { formatLeaveRange, STATUS_LABELS } from "@/lib/leave/requests";
+import { formatLeaveSpan, STATUS_LABELS } from "@/lib/leave/requests";
 import { cn } from "@/lib/utils";
 import {
   loadLeaveBoard,
@@ -116,7 +116,7 @@ async function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; can
       key: "dates",
       header: "Dates",
       cell: (r) => (
-        <span className="whitespace-nowrap">{formatLeaveRange(r.startDate, r.endDate)}</span>
+        <span className="whitespace-nowrap">{formatLeaveSpan(r.startDate, r.endDate, r.half)}</span>
       ),
     },
     { key: "days", header: "Days", kind: "number", cell: (r) => r.days },
