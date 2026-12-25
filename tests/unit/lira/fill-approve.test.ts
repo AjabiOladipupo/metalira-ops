@@ -952,6 +952,7 @@ function fakeDb(db: FakeDb = {}) {
         : { data: db.review ?? [noShowRow()], error: null };
     }
     if (fn === "lira_timesheet_posted_days") return { data: db.posted ?? [], error: null };
+    if (fn === "half_leave_days") return { data: [], error: null };
     if (fn === "lira_fill_approve_day") {
       return (
         db.dayRpc?.(args) ?? {

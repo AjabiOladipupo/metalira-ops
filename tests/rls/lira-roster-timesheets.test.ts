@@ -429,6 +429,35 @@ async function untouched(lineId: string) {
 }
 
 describe("lira_fill_approve_day", () => {
+  it("never fills or adjusts a day with approved half-day leave (slice 3.3)", async () => {
+    const { line, workerId } = await missingClockOut(owner.orgId, owner.client);
+    const type = randomUUID();
+    await seedRaw(
+      `insert into public.leave_types (id, organisation_id, code, name, counting, paid)
+       values ($1, $2, $3, $4, 'working_days', true)`,
+      [type, owner.orgId, `half_${type.slice(0, 6)}`, `Half ${type.slice(0, 6)}`],
+    );
+    await seedRaw(
+      `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+         start_date, end_date, days, half, status, decided_at)
+       values ($1, $2, $3, extract(year from $4::date), $4::date, $4::date, 0.5, 'morning',
+         'approved', now())`,
+      [owner.orgId, workerId, type, DAY],
+    );
+    for (const kind of ["fill", "adjust", "adjust_approve"] as const) {
+      const out = await fillDay(owner.client, owner.orgId, line, pinnedOf(line), kind);
+      expect(out.error?.code).toBe("MLTF3");
+      expect(out.error?.message).toContain("Half-day leave");
+    }
+    await untouched(line.id);
+    const seen = await staff.ops_manager.client.rpc("half_leave_days", {
+      p_organisation_id: owner.orgId,
+      p_from: DAY,
+      p_to: DAY,
+    });
+    expect(seen.data).toContainEqual({ worker_id: workerId, leave_date: DAY });
+  });
+
   it("fills and approves one day in one call, with the correction's reason and actor", async () => {
     const { line } = await missingClockOut(owner.orgId, owner.client);
     expect(line.scheduled_minutes).toBe(720);

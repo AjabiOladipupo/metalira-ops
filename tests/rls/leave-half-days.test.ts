@@ -245,49 +245,6 @@ describe("the leave rules through Lira or from another company", () => {
   });
 });
 
-describe("a timesheet day with half-day leave", () => {
-  it("is never filled or adjusted by Lira's cards", async () => {
-    const id = await worker();
-    await approved(id, annual, "2026-10-06", "morning");
-    const line = randomUUID();
-    await raw(
-      `insert into public.timesheet_lines (id, organisation_id, worker_id, work_date, status)
-       values ($1, $2, $3, '2026-10-06', 'pending')`,
-      [line, owner.orgId, id],
-    );
-    const pinned = {
-      status: "pending",
-      scheduled_minutes: 0,
-      worked_minutes: 0,
-      ot_minutes: 0,
-      needs_review: false,
-      exceptions: [],
-      in_punch_id: null,
-      out_punch_id: null,
-      shift_assignment_id: null,
-      post_id: null,
-    };
-    for (const kind of ["fill", "adjust", "adjust_approve"]) {
-      const out = await owner.client.rpc("lira_fill_approve_day", {
-        p_organisation_id: owner.orgId,
-        p_line_id: line,
-        p_kind: kind,
-        p_minutes: 480,
-        p_pinned: pinned,
-        p_reason: "Filled",
-        p_approve_reason: "Approved",
-      });
-      expect(out.error?.message).toContain("Half-day leave");
-    }
-    const seen = await ops.client.rpc("half_leave_days", {
-      p_organisation_id: owner.orgId,
-      p_from: "2026-10-01",
-      p_to: "2026-10-31",
-    });
-    expect(seen.data).toContainEqual({ worker_id: id, leave_date: "2026-10-06" });
-  });
-});
-
 describe("half days", () => {
   it("are refused while off, and need one date of a working-day type", async () => {
     await onDay(MARCH, async (as) => {

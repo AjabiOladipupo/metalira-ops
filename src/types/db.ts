@@ -8961,6 +8961,11 @@ isOneToOne: false
               "identity_id": string,"user_id": string
             }[]
                            },
+"half_leave_days":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+              "leave_date": string,"worker_id": string
+            }[]
+                           },
 "hand_payments_to_look_at":
 { Args: { "p_organisation_id": string }; Returns: {
               "payment_id": string,"why": string
@@ -11090,6 +11095,9 @@ isOneToOne: false
                            },
 "unlock_worker_sign_in":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string
+                           },
+"unmark_expense_paid_outside":
+{ Args: { "p_claim_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
 "unpriced_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
