@@ -819,6 +819,73 @@ begin
 end;
 $calendar$;
 
+-- Lira's timesheet cards never fill a day with half-day leave up to the whole shift: a person
+-- checks it on Timesheets. A clean day is approved as it is.
+do $fill$
+declare
+  v_def text := pg_get_functiondef(
+    'private.lira_fill_approve_day(uuid,uuid,text,integer,jsonb,text,text)'::regprocedure
+  );
+  v_old text := '  select coalesce(array_agg(e order by e), ''{}''::text[]) into v_pinned_exceptions';
+begin
+  if (length(v_def) - length(replace(v_def, v_old, ''))) <> length(v_old) then
+    raise exception 'Slice 3.3: lira_fill_approve_day changed.';
+  end if;
+  execute replace(v_def, v_old, '  if p_kind <> ''clean'' and exists ( -- 3.3
+    select 1 from public.leave_requests r
+    where r.organisation_id = p_organisation_id and r.worker_id = v_line.worker_id
+      and r.status = ''approved'' and r.half is not null and r.start_date = v_line.work_date
+  ) then
+    raise exception ''Half-day leave: check this day by hand on Timesheets.''
+      using errcode = ''MLTF3'';
+  end if;
+
+' || v_old);
+end;
+$fill$;
+
+-- The days with approved half-day leave, for whoever may use those cards (ops managers don't
+-- read leave requests). Days and people only.
+create function private.half_leave_days(p_organisation_id uuid, p_from date, p_to date)
+returns table (worker_id uuid, leave_date date)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_wide boolean;
+begin
+  v_wide := private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager']);
+  if private.session_uid() is null or p_organisation_id is null
+    or not (v_wide or private.is_line_manager_in(p_organisation_id)) then
+    raise exception 'Your role can''t see timesheet leave.' using errcode = '42501';
+  end if;
+  return query
+  select r.worker_id, r.start_date
+  from public.leave_requests r
+  where r.organisation_id = p_organisation_id and r.status = 'approved' and r.half is not null
+    and r.start_date between p_from and p_to
+    and (v_wide or r.worker_id in (select private.my_reportee_ids()));
+end;
+$$;
+
+revoke all on function private.half_leave_days(uuid, date, date) from public, anon;
+grant execute on function private.half_leave_days(uuid, date, date) to authenticated;
+
+create function public.half_leave_days(p_organisation_id uuid, p_from date, p_to date)
+returns table (worker_id uuid, leave_date date)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.half_leave_days(p_organisation_id, p_from, p_to)
+$$;
+
+revoke all on function public.half_leave_days(uuid, date, date) from public, anon;
+grant execute on function public.half_leave_days(uuid, date, date) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 6. Payroll
 -- ---------------------------------------------------------------------------
@@ -841,19 +908,32 @@ as $$
     join public.workers w on w.organisation_id = g.organisation_id and w.id = g.worker_id
     join public.leave_entitlements e
       on e.organisation_id = g.organisation_id and e.id = g.entitlement_id
+    join public.leave_types t on t.organisation_id = g.organisation_id and t.id = g.leave_type_id
     cross join lateral (
-      select - private.leave_earned_by(
+      select
+        -- Approved leave up to the last day: a request that runs past it counts only its days
+        -- up to then.
+        coalesce((
+          select sum(case when r.end_date <= p_end then r.days else least(r.days, (
+              select c.days from private.leave_count_days(
+                p_organisation_id, p_worker_id, t.counting, r.start_date, p_end
+              ) c
+            )) end)
+          from public.leave_requests r
+          where r.organisation_id = g.organisation_id and r.worker_id = g.worker_id
+            and r.leave_type_id = g.leave_type_id and r.leave_year = g.leave_year
+            and r.status = 'approved' and r.start_date <= p_end
+        ), 0)
+        - private.leave_earned_by(
           private.leave_prorate(e.days_per_year, w.start_date, p_year), w.start_date, p_year, p_end
         )
-        - coalesce(sum(l.days), 0) as days
-      from public.leave_ledger l
-      left join public.leave_requests r
-        on r.organisation_id = l.organisation_id and r.id = l.request_id
-      where l.organisation_id = g.organisation_id and l.worker_id = g.worker_id
-        and l.leave_type_id = g.leave_type_id and l.leave_year = g.leave_year
-        and l.kind <> 'accrual'
-        -- Leave booked after the last day is never taken.
-        and (r.id is null or r.start_date <= p_end)
+        -- Carried over and adjusted days.
+        - coalesce((
+          select sum(l.days) from public.leave_ledger l
+          where l.organisation_id = g.organisation_id and l.worker_id = g.worker_id
+            and l.leave_type_id = g.leave_type_id and l.leave_year = g.leave_year
+            and l.kind in ('grant', 'carry_over', 'adjustment')
+        ), 0) as days
     ) x
     where g.organisation_id = p_organisation_id and g.worker_id = p_worker_id
       and g.leave_type_id = p_leave_type_id and g.leave_year = p_year and g.kind = 'grant'
@@ -880,17 +960,18 @@ begin
               ) || case when q.half is null then ''{}''::jsonb else ''{"half": true}''::jsonb end -- 3.3
               order by q.start_date, q.id'),
       ('payroll_leave_corrections',
-       '''request_id'', q.id,
-        ''type_code'', t.code,',
-       '''request_id'', q.id,
-        ''half'', q.half is not null, -- 3.3
-        ''type_code'', t.code,'),
+       ') || private.leave_arrears_extras( -- 12.10',
+       ') || case when q.half is null then ''{}''::jsonb else ''{"half": true}''::jsonb end -- 3.3
+      || private.leave_arrears_extras( -- 12.10'),
       ('leave_arrears_extras',
        'select q.id, q.start_date, t.counting,',
        'select q.id, q.half, q.start_date, t.counting,'),
       ('leave_arrears_extras',
-       '''request_id'', c.id, ''late'', c.late,',
-       '''request_id'', c.id, ''half'', c.half is not null, ''late'', c.late,'),
+       '''leave_no_shift'', coalesce(c.j, ''[]''::jsonb)
+      ) order by c.start_date, c.id',
+       '''leave_no_shift'', coalesce(c.j, ''[]''::jsonb)
+      ) || case when c.half is null then ''{}''::jsonb else ''{"half": true}''::jsonb end -- 3.3
+      order by c.start_date, c.id'),
       ('answer_leave_days', 'v_days date[];', 'v_days date[];
   v_half boolean; -- 3.3'),
       ('answer_leave_days',

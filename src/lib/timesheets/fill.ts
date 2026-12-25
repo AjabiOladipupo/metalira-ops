@@ -67,6 +67,8 @@ export interface FillDay {
   own: boolean;
   /** In a pay period an approved or released payroll run covers. */
   posted: boolean;
+  /** Slice 3.3: approved half-day leave on this day: never filled, a person checks it. */
+  halfLeave?: boolean;
 }
 
 /** Why a pending day stays for a person, most decisive first. */
@@ -74,6 +76,7 @@ export const LEFT_REASONS = [
   "own",
   "not_yours",
   "posted",
+  "half_leave",
   "disputed",
   "running",
   "no_shift",
@@ -91,6 +94,7 @@ export const LEFT_REASON_TEXT: Record<LeftReason, string> = {
   own: "your own days",
   not_yours: "don't report to you",
   posted: "in a posted pay period",
+  half_leave: "half-day leave: check by hand",
   disputed: "disputed by the worker",
   running: "shift not finished",
   no_shift: "no shift on the rota",
@@ -127,6 +131,7 @@ export function classifyFillDay(d: FillDay): DayOutcome {
   if (d.own) return left("own");
   if (!d.canDecide) return left("not_yours");
   if (d.posted) return left("posted");
+  if (d.halfLeave) return left("half_leave");
   if (d.status !== "pending") return left("disputed");
   if (d.running) return left("running");
   if (!d.hasShift || d.exceptions.includes("no_shift")) return left("no_shift");
