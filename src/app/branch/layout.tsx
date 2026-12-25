@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { BRANCH_HOME_PATH } from "@/lib/auth/routes";
 import { signOut } from "@/server/identity/actions";
 
 export const metadata: Metadata = { title: "Your branches" };
@@ -20,6 +22,23 @@ export default function BranchLayout({ children }: { children: React.ReactNode }
           </Button>
         </form>
       </header>
+      <nav aria-label="Your branches" className="flex flex-wrap gap-2">
+        {[
+          ["", "Staff"],
+          ["/today", "Today"],
+          ["/rota", "Rota"],
+          ["/hours", "Hours"],
+          ["/leave", "Leave"],
+        ].map(([path, label]) => (
+          <Link
+            key={label}
+            href={`${BRANCH_HOME_PATH}${path}`}
+            className="flex min-h-11 items-center rounded-lg border px-3 text-sm"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
       <main className="flex flex-col gap-4">{children}</main>
     </div>
   );

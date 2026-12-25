@@ -30,7 +30,7 @@ const AREAS: Record<string, string> = {
   "api/tablet": "a tablet's own token",
   app: "closed: needs session.active, which they don't have",
   auth: "their own sign-in",
-  branch: "open: staff records at their branches",
+  branch: "open: staff, rota, today, hours and leave at their branches",
   "design-system": "public",
   id: "public card check",
   legal: "public",
@@ -51,13 +51,20 @@ describe("branch limit: routes", () => {
   });
 
   it("opens staff records to a limited manager in these files only", () => {
-    const opens = /\bsession\??\.branch\b|"branch_staff"|"my_branch_companies"|loadBranchStaff/;
+    const opens =
+      /\bsession\??\.branch\b|"branch_[a-z_]+"|"my_branch_companies"|loadBranch[A-Z]|requireBranch/;
     expect(files.filter((f) => opens.test(read(f))).sort()).toEqual([
       "src/app/(auth)/no-access/page.tsx",
       "src/app/branch/[id]/page.tsx",
+      "src/app/branch/hours/page.tsx",
+      "src/app/branch/leave/page.tsx",
       "src/app/branch/page.tsx",
+      "src/app/branch/rota/page.tsx",
+      "src/app/branch/today/page.tsx",
       "src/server/identity/session.ts",
+      "src/server/people/branch-actions.ts",
       "src/server/people/branch-staff.ts",
+      "src/server/people/branch-work.ts",
     ]);
   });
 

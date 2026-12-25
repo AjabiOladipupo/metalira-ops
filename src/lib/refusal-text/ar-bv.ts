@@ -272,6 +272,12 @@ export const AR_BV: RefusalEntries = {
     "Choose an operations manager.",
   ],
   MLBH6: ["One of those places isn't your company's.", "", "Reload and choose again."],
+  MLBH7: [
+    "This week has people from outside your branches.",
+    "An owner or another operations manager.",
+    "Ask one of them to publish it.",
+  ],
+  MLBH8: ["This manager can't be limited to branches.", "", "Read the message and try again."],
   MLBR0: ["Breaks aren't recorded through Lira.", "", "Use the app's own screens."],
   MLBR1: ["There's no clock-in for this break.", "", "Clock in first."],
   MLBR2: ["Your company doesn't record breaks this way.", "", "Ask your supervisor or HR."],
