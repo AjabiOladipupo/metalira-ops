@@ -402,3 +402,22 @@ Slices that don't touch pay can be built side by side. Pay slices go one after a
 
 An owner or confirmed Finance can undo the mark, with a reason, never on their own claim. The claim goes back to
 approved and the next pay run takes it. Migration `20270113120000_expense_undo_outside.sql`; the undo is a new line.
+
+## What 3.9 built
+
+Off until the owner or a super admin switches it on (Payroll > Weekly pay). Migration `20270115130000_weekly_pay.sql`.
+
+- A weekly-paid person is a slice 12.4 exclusion marked `weekly`: the monthly run leaves them out and names them. The
+  owner, a super admin or HR sets it from a pay cycle's first day. Daily and hourly pay only.
+- A weekly run is an off-cycle run with reason `weekly` over Monday to Sunday, so the second approver, bank file, payslips,
+  remittances and year to date are the existing ones. It pays approved days no payslip has paid, so running a week again
+  pays only days approved late. It is paused while the company is read-only, as other off-cycle runs are.
+- PAYE is cumulative in weeks (× 52). Monthly figures and wording are unchanged.
+- Lira: nothing (`agent: false`).
+
+Claude defaults and the gaps behind them are in `docs/RULES_NIGERIA.md` "Weekly pay". Known limits:
+
+- Days still unapproved or unpaid when someone goes back to monthly pay are not picked up: run their weeks first.
+- A second run of the same week does not recount weekly overtime against the days the first run paid.
+- The worker app's "Pay so far this cycle" estimate still works by the month for a weekly person.
+- At most 500 people on one week's run.
