@@ -134,6 +134,12 @@ function fromDbError(error: PostgrestError, fields: { effectiveFrom?: string } =
       const message = refusalText("MLCHU") ?? error.message;
       throw new MutationError("forbidden", message, { email: message });
     }
+    case "MLPI0":
+      // Slice 3.6: the allowance refusals keep their own words.
+      throw new MutationError("forbidden", refusalText("MLPI0") ?? error.message);
+    case "MLPI3":
+    case "MLPI4":
+      return invalid("allowances", refusalText(error.code) ?? error.message);
     case "MLLM1":
       return invalid("lineManagerWorkerId", error.message);
     case "MLLM2":

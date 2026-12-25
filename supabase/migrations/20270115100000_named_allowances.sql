@@ -201,12 +201,18 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_name text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  -- As a custom role's name (CR.3 review): NFKC first, so full-width letters and compatibility
+  -- spaces read as plain ones, before the reserved and taken names are compared.
+  v_name text := btrim(regexp_replace(
+    normalize(coalesce(p_name, ''), NFKC),
+    '[[:space:]\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+', ' ', 'g'));
   v_id uuid;
 begin
   perform private.require_pay_item_writer(p_organisation_id);
   -- The engine's own words: a second "Basic" on a payslip would read as the first.
   if char_length(v_name) not between 2 and 40 or v_name ~ '[,<>\x01-\x1f\x7f-\x9f]'
+    -- Invisible characters (category Cf), as custom_role_clean_name refuses them.
+    or v_name ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]'
     or lower(v_name) in ('basic', 'housing', 'transport', 'other allowances', 'daily pay',
       'hourly pay', 'overtime', 'off-day work', 'public holiday work', 'expenses repaid') then
     raise exception 'Give the allowance its own name of 2 to 40 characters, without commas.'
@@ -286,6 +292,10 @@ begin
     return;
   end if;
   select * into r from public.pay_rates p where p.id = p_pay_rate_id;
+  -- Who may write a pay rate (pay_rates_insert), asked here too: this function runs as its owner.
+  if found and not private.has_role(r.organisation_id, array['owner', 'hr']) then
+    raise exception 'Your role can''t change pay.' using errcode = '42501';
+  end if;
   -- Only the version this very transaction wrote (stamped after it began): an old one never gains
   -- an allowance.
   if not found or r.created_at < transaction_timestamp() or r.created_by is distinct from auth.uid() then

@@ -134,6 +134,10 @@ describe("the list", () => {
     expect((await add(owner.client, "night ALLOWANCE")).error?.code).toBe("MLPI2");
     expect((await add(owner.client, "Basic")).error?.code).toBe("MLPI1");
     expect((await add(owner.client, "Night, extra")).error?.code).toBe("MLPI1");
+    // Full-width letters and invisible characters don't get past the reserved and taken names.
+    expect((await add(owner.client, "\uFF22\uFF41\uFF53\uFF49\uFF43")).error?.code).toBe("MLPI1");
+    expect((await add(owner.client, "Night\u00A0allowance")).error?.code).toBe("MLPI2");
+    expect((await add(owner.client, "Night\u200B allowance")).error?.code).toBe("MLPI1");
     expect((await add(companyAdmin.client, "Hazard")).error?.code).toBe("42501");
     expect((await add(other.client, "Hazard")).error?.code).toBe("42501");
     const read = await companyAdmin.client.from("pay_items").select("id");
@@ -249,5 +253,100 @@ describe("amounts", () => {
       next.data,
     ]);
     expect(left.rowCount).toBe(0);
+  });
+
+  it("refuses a role that can't write pay inside the items function too", async () => {
+    const { data: fresh, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: owner.orgId,
+        staff_id: `NA-${randomUUID().slice(0, 6)}`,
+        first_name: "Fresh",
+        last_name: "Night",
+        employment_type: "permanent",
+        start_date: START,
+      } as never)
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    await db.query("begin");
+    try {
+      const made = await db.query<{ id: string }>(
+        `insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo,
+           housing_kobo, transport_kobo, other_allowances_kobo, effective_from, created_by)
+         values ($1, $2, 'monthly', 100, 0, 0, 0, '2029-01-01', $3) returning id`,
+        [owner.orgId, fresh!.id, companyAdmin.id],
+      );
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: companyAdmin.id, role: "authenticated" }),
+      ]);
+      const code = await db
+        .query("select private.add_pay_rate_items($1, $2)", [
+          made.rows[0]!.id,
+          JSON.stringify([{ pay_item_id: night, amount_kobo: "1" }]),
+        ])
+        .then(
+          () => null,
+          (e: { code: string }) => e.code,
+        );
+      expect(code).toBe("42501");
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
+  it("refuses a linked HR manager adding pay, with allowances, to their own record", async () => {
+    const linked = await createTestUser("na-linked");
+    await insertMembership(admin, { organisation_id: owner.orgId, user_id: linked.id, role: "hr" });
+    const { data, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: owner.orgId,
+        staff_id: `NA-${randomUUID().slice(0, 6)}`,
+        first_name: "Own",
+        last_name: "Pay",
+        employment_type: "permanent",
+        start_date: START,
+        email: linked.email,
+      } as never)
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    // A record added in the last 7 days can't be linked (MLMCB): age its insert row.
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `update public.audit_log set at = now() - interval '8 days'
+       where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
+      [data!.id],
+    );
+    await db.query("commit");
+    const started = await owner.client.rpc("start_manager_clock_link", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: data!.id,
+    });
+    expect(started.error).toBeNull();
+    const accepted = await linked.client.rpc("accept_manager_clock_link", {
+      p_link_id: (started.data as { link_id: string }).link_id,
+    });
+    expect(accepted.error).toBeNull();
+    const meal = await db.query<{ id: string }>(
+      "select id from public.pay_items where organisation_id = $1 and name = 'Meal'",
+      [owner.orgId],
+    );
+    const own = await linked.client.rpc("add_pay_rate", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: data!.id,
+      p_rate: {
+        pay_type: "monthly",
+        basic_kobo: "100",
+        housing_kobo: "0",
+        transport_kobo: "0",
+        other_allowances_kobo: "0",
+        effective_from: START,
+        items: [{ pay_item_id: meal.rows[0]!.id, amount_kobo: "100" }],
+      } as never,
+    });
+    expect(own.error?.code).toBe("MLPOW");
   });
 });

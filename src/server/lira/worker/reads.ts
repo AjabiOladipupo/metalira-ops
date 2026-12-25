@@ -344,15 +344,36 @@ export function genericLineLabel(line: {
   const suffix = instalment ? `, ${instalment[1]} of ${instalment[2]}` : "";
   const lower = raw.toLowerCase();
   let base: string;
-  if (/^loan\b/.test(lower)) base = "Loan repayment";
+  // Slice 3.6: first, so an allowance called "Advance party" is never read as an advance.
+  if (line.code === "named_allowance") base = "Allowance";
+  else if (/^loan\b/.test(lower)) base = "Loan repayment";
   else if (/^advance\b/.test(lower)) base = "Advance repayment";
   else if (line.code === "clawback") base = "Deduction, recovered before tax";
   else if (line.code === "adjustment_earning") base = "Adjustment";
-  else if (line.code === "named_allowance") base = "Allowance";
   else if (line.code === "custom" && (line.amountKobo ?? 0n) >= 0n) base = "Adjustment";
   else base = "Deduction";
   return `${base}${suffix}`;
 }
+
+/**
+ * Slice 3.6: unpaid leave taken off a named allowance, and its refund, end "), <name>". The name is
+ * the company's own words, so it reads "allowance" to the model. The engine's own endings stay.
+ */
+const ENGINE_TAILS = new Set([
+  "basic",
+  "housing",
+  "transport",
+  "other allowances",
+  "taken after tax",
+]);
+
+function maskAllowanceTail(label: string): string {
+  const match = /\), ([^,()][^,]*)$/.exec(label);
+  if (!match || ENGINE_TAILS.has(match[1]!.toLowerCase())) return label;
+  return `${label.slice(0, match.index)}), allowance`;
+}
+
+const LEAVE_CODES = new Set(["leave_deduction", "leave_refund"]);
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -379,7 +400,8 @@ export function genericWording(
   swaps.sort((a, b) => b.from.source.length - a.from.source.length);
   let count = 0;
   const text = (value: string): string => {
-    let out = value;
+    let out = maskAllowanceTail(value);
+    if (out !== value) count += 1;
     for (const { from, to } of swaps) {
       out = out.replace(from, () => {
         count += 1;
@@ -398,7 +420,8 @@ export function genericWording(
     for (const [k, v] of Object.entries(inputs)) {
       if (k === "label") {
         if (typeof v === "string" && engineLabels.has(v.trim().toLowerCase())) {
-          out[k] = v;
+          out[k] = maskAllowanceTail(v);
+          if (out[k] !== v) count += 1;
         } else {
           count += 1;
           const swapped = typeof v === "string" ? text(v) : "";
@@ -412,7 +435,11 @@ export function genericWording(
   };
   return {
     line: (l: { code: string; label: string; amountKobo: bigint }) => {
-      if (ENGINE_LINE_CODES.has(l.code)) return l.label;
+      if (ENGINE_LINE_CODES.has(l.code)) {
+        const shown = LEAVE_CODES.has(l.code) ? maskAllowanceTail(l.label) : l.label;
+        if (shown !== l.label) count += 1;
+        return shown;
+      }
       count += 1;
       return genericLineLabel(l);
     },
@@ -422,14 +449,29 @@ export function genericWording(
   };
 }
 
+function withoutAllowanceNames<T extends { code: string; label: string; amountKobo: bigint }>(
+  lines: readonly T[],
+): T[] {
+  return lines.map((l) => {
+    if (l.code === "named_allowance") return { ...l, label: genericLineLabel(l) };
+    return LEAVE_CODES.has(l.code) ? { ...l, label: maskAllowanceTail(l.label) } : l;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // me.pay_estimate
 // ---------------------------------------------------------------------------
 
 export async function readMyPayEstimate(ctx: ReadContext): Promise<Record<string, unknown>> {
   requireWorker(ctx);
+  const estimate = await loadMyPayEstimate(ctx.supabase, ctx.organisationId);
+  // Slice 3.6: allowance names are the company's words here too.
+  const shown =
+    estimate.kind === "estimate"
+      ? { ...estimate, earned: withoutAllowanceNames(estimate.earned) }
+      : estimate;
   return {
-    ...payEstimateForRead(await loadMyPayEstimate(ctx.supabase, ctx.organisationId)),
+    ...payEstimateForRead(shown),
     // The owner's wording, said with every figure (docs/LIRA.md "Worker pay estimate").
     label: "Estimate. Your payslip is final.",
   };

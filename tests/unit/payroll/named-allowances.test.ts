@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { sumKobo } from "@/lib/money";
+import { refusalText } from "@/lib/refusals";
 import { payHeadline } from "@/lib/people";
 import { belowMinimumWage } from "@/lib/payroll/checks";
 import {
@@ -19,7 +20,10 @@ import {
 import { grossToNet } from "@/lib/payroll/gross-to-net";
 import type { PayRateInput } from "@/lib/payroll/inputs";
 import { NTA_2025_V2 } from "@/lib/payroll/rule-set";
+import { onboardingDbError } from "@/server/people/self-onboarding";
+import { genericLineLabel, genericWording } from "@/server/lira/worker/reads";
 import { allowanceInput, addPayRateSchema, toPayRateRecord } from "@/server/people/schemas";
+import { allowanceRows } from "@/server/reports/accountant-pack-data";
 
 const OCT = { start: "2026-09-20", end: "2026-10-19" };
 const POLICY: PayPolicy = {
@@ -185,6 +189,115 @@ describe("named allowances", () => {
   });
 });
 
+describe("leave refunds and a change mid-cycle", () => {
+  it("refunds an allowance's share of cancelled leave to the kobo, keeping its name", () => {
+    const line = (component: string, amountKobo: bigint, pensionable: boolean) => ({
+      code: "leave_deduction" as const,
+      label: `Unpaid leave, 7 Sep to 11 Sep (5 days), ${component}`,
+      wantedKobo: null,
+      amountKobo,
+      pensionable,
+      taxable: true,
+    });
+    const r = earn(
+      worker({
+        leaveRefunds: [
+          {
+            requestId: randomUUID(),
+            from: "2026-09-07",
+            to: "2026-09-11",
+            periodStart: "2026-08-20",
+            periodEnd: "2026-09-19",
+            lines: [line("basic", -1_428_571n, true), line("night allowance", -500_000n, false)],
+          },
+        ],
+      }),
+    );
+    const back = r.lines.filter((l) => l.code === "leave_refund");
+    expect(back.map((l) => l.amountKobo)).toEqual([1_428_571n, 500_000n]);
+    expect(back[1]!.label).toMatch(/\), night allowance$/);
+    expect(back[1]).toMatchObject({ pensionable: false, nhfBase: false, taxable: true });
+  });
+
+  it("splits a month between the rate without it and the rate with it", () => {
+    const r = earn(
+      worker({
+        payRates: [plain({ effectiveTo: "2026-10-04" }), rate({ effectiveFrom: "2026-10-05" })],
+      }),
+    );
+    // 10 of 21 rostered days before, 11 after: ₦120,000 x 10 ÷ 21 and ₦141,000 x 11 ÷ 21.
+    expect(sumKobo(r.lines.map((l) => l.amountKobo))).toBe(5_714_286n + 7_385_714n);
+    expect(r.lines.filter((l) => l.code === "named_allowance")).toMatchObject([
+      { amountKobo: 1_100_000n },
+    ]);
+  });
+});
+
+describe("the accountant pack", () => {
+  const runs = new Map([
+    ["r1", { pay_date: "2026-10-25", period_start: "2026-09-20", period_end: "2026-10-19" }],
+  ]);
+  const slips = [
+    { id: "s1", run_id: "r1", worker_id: "w", sign: 1 },
+    { id: "s2", run_id: "r1", worker_id: "w", sign: -1 },
+  ];
+  const line = (payslip_id: string, code: string, label: string, amount_kobo: string) => ({
+    payslip_id,
+    code,
+    label,
+    amount_kobo,
+  });
+  const earned = "Night allowance, 20 Sep to 19 Oct";
+  const off = "Unpaid leave, 5 Oct to 9 Oct (5 days), night allowance";
+  const back = "Leave refund in Sep, cancelled after posting (7 Sep), night allowance";
+
+  it("adds the earning, takes off unpaid leave, adds its refund, and counts a reversal against", () => {
+    const rows = allowanceRows(
+      ["Night allowance"],
+      slips,
+      [
+        line("s1", "named_allowance", earned, "2100000"),
+        line("s1", "leave_deduction", off, "-500000"),
+        line("s1", "leave_refund", back, "300000"),
+        line("s1", "leave_refund", "Leave refund (7 Sep), basic", "999"),
+        line("s2", "named_allowance", earned, "2100000"),
+      ],
+      runs,
+      new Map(),
+    );
+    expect(rows.map((r) => r.amountKobo)).toEqual([1_900_000n, -2_100_000n]);
+  });
+});
+
+describe("what a worker's Lira is told", () => {
+  const off = "Unpaid leave, 5 Oct to 9 Oct (5 days), night allowance";
+  const basic = "Unpaid leave, 5 Oct to 9 Oct (5 days), basic";
+  const lines = [
+    { code: "leave_deduction", label: off, amountKobo: -500_000n },
+    { code: "leave_deduction", label: basic, amountKobo: -100n },
+    { code: "leave_refund", label: "Leave refund (7 Sep), taken after tax", amountKobo: 1n },
+  ];
+
+  it("masks the allowance's name on leave lines and in the figures", () => {
+    const g = genericWording(lines);
+    expect(lines.map((l) => g.line(l))).toEqual([
+      "Unpaid leave, 5 Oct to 9 Oct (5 days), allowance",
+      basic,
+      "Leave refund (7 Sep), taken after tax",
+    ]);
+    expect(g.figures({ label: off })).toEqual({
+      label: "Unpaid leave, 5 Oct to 9 Oct (5 days), allowance",
+    });
+    expect(g.replaced()).toBe(true);
+  });
+
+  it("never reads an allowance as an advance or a loan", () => {
+    expect(genericLineLabel({ code: "named_allowance", label: "Advance party, 1 Oct" })).toBe(
+      "Allowance",
+    );
+  });
+});
+
 describe("the pay form", () => {
   const id = randomUUID();
 
@@ -213,5 +326,12 @@ describe("the pay form", () => {
       allowances: { [id]: "100" },
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("the database's allowance refusals", () => {
+  it.each(["MLPI0", "MLPI3", "MLPI4"])("shows %s in its own words", (code) => {
+    const error = onboardingDbError({ code, message: "raw", details: "", hint: "" } as never, "x");
+    expect(error.message).toBe(refusalText(code));
   });
 });
