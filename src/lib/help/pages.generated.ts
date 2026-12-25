@@ -877,6 +877,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at."
   },
   {
+    "slug": "pay-grades",
+    "title": "Pay grades",
+    "summary": "A grade and step table. Put people on a step, and raise a step with a second person's approval.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 61,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/pay-grades"
+    ],
+    "updated": "2026-12-25",
+    "body": "A pay grade table holds amounts such as **Grade 4 step 2: ₦180,000 a month**. It is off until an owner or super admin switches it on.\n\n## Set up the table\n\n1. Open [Settings > Pay grades](/app/settings/pay-grades).\n2. Switch it on, add a grade, then add its steps with their monthly basic, housing, transport and other allowances, and the date each starts.\n\n## Put a person on a step\n\nOpen the person's **Pay** tab, choose the grade and step under **Put on a pay grade**, and the date. It saves a new monthly pay rate; other named allowances still in use stay. While new amounts for a step wait for approval, you can't put someone on it from that date or later. An owner or HR can do this. You can't do it for yourself.\n\n## Raise a step\n\n1. Choose **Propose new amounts** under the step, and the date they start (today or later).\n2. A second person opens the same page, checks who is affected and approves. An owner, super admin, HR or Finance can approve. Nobody approves their own proposal.\n3. Approve before the start date passes. A passed date is rejected and proposed again.\n4. On approval, everyone still on the step gets a new dated pay rate. If anyone can't get it, nobody does.\n\nPeople whose pay was changed by hand since they were put on the step are left as they are and listed. Past pay and payslips never change. Nobody on the step may be the person proposing or approving.\n\nLira can't change pay grades."
+  },
+  {
     "slug": "payslips",
     "title": "Payslips",
     "summary": "Workers see their payslips in the worker app once the run is released.",

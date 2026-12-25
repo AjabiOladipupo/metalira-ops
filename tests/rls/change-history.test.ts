@@ -160,6 +160,9 @@ const page = async (args: Record<string, unknown> = {}) => {
     p_organisation_id: org,
     p_from: null,
     p_to: null,
+    // The whole log, not the first 50 lines: the seed writes a line for every rule, and there are more
+    // rules than a page holds.
+    p_limit: 1000,
     ...args,
   };
   const dates = { p_from: "current_date - 89", p_to: "current_date + 1" } as Record<string, string>;
@@ -479,11 +482,7 @@ describe("staff documents and own fields (2.1, 2.5)", () => {
   const log = (rows: string) =>
     `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after) values ${rows}`;
   const count = (who: string, action: string, setup: string) =>
-    as(
-      who,
-      async () => (await page({ p_limit: 1000 })).filter((r) => r.action === action).length,
-      setup,
-    );
+    as(who, async () => (await page()).filter((r) => r.action === action).length, setup);
 
   it("never widens 2.1's own rule: a restricted type and one's own record stay closed", async () => {
     const strict = randomUUID();

@@ -192,6 +192,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Pay items of your own, such as Night allowance, shown by name on payslips.",
   },
   {
+    href: "/app/settings/pay-grades",
+    title: "Pay grades",
+    body: "A grade and step table. Put people on a step; a raise needs a second person.",
+  },
+  {
     href: "/app/settings/contractors",
     title: "Contractor payments",
     body: "Pay contractors, with withholding tax. Off until you switch it on.",
