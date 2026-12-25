@@ -831,6 +831,8 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),
+  cost_grants: part("a grant", "name", { named: "name" }),
+  worker_cost_splits: part("a cost split", "effective_from", { added: "set how a cost is split" }),
   stores: part("a store", "name status site_id", { named: "name" }),
   items: part("a stock item", "name unit reorder_level_milli is_equipment status", {
     named: "name",
@@ -1072,6 +1074,8 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "shift_swap.ask_withdrawn": did("took back a request for a shift"),
   "shift_swap.approved": did("approved a shift change", "shift_date"),
   "shift_swap.declined": did("declined a shift request", "shift_date"),
+  "revenue.cost_grant_saved": did("saved a grant", "name"),
+  "revenue.cost_split_set": did("set how a person's cost is split", "effective_from"),
   "checklist.tick_taken_back": did("took back a tick", "task kind"),
   "checklist.skipped": did("said a task doesn't apply", "task kind"),
   "checklist.skip_taken_back": did("put back a task that was skipped", "task kind"),

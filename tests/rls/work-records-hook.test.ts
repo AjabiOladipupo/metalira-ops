@@ -75,6 +75,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "pay the company settled outside Metalira (slice 12.4); a decision about work already recorded",
   attendance_settings:
     "whether a person or group clocks in, as dated versions (slice 12.9); nothing worked or paid",
+  worker_cost_splits:
+    "how a person's cost is shared in reports, as dated versions (slice 3.11); nothing worked or paid",
   worker_pay_exclusions:
     "whether a person is paid through payroll, as dated versions (slice 12.4); nothing worked or paid",
   worker_offboardings:
