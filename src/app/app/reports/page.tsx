@@ -1,6 +1,7 @@
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { Download } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
@@ -8,10 +9,15 @@ import { Button } from "@/components/ui/button";
 import { billingOff, canSeeArea, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { todayIn } from "@/lib/dates";
+import { ALL_MODULES_ON } from "@/lib/modules";
+import { reportSource } from "@/lib/reports/builder";
 import { MONTH_PATTERN, monthLabel, previousMonth } from "@/lib/reports/service-report";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "@/server/reports/access";
+import { loadSavedReports } from "@/server/reports/builder";
+import { reportSourcesFor } from "@/server/reports/builder-access";
 import { REPORT_LINK_SECONDS, signedReportLink } from "@/server/reports/links";
 
 import { RouteGate } from "../_shell/slots";
@@ -98,6 +104,9 @@ async function ReportsPage({
   const makesPack =
     hasAnyPack(access, ACCOUNTANT_PACK_MAKERS) && canSeeArea(access, "accountant_pack");
   const noBilling = billingOff(access);
+  const company = await getActiveCompany();
+  const sources = reportSourcesFor(access, company?.modules ?? ALL_MODULES_ON);
+  const saved = sources.length > 0 ? await loadSavedReports(supabase, organisationId, sources) : [];
 
   let clients: { id: string; name: string; status: string }[] = [];
   if (makesReport) {
@@ -134,6 +143,45 @@ async function ReportsPage({
         title="Reports"
         description="Downloads you make when you need them. Nothing is stored or emailed: you send them on yourself."
       />
+      {sources.length > 0 ? (
+        <section
+          aria-labelledby="built-heading"
+          className="flex min-w-0 flex-col gap-3 rounded-xl border border-line p-4 sm:p-5"
+          data-testid="built-reports"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-1">
+              <h2 id="built-heading" className="m-0 type-h3">
+                Your own reports
+              </h2>
+              <p className="m-0 text-sm text-fg-muted">
+                Pick columns and filters, save the layout and download it. Everyone sees only their
+                own allowed figures.
+              </p>
+            </div>
+            <Button asChild>
+              <Link href={`${PATH}/build`}>Build a report</Link>
+            </Button>
+          </div>
+          {saved.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+              {saved.map((r) => (
+                <li key={r.id}>
+                  <Link
+                    href={`${PATH}/build?saved=${r.id}`}
+                    className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                  >
+                    <span className="font-semibold break-words">{r.name}</span>
+                    <span className="text-fg-muted">
+                      {say(reportSource(r.layout.source)!.label)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {makesReport ? (
           <section
@@ -252,7 +300,7 @@ async function ReportsPage({
           </section>
         ) : null}
       </div>
-      {!makesReport && !makesPack ? (
+      {!makesReport && !makesPack && sources.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">
           {noBilling
             ? "There are no reports for your role while Clients and billing is switched off."

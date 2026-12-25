@@ -6093,6 +6093,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"saved_reports": {
+                  Row: {
+                    "add_up": boolean,"columns": (string)[],"created_at": string,"created_by": string | null,"filters": NonNullable<Json>,"id": string,"name": string,"organisation_id": string,"source": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "add_up"?: boolean,"columns": (string)[],"created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"id"?: string,"name": string,"organisation_id": string,"source": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "add_up"?: boolean,"columns"?: (string)[],"created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"id"?: string,"name"?: string,"organisation_id"?: string,"source"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "saved_reports_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"set_off_agreement_files": {
                   Row: {
                     "created_at": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"worker_id": string
