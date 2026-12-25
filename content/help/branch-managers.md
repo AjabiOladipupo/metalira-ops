@@ -1,0 +1,32 @@
+---
+title: Branch managers
+summary: Limit an operations manager to the places they look after.
+audience: manager
+group: People and leave
+order: 12
+roles: owner, super_admin, ops_manager
+industries: all
+screens: /app/settings/team
+updated: 2026-12-25
+---
+An owner or a super admin can limit an operations manager to one place or several. It is not available through Lira.
+
+## Limit a manager
+
+1. Open [Settings > Team](/app/settings/team) and find the manager's name under Branch managers.
+2. Tick their places.
+3. Select the limit button. Every owner is emailed.
+
+To give them the whole company again, select **Remove the limit**.
+
+## What they see
+
+At their own places only: the people mapped there, who has clocked in today, the rota, hours waiting for a decision and leave.
+
+- They can add people to shifts, take them off and publish a week.
+- They approve or reject a day of hours.
+- They give the first leave approval for people with no line manager.
+
+## What stays closed
+
+Pay, invoices, bank details, company settings, reports, chat, Lira and every file. Their own pages, such as their own leave and pay, are closed too. Nobody can limit themselves, and the manager can never decide their own hours or leave.

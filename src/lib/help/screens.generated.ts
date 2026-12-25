@@ -108,6 +108,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Bill approved work"
   },
   {
+    "screen": "/app/settings/team",
+    "slug": "branch-managers",
+    "title": "Branch managers"
+  },
+  {
     "screen": "/app/settings/working-time",
     "slug": "breaks-and-overtime",
     "title": "Breaks and overtime"

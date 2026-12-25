@@ -336,6 +336,41 @@ For 4.3c to restore or decide:
 - An end-to-end test of a limited login signing in (two-step, Google and the password flows).
 - The public setter: owner or super admin only, never Lira, never oneself, and the owners are told.
 
+## What 4.3c built
+
+Migration `20270117130000_branch_manager_screens.sql`. An owner or super admin chooses a manager's branches on
+Settings, Team (`set_branch_limit`); every owner is emailed. With nobody limited nothing behaves differently.
+
+**Opened to a limited manager** (ten functions added to `request_gate`; each checks the limit, the branch, the
+person and the company's part, and none takes a company-wide answer from the caller):
+
+| Function | What it gives or does | How it is limited |
+|---|---|---|
+| `branch_places` | today, time zone, their places | own branches only |
+| `branch_rota` | one week at one place | their place; people from other branches are a count only |
+| `branch_assign_shift` | add a person to a shift | their place, a person mapped to their branches, never themselves |
+| `branch_remove_shift` | take a person off | the same; a started shift stays |
+| `branch_publish_rota` | publish a week | refused (MLBH7) if anyone on it, now or before, is from outside |
+| `branch_today` | who is on and who clocked in | their places and people; no locations |
+| `branch_hours` | up to 31 days of hours | days worked at their places by their people |
+| `branch_decide_hours` | approve or reject a day | the same; never their own; no corrections, reopen or bulk |
+| `branch_leave` | leave of their people | type and dates only; no notes, certificates or balances |
+| `branch_decide_leave` | first approval | only a person with no line manager; never their own |
+
+They call the existing private functions, which accept a mark set inside these ten
+(`private.branch_acting`); the mark alone grants nothing, as the limit, person and own-record checks run again.
+Pages: `/branch` (staff, search of that list, what waits), `/branch/today`, `/branch/rota`, `/branch/hours`,
+`/branch/leave`. Search and inbox are those pages; they have no bell, notices or company search.
+
+**4.3b's list, closed:** an address on their own employee record gets no company email either; client email
+copies are filtered; Storage and Realtime are closed to a limited login, their own files included; a platform
+admin and oneself can't be limited; the public setter is owner or super admin only, never Lira; the limit is
+refused where the pre-request hook is missing, a test asserts it and the restore drill sets and counts it.
+The one company email they get: leave waiting for step one from a person at their branches with no line manager.
+
+**Not covered:** an end-to-end test with Google or the set-password flow (password with two-step is covered);
+the address check is by address, not by company, so it is stricter for someone in two companies.
+
 ## What 4.2a built
 
 One extra approval step for leave and for expense claims. Off until an owner or super admin sets it in Settings, Approval steps (not through Lira); every owner is emailed. Migration `20270117120000_extra_approval_step.sql`.

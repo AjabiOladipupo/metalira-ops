@@ -176,7 +176,7 @@ async function TeamSettings() {
             if (!member || m.userId === session.user.id) return null;
             return (
               <BranchLimitForm
-                key={`${m.membershipId}-${m.siteIds.join()}`}
+                key={m.membershipId}
                 membershipId={m.membershipId}
                 name={member.fullName?.trim() || member.email}
                 limited={m.limited}
