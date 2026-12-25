@@ -271,6 +271,8 @@ Claude's defaults (for the owner to confirm or change):
 5. Automatic deduction needs no confirmation beyond choosing it; the screen says to ask an adviser.
 6. Client bills keep the time on site unless the company says otherwise.
 7. A break record added after a day is approved changes nothing until the day is reopened.
+8. Lira's fill-and-approve counts a day's break as time on site, so it never fills a break back. A day it does fill
+   (a missing punch) gets the full rostered hours, with no break taken off.
 
 Not built: the break question on the shared tablet and for supervisor crew clock-ins (those days show "No break
 recorded" and a manager records them); time-off-in-lieu tracking; Lira reads.

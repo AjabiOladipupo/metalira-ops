@@ -328,6 +328,30 @@ export async function reviewRunDaysOf(
   return new Set((data ?? []).map((d) => String(d)));
 }
 
+/** Slice 3.5: the unpaid break minutes taken off each day in the range, read as the person. */
+async function breakMinutesOf(
+  ctx: ReadCtx,
+  range: { from: string; to: string },
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let start = 0; ; start += 1000) {
+    const { data, error } = await ctx.supabase
+      .from("timesheet_lines")
+      .select("id, break_minutes")
+      .eq("organisation_id", ctx.organisationId)
+      .gte("work_date", range.from)
+      .lte("work_date", range.to)
+      .gt("break_minutes", 0)
+      .order("id")
+      .range(start, start + 999);
+    if (error) {
+      throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause: error });
+    }
+    for (const l of data ?? []) out.set(l.id, l.break_minutes);
+    if ((data ?? []).length < 1000) return out;
+  }
+}
+
 export function toFillDay(
   day: ReviewDay,
   extra: {
@@ -339,6 +363,7 @@ export function toFillDay(
     own: boolean;
     posted: boolean;
     halfLeave?: boolean;
+    breakMinutes?: number;
   },
 ): FillDay {
   const punch = (p: ReviewDay["inPunch"]) =>
@@ -372,6 +397,7 @@ export function toFillDay(
     own: extra.own,
     posted: extra.posted,
     ...(extra.halfLeave ? { halfLeave: true } : {}),
+    ...(extra.breakMinutes ? { breakMinutes: extra.breakMinutes } : {}),
   };
 }
 
@@ -410,7 +436,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
   } catch {
     refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
   }
-  const [review, own, posted, person, offices, halves] = await Promise.all([
+  const [review, own, posted, person, offices, halves, breaks] = await Promise.all([
     // Every day in the range, past the 1,000 rows one answer holds (slice 13.10).
     loadReviewRows(ctx.supabase, org, { start: from, end: to }, (cause) => {
       throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause });
@@ -428,6 +454,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
     personName(ctx),
     loadOfficeSiteIds(ctx.supabase, org),
     halfLeaveDaysOf(ctx, { from, to }),
+    breakMinutesOf(ctx, { from, to }),
   ]);
   if (own.error) {
     throw new MutationError("failed", "Could not read your membership.", {}, { cause: own.error });
@@ -461,6 +488,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
       own: ownIds.has(r.worker_id),
       posted: postedDays.has(r.work_date),
       halfLeave: halves.has(`${r.worker_id}|${r.work_date}`),
+      breakMinutes: breaks.get(r.line_id),
     });
   });
   return {

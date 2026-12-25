@@ -56,6 +56,8 @@ export interface FillDay {
   postUnit: string | null;
   scheduledMinutes: number;
   workedMinutes: number;
+  /** Slice 3.5: unpaid break minutes taken off `workedMinutes`: they don't make a day short. */
+  breakMinutes?: number;
   otMinutes: number;
   exceptions: readonly string[];
   needsReview: boolean;
@@ -155,11 +157,13 @@ export function classifyFillDay(d: FillDay): DayOutcome {
   if (d.exceptions.some((e) => !FILLABLE_FLAGS.has(e))) return left("other");
   if (d.scheduledMinutes <= 0 || d.scheduledMinutes > 1440) return left("other");
 
+  // Slice 3.5: a day with its break taken off was worked in full.
+  const onSite = d.workedMinutes + (d.breakMinutes ?? 0);
   if (d.exceptions.length === 0 && present.length === 2) {
-    return d.workedMinutes >= d.scheduledMinutes ? { kind: "clean" } : left("other");
+    return onSite >= d.scheduledMinutes ? { kind: "clean" } : left("other");
   }
   const missingPunch = present.length === 1;
-  const short = d.workedMinutes < d.scheduledMinutes;
+  const short = onSite < d.scheduledMinutes;
   if (missingPunch || short) return { kind: "fill", afterMinutes: d.scheduledMinutes };
   return left("other");
 }
