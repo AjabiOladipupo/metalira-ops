@@ -156,6 +156,8 @@ export interface PayAmounts {
   housing: Kobo | null;
   transport: Kobo | null;
   otherAllowances: Kobo | null;
+  /** Slice 3.6: named allowances on a monthly version; absent when there are none. */
+  items?: readonly { id: string; name: string; amount: Kobo; pensionable: boolean }[];
   dailyRate: Kobo | null;
   hourlyRate: Kobo | null;
 }
@@ -171,7 +173,8 @@ export function payHeadline(rate: PayAmounts): Kobo {
         (rate.basic ?? 0n) +
         (rate.housing ?? 0n) +
         (rate.transport ?? 0n) +
-        (rate.otherAllowances ?? 0n)
+        (rate.otherAllowances ?? 0n) +
+        (rate.items ?? []).reduce((sum, i) => sum + i.amount, 0n)
       );
     case "daily":
       return rate.dailyRate ?? 0n;

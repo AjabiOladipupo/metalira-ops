@@ -348,6 +348,7 @@ export function genericLineLabel(line: {
   else if (/^advance\b/.test(lower)) base = "Advance repayment";
   else if (line.code === "clawback") base = "Deduction, recovered before tax";
   else if (line.code === "adjustment_earning") base = "Adjustment";
+  else if (line.code === "named_allowance") base = "Allowance";
   else if (line.code === "custom" && (line.amountKobo ?? 0n) >= 0n) base = "Adjustment";
   else base = "Deduction";
   return `${base}${suffix}`;

@@ -15,6 +15,7 @@ import { getCompany } from "@/server/identity/company-data";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import { appOrigin } from "@/server/identity/origin";
+import { allowanceInput } from "./schemas";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 import {
@@ -214,7 +215,10 @@ export async function approveOnboardingAction(
   const values = Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "inviteId"));
   let approved: ApprovedOnboarding;
   try {
-    approved = await mutate(approveOnboardingSpec, fields);
+    approved = await mutate(approveOnboardingSpec, {
+      ...fields,
+      allowances: allowanceInput(fields),
+    });
   } catch (error) {
     return refusal(error, values);
   }

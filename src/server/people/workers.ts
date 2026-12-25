@@ -278,7 +278,12 @@ export const createWorkerSpec: MutationSpec<typeof createWorkerSchema, CreatedWo
     } satisfies Record<string, Json>;
 
     const payRate = data.payType
-      ? toPayRateRecord(data.payType, data, data.payEffectiveFrom ?? data.startDate)
+      ? toPayRateRecord(
+          data.payType,
+          data,
+          data.payEffectiveFrom ?? data.startDate,
+          data.allowances,
+        )
       : null;
 
     for (let attempt = 1; ; attempt += 1) {
@@ -508,7 +513,9 @@ export const addPayRateSpec: MutationSpec<typeof addPayRateSchema, { id: string 
     const { data: id, error } = await supabase.rpc("add_pay_rate", {
       p_organisation_id: organisationId,
       p_worker_id: data.workerId,
-      p_rate: { ...toPayRateRecord(data.payType, data, data.effectiveFrom) },
+      p_rate: {
+        ...toPayRateRecord(data.payType, data, data.effectiveFrom, data.allowances),
+      },
     });
     if (error) fromDbError(error);
     return { id };

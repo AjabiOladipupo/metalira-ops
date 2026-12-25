@@ -19,6 +19,7 @@ import {
   nubanSchema,
   optionalField,
   PAY_TYPES,
+  allowancesField,
   payAmountFields,
   rsaPinSchema,
   staffIdSchema,
@@ -224,6 +225,7 @@ export const approveOnboardingSchema = z
     startDate: optionalField(isoDateSchema),
     payType: optionalField(z.enum(PAY_TYPES, "Choose monthly, daily or hourly pay")),
     ...payAmountFields,
+    ...allowancesField,
     payEffectiveFrom: optionalField(isoDateSchema),
   })
   .superRefine((data, ctx) => {

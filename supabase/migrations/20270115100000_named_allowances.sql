@@ -188,7 +188,7 @@ begin
     raise exception 'Only an owner, super admin or HR can change the allowance list.'
       using errcode = '42501';
   end if;
-  perform private.require_area(p_organisation_id, 'people');
+  perform private.assert_area_visible(p_organisation_id, 'people');
   perform pg_advisory_xact_lock(hashtextextended('pay_items:' || p_organisation_id::text, 0));
 end;
 $$;

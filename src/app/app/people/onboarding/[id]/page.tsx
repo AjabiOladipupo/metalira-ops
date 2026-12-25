@@ -10,6 +10,7 @@ import {
   onboardingLabel,
   onboardingSentenceLabel,
 } from "@/lib/self-onboarding";
+import { listActivePayItems } from "@/server/payroll/pay-items";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadOnboardingReview } from "@/server/people/self-onboarding";
 
@@ -39,6 +40,9 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
   const name =
     review.firstName && review.lastName ? `${review.firstName} ${review.lastName}` : review.email;
   const role = onboardingLabel(review.role, review.jobTitle);
+  const allowances = ctx.canEditPay
+    ? await listActivePayItems(ctx.supabase, ctx.organisationId)
+    : [];
   return (
     <>
       <PageHeader
@@ -113,6 +117,7 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
           canSetPay={ctx.canEditPay}
           today={ctx.today}
           hasBank={review.bankAccountLast4 !== null}
+          allowances={allowances}
         />
       ) : null}
     </>

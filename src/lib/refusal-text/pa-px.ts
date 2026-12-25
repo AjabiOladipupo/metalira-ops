@@ -237,6 +237,25 @@ export const PA_PX: RefusalEntries = {
     "",
     "Open the page again and read the notice there.",
   ],
+  MLPI0: ["Allowances are set on screen, not through Lira.", "", "Do this on screen."],
+  MLPI1: [
+    "That allowance name can't be used.",
+    "",
+    "Use 2 to 40 characters without commas, and not Basic, Housing, Transport or another pay word.",
+  ],
+  MLPI2: ["An allowance with that name is already on the list.", "", "Choose another name."],
+  MLPI3: [
+    "That allowance isn't in use any more.",
+    "",
+    "Reload the page and choose from the list.",
+  ],
+  MLPI4: ["Only monthly pay has named allowances.", "", "Choose monthly pay, or leave them blank."],
+  MLPI5: [
+    "An allowance on someone's pay is kept as it was written.",
+    "",
+    "Retire it, or save a new pay rate.",
+  ],
+  MLPI6: ["A company has at most 12 allowances in use.", "", "Retire one first."],
   MLPJ1: ["A project's client and type never change.", "", "Start a new project instead."],
   MLPJ2: [
     "Choose one of the project's client's contracts or one of your clients. An internal project has no client.",

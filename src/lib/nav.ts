@@ -1262,6 +1262,11 @@ export const EXTRA_PAGES: readonly {
   // lets them read (their team's, or every one for owner, super admin, Finance and HR).
   { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },
   {
+    href: "/app/settings/allowances",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+  },
+  {
     href: "/app/settings/expenses",
     roles: ["owner", "super_admin"],
     areas: ["settings"],

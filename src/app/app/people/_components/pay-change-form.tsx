@@ -21,7 +21,12 @@ export function PayChangeForm({
   defaultAmounts,
   defaultFrom,
   minFrom,
+  allowances,
+  dropped,
 }: {
+  allowances?: readonly { id: string; name: string }[];
+  /** Slice 3.6: retired allowances on the current pay, which a new version won't carry. */
+  dropped?: readonly string[];
   workerId: string;
   defaultPayType: PayType;
   /** Current amounts in naira as typed, for example "150000.00". */
@@ -74,7 +79,18 @@ export function PayChangeForm({
           error={errors?.effectiveFrom}
         />
       </div>
-      <PayAmountFields payType={payType} defaults={typed ?? defaultAmounts} errors={errors} />
+      <PayAmountFields
+        payType={payType}
+        defaults={typed ?? defaultAmounts}
+        errors={errors}
+        allowances={allowances}
+      />
+      {dropped?.length && payType === "monthly" ? (
+        <p className="m-0 text-sm font-medium">
+          {dropped.join(", ")} {dropped.length === 1 ? "is" : "are"} retired and won&apos;t be on the
+          new pay rate.
+        </p>
+      ) : null}
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton pendingLabel="Saving…" className="w-auto px-5">

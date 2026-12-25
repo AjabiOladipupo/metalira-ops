@@ -546,7 +546,12 @@ export const approveOnboardingSpec: MutationSpec<
       }
       payRate =
         data.payType && data.startDate
-          ? toPayRateRecord(data.payType, data, data.payEffectiveFrom ?? data.startDate)
+          ? toPayRateRecord(
+              data.payType,
+              data,
+              data.payEffectiveFrom ?? data.startDate,
+              data.allowances,
+            )
           : null;
     }
 

@@ -652,6 +652,10 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "pay_type basic_kobo housing_kobo transport_kobo other_allowances_kobo daily_rate_kobo hourly_rate_kobo effective_from effective_to",
     { added: "set someone's pay" },
   ),
+  pay_items: part("an allowance name", "name pensionable retired_at", { named: "name" }),
+  pay_rate_items: part("an allowance on someone's pay", "amount_kobo", {
+    added: "added an allowance to someone's pay",
+  }),
   tax_rule_sets: part("the payroll rules", "name effective_from effective_to", { named: "name" }),
   leave_day_answers: part("an answer about leave days"),
   rota_pay_exceptions: part("someone paid by their usual days"),
