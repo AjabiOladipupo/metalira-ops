@@ -9,11 +9,11 @@ import { addDays, lagosToday } from "@/lib/dates";
 import {
   adminClient,
   anonClient,
-  createTestUser,
   insertMembership,
   markPasswordTrusted,
 } from "../rls/helpers/supabase";
 import {
+  createAccount,
   createOwner,
   NEEDS_SUPABASE,
   signInViaUi,
@@ -58,15 +58,15 @@ test("an extra approval step holds HR's approval until it is given", async ({
     `steps-${testInfo.project.name}`,
     `Palmgrove Foods ${uniqueSuffix()}`,
   );
-  const finance = await createTestUser(`steps-fin-${testInfo.project.name}`);
-  const hr = await createTestUser(`steps-hr-${testInfo.project.name}`);
+  const finance = await createAccount(`steps-fin-${testInfo.project.name}`);
+  const hr = await createAccount(`steps-hr-${testInfo.project.name}`);
   for (const [user, role] of [
     [finance, "finance"],
     [hr, "hr"],
   ] as const) {
     const { error } = await insertMembership(admin, {
       organisation_id: owner.orgId,
-      user_id: user.id,
+      user_id: user.userId,
       role,
     });
     expect(error).toBeNull();
@@ -106,6 +106,7 @@ test("an extra approval step holds HR's approval until it is given", async ({
       timeout: 5_000,
     });
   }).toPass({ timeout: 40_000 });
+  await expect(leaveStep.getByRole("combobox").first()).toHaveValue("role:finance", NAV);
   await check(page, "1-settings");
 
   const annual = await admin
@@ -159,6 +160,7 @@ test("an extra approval step holds HR's approval until it is given", async ({
   const hrPage = await other(hr);
   await hrPage.goto(`/app/leave/${id}`);
   await expect(hrPage.getByTestId("extra-waiting")).toBeVisible(NAV);
+  await expect(hrPage.getByRole("button", { name: "Approve" })).toBeDisabled();
   await check(hrPage, "2-hr-waits");
 
   const financePage = await other(finance);

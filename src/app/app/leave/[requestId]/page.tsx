@@ -247,7 +247,10 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
             </section>
           ) : null}
           {extraWaiting ? (
-            <p data-testid="extra-waiting" className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm font-medium">
+            <p
+              data-testid="extra-waiting"
+              className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm font-medium"
+            >
               HR can approve after {extraWaiting} has approved.
             </p>
           ) : null}
@@ -275,6 +278,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               ) : null}
               <DecideLeaveForm
                 step="hr"
+                approveWaits={extraWaiting !== undefined}
                 requestId={request.id}
                 needsCertificate={request.needsCertificate}
                 certificateSeen={request.certificateSeen}

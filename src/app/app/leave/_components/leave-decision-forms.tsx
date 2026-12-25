@@ -53,11 +53,14 @@ export function DecideLeaveForm({
   requestId,
   needsCertificate,
   certificateSeen,
+  approveWaits = false,
 }: {
   step: "line_manager" | "hr";
   requestId: string;
   needsCertificate: boolean;
   certificateSeen: boolean;
+  /** Slice 4.2a: the company's extra approval comes first; declining stays open. */
+  approveWaits?: boolean;
 }) {
   const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(
@@ -102,7 +105,7 @@ export function DecideLeaveForm({
       />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <div className="flex flex-col gap-2 sm:flex-row">
-        <SubmitButtonNamed value="approved" pendingLabel="Saving…">
+        <SubmitButtonNamed value="approved" pendingLabel="Saving…" disabled={approveWaits}>
           {step === "line_manager" ? "Approve, send to HR" : "Approve"}
         </SubmitButtonNamed>
         <SubmitButtonNamed value="declined" pendingLabel="Saving…" outline>
@@ -118,21 +121,24 @@ function SubmitButtonNamed({
   value,
   children,
   outline = false,
+  disabled = false,
 }: {
   value: "approved" | "declined";
   children: React.ReactNode;
   pendingLabel: string;
   outline?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="submit"
       name="decision"
       value={value}
+      disabled={disabled}
       className={
         outline
           ? "h-11 rounded-lg border border-line bg-background px-5 text-sm font-medium text-foreground hover:bg-surface"
-          : "h-11 rounded-lg border border-foreground bg-foreground px-5 text-sm font-semibold text-background hover:opacity-90"
+          : "h-11 rounded-lg border border-foreground bg-foreground px-5 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-40"
       }
     >
       {children}

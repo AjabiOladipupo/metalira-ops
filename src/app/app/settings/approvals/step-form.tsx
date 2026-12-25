@@ -57,7 +57,8 @@ export function ExtraStepForm({
         Ask for an extra approval
       </label>
       {on ? (
-        <>
+        // Keyed on what is saved, so the fields take the new values after a save.
+        <div key={`${approver}:${over}`} data-kept className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium">
             Who approves
             <select name="approver" required defaultValue={approver} className={INPUT}>
@@ -83,7 +84,7 @@ export function ExtraStepForm({
             <input name="over" inputMode="decimal" defaultValue={over} className={INPUT} />
             <span className="font-normal text-fg-muted">Leave empty to ask for every one.</span>
           </label>
-        </>
+        </div>
       ) : null}
       <Button type="submit" disabled={pending} className="h-11 self-start">
         Save
