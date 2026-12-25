@@ -627,7 +627,7 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPY4: ["This was already decided or used.", "", "Reload the page."],
   MLPY5: ["You entered this, so someone else must decide.", "", "Ask an owner or Finance."],
-  MLPY6: ["There is no withholding tax rate for that date.", "", "Choose a date from 2025."],
+  MLPY6: ["There is no withholding tax rate for that date.", "", "Choose a date from 1 July 2024."],
   MLPY7: [
     "The contractor's details changed after this payment was entered.",
     "",

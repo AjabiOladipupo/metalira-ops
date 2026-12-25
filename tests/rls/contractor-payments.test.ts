@@ -340,6 +340,20 @@ describe("contractor payments", () => {
       "select rate_bps from private.contractor_tax('company', true, null, 'other', '2024-07-01', 100)",
     );
     expect(first.rows[0]).toMatchObject({ rate_bps: 400 });
+    // The same boundary on the path a person uses.
+    const add = (on: string) =>
+      staff.hr.client.rpc("add_contractor_payment", {
+        p_organisation_id: owner.orgId,
+        p_new_id: randomUUID(),
+        p_contractor_id: ids.person,
+        p_description: "Old invoice",
+        p_service: "other",
+        p_pay_on: on,
+        p_gross_kobo: 100_000,
+        p_vat_kobo: 0,
+      });
+    expect((await add("2024-06-30")).error).not.toBeNull();
+    expect((await add("2024-07-01")).error).toBeNull();
   });
 
   it("asks for the account again when the name changes, and leaves archived ones out", async () => {
