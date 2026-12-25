@@ -350,7 +350,7 @@ One extra approval step for leave and for expense claims. Off until an owner or 
 
 The rule is fixed on the request when it is made (`extra_step_id`), so waiting requests keep their steps. Triggers hold it on every route: the screens' functions, bulk approve, a direct update or insert, and the secret key. Because "approved" still only happens after every step, rota, timesheets, payroll, final pay, reports and exports read as before.
 
-**Who can give it.** The chosen role or person, never for their own request, never twice on one request. If none of them can, an owner or super admin. It needs at least three approvers to switch on. A role that hides People (or Leave, for leave) can't give it, and neither can a manager limited to branches (4.3b); an owner stands in.
+**Who can give it.** The chosen role or person, never for their own request, never twice on one request. If none of them can, an owner or super admin. It needs at least three approvers to switch on. The extra approval is refused (MLXA7) while nobody else could give the last one after it. A role that hides People (or Leave, for leave) can't give it, and neither can a manager limited to branches (4.3b); an owner stands in.
 
 **Where it shows.** Inbox and Home ("Extra approvals"); the leave page says who HR is waiting for and keeps Approve off; a claim's last Approve stays off.
 
@@ -362,6 +362,7 @@ The rule is fixed on the request when it is made (`extra_step_id`), so waiting r
 
 **Known limits:**
 - The extra approver gets no email; Home and the Inbox show it.
+- HR is emailed when the line manager approves, not again after the extra approval (one email a request and step).
 - HR's emails and the morning email still count a request that is waiting for the extra approval.
 - The leave list and the worker app say "With HR" meanwhile.
 - Splitting one claim or leave into smaller ones avoids a size limit.
