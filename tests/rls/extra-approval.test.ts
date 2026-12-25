@@ -322,6 +322,31 @@ describe("leave", () => {
   });
 });
 
+describe("with branch limits (slice 4.3b)", () => {
+  it("passes a limited manager's extra approval to an owner", async () => {
+    const boss = await createTestUser("xa-branch");
+    const added = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: boss.id,
+      role: "ops_manager",
+    });
+    expect(added.error).toBeNull();
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.memberships where organisation_id = $1 and user_id = $2",
+      [owner.orgId, boss.id],
+    );
+    expect(await code(setStep(owner.client, "leave", { person: rows[0]!.id }))).toBeUndefined();
+    const { id } = await leave();
+    await db.query("select private.set_branch_limit($1, $2, true, '{}')", [
+      owner.orgId,
+      rows[0]!.id,
+    ]);
+    expect(await code(extra(boss.client, "leave", id))).toBe("MLBH1");
+    expect(await code(extra(owner.client, "leave", id))).toBeUndefined();
+    await setStep(owner.client, "leave", null);
+  });
+});
+
 describe("expense claims", () => {
   async function claim(who: { userId: string }, amount: string) {
     const receipt = randomUUID();
