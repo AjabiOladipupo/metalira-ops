@@ -29,7 +29,10 @@ export function ApproveOnboardingForm({
   canSetPay,
   today,
   hasBank,
+  allowances = [],
 }: {
+  /** Slice 3.6: named allowances in use. */
+  allowances?: readonly { id: string; name: string }[];
   /** Set once approved (the role's label): shows the outcome instead of the form. */
   approvedAs: string | null;
   inviteId: string;
@@ -138,6 +141,16 @@ export function ApproveOnboardingForm({
                     defaultValue={v.otherAllowances ?? ""}
                     error={e.otherAllowances}
                   />
+                  {allowances.map((item) => (
+                    <Field
+                      key={item.id}
+                      label={`${item.name} monthly (₦)`}
+                      name={`allowance.${item.id}`}
+                      inputMode="decimal"
+                      defaultValue={v[`allowance.${item.id}`] ?? ""}
+                      error={e.allowances}
+                    />
+                  ))}
                 </>
               ) : null}
               {payType === "daily" ? (

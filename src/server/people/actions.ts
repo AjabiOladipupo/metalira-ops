@@ -13,6 +13,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { PiiKeyError } from "@/server/crypto/pii";
 import type { CompanyFormState as PeopleFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
+import { allowanceInput } from "./schemas";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 
@@ -127,7 +128,10 @@ export async function createWorkerAction(
   try {
     // Slice 13.5: a site nobody could be put at is refused before anyone is added.
     if (siteId) await assertSiteOffered(siteId);
-    created = await createWorker(workerFormInput(fields, "create"));
+    created = await createWorker({
+      ...workerFormInput(fields, "create"),
+      allowances: allowanceInput(fields),
+    });
   } catch (error) {
     return refusal(error, { ...echoableValues(fields), siteId }, workerFormErrors);
   }
@@ -173,7 +177,7 @@ export async function changePayAction(
 ): Promise<PeopleFormState> {
   const fields = formFields(formData);
   try {
-    await addPayRate(fields);
+    await addPayRate({ ...fields, allowances: allowanceInput(fields) });
   } catch (error) {
     return refusal(error, echoableValues(fields));
   }

@@ -22,6 +22,7 @@ import type {
   AccountantPackInput,
   PackAllocation,
   PackCreditNote,
+  PackAllowance,
   PackInvoice,
   PackPayment,
   PackPayslip,
@@ -344,7 +345,12 @@ async function loadPayroll(
   organisationId: string,
   year: string,
   today: string,
-): Promise<{ runs: PackRun[]; payslips: PackPayslip[]; remittances: PackRemittance[] }> {
+): Promise<{
+  runs: PackRun[];
+  payslips: PackPayslip[];
+  allowances: PackAllowance[];
+  remittances: PackRemittance[];
+}> {
   const runs = await all("payroll runs", (after, limit) => {
     let q = supabase
       .from("payroll_runs")
@@ -406,6 +412,7 @@ async function loadPayroll(
       names.set(w.id, { name: `${w.first_name} ${w.last_name}`.trim(), staffId: w.staff_id });
     }
   }
+  const allowances = await loadAllowanceLines(supabase, organisationId, slips, runById, names);
   const kind = (v: string): "regular" | "off_cycle" =>
     v === "off_cycle" ? "off_cycle" : "regular";
   // Money review L1: the remittances of exactly the runs read above (released, paid in the
@@ -484,8 +491,101 @@ async function loadPayroll(
         },
       ];
     }),
+    allowances,
     remittances,
   };
+}
+
+/**
+ * Slice 3.6: the lines of named allowances on these payslips. A company that has named none reads
+ * nothing more.
+ */
+async function loadAllowanceLines(
+  supabase: Client,
+  organisationId: string,
+  slips: readonly { id: string; run_id: string; worker_id: string; sign: number }[],
+  runById: ReadonlyMap<string, { pay_date: string; period_start: string; period_end: string }>,
+  names: ReadonlyMap<string, { name: string; staffId: string }>,
+): Promise<PackAllowance[]> {
+  if (slips.length === 0) return [];
+  const { data: items, error } = await supabase
+    .from("pay_items")
+    .select("name")
+    .eq("organisation_id", organisationId);
+  if (error) throw new AccountantPackReadError("allowances", error.code);
+  if (!items?.length) return [];
+  const lines: AllowanceLine[] = [];
+  for (const ids of chunks([...new Set(slips.map((s) => s.run_id))], REMITTANCE_RUN_CHUNK)) {
+    lines.push(
+      ...(await all<AllowanceLine & { id: string }>("payslip lines", (after, limit) => {
+        let q = supabase
+          .from("payslip_lines")
+          .select("id, payslip_id, code, label, amount_kobo::text")
+          .eq("organisation_id", organisationId)
+          .in("run_id", ids)
+          .in("code", ["named_allowance", "leave_deduction", "leave_refund"]);
+        if (after) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      })),
+    );
+  }
+  return allowanceRows(
+    items.map((i) => i.name),
+    slips,
+    lines,
+    runById,
+    names,
+  );
+}
+
+export interface AllowanceLine {
+  payslip_id: string;
+  code: string;
+  label: string;
+  amount_kobo: string;
+}
+
+/**
+ * What each payslip paid under each named allowance: its earning, less unpaid leave taken off it,
+ * plus that leave's refund; a reversal's payslip counts against.
+ */
+export function allowanceRows(
+  itemNames: readonly string[],
+  slips: readonly { id: string; run_id: string; worker_id: string; sign: number }[],
+  lines: readonly AllowanceLine[],
+  runById: ReadonlyMap<string, { pay_date: string; period_start: string; period_end: string }>,
+  names: ReadonlyMap<string, { name: string; staffId: string }>,
+): PackAllowance[] {
+  const byLower = new Map(itemNames.map((n) => [n.toLowerCase(), n]));
+  const slipById = new Map(slips.map((s) => [s.id, s]));
+  const sums = new Map<string, PackAllowance>();
+  for (const line of lines) {
+    const slip = slipById.get(line.payslip_id);
+    const run = slip && runById.get(slip.run_id);
+    if (!slip || !run) continue;
+    // An earning is "<name>, <dates>"; unpaid leave taken off it, and its refund, end
+    // ", <name in lower case>".
+    const name =
+      line.code === "named_allowance"
+        ? line.label.slice(0, line.label.indexOf(","))
+        : byLower.get(line.label.slice(line.label.lastIndexOf(", ") + 2).toLowerCase());
+    if (!name) continue;
+    const who = names.get(slip.worker_id) ?? { name: "A former worker", staffId: "" };
+    const key = `${slip.id}|${name}`;
+    const row = sums.get(key) ?? {
+      payDate: run.pay_date,
+      periodStart: run.period_start,
+      periodEnd: run.period_end,
+      workerName: who.name,
+      staffId: who.staffId,
+      allowance: name,
+      amountKobo: 0n as PackAllowance["amountKobo"],
+    };
+    row.amountKobo = (row.amountKobo +
+      BigInt(slip.sign === -1 ? -1 : 1) * k(line.amount_kobo)) as PackAllowance["amountKobo"];
+    sums.set(key, row);
+  }
+  return [...sums.values()];
 }
 
 /** The pack's input for `year`, or null for a role that doesn't make it. */
@@ -569,6 +669,7 @@ export async function loadAccountantPack(
     receipts,
     runs: payroll?.runs ?? null,
     payslips: payroll?.payslips ?? null,
+    allowances: payroll?.allowances ?? null,
     remittances: payroll?.remittances ?? null,
     leftOut,
   };

@@ -14,6 +14,7 @@ export type EarningCode =
   | "housing"
   | "transport"
   | "other_allowances" // monthly salary, prorated
+  | "named_allowance" // slice 3.6: a company-named allowance, part of the monthly salary
   | "daily_pay"
   | "hourly_pay"
   | "overtime"
@@ -35,6 +36,7 @@ export const REGULAR_EARNING_CODES: ReadonlySet<EarningCode> = new Set<EarningCo
   "housing",
   "transport",
   "other_allowances",
+  "named_allowance",
   "daily_pay",
   "hourly_pay",
   "leave_deduction",

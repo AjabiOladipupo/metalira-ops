@@ -37,8 +37,29 @@ const payRateSchema = z
     hourly_rate_kobo: optionalKobo,
     effective_from: isoDate,
     effective_to: isoDate.nullable(),
+    // Slice 3.6: named allowances on a monthly version; only on a version that has some.
+    items: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: z.string().min(1).max(40),
+          amount_kobo: koboText,
+          pensionable: z.boolean(),
+        }),
+      )
+      .optional(),
   })
   .transform((r) => ({
+    ...(r.items
+      ? {
+          items: r.items.map((i) => ({
+            id: i.id,
+            name: i.name,
+            amount: i.amount_kobo,
+            pensionable: i.pensionable,
+          })),
+        }
+      : {}),
     id: r.id,
     payType: r.pay_type,
     basic: r.basic_kobo ?? 0n,

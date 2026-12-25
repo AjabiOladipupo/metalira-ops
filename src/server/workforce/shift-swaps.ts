@@ -145,7 +145,7 @@ export async function extraShiftCosts(
       const rates = await supabase
         .from("pay_rates")
         .select(
-          "pay_type, basic_kobo, housing_kobo, transport_kobo, other_allowances_kobo, daily_rate_kobo, hourly_rate_kobo, effective_to",
+          "pay_type, basic_kobo, housing_kobo, transport_kobo, other_allowances_kobo, daily_rate_kobo, hourly_rate_kobo, effective_to, pay_rate_items(pay_item_id, amount_kobo)",
         )
         .eq("organisation_id", organisationId)
         .eq("worker_id", e.w)
@@ -202,6 +202,11 @@ export async function extraShiftCosts(
           housing: toKobo(r.housing_kobo ?? 0),
           transport: toKobo(r.transport_kobo ?? 0),
           otherAllowances: toKobo(r.other_allowances_kobo ?? 0),
+          // Slice 3.6: named allowances are part of the monthly gross.
+          items: (r.pay_rate_items ?? []).map((i) => ({
+            id: i.pay_item_id,
+            amount: toKobo(i.amount_kobo),
+          })),
         } as never,
         policy.offDayPaidMinutes,
         policy,

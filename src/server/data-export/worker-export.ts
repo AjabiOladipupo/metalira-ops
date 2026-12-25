@@ -388,12 +388,22 @@ export async function writeWorkerExport(
     .eq("organisation_id", organisationId);
   if (types.error) unreadable = true;
   for (const t of types.data ?? []) documentTypes.set(t.id, t.name);
+  // Slice 3.6: the named allowance on their pay, by name.
+  const payItems = new Map<string, string>();
+  const items = await ctx.admin
+    .from("pay_items")
+    .select("id, name")
+    .eq("organisation_id", organisationId);
+  if (items.error) unreadable = true;
+  for (const i of items.data ?? []) payItems.set(i.id, i.name);
   const withDocumentType =
     (cell: (row: Record<string, unknown>, column: string) => unknown) =>
     (row: Record<string, unknown>, column: string): unknown =>
       column === "document_type_id"
         ? (documentTypes.get(String(row[column])) ?? row[column])
-        : cell(row, column);
+        : column === "pay_item_id"
+          ? (payItems.get(String(row[column])) ?? row[column])
+          : cell(row, column);
 
   // Slice 2.4: why a mistake was undone may name whoever it was meant for. The line stays, without it.
   const undoWithoutReason = (row: Record<string, unknown>, column: string): unknown =>
@@ -441,7 +451,9 @@ export async function writeWorkerExport(
           ? "field"
           : c.name === "document_type_id"
             ? "document_type"
-            : workerLabel(c.name),
+            : c.name === "pay_item_id"
+              ? "allowance"
+              : workerLabel(c.name),
       ),
       cell:
         table.name === "person_field_values"

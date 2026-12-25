@@ -387,7 +387,13 @@ function roundFraction(a: Fraction): Kobo {
 // ---------------------------------------------------------------------------
 
 function monthlyGross(rate: PayRateInput): Kobo {
-  return rate.basic + rate.housing + rate.transport + rate.otherAllowances;
+  return (
+    rate.basic +
+    rate.housing +
+    rate.transport +
+    rate.otherAllowances +
+    (rate.items ?? []).reduce((sum, i) => sum + i.amount, 0n)
+  );
 }
 
 /** The normal pay for one minute, in kobo, as a fraction (before any multiplier). */
@@ -544,6 +550,7 @@ interface Contribution {
     | "housing"
     | "transport"
     | "other_allowances"
+    | "named_allowance"
     | "leave_deduction"
     | "adjustment_earning"
     | "arrears"
@@ -658,8 +665,47 @@ const COMPONENTS = [
   { code: "other_allowances", label: "Other allowances", pensionable: false, nhfBase: false },
 ] as const;
 
-function componentAmounts(rate: PayRateInput): bigint[] {
-  return [rate.basic, rate.housing, rate.transport, rate.otherAllowances];
+/** One part of a monthly salary: the four fixed parts, then the company's named allowances. */
+interface Component {
+  code: (typeof COMPONENTS)[number]["code"] | "named_allowance";
+  label: string;
+  pensionable: boolean;
+  nhfBase: boolean;
+  /** Slice 3.6: the named allowance it is. */
+  itemId?: string;
+}
+
+/**
+ * The salary parts of these pay versions: the fixed four, then every named allowance on any of them
+ * (slice 3.6), by name. With none, exactly the fixed four.
+ */
+function componentsOf(payRates: readonly PayRateInput[]): Component[] {
+  const items = new Map<string, Component>();
+  for (const rate of payRates) {
+    for (const i of rate.items ?? []) {
+      items.set(i.id, {
+        code: "named_allowance",
+        label: i.name,
+        pensionable: i.pensionable,
+        nhfBase: false,
+        itemId: i.id,
+      });
+    }
+  }
+  const named = [...items.values()].sort(
+    (a, b) => a.label.localeCompare(b.label, "en") || (a.itemId! < b.itemId! ? -1 : 1),
+  );
+  return [...COMPONENTS, ...named];
+}
+
+/** What one version pays for each of those parts, in their order. */
+function componentAmounts(rate: PayRateInput, parts: readonly Component[]): bigint[] {
+  const fixed = [rate.basic, rate.housing, rate.transport, rate.otherAllowances];
+  return parts.map((c, i) =>
+    c.itemId === undefined
+      ? (fixed[i] ?? 0n)
+      : (rate.items?.find((x) => x.id === c.itemId)?.amount ?? 0n),
+  );
 }
 
 const BUCKET_LABEL: Record<Contribution["code"], string> = {
@@ -675,6 +721,7 @@ const ORDER: Record<EarningCode, number> = {
   housing: 1,
   transport: 2,
   other_allowances: 3,
+  named_allowance: 3.5,
   daily_pay: 4,
   hourly_pay: 5,
   overtime: 6,
@@ -784,11 +831,16 @@ function leaveDaysByRate(
 }
 
 /** Each salary part's pay for those days not paid by the leave, x 100 x the cycle's rostered days. */
-const leaveWeights = (perRate: ReturnType<typeof leaveDaysByRate>, percent: number): bigint[] =>
-  COMPONENTS.map((_, i) =>
+const leaveWeights = (
+  perRate: ReturnType<typeof leaveDaysByRate>,
+  percent: number,
+  components: readonly Component[],
+): bigint[] =>
+  components.map((_, i) =>
     [...perRate.values()].reduce(
       (sum, e) =>
-        sum + (componentAmounts(e.rate)[i] ?? 0n) * BigInt(e.days) * BigInt(100 - percent),
+        sum +
+        (componentAmounts(e.rate, components)[i] ?? 0n) * BigInt(e.days) * BigInt(100 - percent),
       0n,
     ),
   );
@@ -806,7 +858,8 @@ function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
   if (counted === 0 || a.rostered === 0) return null;
   // Slice 3.3: a half day divides by twice the base, in whole numbers, rounded once.
   const days = a.half ? counted / 2 : counted;
-  const weights = leaveWeights(perRate, a.percent);
+  const components = componentsOf(a.payRates);
+  const weights = leaveWeights(perRate, a.percent, components);
   const exact = roundHalfUp(
     weights.reduce((x, y) => x + y, 0n),
     BigInt(a.rostered) * (a.half ? 200n : 100n),
@@ -819,7 +872,7 @@ function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
       ? `${a.label}, ${plural(days, "day")}${a.closeLabel}`
       : `${a.label} (${plural(days, "day")})`;
   const lines: EarningLine[] = [];
-  COMPONENTS.forEach((component, i) => {
+  components.forEach((component, i) => {
     const amount = parts[i] ?? 0n;
     if (amount === 0n) return;
     lines.push({
@@ -859,6 +912,7 @@ const SALARY_CODES: ReadonlySet<EarningCode> = new Set<EarningCode>([
   "housing",
   "transport",
   "other_allowances",
+  "named_allowance",
 ]);
 
 export interface RotationAbsenceArgs {
@@ -946,9 +1000,10 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
   if (dates.length === 0 || a.rostered === 0 || a.available <= 0n) {
     return { result: null, open, notDeducted: [] };
   }
-  const weights = COMPONENTS.map((_, i) =>
+  const components = componentsOf(a.payRates);
+  const weights = components.map((_, i) =>
     [...perRate.values()].reduce(
-      (sum, e) => sum + (componentAmounts(e.rate)[i] ?? 0n) * BigInt(e.days),
+      (sum, e) => sum + (componentAmounts(e.rate, components)[i] ?? 0n) * BigInt(e.days),
       0n,
     ),
   );
@@ -977,7 +1032,7 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
     date,
   }));
   const lines: EarningLine[] = [];
-  COMPONENTS.forEach((component, i) => {
+  components.forEach((component, i) => {
     const amount = parts[i] ?? 0n;
     if (amount === 0n) return;
     lines.push({
@@ -1285,6 +1340,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       ) ?? null)
     : null;
 
+  const salaryParts = componentsOf(worker.payRates);
   for (const rate of monthlyRates) {
     const [from, to] = clampRange(
       maxDate(rate.effectiveFrom, worker.startDate),
@@ -1302,7 +1358,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       if (rate.id !== wholeCycleRate.id) continue;
       days = rostered;
       total = monthlyGross(rate);
-      parts = componentAmounts(rate);
+      parts = componentAmounts(rate, salaryParts);
       formula = "monthly gross (employed the whole cycle on one pay rate)";
     } else {
       days = employedWorking.filter(
@@ -1310,13 +1366,13 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       ).length;
       if (days === 0) continue;
       total = roundHalfUp(monthlyGross(rate) * BigInt(days), BigInt(rostered));
-      parts = allocateKobo(total, componentAmounts(rate));
+      parts = allocateKobo(total, componentAmounts(rate, salaryParts));
       formula = "monthly gross x rota days employed ÷ rota days in the cycle, rounded once";
     }
     usedRates.add(rate.id);
     const range = formatLeaveRange(from, to, false);
     const share = wholeCycleRate ? range : `${range} (${days} of ${rostered} days)`;
-    COMPONENTS.forEach((component, i) => {
+    salaryParts.forEach((component, i) => {
       const amount = parts[i] ?? 0n;
       if (amount === 0n) return;
       lines.push({
@@ -1341,6 +1397,11 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
         housing_kobo: rate.housing.toString(),
         transport_kobo: rate.transport.toString(),
         other_allowances_kobo: rate.otherAllowances.toString(),
+        ...(rate.items
+          ? {
+              named_allowances_kobo: rate.items.reduce((n, i) => n + i.amount, 0n).toString(),
+            }
+          : {}),
       },
       valueKobo: total,
       ruleRef: "pay_policy.proration",
@@ -1433,7 +1494,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     if (!rate || rate.payType !== "monthly") continue;
     const salary = lines.find(
       (l) =>
-        COMPONENTS.some((c) => c.code === l.code) &&
+        SALARY_CODES.has(l.code) &&
         l.sources.some((src) => src.kind === "pay_rate" && src.id === rate.id),
     );
     if (!salary) continue;
@@ -1518,8 +1579,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     // run: recorded as a source of the salary line, so it doesn't come back every month.
     if (owed.length === 0 && !countsShift(day) && rate.payType === "monthly") {
       const salary = lines.find(
-        (l) =>
-          COMPONENTS.some((c) => c.code === l.code) && l.sources.some((s) => s.kind === "pay_rate"),
+        (l) => SALARY_CODES.has(l.code) && l.sources.some((s) => s.kind === "pay_rate"),
       );
       if (salary) {
         for (const id of day.lineIds) {
@@ -1738,6 +1798,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
           payRates: worker.payRates,
         }),
         percent,
+        componentsOf(worker.payRates),
       ).reduce((x, y) => x + y, 0n);
     return { joins, earlier, base, weightOf };
   };
@@ -1918,10 +1979,16 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       const amount = afterTax ? (line.wantedKobo ?? line.amountKobo) : -line.amountKobo;
       if (amount <= 0n) continue;
       const component = afterTax ? null : componentOf(line.label);
+      // Slice 3.6: a named allowance's line ends with its name, which the refund keeps.
+      const part =
+        component?.label ??
+        (line.code === "leave_deduction" && line.label.includes(", ")
+          ? line.label.slice(line.label.lastIndexOf(", ") + 2)
+          : null);
       total += amount;
       lines.push({
         code: "leave_refund",
-        label: `Leave refund in ${range}, cancelled after posting (${days})${component ? `, ${component.label.toLowerCase()}` : afterTax ? ", taken after tax" : ""}`,
+        label: `Leave refund in ${range}, cancelled after posting (${days})${part ? `, ${part.toLowerCase()}` : afterTax ? ", taken after tax" : ""}`,
         amountKobo: amount,
         pensionable: afterTax ? false : line.pensionable,
         nhfBase: component?.nhfBase ?? false,

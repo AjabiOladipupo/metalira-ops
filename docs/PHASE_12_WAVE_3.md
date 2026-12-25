@@ -1,6 +1,6 @@
 # Wave 3: pay and time for more kinds of work
 
-**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); C and D are not approved. Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
+**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); Batches C and D (3.6 to 3.11) approved with merging, 25 Dec 2026 ("Start wave 3c and 3d", "Approve and merge"). Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
 
 Wave 3 makes the app fit organisations whose pay and time are less standard than "monthly salary, fixed shifts".
 
@@ -304,6 +304,29 @@ Timesheets and a draft pay run.
 - Today pay has four parts: basic, housing, transport and other. This adds named items.
 - For each item the company says whether it counts for pension and tax, from the accountant's answer.
 - **This changes the pay engine.** Before release, past months are worked out both ways and must match to the kobo.
+
+#### What 3.6 built (25 Dec 2026)
+
+Migration `20270115100000_named_allowances.sql`. Nothing changes until a company adds a name in Settings > Named
+allowances (owner, super admin, HR; never through Lira; at most 12 in use). With none, the pay-run inputs have no new
+key and payslips, packs and screens are as before.
+
+**Amounts** are set with a monthly pay rate (Change pay, Add employee, onboarding approval), so they are dated and never
+edited (`pay_rate_items`, written only by `add_pay_rate`). A new rate carries what is filled in; the current amounts
+are prefilled. A name and its pensionable setting never change: retire it and add another. Retiring stops new use only.
+
+**Pay.** Each is an earning line by name (`named_allowance`): taxable, counted for NSITF and ITF, never in the NHF base,
+pensionable only if ticked. Part of monthly gross: proration, unpaid leave, rotation deduction, hourly rate (overtime,
+off day, holiday), arrears, refunds, minimum wage and the one-third limit. Not in pay in lieu of leave or notice
+(basic only). The accountant pack gains `allowances-per-worker.csv` only when some were paid; salary letters include them.
+
+Claude's defaults (for the owner to confirm or change): at most 12 names in use; pensionability is per name, fixed;
+monthly pay only; finance and HR read amounts, admins don't; the import file has no allowance columns (add them on the
+Pay tab); Lira's worker answers call the line "Allowance".
+
+Not built: allowances for daily or hourly pay, per-day or per-night amounts, bulk setting for many people.
+
+How to check: add "Night allowance", change a person's pay with ₦5,000, open a draft run and the payslip.
 
 ### 3.7 Pay grades
 

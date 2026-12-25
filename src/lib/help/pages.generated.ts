@@ -741,6 +741,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "An owner turns it on in [Settings > App and features](/app/settings/app), under **Morning brief**, for managers only or for everyone, and chooses the time. It is off until then.\n\n## Read it\n\n1. On the days you work, Home says **Your brief for today is ready**. Press **Read it**, or **Dismiss**.\n2. Each line opens the screen it came from.\n3. If you use Chat, Lira's brief is also the first line of the chat list.\n\nYou get what your role already lets you see: what needs you on Home, who is on leave, open shifts, late people, the last safe day for bank details and certificates to renew. On the last day before your days off, open shifts cover those days too.\n\n## People on the phone app\n\nWhen it is on for everyone, they see their shift today and the next one, days waiting for approval or rejected, leave decided, tasks, unread notices and pay day when it is near.\n\n## Good to know\n\n- The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.\n- It never shows pay, bank details or why someone is on leave.\n- \"Couldn't check\" means just that. Reload the page.\n- With [phone alerts](/app/settings/account) on, your phone or computer tells you once when it is ready, inside your hours. Untick **Tell me when my morning brief is ready** to leave that out.\n- Nobody can see whether you read yours.\n- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Stopping or starting it shows in your company's activity log. Reading it doesn't. Your morning email is separate, in [Your account](/app/settings/account)."
   },
   {
+    "slug": "named-allowances",
+    "title": "Named allowances",
+    "summary": "Pay items of your own, such as Night allowance, shown by name on payslips.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 60,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/allowances"
+    ],
+    "updated": "2026-12-25",
+    "body": "Besides basic, housing, transport and other allowances, you can name your own, such as **Night allowance** or **Hazard allowance**. Nothing changes until you add one.\n\n## Add a name\n\n1. Open [Settings > Named allowances](/app/settings/allowances).\n2. Type the name. Tick **Part of pensionable pay** only if the employment contract says so.\n3. Select **Add allowance**.\n\n## Give one to a person\n\nOpen the person's **Pay** tab, choose **Change pay**, enter the monthly amount next to the allowance's name and the date it applies from. The current amounts are filled in already. A new person gets theirs on the form that adds them.\n\nOnly monthly pay has allowances.\n\n## How they are treated\n\n- Shown by name on the payslip and in the accountant pack.\n- Part of gross pay: taxed, and counted for NSITF and ITF, the minimum wage and the one-third limit on deductions.\n- Never in the NHF base, which is basic only. In pensionable pay only if you ticked it.\n- Reduced like the rest of salary for a part month and for unpaid leave, and counted in the hourly rate for overtime and days off.\n- Not part of pay in lieu of leave or notice, which use basic pay.\n\nConfirm unusual cases with a tax adviser.\n\n## Change or stop one\n\nA name and its pension setting can't change. **Retire** it and add another. Retiring does not stop anyone's pay: save a new pay rate without it for each person who has it."
+  },
+  {
     "slug": "org-chart",
     "title": "Org chart",
     "summary": "See who reports to whom, find a person, and print it.",

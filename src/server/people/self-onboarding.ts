@@ -36,6 +36,7 @@ import {
   onboardingInviteIdSchema,
   onboardingInviteSchema,
 } from "./self-onboarding-schemas";
+import { refusalText } from "@/lib/refusals";
 import { toPayRateRecord } from "./schemas";
 import { nextStaffId } from "./staff-id";
 import { loadStaffIds } from "./workers";
@@ -263,6 +264,10 @@ export function onboardingDbError(error: PostgrestError, what: string): Mutation
   if (attendance) return attendance;
   const known = DB_MESSAGES[error.code];
   if (known) return new MutationError(known.code, known.message);
+  if (error.code === "MLPI0" || error.code === "MLPI3" || error.code === "MLPI4") {
+    const message = refusalText(error.code) ?? error.message;
+    return new MutationError("invalid", message, { allowances: message });
+  }
   if (error.code === "22023") return new MutationError("invalid", error.message);
   if (error.code.startsWith("MLPR") || error.code === "23P01") {
     return new MutationError("invalid", error.message, { payEffectiveFrom: error.message });
@@ -546,7 +551,12 @@ export const approveOnboardingSpec: MutationSpec<
       }
       payRate =
         data.payType && data.startDate
-          ? toPayRateRecord(data.payType, data, data.payEffectiveFrom ?? data.startDate)
+          ? toPayRateRecord(
+              data.payType,
+              data,
+              data.payEffectiveFrom ?? data.startDate,
+              data.allowances,
+            )
           : null;
     }
 
