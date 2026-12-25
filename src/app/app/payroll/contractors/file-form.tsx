@@ -22,7 +22,7 @@ export function FileForm({ rows }: { rows: { id: string; label: string; ready: b
           />
           <span>
             {r.label}
-            {r.ready ? "" : " · no approved account ready yet"}
+            {r.ready ? "" : " · can't go in a file yet"}
           </span>
         </label>
       ))}

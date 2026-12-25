@@ -8,6 +8,8 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { lagosToday } from "@/lib/dates";
+
 import {
   adminClient,
   createTenantUser,
@@ -24,7 +26,7 @@ let admin: Client;
 let db: pg.Client;
 let owner: TenantUser;
 let other: TenantUser;
-const staff = {} as Record<"hr" | "finance" | "admin", TestUser>;
+const staff = {} as Record<"hr" | "finance" | "admin" | "unconfirmed", TestUser>;
 const ids = {} as Record<"person" | "business" | "account", string>;
 const enc = `\\x01${"ab".repeat(38)}` as unknown as string;
 
@@ -110,6 +112,14 @@ beforeAll(async () => {
   }
   staff.finance = await createTestUser("cp-finance");
   await insertMembershipAsOwner(owner.orgId, staff.finance.id, "finance");
+  // Finance no owner has confirmed (as a super admin's grant is), so it can't release payroll.
+  staff.unconfirmed = await createTestUser("cp-unconfirmed");
+  await insertMembershipAsOwner(owner.orgId, staff.unconfirmed.id, "finance");
+  await db.query(
+    `update public.memberships set payroll_approver_confirmed_at = null,
+       payroll_approver_confirmed_by = null where organisation_id = $1 and user_id = $2`,
+    [owner.orgId, staff.unconfirmed.id],
+  );
 }, 120_000);
 
 afterAll(async () => {
@@ -199,12 +209,15 @@ describe("contractor payments", () => {
     expect((await plan(staff.finance.client, true)).error?.code).toBe("42501");
     expect((await plan(admin, true)).data?.[0]?.account_number_enc).toBeTruthy();
 
-    const batch = randomUUID();
-    const path = `${owner.orgId}/contractors/${batch}.csv`;
-    const stored = await admin.storage
-      .from("payroll-files")
-      .upload(path, new TextEncoder().encode("x,y\n"), { contentType: "text/csv" });
-    expect(stored.error).toBeNull();
+    let batch: string = randomUUID();
+    let path = `${owner.orgId}/contractors/${batch}.csv`;
+    const upload = async (at: string) => {
+      const stored = await admin.storage
+        .from("payroll-files")
+        .upload(at, new TextEncoder().encode("x,y\n"), { contentType: "text/csv" });
+      expect(stored.error).toBeNull();
+    };
+    await upload(path);
     const make = (net: string) =>
       staff.finance.client.rpc("make_contractor_batch", {
         p_organisation_id: owner.orgId,
@@ -218,28 +231,143 @@ describe("contractor payments", () => {
     expect((await make("180000")).error).toBeNull();
     expect((await decide(owner.client, mine.id, "cancel")).error?.code).toBe("MLPY4");
 
-    const download = await owner.client.rpc("contractor_batch_download", {
-      p_organisation_id: owner.orgId,
-      p_batch_id: batch,
-    });
-    expect(download.data).toBe(path);
-    const voidIt = (notUploaded: boolean) =>
+    const download = (who: Client, id: string, reason?: string) =>
+      who.rpc("contractor_batch_download", {
+        p_organisation_id: owner.orgId,
+        p_batch_id: id,
+        ...(reason ? { p_reason: reason } : {}),
+      });
+    const markPaid = (who: Client, id: string) =>
+      who.rpc("mark_contractor_batch_paid", {
+        p_organisation_id: owner.orgId,
+        p_batch_id: id,
+        p_paid_on: lagosToday(),
+      });
+    const voidIt = (notUploaded: boolean, id = batch) =>
       staff.finance.client.rpc("void_contractor_batch", {
         p_organisation_id: owner.orgId,
-        p_batch_id: batch,
+        p_batch_id: id,
         p_reason: "Wrong date",
         p_not_uploaded: notUploaded,
       });
-    expect((await voidIt(false)).error?.code).toBe("MLPYA");
+    // A second file can't take the same payment.
+    expect((await make("180000")).error?.code).toBe("MLPY8");
+    expect(
+      (
+        await owner.client.rpc("set_contractors_enabled", {
+          p_organisation_id: owner.orgId,
+          p_enabled: false,
+        })
+      ).error?.code,
+    ).toBe("MLPYD");
+    expect((await markPaid(staff.finance.client, batch)).error?.code).toBe("MLPYB");
+    expect((await download(staff.unconfirmed.client, batch)).error?.code).toBe("MLCR6");
+    expect((await markPaid(staff.unconfirmed.client, batch)).error?.code).toBe("MLCR6");
+    expect((await download(owner.client, batch)).data).toBe(path);
 
-    const paid = await staff.finance.client.rpc("mark_contractor_batch_paid", {
-      p_organisation_id: owner.orgId,
-      p_batch_id: batch,
-      p_paid_on: new Date().toISOString().slice(0, 10),
-    });
-    expect(paid.error).toBeNull();
+    // Voided, then filed again.
+    expect((await voidIt(false)).error?.code).toBe("MLPYA");
+    expect((await voidIt(true)).error).toBeNull();
+    expect((await download(owner.client, batch)).error?.code).toBe("MLPY4");
+    batch = randomUUID();
+    path = `${owner.orgId}/contractors/${batch}.csv`;
+    await upload(path);
+    expect((await make("180000")).error).toBeNull();
+    expect((await download(staff.finance.client, batch)).error).toBeNull();
+    expect((await markPaid(staff.finance.client, batch)).error).toBeNull();
+    expect((await download(owner.client, batch)).error?.code).toBe("MLPYC");
+    expect((await download(owner.client, batch, "For the auditor")).data).toBe(path);
     expect((await taxOf(mine.id)).status).toBe("paid");
     expect((await voidIt(true)).error?.code).toBe("MLPY4");
+
+    const bounce = (who: Client) =>
+      who.rpc("record_contractor_bounce", {
+        p_organisation_id: owner.orgId,
+        p_payment_id: mine.id,
+        p_reason: "Account closed",
+      });
+    expect((await bounce(staff.hr.client)).error?.code).toBe("42501");
+    expect((await bounce(staff.unconfirmed.client)).error?.code).toBe("MLCR6");
+    expect((await bounce(staff.finance.client)).error).toBeNull();
+    expect((await bounce(owner.client)).error?.code).toBe("MLPY4");
+    // It can be entered again.
+    expect((await pay(staff.hr.client, ids.person, 200_000)).error).toBeNull();
+  });
+
+  it("refuses numbers in text, unknown States, a wrong bank code and a date with no rate", async () => {
+    expect((await contractor(staff.hr.client, { p_residence_state: "Narnia" })).error?.code).toBe(
+      "MLPY2",
+    );
+    const id = randomUUID();
+    const numbered = await staff.hr.client.rpc("add_contractor_payment", {
+      p_organisation_id: owner.orgId,
+      p_new_id: id,
+      p_contractor_id: ids.person,
+      p_description: "Pay into 0123456789",
+      p_service: "other",
+      p_pay_on: "2026-12-01",
+      p_gross_kobo: 1000,
+      p_vat_kobo: 0,
+    });
+    expect(numbered.error?.code).toBe("22023");
+    const other = await contractor(staff.hr.client, { p_name: "Bola Ade" });
+    const wrong = await staff.hr.client.rpc("request_contractor_bank_change", {
+      p_organisation_id: owner.orgId,
+      p_new_id: randomUUID(),
+      p_contractor_id: other.data!,
+      p_bank_code: "058",
+      p_bank_name: "Access Bank",
+      p_account_name: "Bola Ade",
+      p_number_enc: enc,
+      p_number_last4: "6789",
+      p_reason: "",
+    });
+    expect(wrong.error?.code).toBe("MLBKC");
+    await expect(
+      db.query(
+        "select * from private.contractor_tax('company', true, null, 'other', '2024-12-31', 100)",
+      ),
+    ).rejects.toMatchObject({ code: "MLPY6" });
+  });
+
+  it("asks for the account again when the name changes, and leaves archived ones out", async () => {
+    const approved = await pay(owner.client, ids.person, 300_000);
+    expect((await decide(staff.finance.client, approved.id)).error).toBeNull();
+    const rename = (over: Record<string, unknown>) =>
+      contractor(owner.client, { p_contractor_id: ids.person, ...over });
+    expect((await rename({ p_name: "Someone Else" })).error?.code).toBe("MLPYE");
+    expect((await rename({ p_archived: true })).error).toBeNull();
+    const plan = await staff.finance.client.rpc("contractor_file_plan", {
+      p_organisation_id: owner.orgId,
+      p_payment_ids: [approved.id],
+      p_with_ciphertext: false,
+    });
+    expect(plan.data).toHaveLength(0);
+    expect((await decide(owner.client, approved.id, "cancel")).error).toBeNull();
+    await db.query(
+      "update public.contractor_payments set status = 'cancelled' where contractor_id = $1 and status = 'waiting'",
+      [ids.person],
+    );
+    expect((await rename({ p_name: "Someone Else" })).error).toBeNull();
+    const account = await owner.client
+      .from("contractor_bank_changes")
+      .select("status")
+      .eq("id", ids.account)
+      .single();
+    expect(account.data?.status).toBe("cancelled");
+  });
+
+  it("sweeps a contractor file no batch uses", async () => {
+    const path = `${owner.orgId}/contractors/${randomUUID()}.csv`;
+    await admin.storage
+      .from("payroll-files")
+      .upload(path, new TextEncoder().encode("x\n"), { contentType: "text/csv" });
+    await db.query(
+      "update storage.objects set created_at = now() - interval '1 hour' where name = $1",
+      [path],
+    );
+    const due = await admin.rpc("payroll_files_due", { p_organisation_id: owner.orgId });
+    expect(due.data?.map((r) => r.path)).toContain(path);
   });
 
   it("is read by payroll roles only, never logs the account number, and Lira can't", async () => {

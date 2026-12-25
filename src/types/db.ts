@@ -1093,6 +1093,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"contractor_payment_bounces": {
+                  Row: {
+                    "id": string,"organisation_id": string,"payment_id": string,"reason": string,"recorded_at": string,"recorded_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"organisation_id": string,"payment_id": string,"reason": string,"recorded_at"?: string,"recorded_by": string
+                  }
+                  Update: {
+                    "id"?: string,"organisation_id"?: string,"payment_id"?: string,"reason"?: string,"recorded_at"?: string,"recorded_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "contractor_payment_bounces_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contractor_payment_bounces_organisation_id_payment_id_fkey"
+      columns: ["organisation_id","payment_id"]
+isOneToOne: false
+      referencedRelation: "contractor_payments"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"contractor_payments": {
                   Row: {
                     "authority": string,"bank_change_id": string | null,"batch_id": string | null,"contractor_id": string,"created_at": string,"created_by": string,"currency": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"description": string,"gross_kobo": number,"id": string,"net_kobo": number,"organisation_id": string,"paid_on": string | null,"pay_on": string,"payee_name": string,"payee_tin": string | null,"service": string,"status": string,"vat_kobo": number,"wht_kobo": number,"wht_rate_bps": number
@@ -9208,7 +9234,7 @@ isOneToOne: false
 { Args: { "p_contact_ids": (string)[],"p_contract_id": string,"p_organisation_id": string }; Returns: string[]
                            },
 "contractor_batch_download":
-{ Args: { "p_batch_id": string,"p_organisation_id": string }; Returns: string
+{ Args: { "p_batch_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
 "contractor_file_plan":
 { Args: { "p_organisation_id": string,"p_payment_ids": (string)[],"p_with_ciphertext": boolean }; Returns: {
@@ -10799,6 +10825,9 @@ isOneToOne: false
                            },
 "record_checkpoint_scan":
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_latitude": number,"p_longitude": number,"p_queued_offline"?: boolean,"p_sent_device_time": string,"p_token": string }; Returns: Json
+                           },
+"record_contractor_bounce":
+{ Args: { "p_organisation_id": string,"p_payment_id": string,"p_reason": string }; Returns: undefined
                            },
 "record_cost_entry_with_evidence":
 { Args: { "p_actor": string,"p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_project_id"?: string,"p_rebillable"?: boolean,"p_schedule": string,"p_sha256": string,"p_size_bytes": number,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json

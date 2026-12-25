@@ -488,7 +488,7 @@ approved and the next pay run takes it. Migration `20270113120000_expense_undo_o
 ### What 3.10 built
 
 Contractor payments, off until an owner or Finance switches them on (Settings > Contractor payments). Migration
-`20270115160000_contractor_payments.sql`, codes MLPY0 to MLPYA. No pay run reads any of it, so a company that
+`20270115160000_contractor_payments.sql`, codes MLPY0 to MLPYE. No pay run reads any of it, so a company that
 leaves it off changes by nothing.
 
 - `/app/payroll/contractors`: contractors (person or business, resident or not, State, TIN), kept apart from
@@ -504,10 +504,14 @@ leaves it off changes by nothing.
 - Read by owner, super admin, HR and Finance (Payroll area). Admins see none of it. Lira reads and does nothing.
 - A read-only company can't add payments.
 
+After review (25 Dec 2026): download, void and mark paid need a confirmed payroll approver; a file is marked paid
+only after download, and a paid file downloads again only with a reason; a paid payment the bank didn't pay is
+recorded once, with a reason; changing a contractor's name or kind cancels the approved account; owners and Finance
+are emailed when an account is entered and approved; the bank code must match the name; unused bank files are swept
+daily; approvers are warned of a possible repeat or their own name.
+
 Claude defaults (owner to confirm): HR may enter contractors, accounts and payments but not approve them or make
 files; files hold at most 500 payments.
 
-Gaps: no account-name lookup; no notice to approvers and nothing on Home; contractor costs don't reach Costs or
-Revenue; a bank file left behind by a failed or voided batch is not swept (company deletion removes it); a
-contractor who is also the approver isn't detected.
-
+Gaps: no account-name lookup; nothing on Home; contractor costs don't reach Costs or Revenue; the repeat and
+own-name warnings are advice only; the privacy texts don't name contractors (docs/legal/README.md item 14).

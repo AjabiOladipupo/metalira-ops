@@ -983,8 +983,8 @@ The accountant's answer (25 Dec 2026, confirmed by the owner):
 
 - The rate is doubled when the payee has no valid TIN.
 - The base is the amount before VAT, after discounts.
-- Tax withheld from an individual goes to the State Internal Revenue Service of the State they live in; from a
-  company, to the Nigeria Revenue Service. The payee gets a withholding tax credit certificate.
+- Tax withheld from a person, a business name or a partnership goes to the State Internal Revenue Service of the
+  State they live or are based in; from a limited company, to the Nigeria Revenue Service. The payee gets a withholding tax credit certificate.
 - It is due by the 21st of the following month.
 - Rates are kept as dated versions.
 
@@ -1002,4 +1002,5 @@ Claude defaults and gaps. The answer doesn't give these; confirm with the accoun
    marked paid.
 9. The certificate is Metalira's own layout, not an official form, and is not the authority's receipt. Nothing
    records that the tax was sent.
-
+10. A payment the bank didn't pay is recorded as such and leaves the tax list and certificate. If its tax was
+    already sent to the authority, getting it back is between the company and the authority.

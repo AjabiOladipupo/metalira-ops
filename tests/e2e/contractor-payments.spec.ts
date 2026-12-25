@@ -38,7 +38,7 @@ test("an owner adds a contractor and a payment with its withholding tax", async 
   await page.getByText("Add a contractor").first().click();
   await page.getByLabel("Name", { exact: true }).filter({ visible: true }).first().fill(name);
   await page
-    .getByLabel(/State they live in/)
+    .getByLabel(/State they live or are based in/)
     .filter({ visible: true })
     .first()
     .selectOption("Lagos");

@@ -8,7 +8,11 @@ import type { TableSpec } from "../helpers/registry";
 import { pgClient, type Client } from "../helpers/supabase";
 
 type ContractorTable =
-  "contractors" | "contractor_bank_changes" | "contractor_batches" | "contractor_payments";
+  | "contractors"
+  | "contractor_bank_changes"
+  | "contractor_batches"
+  | "contractor_payments"
+  | "contractor_payment_bounces";
 
 async function firstId(admin: Client, table: ContractorTable, orgId: string): Promise<string> {
   const { data, error } = await admin
@@ -108,5 +112,23 @@ export const tables: TableSpec[] = [
       description: "Planted",
     }),
     patch: { description: "Changed" },
+  },
+  {
+    table: "contractor_payment_bounces",
+    ...byOrg,
+    seed: async ({ admin, side }) =>
+      asOwner(
+        `insert into public.contractor_payment_bounces (organisation_id, payment_id, reason,
+           recorded_by)
+         values ($1, $2, 'Account closed', gen_random_uuid())`,
+        [side.orgId, await firstId(admin, "contractor_payments", side.orgId)],
+      ),
+    rowOf: ({ admin, side }) => firstId(admin, "contractor_payment_bounces", side.orgId),
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      payment_id: randomUUID(),
+      reason: "Planted",
+    }),
+    patch: { reason: "Changed" },
   },
 ];

@@ -7,7 +7,14 @@ import { z } from "zod";
 
 import { bankByCode } from "@/lib/banks";
 import { NIGERIAN_STATES } from "@/lib/company";
-import { CONTRACTOR_SERVICES, rateText, whtDueDate } from "@/lib/contractors";
+import {
+  CONTRACTOR_SERVICES,
+  possibleDuplicate,
+  rateText,
+  sameName,
+  whtDueDate,
+  type PaymentLike,
+} from "@/lib/contractors";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { koboToMajorString, parseNairaToKobo, toKobo } from "@/lib/money";
 import { refusalText } from "@/lib/refusals";
@@ -41,7 +48,7 @@ function fromDbError(error: PostgrestError): never {
   if (["42501", "MLAR1", "MLPY0", "MLCR6"].includes(code)) {
     throw new MutationError("forbidden", message);
   }
-  if (/^MLPY[1-9A]$/.test(code) || ["22023", "P0002", "MLBF9", "MLSU1"].includes(code)) {
+  if (/^MLPY[1-9A-Z]$/.test(code) || ["22023", "P0002", "MLBF9", "MLSU1", "MLBKC"].includes(code)) {
     throw new MutationError("invalid", message);
   }
   const plain = refusalText(code);
@@ -106,18 +113,19 @@ export const contractorSchema = z
   .object({
     contractorId: z.preprocess(blankToUndefined, z.uuid(reload).optional()),
     name: z.string().trim().min(1, "Enter a name.").max(100, "Use 100 characters at most."),
-    kind: z.enum(["individual", "company"], "Choose a person or a business."),
+    kind: z.enum(["individual", "company"], "Choose the kind of contractor."),
     resident: z.boolean(),
     state: z.preprocess(blankToUndefined, z.enum(NIGERIAN_STATES, "Choose a State.").optional()),
     tin: z
       .string()
       .trim()
-      .regex(/^([A-Za-z0-9 -]{8,20})?$/, "A TIN is 8 to 20 letters, digits or dashes."),
+      .regex(/^([A-Za-z0-9 -]{8,20})?$/, "A TIN is 8 to 20 letters, digits or dashes.")
+      .refine((v) => v === "" || v.replace(/\D/g, "").length >= 8, "A TIN has at least 8 digits."),
     archived: z.boolean(),
   })
   .refine((v) => !(v.kind === "individual" && v.resident) || v.state, {
     path: ["state"],
-    message: "Choose the State this person lives in. Their tax is paid to it.",
+    message: "Choose the State they live or are based in. Their tax is paid to it.",
   });
 
 export const contractorSpec: MutationSpec<typeof contractorSchema, { id: string }> = {
@@ -151,7 +159,10 @@ export const contractorAccountSchema = z.object({
   reason: note,
 });
 
-export const contractorAccountSpec: MutationSpec<typeof contractorAccountSchema, null> = {
+export const contractorAccountSpec: MutationSpec<
+  typeof contractorAccountSchema,
+  { changeId: string }
+> = {
   area: "payroll",
   schema: contractorAccountSchema,
   roles: CONTRACTOR_PREPARERS,
@@ -173,7 +184,7 @@ export const contractorAccountSpec: MutationSpec<typeof contractorAccountSchema,
       p_reason: data.reason,
     });
     if (error) fromDbError(error);
-    return null;
+    return { changeId };
   },
 };
 
@@ -253,6 +264,12 @@ export const contractorPaymentDecisionSpec: MutationSpec<
 // ---------------------------------------------------------------------------
 // The bank file
 // ---------------------------------------------------------------------------
+
+/** A file that can't be removed now is removed by the daily sweep (payroll_files_due). */
+async function removeFile(path: string): Promise<void> {
+  const { error } = await createAdminSupabase().storage.from(PAYROLL_FILES_BUCKET).remove([path]);
+  if (error) console.error("contractors.file_remove_failed:", error.name);
+}
 
 export const contractorFileSchema = z.object({
   paymentIds: z.array(id).min(1, "Tick the payments to put in the file.").max(500),
@@ -342,7 +359,7 @@ export const contractorFileSpec: MutationSpec<typeof contractorFileSchema, null>
       })) satisfies Json,
     });
     if (error) {
-      await admin.storage.from(PAYROLL_FILES_BUCKET).remove([path]);
+      await removeFile(path);
       fromDbError(error);
     }
     return null;
@@ -351,14 +368,20 @@ export const contractorFileSpec: MutationSpec<typeof contractorFileSchema, null>
 
 export const contractorBatchSchema = z.object({ batchId: id });
 
-export const contractorDownloadSpec: MutationSpec<typeof contractorBatchSchema, { url: string }> = {
+export const contractorDownloadSchema = z.object({ batchId: id, reason: note });
+
+export const contractorDownloadSpec: MutationSpec<
+  typeof contractorDownloadSchema,
+  { url: string }
+> = {
   area: "payroll",
-  schema: contractorBatchSchema,
+  schema: contractorDownloadSchema,
   roles: CONTRACTOR_APPROVERS,
   run: async ({ supabase, organisationId, data }) => {
     const { data: path, error } = await supabase.rpc("contractor_batch_download", {
       p_organisation_id: organisationId,
       p_batch_id: data.batchId,
+      ...(data.reason ? { p_reason: data.reason } : {}),
     });
     if (error) fromDbError(error);
     const signed = await createAdminSupabase()
@@ -387,7 +410,7 @@ export const contractorVoidSpec: MutationSpec<typeof contractorVoidSchema, null>
       p_not_uploaded: data.notUploaded,
     });
     if (error) fromDbError(error);
-    await createAdminSupabase().storage.from(PAYROLL_FILES_BUCKET).remove([path!]);
+    await removeFile(path!);
     return null;
   },
 };
@@ -403,6 +426,26 @@ export const contractorPaidSpec: MutationSpec<typeof contractorPaidSchema, null>
       p_organisation_id: organisationId,
       p_batch_id: data.batchId,
       p_paid_on: data.paidOn,
+    });
+    if (error) fromDbError(error);
+    return null;
+  },
+};
+
+export const contractorBounceSchema = z.object({
+  paymentId: id,
+  reason: z.string().trim().min(1, "Say what happened.").max(500),
+});
+
+export const contractorBounceSpec: MutationSpec<typeof contractorBounceSchema, null> = {
+  area: "payroll",
+  schema: contractorBounceSchema,
+  roles: CONTRACTOR_APPROVERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("record_contractor_bounce", {
+      p_organisation_id: organisationId,
+      p_payment_id: data.paymentId,
+      p_reason: data.reason,
     });
     if (error) fromDbError(error);
     return null;
@@ -429,7 +472,7 @@ const ACCOUNT_COLUMNS =
   "id, contractor_id, bank_name, account_name, account_number_last4, status, requested_by, requested_at, applies_after, decided_at";
 
 export async function loadContractorData(supabase: Client, organisationId: string) {
-  const [contractors, accounts, open, batches, recent] = await Promise.all([
+  const [contractors, accounts, open, batches, recent, bounces] = await Promise.all([
     all(
       readAllById(() =>
         supabase
@@ -469,6 +512,7 @@ export async function loadContractorData(supabase: Client, organisationId: strin
       .in("status", ["paid", "rejected", "cancelled"])
       .order("created_at", { ascending: false })
       .limit(50),
+    loadBounces(supabase, organisationId),
   ]);
   if (batches.error) throw new Error(`Could not read bank files (${batches.error.code})`);
   if (recent.error) throw new Error(`Could not read payments (${recent.error.code})`);
@@ -478,7 +522,81 @@ export async function loadContractorData(supabase: Client, organisationId: strin
     open: [...open].sort((a, b) => a.pay_on.localeCompare(b.pay_on)),
     batches: batches.data,
     recent: recent.data,
+    bounces,
   };
+}
+
+/** Payments the bank didn't pay, by payment id, with the reason. */
+async function loadBounces(supabase: Client, organisationId: string) {
+  const rows = await all(
+    readAllById(() =>
+      supabase
+        .from("contractor_payment_bounces")
+        .select("id, payment_id, reason")
+        .eq("organisation_id", organisationId),
+    ),
+  );
+  return new Map(rows.map((r) => [r.payment_id, r.reason]));
+}
+
+/**
+ * What an approver is warned about on each waiting payment: a payment that may already have been
+ * entered, and a contractor whose name matches the approver's own.
+ */
+export async function loadApprovalWarnings(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  waiting: readonly (PaymentLike & { payee_name: string })[],
+): Promise<Map<string, string[]>> {
+  if (waiting.length === 0) return new Map();
+  const ids = [...new Set(waiting.map((p) => p.contractor_id))];
+  const [earlier, bounces, profile, member] = await Promise.all([
+    all(
+      readAllById(() =>
+        supabase
+          .from("contractor_payments")
+          .select("id, contractor_id, gross_kobo, pay_on, description")
+          .eq("organisation_id", organisationId)
+          .in("contractor_id", ids)
+          .in("status", ["waiting", "approved", "in_file", "paid"]),
+      ),
+    ),
+    loadBounces(supabase, organisationId),
+    supabase.from("profiles").select("full_name").eq("user_id", userId).maybeSingle(),
+    supabase
+      .from("memberships")
+      .select("worker_id")
+      .eq("organisation_id", organisationId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+  const mine = [profile.data?.full_name ?? ""];
+  if (member.data?.worker_id) {
+    const worker = await supabase
+      .from("workers")
+      .select("first_name, last_name")
+      .eq("organisation_id", organisationId)
+      .eq("id", member.data.worker_id)
+      .maybeSingle();
+    if (worker.data) mine.push(`${worker.data.first_name} ${worker.data.last_name}`);
+  }
+  const live = earlier.filter((p) => !bounces.has(p.id));
+  return new Map(
+    waiting.map((p) => {
+      const found: string[] = [];
+      const twin = possibleDuplicate(p, live);
+      if (twin) {
+        found.push(
+          `Check this isn't a repeat: the same amount is already entered for ${formatDate(twin.pay_on)}.`,
+        );
+      }
+      if (mine.some((name) => sameName(name, p.payee_name))) {
+        found.push("This contractor's name matches yours. Someone else should approve it.");
+      }
+      return [p.id, found];
+    }),
+  );
 }
 
 /** The account a file would pay now, and the newest one waiting or on hold. */
@@ -513,9 +631,12 @@ export async function loadWhtMonth(supabase: Client, organisationId: string, mon
         .lt("paid_on", end.toISOString().slice(0, 10)),
     ),
   );
-  return [...rows].sort(
-    (a, b) => a.authority.localeCompare(b.authority) || a.payee_name.localeCompare(b.payee_name),
-  );
+  const bounced = await loadBounces(supabase, organisationId);
+  return rows
+    .filter((r) => !bounced.has(r.id))
+    .sort(
+      (a, b) => a.authority.localeCompare(b.authority) || a.payee_name.localeCompare(b.payee_name),
+    );
 }
 
 export const whtScheduleSchema = z.object({
@@ -590,6 +711,9 @@ export const certificateSpec: MutationSpec<
     if (error) throw new Error(`Could not read the payment (${error.code})`);
     if (!payment)
       throw new MutationError("invalid", "A certificate is made once a payment is paid.");
+    if ((await loadBounces(supabase, organisationId)).has(payment.id)) {
+      throw new MutationError("invalid", "The bank didn't pay this, so there is no certificate.");
+    }
     const { renderWhtCertificate } = await import("./contractor-certificate-pdf");
     const bytes = await renderWhtCertificate(supabase, organisationId, payment);
     return { paymentId: payment.id, bytes };

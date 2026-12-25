@@ -5,12 +5,13 @@ import { useActionState, useState } from "react";
 import { BankPicker } from "@/components/bank-account-fields";
 import { FormAlert, SubmitButton } from "@/components/form";
 import { NIGERIAN_STATES } from "@/lib/company";
-import { CONTRACTOR_SERVICES, SERVICE_LABELS } from "@/lib/contractors";
+import { CONTRACTOR_KIND_LABELS, CONTRACTOR_SERVICES, SERVICE_LABELS } from "@/lib/contractors";
 import { keepForm } from "@/lib/keep-form";
 import {
   contractorAccountAction,
   contractorAccountDecisionAction,
   contractorAction,
+  contractorBounceAction,
   contractorDownloadAction,
   contractorPaidAction,
   contractorPaymentAction,
@@ -78,10 +79,10 @@ export function ContractorForm({
         />
       </label>
       <label className={LABEL}>
-        A person or a business?
+        Kind of contractor (sets who gets the tax)
         <select name="kind" defaultValue={contractor?.kind ?? "individual"} className={INPUT}>
-          <option value="individual">A person</option>
-          <option value="company">A business</option>
+          <option value="individual">{CONTRACTOR_KIND_LABELS.individual}</option>
+          <option value="company">{CONTRACTOR_KIND_LABELS.company}</option>
         </select>
       </label>
       <label className={LABEL}>
@@ -96,7 +97,7 @@ export function ContractorForm({
         </select>
       </label>
       <label className={LABEL}>
-        State they live in (needed for a person who lives in Nigeria)
+        State they live or are based in (needed unless a limited company or non-resident)
         <select name="state" defaultValue={contractor?.residence_state ?? ""} className={INPUT}>
           <option value="">Not set</option>
           {NIGERIAN_STATES.map((s) => (
@@ -272,6 +273,52 @@ export const PaymentDecision = ({
   <Decide action={contractorPaymentDecisionAction} idName="paymentId" id={id} buttons={buttons} />
 );
 
+export function BounceForm({ paymentId }: { paymentId: string }) {
+  const [state, action] = useActionState(contractorBounceAction, null);
+  return (
+    <details>
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+        The bank didn&apos;t pay this
+      </summary>
+      <form action={action} onReset={keepForm(state)} className="flex max-w-md flex-col gap-2">
+        <input type="hidden" name="paymentId" value={paymentId} />
+        <label className={LABEL}>
+          What happened
+          <input name="reason" required maxLength={500} className={INPUT} />
+        </label>
+        <SubmitButton pendingLabel="Saving…" variant="outline">
+          Record it
+        </SubmitButton>
+        <Said state={state} />
+      </form>
+    </details>
+  );
+}
+
+export function DownloadForm({ batchId, paid }: { batchId: string; paid?: boolean }) {
+  const [download, downloadAction] = useActionState(contractorDownloadAction, null);
+  return (
+    <form action={downloadAction} onReset={keepForm(download)} className="flex flex-col gap-2">
+      <input type="hidden" name="batchId" value={batchId} />
+      {paid ? (
+        <label className={LABEL}>
+          Why you need it again (never upload it to the bank again)
+          <input name="reason" required maxLength={500} className={INPUT} />
+        </label>
+      ) : null}
+      <SubmitButton pendingLabel="Opening…" variant="outline">
+        Get the bank file
+      </SubmitButton>
+      {download?.url ? (
+        <a className="inline-flex min-h-11 items-center text-sm underline" href={download.url}>
+          Download (link lasts a minute)
+        </a>
+      ) : null}
+      {download && !download.ok ? <Said state={download} /> : null}
+    </form>
+  );
+}
+
 export function BatchForms({
   batchId,
   downloaded,
@@ -281,23 +328,14 @@ export function BatchForms({
   downloaded: boolean;
   today: string;
 }) {
-  const [download, downloadAction] = useActionState(contractorDownloadAction, null);
   const [paid, paidAction] = useActionState(contractorPaidAction, null);
   const [voided, voidAction] = useActionState(contractorVoidAction, null);
   return (
     <div className="flex max-w-md flex-col gap-3">
-      <form action={downloadAction} onReset={keepForm(download)}>
-        <input type="hidden" name="batchId" value={batchId} />
-        <SubmitButton pendingLabel="Opening…" variant="outline">
-          Get the bank file
-        </SubmitButton>
-      </form>
-      {download?.url ? (
-        <a className="inline-flex min-h-11 items-center text-sm underline" href={download.url}>
-          Download (link lasts a minute)
-        </a>
-      ) : null}
-      {download && !download.ok ? <Said state={download} /> : null}
+      <DownloadForm batchId={batchId} />
+      {downloaded ? null : (
+        <p className="m-0 text-sm">Download the file before you can mark it paid.</p>
+      )}
       <form action={paidAction} onReset={keepForm(paid)} className="flex flex-col gap-2">
         <input type="hidden" name="batchId" value={batchId} />
         <label className={LABEL}>

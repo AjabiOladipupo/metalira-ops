@@ -7,6 +7,9 @@
 -- Rates: the accountant's answer of 25 Dec 2026 (docs/RULES_NIGERIA.md "Withholding tax on
 -- contractor payments"), dated versions that no company can edit. The base is the amount before VAT,
 -- after discounts.
+--
+-- kind: 'individual' is a person, a business name or a partnership (tax to the State); 'company' is a
+-- limited company (tax to the Nigeria Revenue Service).
 
 alter table public.organisations add column contractors_enabled boolean not null default false;
 
@@ -40,7 +43,8 @@ create table public.contractors (
   kind text not null check (kind in ('individual', 'company')),
   resident boolean not null default true,
   residence_state text,
-  tin text constraint contractors_tin check (tin ~ '^[A-Z0-9-]{8,20}$'),
+  tin text constraint contractors_tin check (
+    tin ~ '^[A-Z0-9-]{8,20}$' and length(regexp_replace(tin, '[^0-9]', '', 'g')) >= 8),
   archived_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -133,6 +137,7 @@ create table public.contractor_payments (
   batch_id uuid,
   bank_change_id uuid,
   paid_on date,
+  constraint contractor_payments_company_key unique (organisation_id, id),
   constraint contractor_payments_sum check (
     vat_kobo <= gross_kobo and wht_kobo <= gross_kobo and net_kobo = gross_kobo + vat_kobo - wht_kobo),
   foreign key (organisation_id, contractor_id) references public.contractors (organisation_id, id),
@@ -144,6 +149,19 @@ create index contractor_payments_org on public.contractor_payments
   (organisation_id, status, pay_on desc);
 create index contractor_payments_batch on public.contractor_payments (batch_id);
 
+-- A paid payment never changes. When the bank didn't pay it after all, an approver says so here, once,
+-- and it leaves the tax list and the certificate. It can then be entered again.
+create table public.contractor_payment_bounces (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  payment_id uuid not null unique,
+  reason text not null check (char_length(reason) between 1 and 500),
+  recorded_by uuid not null,
+  recorded_at timestamptz not null default now(),
+  foreign key (organisation_id, payment_id)
+    references public.contractor_payments (organisation_id, id)
+);
+create index contractor_payment_bounces_org on public.contractor_payment_bounces (organisation_id);
 comment on table public.contractors is
   'Slice 3.10: people and businesses a company pays who are not its employees.';
 comment on table public.contractor_bank_changes is
@@ -158,7 +176,8 @@ values
   ('contractors', '{payroll}', null, null, false, null),
   ('contractor_bank_changes', '{payroll}', null, null, false, null),
   ('contractor_batches', '{payroll}', null, null, false, null),
-  ('contractor_payments', '{payroll}', null, null, false, null);
+  ('contractor_payments', '{payroll}', null, null, false, null),
+  ('contractor_payment_bounces', '{payroll}', null, null, false, null);
 
 -- As private.audit_row_change, without the sealed account number.
 create function private.audit_contractor_bank()
@@ -200,7 +219,8 @@ begin
       ('contractors', 'audit_row_change'),
       ('contractor_bank_changes', 'audit_contractor_bank'),
       ('contractor_batches', 'audit_row_change'),
-      ('contractor_payments', 'audit_row_change')
+      ('contractor_payments', 'audit_row_change'),
+      ('contractor_payment_bounces', 'audit_row_change')
     ) as v (name, audit)
   loop
     execute format('alter table public.%I enable row level security', t.name);
@@ -233,6 +253,9 @@ begin
   if tg_op = 'DELETE' then
     raise exception 'Contractor records are kept as history.' using errcode = 'MLPY9';
   end if;
+  if tg_table_name = 'contractor_payment_bounces' then
+    raise exception 'Contractor records are kept as history.' using errcode = 'MLPY9';
+  end if;
   if old.status in ('paid', 'rejected', 'cancelled') then
     raise exception 'This has already been decided.' using errcode = 'MLPY9';
   end if;
@@ -249,6 +272,19 @@ create trigger contractor_payments_kept before delete on public.contractor_payme
 create trigger contractor_bank_changes_kept before delete on public.contractor_bank_changes
   for each row when (not private.deleting_company_row(old.organisation_id))
   execute function private.contractor_history_guard();
+
+create trigger contractor_payment_bounces_fixed before update on public.contractor_payment_bounces
+  for each row execute function private.contractor_history_guard();
+create trigger contractor_payment_bounces_kept before delete on public.contractor_payment_bounces
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.contractor_history_guard();
+
+-- The bank code must be the one the bank name means, as for an employee (BK.1), whoever writes.
+create trigger contractor_bank_changes_zcode_bank_list
+  before insert or update of bank_code, bank_name on public.contractor_bank_changes
+  for each row execute function private.bank_detail_changes_code_matches_bank();
+alter table public.contractor_bank_changes
+  enable always trigger contractor_bank_changes_zcode_bank_list;
 
 -- A new payment is paused while the company is read-only or suspended, as a new pay run is (9.4).
 create trigger contractor_payments_subscription before insert on public.contractor_payments
@@ -311,6 +347,21 @@ begin
 end;
 $$;
 
+-- Free text never holds an account, identity or pension number (rule 9).
+create function private.contractors_refuse_numbers(p_text text)
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if private.has_personal_number(p_text) then
+    raise exception 'Leave account, identity and pension numbers out of this text.'
+      using errcode = '22023';
+  end if;
+end;
+$$;
+
 create function private.set_contractors_enabled(p_organisation_id uuid, p_enabled boolean)
 returns jsonb
 language plpgsql
@@ -328,6 +379,12 @@ begin
   perform private.assert_area_visible(p_organisation_id, 'payroll');
   if p_enabled is null then
     raise exception 'Choose on or off.' using errcode = '22023';
+  end if;
+  if not p_enabled and exists (
+    select 1 from public.contractor_batches b
+    where b.organisation_id = p_organisation_id and b.status = 'made'
+  ) then
+    raise exception 'A bank file is still open. Mark it paid or void it first.' using errcode = 'MLPYD';
   end if;
   update public.organisations o set contractors_enabled = p_enabled
   where o.id = p_organisation_id and o.contractors_enabled is distinct from p_enabled;
@@ -353,10 +410,14 @@ declare
   v_id uuid := p_contractor_id;
   v_state text := nullif(btrim(coalesce(p_residence_state, '')), '');
   v_tin text := nullif(upper(regexp_replace(coalesce(p_tin, ''), '\s', '', 'g')), '');
+  v_uid uuid := private.contractors_require_preparer(p_organisation_id);
+  v_old public.contractors%rowtype;
 begin
-  perform private.contractors_require_preparer(p_organisation_id);
+  if v_state is not null and private.nigerian_state_name(lower(v_state)) is null then
+    raise exception 'Choose a State from the list.' using errcode = 'MLPY2';
+  end if;
   if p_kind = 'individual' and p_resident and v_state is null then
-    raise exception 'Choose the State this person lives in. Their tax is paid to it.'
+    raise exception 'Choose the State they live or are based in. Their tax is paid to it.'
       using errcode = 'MLPY2';
   end if;
   if p_contractor_id is null then
@@ -365,6 +426,21 @@ begin
     values (p_organisation_id, btrim(p_name), p_kind, p_resident, v_state, v_tin)
     returning id into v_id;
   else
+    select * into v_old from public.contractors c
+    where c.organisation_id = p_organisation_id and c.id = p_contractor_id
+    for update;
+    -- An account was approved for this name and kind of payee: a change needs it approved again.
+    if found and (v_old.name <> btrim(p_name) or v_old.kind <> p_kind) then
+      if exists (select 1 from public.contractor_payments p
+        where p.contractor_id = v_old.id and p.status in ('approved', 'in_file')) then
+        raise exception 'Cancel or finish their approved payments before changing the name or kind.'
+          using errcode = 'MLPYE';
+      end if;
+      update public.contractor_bank_changes b set status = 'cancelled', decided_by = v_uid,
+        decided_at = now(), applies_after = null,
+        decision_note = 'The contractor''s name or kind changed.'
+      where b.contractor_id = v_old.id and b.status in ('pending', 'approved');
+    end if;
     update public.contractors c set
       name = btrim(p_name), kind = p_kind, resident = p_resident, residence_state = v_state,
       tin = v_tin, archived_at = case when p_archived then coalesce(c.archived_at, now()) end,
@@ -400,6 +476,7 @@ begin
     or coalesce(p_number_last4, '') !~ '^[0-9]{4}$' then
     raise exception 'That account number can''t be saved. Enter it again.' using errcode = '22023';
   end if;
+  perform private.contractors_refuse_numbers(p_reason);
   begin
     insert into public.contractor_bank_changes (id, organisation_id, contractor_id, bank_code,
       bank_name, account_name, account_number_enc, account_number_last4, reason, requested_by)
@@ -461,6 +538,7 @@ begin
     raise exception 'This account can no longer be stopped. Enter a new one instead.'
       using errcode = 'MLPY4';
   end if;
+  perform private.contractors_refuse_numbers(v_note);
   update public.contractor_bank_changes c set
     status = case p_decision when 'approve' then 'approved' when 'reject' then 'rejected'
       else 'cancelled' end,
@@ -560,6 +638,7 @@ begin
   if p_pay_on is null or p_pay_on < date '2025-01-01' or p_pay_on > current_date + 366 then
     raise exception 'Choose a payment date from 2025 and within a year.' using errcode = '22023';
   end if;
+  perform private.contractors_refuse_numbers(p_description);
   select * into v_tax from private.contractor_tax(
     v_c.kind, v_c.resident, v_c.tin, p_service, p_pay_on, p_gross_kobo);
   v_net := p_gross_kobo + p_vat_kobo - v_tax.wht_kobo;
@@ -630,6 +709,7 @@ begin
       end if;
     end if;
   end if;
+  perform private.contractors_refuse_numbers(v_note);
   update public.contractor_payments p set
     status = case p_decision when 'approve' then 'approved' when 'reject' then 'rejected'
       else 'cancelled' end,
@@ -670,6 +750,7 @@ begin
       b.account_name, b.account_number_last4,
       case when p_with_ciphertext then b.account_number_enc end
     from public.contractor_payments p
+    join public.contractors c on c.id = p.contractor_id and c.archived_at is null
     left join public.contractor_bank_changes b
       on b.id = private.contractor_bank_now(p.organisation_id, p.contractor_id)
     where p.organisation_id = p_organisation_id and p.id = any (p_payment_ids)
@@ -718,6 +799,7 @@ begin
   join public.contractor_payments p
     on p.organisation_id = p_organisation_id and p.id = (i ->> 'payment_id')::uuid
   where p.status = 'approved' and p.net_kobo::text = i ->> 'net_kobo'
+    and exists (select 1 from public.contractors c where c.id = p.contractor_id and c.archived_at is null)
     and private.contractor_bank_now(p_organisation_id, p.contractor_id)
       = (i ->> 'bank_change_id')::uuid;
   if v_matched <> v_given then
@@ -746,7 +828,8 @@ declare
   v_row public.contractor_batches%rowtype;
 begin
   perform private.contractors_refuse_lira();
-  perform private.require_payout_maker(p_organisation_id);
+  -- Download, paid and void are as strict as releasing payroll: unconfirmed Finance is refused.
+  perform private.require_payroll_approver(p_organisation_id);
   perform private.contractors_require_on(p_organisation_id);
   select * into v_row from public.contractor_batches b
   where b.organisation_id = p_organisation_id and b.id = p_batch_id
@@ -758,7 +841,9 @@ begin
 end;
 $$;
 
-create function private.contractor_batch_download(p_organisation_id uuid, p_batch_id uuid)
+create function private.contractor_batch_download(
+  p_organisation_id uuid, p_batch_id uuid, p_reason text
+)
 returns text
 language plpgsql
 volatile
@@ -767,15 +852,25 @@ set search_path = ''
 as $$
 declare
   v_row public.contractor_batches%rowtype := private.contractor_batch_lock(p_organisation_id, p_batch_id);
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
 begin
   if v_row.status = 'voided' then
     raise exception 'That file was voided. Make a new one.' using errcode = 'MLPY4';
   end if;
+  if v_row.status = 'paid' and v_reason is null then
+    raise exception 'This file is already paid. Say why you need it again; never upload it again.'
+      using errcode = 'MLPYC';
+  end if;
+  if char_length(v_reason) > 500 then
+    raise exception 'Say why in up to 500 characters.' using errcode = '22023';
+  end if;
+  perform private.contractors_refuse_numbers(v_reason);
   update public.contractor_batches b set first_downloaded_at = coalesce(b.first_downloaded_at, now())
   where b.id = v_row.id;
-  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after,
+    reason)
   values (p_organisation_id, auth.uid(), 'contractors.bank_file_downloaded', 'contractor_batches',
-    v_row.id, null, jsonb_build_object('payments', v_row.payment_count));
+    v_row.id, null, jsonb_build_object('payments', v_row.payment_count), v_reason);
   return v_row.file_path;
 end;
 $$;
@@ -799,6 +894,7 @@ begin
   if v_reason is null then
     raise exception 'Say why you are voiding the file.' using errcode = '22023';
   end if;
+  perform private.contractors_refuse_numbers(v_reason);
   if v_row.first_downloaded_at is not null and p_not_uploaded is not true then
     raise exception 'The file was downloaded. Confirm it was not uploaded to the bank.'
       using errcode = 'MLPYA';
@@ -832,11 +928,55 @@ begin
     raise exception 'Choose the day the bank paid it: from the day the file was made, up to today.'
       using errcode = '22023';
   end if;
+  if v_row.first_downloaded_at is null then
+    raise exception 'Download the file and upload it to your bank before marking it paid.'
+      using errcode = 'MLPYB';
+  end if;
   update public.contractor_batches b set status = 'paid', paid_by = private.session_uid(),
     paid_on = p_paid_on
   where b.id = v_row.id;
   update public.contractor_payments p set status = 'paid', paid_on = p_paid_on
   where p.organisation_id = p_organisation_id and p.batch_id = v_row.id and p.status = 'in_file';
+end;
+$$;
+
+-- The bank didn't pay one payment of a paid file (a wrong or closed account, say).
+create function private.record_contractor_bounce(
+  p_organisation_id uuid, p_payment_id uuid, p_reason text
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_status text;
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+begin
+  perform private.contractors_refuse_lira();
+  v_uid := private.require_payroll_approver(p_organisation_id);
+  perform private.contractors_require_on(p_organisation_id);
+  select p.status into v_status from public.contractor_payments p
+  where p.organisation_id = p_organisation_id and p.id = p_payment_id
+  for update;
+  if v_status is null then
+    raise exception 'That payment wasn''t found. Reload the page.' using errcode = 'P0002';
+  end if;
+  if v_status <> 'paid' then
+    raise exception 'Only a paid payment can be marked as not paid by the bank.' using errcode = 'MLPY4';
+  end if;
+  if v_reason is null or char_length(v_reason) > 500 then
+    raise exception 'Say what happened, in up to 500 characters.' using errcode = '22023';
+  end if;
+  perform private.contractors_refuse_numbers(v_reason);
+  begin
+    insert into public.contractor_payment_bounces (organisation_id, payment_id, reason, recorded_by)
+    values (p_organisation_id, p_payment_id, v_reason, v_uid);
+  exception when unique_violation then
+    raise exception 'This payment is already marked as not paid.' using errcode = 'MLPY4';
+  end;
 end;
 $$;
 
@@ -902,9 +1042,17 @@ returns jsonb language sql volatile set search_path = ''
 as $$ select private.make_contractor_batch(p_organisation_id, p_batch_id, p_bank_format,
   p_file_sha256, p_file_bytes, p_items) $$;
 
-create function public.contractor_batch_download(p_organisation_id uuid, p_batch_id uuid)
+create function public.contractor_batch_download(
+  p_organisation_id uuid, p_batch_id uuid, p_reason text default null
+)
 returns text language sql volatile set search_path = ''
-as $$ select private.contractor_batch_download(p_organisation_id, p_batch_id) $$;
+as $$ select private.contractor_batch_download(p_organisation_id, p_batch_id, p_reason) $$;
+
+create function public.record_contractor_bounce(
+  p_organisation_id uuid, p_payment_id uuid, p_reason text
+)
+returns void language sql volatile set search_path = ''
+as $$ select private.record_contractor_bounce(p_organisation_id, p_payment_id, p_reason) $$;
 
 create function public.void_contractor_batch(
   p_organisation_id uuid, p_batch_id uuid, p_reason text, p_not_uploaded boolean
@@ -931,11 +1079,12 @@ begin
       'contractor_bank_now', 'contractor_tax', 'contractor_authority', 'add_contractor_payment',
       'decide_contractor_payment', 'contractor_file_plan', 'make_contractor_batch',
       'contractor_batch_lock', 'contractor_batch_download', 'void_contractor_batch',
-      'mark_contractor_batch_paid')
+      'mark_contractor_batch_paid', 'record_contractor_bounce', 'contractors_refuse_numbers')
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
     if v_name not in ('contractors_refuse_lira', 'contractors_require_on', 'contractors_require_preparer',
-      'contractor_bank_now', 'contractor_tax', 'contractor_authority', 'contractor_batch_lock') then
+      'contractor_bank_now', 'contractor_tax', 'contractor_authority', 'contractor_batch_lock',
+      'contractors_refuse_numbers') then
       execute format('grant execute on function %s to authenticated', f);
     end if;
     if v_name = 'contractor_file_plan' then
@@ -954,6 +1103,7 @@ insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind)
   ('part', 'contractor_bank_changes', '{payroll}', false, true, 'payroll'),
   ('part', 'contractor_payments', '{payroll}', false, true, 'payroll'),
   ('part', 'contractor_batches', '{payroll}', false, true, 'payroll'),
+  ('part', 'contractor_payment_bounces', '{payroll}', false, true, 'payroll'),
   ('action', 'contractors.bank_file_downloaded', '{payroll}', false, true, 'files'),
   ('action', 'contractors.certificate_downloaded', '{payroll}', false, true, 'files'),
   ('action', 'contractors.wht_schedule_downloaded', '{payroll}', false, true, 'files');
@@ -961,3 +1111,62 @@ insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind)
 insert into private.audit_database_events (name) values ('contractors.bank_file_downloaded');
 insert into private.audit_app_events (name) values
   ('contractors.certificate_downloaded'), ('contractors.wht_schedule_downloaded');
+
+-- The daily bank-file sweep (5.4, 5.7) also removes contractor files nobody needs.
+create or replace function private.payroll_files_due(p_organisation_id uuid, p_limit integer)
+returns table (organisation_id uuid, path text, reason text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uuid constant text := '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+begin
+  if auth.uid() is not null or coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Only the server sweeps bank files.' using errcode = '42501';
+  end if;
+  return query
+  select d.org, d.name, d.why
+  from (
+    select split_part(o.name, '/', 1)::uuid as org, o.name, o.created_at,
+      case when b.id is null then 'orphan' else 'voided' end as why
+    from storage.objects o
+    left join public.payout_batches b on b.file_path = o.name
+    where o.bucket_id = 'payroll-files'
+      and o.name ~ ('^' || v_uuid || '/' || v_uuid || '/' || v_uuid || '\.csv$')
+      and (p_organisation_id is null or split_part(o.name, '/', 1) = p_organisation_id::text)
+      and (
+        (b.id is null and o.created_at < now() - interval '15 minutes')
+        or (b.status = 'voided' and b.voided_at < now() - interval '7 days')
+      )
+    union all
+    select split_part(o.name, '/', 1)::uuid, o.name, o.created_at,
+      case when s.id is null then 'orphan' else 'voided' end
+    from storage.objects o
+    left join public.payout_supplements s on s.file_path = o.name
+    where o.bucket_id = 'payroll-files'
+      and o.name ~ ('^' || v_uuid || '/' || v_uuid || '/supplementary/' || v_uuid || '\.csv$')
+      and (p_organisation_id is null or split_part(o.name, '/', 1) = p_organisation_id::text)
+      and (
+        (s.id is null and o.created_at < now() - interval '15 minutes')
+        or (s.status = 'voided' and s.voided_at < now() - interval '7 days')
+      )
+    union all
+    -- Slice 3.10: contractor bank files, {organisation_id}/contractors/{batch_id}.csv.
+    select split_part(o.name, '/', 1)::uuid, o.name, o.created_at,
+      case when c.id is null then 'orphan' else 'voided' end
+    from storage.objects o
+    left join public.contractor_batches c on c.file_path = o.name
+    where o.bucket_id = 'payroll-files'
+      and o.name ~ ('^' || v_uuid || '/contractors/' || v_uuid || '\.csv$')
+      and (p_organisation_id is null or split_part(o.name, '/', 1) = p_organisation_id::text)
+      and (
+        (c.id is null and o.created_at < now() - interval '15 minutes')
+        or (c.status = 'voided' and c.voided_at < now() - interval '7 days')
+      )
+  ) d
+  order by d.created_at
+  limit greatest(1, least(coalesce(p_limit, 500), 1000));
+end;
+$$;

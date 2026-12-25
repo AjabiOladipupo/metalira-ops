@@ -2,15 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
+import { getSession } from "@/server/identity/session";
 
 import {
   contractorAccountDecisionSpec,
   contractorAccountSpec,
+  contractorBounceSpec,
   contractorDownloadSpec,
   contractorFileSpec,
   contractorPaidSpec,
@@ -20,6 +23,7 @@ import {
   contractorVoidSpec,
   contractorsSwitchSpec,
 } from "./contractors";
+import { notifyContractorAccount } from "./contractor-notices";
 
 export type ContractorActionState = { ok: boolean; message: string; url?: string } | null;
 
@@ -29,6 +33,7 @@ async function save<S extends z.ZodType, R>(
   spec: MutationSpec<S, R>,
   input: unknown,
   done: string,
+  then?: (organisationId: string, result: R) => Promise<unknown>,
 ): Promise<ContractorActionState> {
   let result: R;
   try {
@@ -45,6 +50,10 @@ async function save<S extends z.ZodType, R>(
       errorSummary(error instanceof MutationError ? error.cause : error),
     );
     return { ok: false, message: FAILED };
+  }
+  if (then) {
+    const organisationId = (await getSession())?.active?.organisationId;
+    if (organisationId) after(() => then(organisationId, result));
   }
   revalidatePath("/app/payroll/contractors", "layout");
   revalidatePath("/app/settings/contractors");
@@ -86,6 +95,7 @@ export async function contractorAccountAction(_prev: ContractorActionState, form
       reason: text(form, "reason"),
     },
     "Saved. A second person needs to approve it.",
+    (organisationId, r) => notifyContractorAccount(organisationId, r.changeId, "requested"),
   );
 }
 
@@ -94,10 +104,14 @@ export async function contractorAccountDecisionAction(
   form: FormData,
 ) {
   const decision = text(form, "decision");
+  const changeId = text(form, "changeId");
   return save(
     contractorAccountDecisionSpec,
-    { changeId: text(form, "changeId"), decision, note: text(form, "note") },
+    { changeId, decision, note: text(form, "note") },
     decision === "approve" ? "Approved. It can be paid in 72 hours." : "Done.",
+    decision === "approve"
+      ? (organisationId) => notifyContractorAccount(organisationId, changeId, "approved")
+      : undefined,
   );
 }
 
@@ -142,7 +156,7 @@ export async function contractorFileAction(_prev: ContractorActionState, form: F
 export async function contractorDownloadAction(_prev: ContractorActionState, form: FormData) {
   return save(
     contractorDownloadSpec,
-    { batchId: text(form, "batchId") },
+    { batchId: text(form, "batchId"), reason: text(form, "reason") },
     "Your download is ready.",
   );
 }
@@ -164,5 +178,13 @@ export async function contractorPaidAction(_prev: ContractorActionState, form: F
     contractorPaidSpec,
     { batchId: text(form, "batchId"), paidOn: text(form, "paidOn") },
     "Marked paid.",
+  );
+}
+
+export async function contractorBounceAction(_prev: ContractorActionState, form: FormData) {
+  return save(
+    contractorBounceSpec,
+    { paymentId: text(form, "paymentId"), reason: text(form, "reason") },
+    "Recorded. Enter the payment again when the account is right.",
   );
 }

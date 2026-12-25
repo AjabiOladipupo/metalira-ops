@@ -7,11 +7,13 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { hasAnyPack } from "@/lib/access";
 import { PAYMENT_STATUS_LABELS, rateText } from "@/lib/contractors";
+import { MASK } from "@/lib/mask";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, toKobo } from "@/lib/money";
 import {
   accountState,
   CONTRACTOR_APPROVERS,
+  loadApprovalWarnings,
   loadContractorData,
   loadContractorsEnabled,
 } from "@/server/payroll/contractors";
@@ -19,7 +21,14 @@ import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
 import { FileForm } from "./file-form";
-import { BatchForms, ContractorForm, PaymentDecision, PaymentForm } from "./forms";
+import {
+  BatchForms,
+  BounceForm,
+  ContractorForm,
+  DownloadForm,
+  PaymentDecision,
+  PaymentForm,
+} from "./forms";
 
 export const metadata: Metadata = { title: "Contractor payments" };
 
@@ -43,13 +52,30 @@ async function Contractors() {
     );
   }
   const canApprove = hasAnyPack(access, CONTRACTOR_APPROVERS);
-  const { contractors, accounts, open, batches, recent } = await loadContractorData(
+  const { contractors, accounts, open, batches, recent, bounces } = await loadContractorData(
     supabase,
     organisationId,
+  );
+  const warnings = await loadApprovalWarnings(
+    supabase,
+    organisationId,
+    userId,
+    canApprove ? open.filter((p) => p.status === "waiting") : [],
   );
   const byContractor = Map.groupBy(accounts, (a) => a.contractor_id);
   const approved = open.filter((p) => p.status === "approved");
   const active = contractors.filter((c) => !c.archived_at);
+  const archived = new Set(contractors.filter((c) => c.archived_at).map((c) => c.id));
+  /** The bank, last 4 and account name a payment would go to, or the one waiting. */
+  const account = (contractorId: string) => {
+    const state = accountState(byContractor.get(contractorId) ?? []);
+    const a = state.current ?? state.onHold ?? state.pending;
+    if (!a) return "No bank account yet";
+    const line = `${a.bank_name} ${MASK}${a.account_number_last4} · ${a.account_name}`;
+    return a === state.current
+      ? line
+      : `${line} (${a === state.onHold ? "on 72-hour hold" : "waiting for approval"})`;
+  };
 
   const payment = (p: (typeof open)[number]) => (
     <li key={p.id} className={CARD}>
@@ -62,9 +88,19 @@ async function Contractors() {
         {rateText(p.wht_rate_bps)}) · {formatDate(p.paid_on ?? p.pay_on)}
       </p>
       <p className="m-0 text-xs text-fg-muted">
-        {PAYMENT_STATUS_LABELS[p.status]}
+        {bounces.has(p.id)
+          ? `Not paid by the bank: ${bounces.get(p.id)}`
+          : PAYMENT_STATUS_LABELS[p.status]}
         {p.decision_note ? ` · ${p.decision_note}` : ""}
       </p>
+      {p.status === "waiting" || p.status === "approved" ? (
+        <p className="m-0 text-sm">To {account(p.contractor_id)}</p>
+      ) : null}
+      {warnings.get(p.id)?.map((w) => (
+        <p key={w} role="alert" className="m-0 text-sm font-medium">
+          {w}
+        </p>
+      ))}
       {p.status === "waiting" || p.status === "approved" ? (
         <PaymentDecision
           id={p.id}
@@ -79,13 +115,16 @@ async function Contractors() {
           ]}
         />
       ) : null}
-      {p.status === "paid" ? (
-        <a
-          className="inline-flex min-h-11 items-center text-sm underline"
-          href={`${PATH}/certificate/${p.id}`}
-        >
-          Tax certificate (PDF)
-        </a>
+      {p.status === "paid" && !bounces.has(p.id) ? (
+        <>
+          <a
+            className="inline-flex min-h-11 items-center text-sm underline"
+            href={`${PATH}/certificate/${p.id}`}
+          >
+            Tax certificate (PDF)
+          </a>
+          {canApprove ? <BounceForm paymentId={p.id} /> : null}
+        </>
       ) : null}
     </li>
   );
@@ -110,8 +149,10 @@ async function Contractors() {
           <FileForm
             rows={approved.map((p) => ({
               id: p.id,
-              label: `${naira(p.net_kobo)} · ${p.payee_name}`,
-              ready: Boolean(accountState(byContractor.get(p.contractor_id) ?? []).current),
+              label: `${naira(p.net_kobo)} · ${p.payee_name} · ${account(p.contractor_id)}`,
+              ready:
+                !archived.has(p.contractor_id) &&
+                Boolean(accountState(byContractor.get(p.contractor_id) ?? []).current),
             }))}
           />
         </section>
@@ -134,6 +175,7 @@ async function Contractors() {
                       ? "Voided"
                       : "Upload it to your bank, then mark it paid"}
                 </p>
+                {canApprove && b.status === "paid" ? <DownloadForm batchId={b.id} paid /> : null}
                 {canApprove && b.status === "made" ? (
                   <BatchForms
                     batchId={b.id}

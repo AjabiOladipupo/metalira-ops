@@ -41,6 +41,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "a contractor's bank account (slice 3.10); nothing worked or paid to a worker",
   contractor_payments:
     "a payment to a contractor (slice 3.10); they aren't employees and nothing here reads pay",
+  contractor_payment_bounces:
+    "a contractor payment the bank didn't pay (slice 3.10); nothing about a worker",
   contractor_batches: "a contractor bank file (slice 3.10); not a payroll file",
   hmo_plans: "the names of health plans (slice 3.8); nothing worked or paid",
   worker_hmo_enrolments:
