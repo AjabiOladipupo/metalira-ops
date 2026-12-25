@@ -581,7 +581,8 @@ begin
   end if;
   v_worker := private.my_clock_worker_in(p_expected_organisation_id);
   if v_worker is distinct from p_expected_worker_id then
-    raise exception 'That belongs to another employee.' using errcode = 'MLCN1';
+    raise exception 'Only the employee can do this, signed in to their own login.'
+      using errcode = 'MLCN1';
   end if;
   if p_client_event_id is null or p_kind not in ('start', 'end', 'answer')
     or (p_kind = 'answer') <> (p_took is not null) or p_device_time is null then
@@ -815,7 +816,7 @@ begin
   if (private.work_rule_on(p_organisation_id, v_line.work_date)).break_mode is distinct from 'record'
     and (private.work_rule_on(p_organisation_id, v_line.work_date)).break_mode is distinct from 'ask'
     and (private.work_rule_on(p_organisation_id, v_line.work_date)).break_mode is distinct from 'auto' then
-    raise exception 'Breaks aren''t recorded on that day.' using errcode = 'MLBR2';
+    raise exception 'Your company doesn''t record breaks this way.' using errcode = 'MLBR2';
   end if;
   if v_reason is null or not private.timesheet_reason_ok(v_reason)
     or v_minutes is null or v_minutes < 0 or v_minutes > 240 or (p_took and v_minutes = 0) then

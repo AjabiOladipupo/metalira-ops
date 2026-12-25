@@ -295,7 +295,10 @@ describe("set_work_rules", () => {
   it("can't be read by another company", async () => {
     const read = await other.client.rpc("work_rule_versions", { p_organisation_id: c.owner.orgId });
     expect(codeOf(read)).toBe("P0002");
-    const rows = await other.client.from("work_rules").select("id").eq("organisation_id", c.owner.orgId);
+    const rows = await other.client
+      .from("work_rules")
+      .select("id")
+      .eq("organisation_id", c.owner.orgId);
     expect(rows.data).toEqual([]);
   });
 });
@@ -458,7 +461,9 @@ describe("shift length cap", () => {
       await db.query("begin");
       try {
         await db.query("alter table public.shift_assignments disable trigger user");
-        await db.query("alter table public.shift_assignments enable trigger shift_assignments_over_cap");
+        await db.query(
+          "alter table public.shift_assignments enable trigger shift_assignments_over_cap",
+        );
         await db.query(
           `insert into public.shift_assignments (id, organisation_id, shift_id, site_id, shift_date,
              worker_id, starts_at, ends_at, status)

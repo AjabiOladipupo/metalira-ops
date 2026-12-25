@@ -29,7 +29,10 @@ const optionalHours = (label: string) =>
       if (v === "") return null;
       const n = Number(v);
       if (!/^\d{1,2}(\.\d{1,2})?$/.test(v) || n < 1 || n > 24 || !Number.isInteger(n * 60)) {
-        ctx.addIssue({ code: "custom", message: `${label}: enter hours from 1 to 24, like 8 or 12` });
+        ctx.addIssue({
+          code: "custom",
+          message: `${label}: enter hours from 1 to 24, like 8 or 12`,
+        });
         return z.NEVER;
       }
       return n * 60;

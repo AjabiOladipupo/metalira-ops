@@ -28,8 +28,7 @@ const pattern = (make: (d: string) => WarnShift, on: number, off: number, days =
     .filter((i) => i % (on + off) < on)
     .map((i) => make(addDays("2027-02-01", i)));
 
-const rest = (shifts: WarnShift[]) =>
-  restWarnings([version()], shifts, "2027-02-01", "2027-03-31");
+const rest = (shifts: WarnShift[]) => restWarnings([version()], shifts, "2027-02-01", "2027-03-31");
 
 describe("24 hours off in every 7 days", () => {
   it("accepts 6 days on and 1 off, days or nights", () => {
@@ -46,7 +45,12 @@ describe("24 hours off in every 7 days", () => {
 
   it("says nothing when the company doesn't ask", () => {
     expect(
-      restWarnings([version({ warnRestDay: false })], pattern(day, 7, 0, 7), "2027-02-01", "2027-03-31"),
+      restWarnings(
+        [version({ warnRestDay: false })],
+        pattern(day, 7, 0, 7),
+        "2027-02-01",
+        "2027-03-31",
+      ),
     ).toEqual([]);
     expect(restWarnings([], pattern(day, 7, 0, 7), "2027-02-01", "2027-03-31")).toEqual([]);
   });

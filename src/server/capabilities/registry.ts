@@ -594,7 +594,11 @@ import {
   loadAttendanceBoard,
 } from "@/server/workforce/attendance-board";
 import { SELFIE_READERS, selfieLinkSchema } from "@/server/workforce/punch-selfie-link";
-import { recordPunchSchema, uploadSelfieSchema } from "@/server/workforce/punches";
+import {
+  recordBreakSchema,
+  recordPunchSchema,
+  uploadSelfieSchema,
+} from "@/server/workforce/punches";
 import { recordCrewPunchSchema, uploadCrewPhotoSchema } from "@/server/workforce/crew";
 import { CREW_SUMMARY_READERS, loadTodayCrewSummary } from "@/server/workforce/crew-data";
 import { loadCrewSummary } from "@/server/workforce/crew-team";
@@ -4458,6 +4462,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/punch-actions", "recordPunchAction"),
     agent: false,
     agentNote: "A clock-in is the worker's own, made on their phone at the site.",
+  },
+  {
+    name: "me.record_break",
+    description:
+      "Records a worker's break from the phone's queue: start, end, or the answer at clock-out.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: recordBreakSchema,
+    changes: "one",
+    action: at("workforce/punch-actions", "recordBreakAction"),
+    agent: false,
+    agentNote: "A break is the worker's own, recorded on their phone.",
   },
   {
     name: "me.upload_punch_selfie",

@@ -1,9 +1,6 @@
 import "server-only";
 
-import {
-  changesPay,
-  overtimePolicyOf,
-} from "@/lib/work-rules";
+import { changesPay, overtimePolicyOf } from "@/lib/work-rules";
 import { workRuleVersions } from "@/server/payroll/work-rules";
 import { createHash } from "node:crypto";
 

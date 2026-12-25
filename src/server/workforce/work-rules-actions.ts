@@ -24,7 +24,12 @@ function refusal(error: unknown, values: Record<string, string>): CompanyFormSta
     };
   }
   console.error("workforce.work_rules_failed:", error instanceof Error ? error.name : "unknown");
-  return { ok: false, status: 500, formError: "That was not saved. Try again in a minute.", values };
+  return {
+    ok: false,
+    status: 500,
+    formError: "That was not saved. Try again in a minute.",
+    values,
+  };
 }
 
 export async function setWorkRulesAction(

@@ -266,10 +266,7 @@ function yearSlipsOf(bundle: z.output<typeof openSchema>): YearSlip[] {
  * The worker's estimate for the cycle on the card. Throws a ZodError when the database's shape
  * is wrong (a programming error), never for the worker's own records: those give a plain kind.
  */
-export function estimatePay(
-  raw: unknown,
-  workRules: readonly WorkRuleVersion[] = [],
-): PayEstimate {
+export function estimatePay(raw: unknown, workRules: readonly WorkRuleVersion[] = []): PayEstimate {
   const parsed = payEstimateInputsSchema.parse(raw);
   const period: EstimatePeriod = {
     start: parsed.period.start,

@@ -308,6 +308,7 @@ function client(c: Company) {
     payroll_leave_corrections: () => correctionsOf(c, ids),
     payroll_rotation_days: () => rotationOf(c),
     payroll_expense_claims: () => [],
+    work_rule_versions: () => [],
     payroll_tax_context: () => taxOf(c, c.tax, c.headcount),
   };
   return {

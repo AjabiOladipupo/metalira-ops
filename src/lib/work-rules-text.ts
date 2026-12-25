@@ -25,7 +25,8 @@ export function describeWorkRules(v: WorkRules): string[] {
   if (caps.length > 0) {
     out.push(`Longest shift ${caps.join(", ")}${v.blockOverCap ? ", longer refused" : ""}`);
   }
-  if (v.otAfterMinutes !== null) out.push(`Overtime after ${formatMinutes(v.otAfterMinutes)} a day`);
+  if (v.otAfterMinutes !== null)
+    out.push(`Overtime after ${formatMinutes(v.otAfterMinutes)} a day`);
   const rates = [
     v.otWeekdayBps === null ? null : `${formatMultiplier(v.otWeekdayBps)} working days`,
     v.otRestDayBps === null ? null : `${formatMultiplier(v.otRestDayBps)} rest days`,

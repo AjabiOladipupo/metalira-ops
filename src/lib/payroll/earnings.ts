@@ -1261,15 +1261,9 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       holidayMultiplierBps:
         on.holidayMultiplierBps ?? policy.holidayMultiplierBps ?? HOLIDAY_MULTIPLIER_DEFAULT_BPS,
       ...(on.otAfterMinutes !== undefined ? { otAfterMinutes: on.otAfterMinutes } : {}),
-      ...(on.weekdayOvertimeBps !== undefined
-        ? { weekdayOvertimeBps: on.weekdayOvertimeBps }
-        : {}),
-      ...(on.restDayOvertimeBps !== undefined
-        ? { restDayOvertimeBps: on.restDayOvertimeBps }
-        : {}),
-      ...(on.holidayAbsoluteBps !== undefined
-        ? { holidayAbsoluteBps: on.holidayAbsoluteBps }
-        : {}),
+      ...(on.weekdayOvertimeBps !== undefined ? { weekdayOvertimeBps: on.weekdayOvertimeBps } : {}),
+      ...(on.restDayOvertimeBps !== undefined ? { restDayOvertimeBps: on.restDayOvertimeBps } : {}),
+      ...(on.holidayAbsoluteBps !== undefined ? { holidayAbsoluteBps: on.holidayAbsoluteBps } : {}),
     };
   };
 

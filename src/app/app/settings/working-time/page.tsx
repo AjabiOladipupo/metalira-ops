@@ -55,9 +55,9 @@ async function WorkingTimeSettings() {
         }
       />
       <p className="m-0 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm">
-        An employment lawyer&apos;s advice (25 Dec 2026): at least 1 hour of rest in total on days of
-        6 hours or more, and 24 hours off in every 7 days (or time off within 14 days, or overtime
-        pay). No law caps shift length or weekly hours. Confirm with your own adviser.
+        An employment lawyer&apos;s advice (25 Dec 2026): at least 1 hour of rest in total on days
+        of 6 hours or more, and 24 hours off in every 7 days (or time off within 14 days, or
+        overtime pay). No law caps shift length or weekly hours. Confirm with your own adviser.
       </p>
       {canEdit ? (
         <WorkingTimeForm current={latest ?? WORK_RULES_OFF} tomorrow={addDays(ctx.today, 1)} />
@@ -65,12 +65,7 @@ async function WorkingTimeSettings() {
         <p className="m-0 text-sm text-fg-muted">An owner, super admin or HR changes these.</p>
       )}
       {versions.length > 0 ? (
-        <DataTable
-          caption="Versions"
-          columns={columns}
-          rows={versions}
-          getRowId={(v) => v.id}
-        />
+        <DataTable caption="Versions" columns={columns} rows={versions} getRowId={(v) => v.id} />
       ) : null}
     </>
   );
