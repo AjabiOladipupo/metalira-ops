@@ -23,6 +23,7 @@
  * Money is `bigint` kobo throughout; it leaves this file only as kobo, formatted at the edge.
  */
 
+import type { WorkRuleVersion } from "@/lib/work-rules";
 import { z } from "zod";
 
 import { toKobo, type Kobo } from "@/lib/money";
@@ -265,7 +266,10 @@ function yearSlipsOf(bundle: z.output<typeof openSchema>): YearSlip[] {
  * The worker's estimate for the cycle on the card. Throws a ZodError when the database's shape
  * is wrong (a programming error), never for the worker's own records: those give a plain kind.
  */
-export function estimatePay(raw: unknown): PayEstimate {
+export function estimatePay(
+  raw: unknown,
+  workRules: readonly WorkRuleVersion[] = [],
+): PayEstimate {
   const parsed = payEstimateInputsSchema.parse(raw);
   const period: EstimatePeriod = {
     start: parsed.period.start,
@@ -306,6 +310,7 @@ export function estimatePay(raw: unknown): PayEstimate {
       effectiveFrom: h.effective_from,
       multiplierBps: h.multiplier_bps,
     })),
+    workRules,
     runVersion: versionInForce(versions, inputs.period.payDate),
     tax: parseTaxContext(bundle.tax),
     arrearsPayYears: new Map(Object.entries(bundle.arrears_pay_years)),

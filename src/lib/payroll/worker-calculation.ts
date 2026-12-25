@@ -39,6 +39,7 @@ import {
   type CorrectionLot,
   type LotSlip,
 } from "./overpayment-window";
+import { overtimePolicyOf, workRulesOn, type WorkRuleVersion } from "@/lib/work-rules";
 import { NTA_2025_V2, type RuleSet } from "./rule-set";
 import {
   pensionAppliesFor,
@@ -119,6 +120,8 @@ export function runContext(a: {
   payDate: string;
   versions: readonly RuleVersion[];
   holidayRates: readonly HolidayRateVersion[];
+  /** Slice 3.5: the company's dated overtime rules; left out: none. */
+  workRules?: readonly WorkRuleVersion[];
   runVersion: RuleVersion | null;
   tax: TaxContext;
   arrearsPayYears: ReadonlyMap<string, number>;
@@ -132,13 +135,15 @@ export function runContext(a: {
       a.holidayRates.length > 0
         ? { holidayMultiplierBps: holidayMultiplierOn(a.holidayRates, date) }
         : {};
+    const overtime = overtimePolicyOf(workRulesOn(a.workRules ?? [], date));
     return v
       ? {
           overtimeMultiplierBps: v.set.policy.overtimeMultiplierBps,
           offDayPaidMinutes: v.set.policy.offDayPaidMinutes,
           ...holiday,
+          ...overtime,
         }
-      : holiday;
+      : { ...holiday, ...overtime };
   };
   return {
     kind: a.kind,

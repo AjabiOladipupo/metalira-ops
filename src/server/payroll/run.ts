@@ -1,5 +1,10 @@
 import "server-only";
 
+import {
+  changesPay,
+  overtimePolicyOf,
+} from "@/lib/work-rules";
+import { workRuleVersions } from "@/server/payroll/work-rules";
 import { createHash } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -1203,9 +1208,10 @@ export async function calculateRun(
   );
 
   // Decision 15: one rule set for the whole run, the version in force on the pay date.
-  const [storedVersions, storedHolidayRates] = await Promise.all([
+  const [storedVersions, storedHolidayRates, workRules] = await Promise.all([
     ruleSetVersions(supabase, organisationId),
     holidayRateVersions(supabase, organisationId),
+    workRuleVersions(supabase, organisationId),
   ]);
   const storedVersion = target.ruleSetId
     ? (storedVersions.find((v) => v.id === target.ruleSetId) ?? null)
@@ -1360,6 +1366,7 @@ export async function calculateRun(
     payDate: target.payDate,
     versions,
     holidayRates,
+    workRules,
     runVersion,
     tax,
     arrearsPayYears,
@@ -1757,6 +1764,15 @@ export async function calculateRun(
                 from: h.effectiveFrom,
                 bps: h.multiplierBps,
               })),
+          }
+        : {}),
+      // Slice 3.5: present only when an overtime rule starts on or before the period's end, so
+      // other runs keep the hash they had before.
+      ...(workRules.some((w) => changesPay(w) && w.effectiveFrom <= period.end)
+        ? {
+            work_rules: workRules
+              .filter((w) => w.effectiveFrom <= period.end)
+              .map((w) => ({ id: w.id, from: w.effectiveFrom, ...overtimePolicyOf(w) })),
           }
         : {}),
       // Present only when there is something to correct, so runs without corrections keep the

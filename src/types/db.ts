@@ -393,6 +393,44 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"break_records": {
+                  Row: {
+                    "actor_id": string,"client_event_id": string | null,"created_at": string,"happened_at": string,"id": string,"in_punch_id": string | null,"kind": string,"line_id": string | null,"minutes": number | null,"organisation_id": string,"reason": string | null,"seq": number,"took": boolean | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string,"client_event_id"?: string | null,"created_at"?: string,"happened_at": string,"id"?: string,"in_punch_id"?: string | null,"kind": string,"line_id"?: string | null,"minutes"?: number | null,"organisation_id": string,"reason"?: string | null,"seq"?: never,"took"?: boolean | null,"worker_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string,"client_event_id"?: string | null,"created_at"?: string,"happened_at"?: string,"id"?: string,"in_punch_id"?: string | null,"kind"?: string,"line_id"?: string | null,"minutes"?: number | null,"organisation_id"?: string,"reason"?: string | null,"seq"?: never,"took"?: boolean | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "break_records_line_fkey"
+      columns: ["organisation_id","line_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "timesheet_lines"
+      referencedColumns: ["organisation_id","id","worker_id"]
+    },{
+      foreignKeyName: "break_records_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "break_records_punch_fkey"
+      columns: ["organisation_id","in_punch_id"]
+isOneToOne: false
+      referencedRelation: "punches"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "break_records_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"certificate_files": {
                   Row: {
                     "created_at": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"worker_id": string
@@ -6621,14 +6659,14 @@ isOneToOne: false
                   ]
                 },"timesheet_lines": {
                   Row: {
-                    "created_at": string,"decided_at": string | null,"early_minutes": number,"exceptions": (string)[],"id": string,"in_punch_id": string | null,"late_minutes": number,"needs_review": boolean,"no_shift_punch_id": string | null,"organisation_id": string,"ot_minutes": number,"out_punch_id": string | null,"post_id": string | null,"scheduled_minutes": number,"shift_assignment_id": string | null,"shift_id": string | null,"site_id": string | null,"status": string,"timesheet_id": string,"updated_at": string,"work_date": string,"work_unit_id": string | null,"worked_minutes": number,"worker_id": string
+                    "break_minutes": number,"break_state": string | null,"created_at": string,"decided_at": string | null,"early_minutes": number,"exceptions": (string)[],"id": string,"in_punch_id": string | null,"late_minutes": number,"needs_review": boolean,"no_shift_punch_id": string | null,"organisation_id": string,"ot_minutes": number,"out_punch_id": string | null,"post_id": string | null,"scheduled_minutes": number,"shift_assignment_id": string | null,"shift_id": string | null,"site_id": string | null,"status": string,"timesheet_id": string,"updated_at": string,"work_date": string,"work_unit_id": string | null,"worked_minutes": number,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"decided_at"?: string | null,"early_minutes"?: number,"exceptions"?: (string)[],"id"?: string,"in_punch_id"?: string | null,"late_minutes"?: number,"needs_review"?: boolean,"no_shift_punch_id"?: string | null,"organisation_id": string,"ot_minutes"?: number,"out_punch_id"?: string | null,"post_id"?: string | null,"scheduled_minutes"?: number,"shift_assignment_id"?: string | null,"shift_id"?: string | null,"site_id"?: string | null,"status"?: string,"timesheet_id": string,"updated_at"?: string,"work_date": string,"work_unit_id"?: string | null,"worked_minutes"?: number,"worker_id": string
+                    "break_minutes"?: number,"break_state"?: string | null,"created_at"?: string,"decided_at"?: string | null,"early_minutes"?: number,"exceptions"?: (string)[],"id"?: string,"in_punch_id"?: string | null,"late_minutes"?: number,"needs_review"?: boolean,"no_shift_punch_id"?: string | null,"organisation_id": string,"ot_minutes"?: number,"out_punch_id"?: string | null,"post_id"?: string | null,"scheduled_minutes"?: number,"shift_assignment_id"?: string | null,"shift_id"?: string | null,"site_id"?: string | null,"status"?: string,"timesheet_id": string,"updated_at"?: string,"work_date": string,"work_unit_id"?: string | null,"worked_minutes"?: number,"worker_id": string
                   }
                   Update: {
-                    "created_at"?: string,"decided_at"?: string | null,"early_minutes"?: number,"exceptions"?: (string)[],"id"?: string,"in_punch_id"?: string | null,"late_minutes"?: number,"needs_review"?: boolean,"no_shift_punch_id"?: string | null,"organisation_id"?: string,"ot_minutes"?: number,"out_punch_id"?: string | null,"post_id"?: string | null,"scheduled_minutes"?: number,"shift_assignment_id"?: string | null,"shift_id"?: string | null,"site_id"?: string | null,"status"?: string,"timesheet_id"?: string,"updated_at"?: string,"work_date"?: string,"work_unit_id"?: string | null,"worked_minutes"?: number,"worker_id"?: string
+                    "break_minutes"?: number,"break_state"?: string | null,"created_at"?: string,"decided_at"?: string | null,"early_minutes"?: number,"exceptions"?: (string)[],"id"?: string,"in_punch_id"?: string | null,"late_minutes"?: number,"needs_review"?: boolean,"no_shift_punch_id"?: string | null,"organisation_id"?: string,"ot_minutes"?: number,"out_punch_id"?: string | null,"post_id"?: string | null,"scheduled_minutes"?: number,"shift_assignment_id"?: string | null,"shift_id"?: string | null,"site_id"?: string | null,"status"?: string,"timesheet_id"?: string,"updated_at"?: string,"work_date"?: string,"work_unit_id"?: string | null,"worked_minutes"?: number,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -6933,6 +6971,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id","client_id"]
     },{
       foreignKeyName: "wht_credit_notes_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"work_rules": {
+                  Row: {
+                    "block_over_cap": boolean,"break_after_minutes": number,"break_billing": string,"break_minutes": number,"break_mode": string,"break_paid": boolean,"cap_day_minutes": number | null,"cap_night_minutes": number | null,"created_at": string,"created_by": string | null,"effective_from": string,"id": string,"organisation_id": string,"ot_after_minutes": number | null,"ot_holiday_bps": number | null,"ot_rest_day_bps": number | null,"ot_weekday_bps": number | null,"seq": number,"warn_rest_day": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "block_over_cap"?: boolean,"break_after_minutes"?: number,"break_billing"?: string,"break_minutes"?: number,"break_mode"?: string,"break_paid"?: boolean,"cap_day_minutes"?: number | null,"cap_night_minutes"?: number | null,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"id"?: string,"organisation_id": string,"ot_after_minutes"?: number | null,"ot_holiday_bps"?: number | null,"ot_rest_day_bps"?: number | null,"ot_weekday_bps"?: number | null,"seq"?: never,"warn_rest_day"?: boolean
+                  }
+                  Update: {
+                    "block_over_cap"?: boolean,"break_after_minutes"?: number,"break_billing"?: string,"break_minutes"?: number,"break_mode"?: string,"break_paid"?: boolean,"cap_day_minutes"?: number | null,"cap_night_minutes"?: number | null,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"id"?: string,"organisation_id"?: string,"ot_after_minutes"?: number | null,"ot_holiday_bps"?: number | null,"ot_rest_day_bps"?: number | null,"ot_weekday_bps"?: number | null,"seq"?: never,"warn_rest_day"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "work_rules_organisation_id_fkey"
       columns: ["organisation_id"]
 isOneToOne: false
       referencedRelation: "organisations"
@@ -10181,6 +10239,9 @@ isOneToOne: false
 "record_bank_verification":
 { Args: { "p_account_id": string,"p_actor": string,"p_business_type": string,"p_company_match": string,"p_document_company_match": string,"p_document_match": string,"p_document_name": string,"p_files": Json,"p_lookup_account_name": string,"p_lookup_source": string,"p_lookup_status": string,"p_note": string,"p_organisation_id": string }; Returns: string
                            },
+"record_break":
+{ Args: { "p_client_event_id": string,"p_device_time": string,"p_elapsed_ms"?: number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_kind": string,"p_sent_device_time"?: string,"p_took": boolean }; Returns: Json
+                           },
 "record_certificate_file":
 { Args: { "p_actor": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_worker_id": string }; Returns: string
                            },
@@ -10685,6 +10746,9 @@ isOneToOne: false
 "set_leave_rules":
 { Args: { "p_accrual": string,"p_borrow_days"?: number,"p_half_days": boolean,"p_organisation_id": string }; Returns: Json
                            },
+"set_line_break":
+{ Args: { "p_line_id": string,"p_minutes": number,"p_organisation_id": string,"p_reason": string,"p_took": boolean }; Returns: Json
+                           },
 "set_my_morning_brief":
 { Args: { "p_on": boolean,"p_organisation_id": string }; Returns: boolean
                            },
@@ -10750,6 +10814,9 @@ isOneToOne: false
                            },
 "set_two_step_rule":
 { Args: { "p_organisation_id": string,"p_who": string }; Returns: boolean
+                           },
+"set_work_rules":
+{ Args: { "p_block_over_cap"?: boolean,"p_break_after_minutes"?: number,"p_break_billing"?: string,"p_break_minutes"?: number,"p_break_mode"?: string,"p_break_paid"?: boolean,"p_cap_day_minutes"?: number,"p_cap_night_minutes"?: number,"p_effective_from": string,"p_organisation_id": string,"p_ot_after_minutes"?: number,"p_ot_holiday_bps"?: number,"p_ot_rest_day_bps"?: number,"p_ot_weekday_bps"?: number,"p_warn_rest_day"?: boolean }; Returns: string
                            },
 "set_work_week":
 { Args: { "p_days": (number)[],"p_organisation_id": string }; Returns: (number)[]
@@ -11176,6 +11243,34 @@ isOneToOne: false
 "withdraw_worker_consent":
 { Args: { "p_kind": string,"p_organisation_id": string }; Returns: boolean
                            },
+"work_rule_versions":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "block_over_cap": boolean,
+"break_after_minutes": number,
+"break_billing": string,
+"break_minutes": number,
+"break_mode": string,
+"break_paid": boolean,
+"cap_day_minutes": number | null,
+"cap_night_minutes": number | null,
+"created_at": string,
+"created_by": string | null,
+"effective_from": string,
+"id": string,
+"organisation_id": string,
+"ot_after_minutes": number | null,
+"ot_holiday_bps": number | null,
+"ot_rest_day_bps": number | null,
+"ot_weekday_bps": number | null,
+"seq": number,
+"warn_rest_day": boolean
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "work_rules"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "worker_bank_details_as_of":
 { Args: { "p_at"?: string,"p_organisation_id": string,"p_worker_id": string }; Returns: {
               "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_detail_change_id": string,"bank_name": string
