@@ -31,6 +31,7 @@ describe("report columns", () => {
     expect([...new Set(columns.map((c) => c.id))].sort()).toEqual(
       [
         "branch",
+        "by_hand",
         "category",
         "claim_status",
         "client",
@@ -121,6 +122,7 @@ describe("who builds which reports", () => {
       "wht",
       "vat_withheld",
       "credited",
+      "released",
       "outstanding",
       "gross",
       "paye",
@@ -128,6 +130,7 @@ describe("who builds which reports", () => {
       "pension_employer",
       "nhf",
       "other_deductions",
+      "expenses_repaid",
       "net",
       "nsitf",
       "itf",
@@ -149,6 +152,16 @@ describe("who builds which reports", () => {
 });
 
 describe("layout in the URL", () => {
+  it("always keeps a claim's status, so totals don't mix rejected money", () => {
+    const layout = parseLayout({ source: "claims", col: ["amount"] })!;
+    expect(layout.columns).toEqual(["claim_status", "amount"]);
+    const table = buildTable(reportSource("claims")!, { columns: ["amount"], addUp: true }, [
+      { claim_status: "Not approved", amount: 5n },
+      { claim_status: "Taken back", amount: 7n },
+    ]);
+    expect(table.rows).toHaveLength(2);
+  });
+
   it("reads back what it writes, columns in the source's order", () => {
     const layout = parseLayout({
       source: "days",

@@ -259,4 +259,7 @@ Costs, Invoices or Payroll). No new table, pay or tax rule. Lira gets nothing ne
   it. Department and the other person filters are as the person stands today.
 - Claims and pay are refused, rather than shortened, if a row's person can't be read.
 - Claim notes, cost descriptions and receipts are not columns.
+- A claims report always shows the status, so an added-up total never mixes rejected or taken-back money with
+  the rest. A claim list that changes while it is read refuses the report.
+- Invoices show "Returned as credit" and the "By hand" note; Pay shows "Expenses repaid".
 - **Tests:** `tests/rls/reports-money.test.ts`, `tests/unit/reports/builder.test.ts`.

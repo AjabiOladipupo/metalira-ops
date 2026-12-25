@@ -25,6 +25,8 @@ export interface ReportColumn {
   /** May hold the company's words in braces ("{Site}"): run it through say(). */
   label: string;
   kind: ColumnKind;
+  /** In every report of its kind, so adding up never mixes what it tells apart. */
+  always?: true;
 }
 
 export const REPORT_SOURCE_IDS = [
@@ -180,7 +182,7 @@ export const REPORT_SOURCES: readonly ReportSource[] = [
       date("date", "Spent on date"),
       text("month", "Month"),
       text("spent_for", "Spent on"),
-      text("claim_status", "Status"),
+      { ...text("claim_status", "Status"), always: true },
       date("pay_date", "Pay date"),
       money("amount", "Amount"),
     ],
@@ -230,7 +232,9 @@ export const REPORT_SOURCES: readonly ReportSource[] = [
       money("wht", "WHT withheld"),
       money("vat_withheld", "VAT withheld"),
       money("credited", "Credited"),
+      money("released", "Returned as credit"),
       money("outstanding", "Outstanding"),
+      text("by_hand", "By hand"),
     ],
     starts: ["number", "client", "issue_date", "invoice_status", "total", "outstanding"],
     time: "period",
@@ -261,6 +265,7 @@ export const REPORT_SOURCES: readonly ReportSource[] = [
       money("pension_employer", "Employer pension"),
       money("nhf", "NHF"),
       money("other_deductions", "Other deductions"),
+      money("expenses_repaid", "Expenses repaid"),
       money("net", "Take-home"),
       money("nsitf", "NSITF"),
       money("itf", "ITF"),
@@ -349,6 +354,12 @@ function all(value: string | string[] | undefined): string[] {
   return (Array.isArray(value) ? value : value === undefined ? [] : [value]).map((v) => v.trim());
 }
 
+/** The ticked columns in the source's order, with those every report of the kind holds. */
+function withAlways(source: ReportSource, asked: ReadonlySet<string>): string[] {
+  const ticked = source.columns.some((c) => asked.has(c.id));
+  return source.columns.filter((c) => asked.has(c.id) || (ticked && c.always)).map((c) => c.id);
+}
+
 /**
  * The layout in a URL's search params, or null without a known kind of report. Unknown columns and
  * malformed filters are dropped; `columns` is empty when none was ticked.
@@ -377,7 +388,7 @@ export function parseLayout(params: RawParams): ReportLayout | null {
   };
   return {
     source: source.id,
-    columns: source.columns.filter((c) => asked.has(c.id)).map((c) => c.id),
+    columns: withAlways(source, asked),
     filters,
     addUp: one("addup") === "1",
   };
@@ -466,7 +477,7 @@ export function buildTable(
   layout: Pick<ReportLayout, "columns" | "addUp">,
   records: readonly Readonly<Record<string, ReportValue>>[],
 ): ReportTable {
-  const columns = source.columns.filter((c) => layout.columns.includes(c.id));
+  const columns = source.columns.filter((c) => c.always || layout.columns.includes(c.id));
   const cells = (r: Readonly<Record<string, ReportValue>>) =>
     columns.map((c) => r[c.id] ?? (adds(c.kind) ? (c.kind === "money" ? 0n : 0) : ""));
   if (!layout.addUp) return { columns, rows: records.map(cells) };

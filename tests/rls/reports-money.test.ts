@@ -16,6 +16,9 @@ import {
   type ReportSourceId,
   type ReportTable,
 } from "@/lib/reports/builder";
+import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
+import { confirmPaymentSpec, matchStatementCredits } from "@/server/business/collections/payments";
+import { recordHandSpec } from "@/server/business/collections/hand-payments";
 import { listInvoices } from "@/server/business/invoicing/invoices-data";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { runMutation } from "@/server/identity/mutate";
@@ -24,8 +27,9 @@ import { listAllRuns } from "@/server/payroll/run-data";
 import { loadExpenseClaims } from "@/server/people/expenses";
 import { reportSourcesFor } from "@/server/reports/builder-access";
 import { loadReport } from "@/server/reports/builder-data";
-import { loadCostLines } from "@/server/revenue/costs";
+import { loadCostLines, reverseCostSpec } from "@/server/revenue/costs";
 
+import { fixtureBytes, recordImport } from "./helpers/statements";
 import { seedGoldenUnbilled } from "./helpers/unbilled";
 import { noError } from "./helpers/no-error";
 import { approveRun, releaseThroughBankFile, seedSubmittedRun } from "./helpers/payout";
@@ -164,6 +168,17 @@ beforeAll(async () => {
       p_sha256: randomBytes(32).toString("hex"),
     });
     noError(sent.error, "claim sent");
+    if (i === 1) {
+      const { id } = sent.data as { id: string };
+      const refused = await owner.client.rpc("decide_expense_claim", {
+        p_organisation_id: owner.orgId,
+        p_claim_id: id,
+        p_step: "manager",
+        p_approve: false,
+        p_reason: "Not a work trip",
+      });
+      noError(refused.error, "claim refused");
+    }
   }
 }, 240_000);
 
@@ -180,23 +195,55 @@ describe("money reports equal their screens", () => {
       [ops, "ops_manager"],
       [companyAdmin, "admin"],
     ] as const) {
-      const screen = await loadExpenseClaims(user.client, owner.orgId, {
-        group: "waiting",
-        page: 1,
-      });
-      const want = screen.rows.reduce((s, c) => s + BigInt(c.amountKobo), 0n);
+      // All three lists of the claims page: one claim waits, one was rejected.
+      let want = 0n;
+      for (const group of ["waiting", "approved", "closed"] as const) {
+        const screen = await loadExpenseClaims(user.client, owner.orgId, { group, page: 1 });
+        for (const c of screen.rows) want += BigInt(c.amountKobo);
+      }
       const table = await report(user.client, accessFromRole(role), "claims", {
         period: "custom",
         from: today,
         to: today,
       });
       expect(total(table, "amount"), role).toBe(want);
+      if (want > 0n) {
+        // Rejected money never adds up with the rest.
+        const summed = await loadReport(
+          {
+            supabase: user.client,
+            organisationId: owner.orgId,
+            access: accessFromRole(role),
+            today,
+            say: plainSay,
+          },
+          {
+            source: "claims",
+            columns: ["amount"],
+            filters: { ...DEFAULT_REPORT_FILTERS, period: "custom", from: today, to: today },
+            addUp: true,
+          },
+        );
+        expect(summed.rows.map((r) => r[1])).toContain(99999n);
+        expect(summed.rows).toHaveLength(2);
+      }
       // The ops manager and admin manage nobody here, so they see no claim on either.
       expect(want, role).toBe(role === "ops_manager" || role === "admin" ? 0n : 350000n);
     }
   });
 
   it("costs: the month's lines of the Costs page", async () => {
+    const radio = (
+      await db.query<{ id: string }>(
+        "select id from public.cost_entries where organisation_id = $1 and description = 'Radio'",
+        [owner.orgId],
+      )
+    ).rows[0]!.id;
+    await runMutation(
+      { supabase: owner.client, userId: owner.id, organisationId: owner.orgId, role: "owner" },
+      reverseCostSpec,
+      { entryId: radio, reason: "Logged twice" },
+    );
     for (const [user, role] of [
       [owner, "owner"],
       [finance, "finance"],
@@ -209,10 +256,11 @@ describe("money reports equal their screens", () => {
         to: "2026-10-01",
       });
       const want = lines.reduce((s, l) => s + l.amountKobo, 0n);
-      expect(want).toBeGreaterThan(3000001n);
-      expect(
-        total(await report(user.client, accessFromRole(role), "costs", october), "amount"),
-      ).toBe(want);
+      // The reversed cost nets to nothing: only October's share of the spread one is left.
+      expect(want).toBeLessThan(1000000n);
+      const table = await report(user.client, accessFromRole(role), "costs", october);
+      expect(table.rows).toHaveLength(3);
+      expect(total(table, "amount")).toBe(want);
     }
     await expect(
       report(finance.client, accessFromRole("finance"), "costs", {
@@ -268,45 +316,122 @@ describe("money reports equal their screens", () => {
     };
     await runMutation(ctx, createDraftsSpec, {
       upTo: "2026-10-31",
-      clientIds: seed.coastline.clientId,
+      clientIds: `${seed.coastline.clientId},${seed.marina.clientId}`,
     });
-    const draft = (
-      await db.query<{ id: string; sha: string }>(
-        `select id::text, inputs_sha256 as sha from public.invoices
-         where organisation_id = $1 and lifecycle = 'draft'`,
-        [billing.orgId],
-      )
-    ).rows[0]!;
     const issued = (
       await db.query<{ d: string }>("select private.org_today($1)::text as d", [billing.orgId])
     ).rows[0]!.d;
-    await runMutation(ctx, postInvoiceSpec, {
-      invoiceId: draft.id,
-      expectedSha: draft.sha,
-      issueDate: issued,
-    });
-    const list = await listInvoices(billing.client, billing.orgId, {
-      filter: "posted",
-      today: issued,
-    });
-    const table = await loadReport(
-      {
-        supabase: billing.client,
-        organisationId: billing.orgId,
-        access: accessFromRole("owner"),
+    const post = async (contractId: string) => {
+      const draft = (
+        await db.query<{ id: string; sha: string }>(
+          `select id::text, inputs_sha256 as sha from public.invoices
+           where organisation_id = $1 and contract_id = $2 and lifecycle = 'draft'`,
+          [billing.orgId, contractId],
+        )
+      ).rows[0]!;
+      await runMutation(ctx, postInvoiceSpec, {
+        invoiceId: draft.id,
+        expectedSha: draft.sha,
+        issueDate: issued,
+      });
+      return draft.id;
+    };
+    // One invoice is paid by hand, the other by a bank statement line and then credited.
+    const byHand = await post(seed.coastline.contractId);
+    const banked = await post(seed.marina.contractId);
+    const read = async () => {
+      const list = await listInvoices(billing.client, billing.orgId, {
+        filter: "posted",
         today: issued,
-        say: plainSay,
-      },
-      {
-        source: "invoices",
-        columns: reportSource("invoices")!.columns.map((c) => c.id),
-        filters: { ...DEFAULT_REPORT_FILTERS, period: "this_month" },
-        addUp: false,
-      },
+      });
+      const table = await loadReport(
+        {
+          supabase: billing.client,
+          organisationId: billing.orgId,
+          access: accessFromRole("owner"),
+          today: issued,
+          say: plainSay,
+        },
+        {
+          source: "invoices",
+          columns: reportSource("invoices")!.columns.map((c) => c.id),
+          filters: { ...DEFAULT_REPORT_FILTERS, period: "this_month" },
+          addUp: false,
+        },
+      );
+      expect(table.rows).toHaveLength(2);
+      expect(total(table, "total")).toBe(list.reduce((a, r) => a + r.totalKobo, 0n));
+      expect(total(table, "outstanding")).toBe(list.reduce((a, r) => a + r.outstandingKobo, 0n));
+      // The columns reconcile: what isn't paid, withheld or credited is still owed.
+      expect(total(table, "outstanding")).toBe(
+        total(table, "total") -
+          total(table, "paid") -
+          total(table, "wht") -
+          total(table, "vat_withheld") -
+          total(table, "credited") +
+          total(table, "released"),
+      );
+      return { table, row: (id: string) => list.find((r) => r.id === id)! };
+    };
+    await runMutation(ctx, recordHandSpec, {
+      method: "transfer",
+      paidOn: issued,
+      owes: `${byHand}:${(await read()).row(byHand).outstandingKobo}`,
+      invoice1: byHand,
+      amount1: "100000",
+      wht1: "1000",
+    });
+    const account = (
+      await db.query<{ id: string }>(
+        `select id::text from public.organisation_bank_accounts
+         where organisation_id = $1 and status = 'active' limit 1`,
+        [billing.orgId],
+      )
+    ).rows[0]!.id;
+    const made = await recordImport(
+      admin,
+      billing.orgId,
+      account,
+      billing.id,
+      fixtureBytes("generic-october-2026.csv"),
     );
-    expect(table.rows).toHaveLength(1);
-    expect(total(table, "total")).toBe(list[0]!.totalKobo);
-    expect(total(table, "outstanding")).toBe(list[0]!.outstandingKobo);
+    noError(made.error, "statement");
+    await matchStatementCredits(billing.client, billing.orgId, made.importId);
+    const line = (
+      await db.query<{ id: string }>(
+        `select id::text from public.bank_statement_lines
+         where organisation_id = $1 and narration = 'MARINA HOLDINGS PART PYMT INV0413'`,
+        [billing.orgId],
+      )
+    ).rows[0]!.id;
+    await runMutation(ctx, confirmPaymentSpec, {
+      lineId: line,
+      invoice1: banked,
+      amount1: "200,000",
+    });
+    const part = await read();
+    expect(total(part.table, "paid")).toBe(30_000_000n);
+    expect(total(part.table, "wht")).toBe(100_000n);
+    expect(part.table.rows.flat()).toContain("By hand, not seen yet");
+
+    const lines = (
+      await db.query<{ id: string }>(
+        "select id::text from public.invoice_lines where invoice_id = $1",
+        [banked],
+      )
+    ).rows;
+    const credited = part.row(banked);
+    await runMutation(ctx, postCreditNoteSpec, {
+      invoiceId: banked,
+      reason: "Billed to the wrong month",
+      ...Object.fromEntries(lines.map((l) => [`line_${l.id}`, "on"])),
+      expectedTotal: credited.totalKobo.toString(),
+      expectedOutstanding: credited.outstandingKobo.toString(),
+    });
+    const after = await read();
+    expect(total(after.table, "credited")).toBe(credited.totalKobo);
+    expect(total(after.table, "released")).toBe(20_000_000n);
+    expect(after.row(banked).outstandingKobo).toBe(0n);
   });
 
   it("lets a role showing only Invoices keep a money layout", async () => {

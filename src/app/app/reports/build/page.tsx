@@ -204,7 +204,8 @@ async function Builder({
                   type="checkbox"
                   name="col"
                   value={c.id}
-                  defaultChecked={layout.columns.includes(c.id)}
+                  defaultChecked={c.always || layout.columns.includes(c.id)}
+                  disabled={c.always}
                   className="size-4 shrink-0 accent-signal"
                 />
                 {say(c.label)}
