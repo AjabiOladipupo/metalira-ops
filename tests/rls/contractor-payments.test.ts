@@ -9,6 +9,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { lagosToday } from "@/lib/dates";
+import { loadWhtMonth } from "@/server/payroll/contractors";
 
 import {
   adminClient,
@@ -288,7 +289,11 @@ describe("contractor payments", () => {
       });
     expect((await bounce(staff.hr.client)).error?.code).toBe("42501");
     expect((await bounce(staff.unconfirmed.client)).error?.code).toBe("MLCR6");
+    const listed = async () =>
+      (await loadWhtMonth(owner.client, owner.orgId, lagosToday().slice(0, 7))).map((r) => r.id);
+    expect(await listed()).toContain(mine.id);
     expect((await bounce(staff.finance.client)).error).toBeNull();
+    expect(await listed()).not.toContain(mine.id);
     expect((await bounce(owner.client)).error?.code).toBe("MLPY4");
     // It can be entered again.
     expect((await pay(staff.hr.client, ids.person, 200_000)).error).toBeNull();
@@ -298,6 +303,8 @@ describe("contractor payments", () => {
     expect((await contractor(staff.hr.client, { p_residence_state: "Narnia" })).error?.code).toBe(
       "MLPY2",
     );
+    // A TIN needs at least 8 digits.
+    expect((await contractor(staff.hr.client, { p_tin: "ABCD1234" })).error?.code).toBe("23514");
     const id = randomUUID();
     const numbered = await staff.hr.client.rpc("add_contractor_payment", {
       p_organisation_id: owner.orgId,
