@@ -568,6 +568,14 @@ Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
 - **Wave 3 going live (24 Dec 2026):** the owner approved going live ("Yes go live"), as the coordinating session
   reported it to the slice builder. The job-offer report address (`OFFER_REPORT_EMAIL`) is live (PR #337).
 
+## Wave 4: each company sets its own rules (owner, 25 Dec 2026)
+
+Plan in docs/PHASE_12_WAVE_4.md, approved with every recommended answer to its 19 questions. Stage 1 (4.1a, 4.3a,
+4.1b, 4.4a, 4.4b, 4.5): "Yes to your recommendations. Build wave 4 Stage 1, and merge each slice when its tests and
+reviews pass. Don't wait for me to try it first. Each merge may update the live database." Stage 2 (4.2a, 4.3b, 4.3c,
+4.2b, 4.6): "Yes, build Stage 2 after Stage 1, merge and go live". No paid AI checks. Wave 3 (3.1 to 3.11) is all live
+(25 Dec 2026). Before a customer switches on branch managers, the owner tries it with two test logins.
+
 ## Simulation pilot
 
 Closed simulated pilot company, 30 Nov–13 Dec 2026, payroll run prepared 14 Dec and paid 17 Dec.
