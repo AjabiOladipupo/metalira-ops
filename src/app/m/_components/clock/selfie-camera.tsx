@@ -17,10 +17,15 @@ export function SelfieCamera({
   busy,
   onPhoto,
   onSkip,
+  captureLabel,
+  skipLabel,
 }: {
   busy: boolean;
   onPhoto: (photo: Blob) => void;
   onSkip: () => void;
+  captureLabel?: string;
+  /** Slice 3.4: a shared tablet offers to go on without a photo only when the camera fails. */
+  skipLabel?: string | null;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -142,7 +147,7 @@ export function SelfieCamera({
             onClick={() => void capture()}
             className="h-[60px] w-full rounded-xl font-display text-xl font-bold"
           >
-            {busy ? copy.saving : copy.capture}
+            {busy ? copy.saving : (captureLabel ?? copy.capture)}
           </Button>
         )}
         {cameraFailed ? null : (
@@ -156,15 +161,17 @@ export function SelfieCamera({
             {copy.usePhoto}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          onClick={onSkip}
-          className="h-11 w-full text-[15px] text-fg-muted"
-        >
-          {copy.skipSelfie}
-        </Button>
+        {skipLabel === null && !cameraFailed ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={onSkip}
+            className="h-11 w-full text-[15px] text-fg-muted"
+          >
+            {skipLabel ?? copy.skipSelfie}
+          </Button>
+        )}
       </div>
     </div>
   );

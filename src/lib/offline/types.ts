@@ -154,7 +154,8 @@ export interface SendTiming {
  */
 export type SendResult =
   | { ok: true }
-  | { ok: false; retryable: true; error: QueueErrorCode }
+  /** `skip`: only this item is waiting (slice 3.4, one person's lock); the drain goes on. */
+  | { ok: false; retryable: true; error: QueueErrorCode; skip?: true }
   | { ok: false; retryable: false; error: QueueErrorCode }
   | { ok: false; wrongSession: true };
 

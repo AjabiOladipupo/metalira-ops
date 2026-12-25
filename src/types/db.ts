@@ -3267,14 +3267,14 @@ isOneToOne: false
                   ]
                 },"organisations": {
                   Row: {
-                    "address": string | null,"alert_work_from": string,"alert_work_to": string,"app_mode": string,"auto_email_receipts": boolean,"billing_enabled": boolean,"brief_mode": string,"brief_time": string,"business_type": string,"chat_groups": NonNullable<Json>,"chat_mode": string,"checklists_enabled": boolean,"company_code": string,"costs_enabled": boolean,"created_at": string,"created_by": string | null,"default_work_days": (number)[],"documents_enabled": boolean,"equipment_enabled": boolean,"expected_workers": number | null,"head_office_state": string | null,"hourly_rate_divisor_days": number,"id": string,"industry": string | null,"invoice_email": string | null,"invoice_number_start": number,"itf_remit_day": number | null,"late_grace_minutes": number,"legal_name": string | null,"letters_enabled": boolean,"lira_enabled": boolean,"logo_path": string | null,"modules_locked": (string)[],"name": string,"nhf_remit_day": number | null,"no_show_after_minutes": number,"nsitf_remit_day": number | null,"pay_cycle_start_day": number,"pay_day": number,"paye_remit_day": number | null,"payment_terms_days": number,"payroll_enabled": boolean,"people_enabled": boolean,"people_word": string | null,"phone": string | null,"place_word": string | null,"plan": string,"project_tools": string,"projects_enabled": boolean,"rc_number": string | null,"revenue_enabled": boolean,"setup_completed_at": string | null,"setup_step": number,"shift_swap_notice_hours": number,"shift_swaps_enabled": boolean,"shifts_enabled": boolean,"staff_parts_used": (string)[],"standard_shift_minutes": number,"stores_enabled": boolean,"timezone": string,"tin": string | null,"trading_name": string | null,"updated_at": string,"vat_registered": boolean,"vat_registered_from": string | null,"work_days_per_week": number
+                    "address": string | null,"alert_work_from": string,"alert_work_to": string,"app_mode": string,"auto_email_receipts": boolean,"billing_enabled": boolean,"brief_mode": string,"brief_time": string,"business_type": string,"chat_groups": NonNullable<Json>,"chat_mode": string,"checklists_enabled": boolean,"company_code": string,"costs_enabled": boolean,"created_at": string,"created_by": string | null,"default_work_days": (number)[],"documents_enabled": boolean,"equipment_enabled": boolean,"expected_workers": number | null,"head_office_state": string | null,"hourly_rate_divisor_days": number,"id": string,"industry": string | null,"invoice_email": string | null,"invoice_number_start": number,"itf_remit_day": number | null,"late_grace_minutes": number,"legal_name": string | null,"letters_enabled": boolean,"lira_enabled": boolean,"logo_path": string | null,"modules_locked": (string)[],"name": string,"nhf_remit_day": number | null,"no_show_after_minutes": number,"nsitf_remit_day": number | null,"pay_cycle_start_day": number,"pay_day": number,"paye_remit_day": number | null,"payment_terms_days": number,"payroll_enabled": boolean,"people_enabled": boolean,"people_word": string | null,"phone": string | null,"place_word": string | null,"plan": string,"project_tools": string,"projects_enabled": boolean,"rc_number": string | null,"revenue_enabled": boolean,"setup_completed_at": string | null,"setup_step": number,"shift_swap_notice_hours": number,"shift_swaps_enabled": boolean,"shifts_enabled": boolean,"staff_parts_used": (string)[],"standard_shift_minutes": number,"stores_enabled": boolean,"tablet_clock_in_enabled": boolean,"timezone": string,"tin": string | null,"trading_name": string | null,"updated_at": string,"vat_registered": boolean,"vat_registered_from": string | null,"work_days_per_week": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"alert_work_from"?: string,"alert_work_to"?: string,"app_mode"?: string,"auto_email_receipts"?: boolean,"billing_enabled"?: boolean,"brief_mode"?: string,"brief_time"?: string,"business_type"?: string,"chat_groups"?: NonNullable<Json>,"chat_mode"?: string,"checklists_enabled"?: boolean,"company_code": string,"costs_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"documents_enabled"?: boolean,"equipment_enabled"?: boolean,"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"letters_enabled"?: boolean,"lira_enabled"?: boolean,"logo_path"?: string | null,"modules_locked"?: (string)[],"name": string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"people_word"?: string | null,"phone"?: string | null,"place_word"?: string | null,"plan"?: string,"project_tools"?: string,"projects_enabled"?: boolean,"rc_number"?: string | null,"revenue_enabled"?: boolean,"setup_completed_at"?: string | null,"setup_step"?: number,"shift_swap_notice_hours"?: number,"shift_swaps_enabled"?: boolean,"shifts_enabled"?: boolean,"staff_parts_used"?: (string)[],"standard_shift_minutes"?: number,"stores_enabled"?: boolean,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
+                    "address"?: string | null,"alert_work_from"?: string,"alert_work_to"?: string,"app_mode"?: string,"auto_email_receipts"?: boolean,"billing_enabled"?: boolean,"brief_mode"?: string,"brief_time"?: string,"business_type"?: string,"chat_groups"?: NonNullable<Json>,"chat_mode"?: string,"checklists_enabled"?: boolean,"company_code": string,"costs_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"documents_enabled"?: boolean,"equipment_enabled"?: boolean,"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"letters_enabled"?: boolean,"lira_enabled"?: boolean,"logo_path"?: string | null,"modules_locked"?: (string)[],"name": string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"people_word"?: string | null,"phone"?: string | null,"place_word"?: string | null,"plan"?: string,"project_tools"?: string,"projects_enabled"?: boolean,"rc_number"?: string | null,"revenue_enabled"?: boolean,"setup_completed_at"?: string | null,"setup_step"?: number,"shift_swap_notice_hours"?: number,"shift_swaps_enabled"?: boolean,"shifts_enabled"?: boolean,"staff_parts_used"?: (string)[],"standard_shift_minutes"?: number,"stores_enabled"?: boolean,"tablet_clock_in_enabled"?: boolean,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
                   }
                   Update: {
-                    "address"?: string | null,"alert_work_from"?: string,"alert_work_to"?: string,"app_mode"?: string,"auto_email_receipts"?: boolean,"billing_enabled"?: boolean,"brief_mode"?: string,"brief_time"?: string,"business_type"?: string,"chat_groups"?: NonNullable<Json>,"chat_mode"?: string,"checklists_enabled"?: boolean,"company_code"?: string,"costs_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"documents_enabled"?: boolean,"equipment_enabled"?: boolean,"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"letters_enabled"?: boolean,"lira_enabled"?: boolean,"logo_path"?: string | null,"modules_locked"?: (string)[],"name"?: string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"people_word"?: string | null,"phone"?: string | null,"place_word"?: string | null,"plan"?: string,"project_tools"?: string,"projects_enabled"?: boolean,"rc_number"?: string | null,"revenue_enabled"?: boolean,"setup_completed_at"?: string | null,"setup_step"?: number,"shift_swap_notice_hours"?: number,"shift_swaps_enabled"?: boolean,"shifts_enabled"?: boolean,"staff_parts_used"?: (string)[],"standard_shift_minutes"?: number,"stores_enabled"?: boolean,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
+                    "address"?: string | null,"alert_work_from"?: string,"alert_work_to"?: string,"app_mode"?: string,"auto_email_receipts"?: boolean,"billing_enabled"?: boolean,"brief_mode"?: string,"brief_time"?: string,"business_type"?: string,"chat_groups"?: NonNullable<Json>,"chat_mode"?: string,"checklists_enabled"?: boolean,"company_code"?: string,"costs_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"documents_enabled"?: boolean,"equipment_enabled"?: boolean,"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"letters_enabled"?: boolean,"lira_enabled"?: boolean,"logo_path"?: string | null,"modules_locked"?: (string)[],"name"?: string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"people_word"?: string | null,"phone"?: string | null,"place_word"?: string | null,"plan"?: string,"project_tools"?: string,"projects_enabled"?: boolean,"rc_number"?: string | null,"revenue_enabled"?: boolean,"setup_completed_at"?: string | null,"setup_step"?: number,"shift_swap_notice_hours"?: number,"shift_swaps_enabled"?: boolean,"shifts_enabled"?: boolean,"staff_parts_used"?: (string)[],"standard_shift_minutes"?: number,"stores_enabled"?: boolean,"tablet_clock_in_enabled"?: boolean,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
                   }
                   Relationships: [
                     
@@ -6529,6 +6529,102 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"tablet_devices": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"last_seen_at": string | null,"name": string,"organisation_id": string,"registered_at": string | null,"site_id": string,"switched_off_at": string | null,"switched_off_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"last_seen_at"?: string | null,"name": string,"organisation_id": string,"registered_at"?: string | null,"site_id": string,"switched_off_at"?: string | null,"switched_off_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"last_seen_at"?: string | null,"name"?: string,"organisation_id"?: string,"registered_at"?: string | null,"site_id"?: string,"switched_off_at"?: string | null,"switched_off_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tablet_devices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tablet_devices_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"tablet_punches": {
+                  Row: {
+                    "client_event_id": string,"created_at": string,"device_id": string,"organisation_id": string,"punch_id": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_event_id": string,"created_at"?: string,"device_id": string,"organisation_id": string,"punch_id": string,"worker_id": string
+                  }
+                  Update: {
+                    "client_event_id"?: string,"created_at"?: string,"device_id"?: string,"organisation_id"?: string,"punch_id"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tablet_punches_device_fkey"
+      columns: ["organisation_id","device_id"]
+isOneToOne: false
+      referencedRelation: "tablet_devices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "tablet_punches_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tablet_punches_punch_fkey"
+      columns: ["organisation_id","punch_id"]
+isOneToOne: false
+      referencedRelation: "punches"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "tablet_punches_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"tablet_refusals": {
+                  Row: {
+                    "client_event_id": string,"created_at": string,"device_id": string,"id": string,"organisation_id": string,"reason": string,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_event_id": string,"created_at"?: string,"device_id": string,"id"?: string,"organisation_id": string,"reason": string,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "client_event_id"?: string,"created_at"?: string,"device_id"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tablet_refusals_device_fkey"
+      columns: ["organisation_id","device_id"]
+isOneToOne: false
+      referencedRelation: "tablet_devices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "tablet_refusals_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tablet_refusals_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"tax_rule_sets": {
                   Row: {
                     "adviser_confirmed_at": string | null,"adviser_confirmed_by": string | null,"adviser_note": string | null,"created_at": string,"created_by": string | null,"currency": string,"effective_from": string,"effective_to": string | null,"id": string,"loss_of_office_exempt_kobo": number,"name": string,"organisation_id": string,"policy": NonNullable<Json>,"reason": string,"rules": NonNullable<Json>,"source_label": string | null
@@ -7910,6 +8006,9 @@ isOneToOne: false
 "add_set_off_agreement":
 { Args: { "p_amount_kobo"?: string,"p_description": string,"p_kind": string,"p_late_reason"?: string,"p_organisation_id": string,"p_series_id"?: string,"p_signed_on": string,"p_worker_id": string }; Returns: string
                            },
+"add_tablet":
+{ Args: { "p_code_hash": string,"p_name": string,"p_organisation_id": string,"p_site_id": string }; Returns: string
+                           },
 "add_tax_rule_set_version":
 { Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_name": string,"p_organisation_id": string,"p_policy": Json,"p_reason": string,"p_rules": Json,"p_source_label"?: string }; Returns: Json
                            },
@@ -8503,6 +8602,11 @@ isOneToOne: false
                            },
 "claim_subscription_notice":
 { Args: { "p_invoice_id": string,"p_kind": string,"p_organisation_id": string }; Returns: boolean
+                           },
+"claim_tablet":
+{ Args: { "p_code_hash": string,"p_ip_key": string,"p_secret_hash": string }; Returns: {
+              "device_id": string,"organisation_id": string,"outcome": string
+            }[]
                            },
 "clear_crew_photos":
 { Args: { "p_batch_ids": (string)[] }; Returns: number
@@ -10283,6 +10387,9 @@ isOneToOne: false
               "invoice_id": string,"organisation_id": string,"outcome": string,"payment_id": string
             }[]
                            },
+"record_tablet_punch":
+{ Args: { "p_accuracy_m"?: number,"p_auth_user_id": string,"p_client_event_id": string,"p_device_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_has_selfie"?: boolean,"p_kind": string,"p_latitude"?: number,"p_location_notice": string,"p_longitude"?: number,"p_secret_hash": string,"p_selfie_notice": string,"p_sent_device_time": string,"p_worker_id": string }; Returns: Json
+                           },
 "record_vat_withholding_proof":
 { Args: { "p_allocation_ids": (string)[],"p_amount_kobo": string,"p_client_id": string,"p_id": string,"p_issued_on": string,"p_kind": string,"p_organisation_id": string,"p_reference": string,"p_scan_sha256"?: string,"p_scan_size_bytes"?: number,"p_scan_type"?: string }; Returns: string
                            },
@@ -10740,6 +10847,9 @@ isOneToOne: false
 "set_staff_part":
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_part": string }; Returns: Json
                            },
+"set_tablet_clock_in":
+{ Args: { "p_enabled": boolean,"p_organisation_id": string }; Returns: Json
+                           },
 "set_two_step_rule":
 { Args: { "p_organisation_id": string,"p_who": string }; Returns: boolean
                            },
@@ -10949,6 +11059,22 @@ isOneToOne: false
 "sweep_profile_photos":
 { Args: { "p_limit"?: number }; Returns: {
               "photo_id": string,"storage_path": string
+            }[]
+                           },
+"switch_off_tablet":
+{ Args: { "p_device_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
+"tablet_context":
+{ Args: { "p_device_id": string,"p_secret_hash": string }; Returns: {
+              "company_code": string,"device_name": string,"organisation_id": string,"organisation_name": string,"site_id": string,"site_name": string,"state": string,"timezone": string
+            }[]
+                           },
+"tablet_log_refusal":
+{ Args: { "p_client_event_id": string,"p_device_id": string,"p_reason": string,"p_secret_hash": string,"p_staff_id": string }; Returns: undefined
+                           },
+"tablet_punch_seen":
+{ Args: { "p_client_event_id": string,"p_device_id": string,"p_secret_hash": string }; Returns: {
+              "auth_user_id": string,"kind": string,"punch_id": string,"recorded_at": string,"selfie_wanted": boolean,"worker_id": string
             }[]
                            },
 "take_back_agreed_rates":

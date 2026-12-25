@@ -141,7 +141,10 @@ function punchLine(p: ReviewPunch | null, zone: string): string {
   if (!p) return "None";
   const parts = [timeIn(p.recordedAt, zone)];
   if (p.source === "supervisor") parts.push("by supervisor");
-  else if (p.hasSelfie) parts.push("selfie taken");
+  else {
+    if (p.source === "tablet") parts.push("on a tablet");
+    if (p.hasSelfie) parts.push("selfie taken");
+  }
   if (p.timeSource === "device") parts.push("phone time");
   return parts.join(" · ");
 }

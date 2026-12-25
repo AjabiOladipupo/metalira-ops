@@ -51,6 +51,11 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
         body: "When a clock-in counts as late, and when a missing one counts as a no-show.",
       },
       {
+        href: "/app/settings/tablets",
+        title: "Clock-in tablets",
+        body: "One tablet at the gate: staff ID, PIN and a photo, for people without a smartphone.",
+      },
+      {
         href: "/app/settings/lira",
         title: "Lira",
         body: "Turn the assistant on or off, and see how much it is used.",

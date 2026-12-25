@@ -110,6 +110,10 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/self-onboarding-public-actions.ts signOutForOnboardingAction": "signed out",
   // The worker app (areas govern the manager app; owner default, 3 Dec 2026).
   "src/server/identity/worker-actions.ts signInWorker": "worker app",
+  // Slice 3.4: the shared clock-in tablet, proved by its own secret; a worker by their PIN.
+  "src/app/api/tablet/register/route.ts POST": "shared tablet",
+  "src/app/api/tablet/status/route.ts GET": "shared tablet",
+  "src/app/api/tablet/punch/route.ts POST": "shared tablet",
   "src/server/identity/worker-actions.ts acceptWorkerInvite": "worker app",
   "src/server/identity/worker-actions.ts signOutWorker": "worker app",
   "src/server/payroll/payslip-actions.ts downloadMyPayslipAction": "worker app",

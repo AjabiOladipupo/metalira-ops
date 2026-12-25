@@ -2,6 +2,23 @@ import type { RefusalEntries } from "./types";
 
 /** MLTA to MLYA: timesheets, final pay, team, history guards, worker invites, worker Lira, payroll tax records. */
 export const TA_YA: RefusalEntries = {
+  MLTB0: ["Lira can't set up clock-in tablets.", "", "Do it on screen."],
+  MLTB1: [
+    "This tablet is switched off.",
+    "An owner, admin or operations manager can add it again.",
+    "Ask them for a new code.",
+  ],
+  MLTB2: [
+    "Clock-in on a shared tablet is switched off for this company.",
+    "An owner or admin can switch it on.",
+    "Switch it on under Settings, Clock-in tablets.",
+  ],
+  MLTB4: [
+    "This person isn't working at the tablet's site now.",
+    "",
+    "Clock in at the right site, or ask a supervisor.",
+  ],
+  MLTB5: ["That is the most clock-in tablets a company can have.", "", "Switch off one you no longer use."],
   MLTA0: [
     "A timesheet decision, approved work or an approval is kept as written.",
     "",

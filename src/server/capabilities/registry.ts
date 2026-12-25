@@ -13,6 +13,7 @@ import {
   swapSettingsSpec,
   takeDownOfferSpec,
 } from "@/server/workforce/shift-swaps";
+import { addTabletSpec, switchOffTabletSpec, tabletSwitchSpec } from "@/server/tablet/manage";
 import { z } from "zod";
 
 import { canSeeArea, hasAnyPack } from "@/lib/access";
@@ -8305,6 +8306,40 @@ export const CAPABILITIES: readonly Capability[] = [
       return loadPublicationStatus(supabase, organisationId, siteId, weekStart);
     },
     agent: true,
+  },
+  // Slice 3.4: shared clock-in tablets. Set up on screen only.
+  {
+    name: "tablets.switch",
+    description: "Switches clock-in on a shared tablet on or off for the company.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(tabletSwitchSpec),
+    changes: "many",
+    action: at("tablet/manage-actions", "saveTabletSwitchAction"),
+    agent: false,
+    agentNote: "Tablets are set up on screen.",
+  },
+  {
+    name: "tablets.add",
+    description: "Adds a shared clock-in tablet to a site and shows its one-time code.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addTabletSpec),
+    changes: "many",
+    action: at("tablet/manage-actions", "addTabletAction"),
+    agent: false,
+    agentNote: "The one-time code is shown on screen only.",
+  },
+  {
+    name: "tablets.switch_off",
+    description: "Switches off a shared clock-in tablet for good.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(switchOffTabletSpec),
+    changes: "many",
+    action: at("tablet/manage-actions", "switchOffTabletAction"),
+    agent: false,
+    agentNote: "Tablets are set up on screen.",
   },
   // Slice 3.1: shift swaps and open shifts.
   {

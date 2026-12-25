@@ -160,6 +160,7 @@ async function drainLocked(
       next_attempt_at: at + backoffDelay(attempts, random()),
     });
     report.retried += 1;
+    if (result.retryable && result.skip) continue;
     // The network is probably down: stop rather than fail every row in turn.
     break;
   }
