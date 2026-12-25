@@ -1,6 +1,6 @@
 # Wave 3: pay and time for more kinds of work
 
-**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); C and D are not approved. Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
+**Status: Batch A (3.1 and 3.2) approved by the owner, 24 Dec 2026 ("Approve batch A", "Yes to your recommendations"): the recommended answer to all eight decisions below. Batch B (3.3, 3.4, 3.5) approved with merging, 25 Dec 2026 ("Start wave 3b, merge approved"); Batches C and D (3.6 to 3.11) approved with merging, 25 Dec 2026 ("Start wave 3c and 3d", "Approve and merge"). Retention stays 12 months (owner, 25 Dec 2026: "12 months is fine from our end"). Merging waits for the owner's own yes. 3.2 pays claims with salary only after the accountant answers questions 1 and 2 (answered 24 Dec 2026, as the owner reported it: docs/RULES_NIGERIA.md; built).**
 
 Wave 3 makes the app fit organisations whose pay and time are less standard than "monthly salary, fixed shifts".
 
