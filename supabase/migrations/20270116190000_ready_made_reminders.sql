@@ -9,12 +9,14 @@
 -- 1. organisations.reminders_on: the switched-on reminders. Written only by set_reminder (owner,
 --    super admin, admin with Settings shown; never Lira), audited by organisations_audit.
 -- 2. reminder_rota_places: the places whose rota for next week isn't published, from Thursday on.
---    Invoker: Home reads it under the person's row-level security, the morning email as definer.
+--    One private definer decides whose places these are, for Home and the morning email.
+--    A company whose owner has closed it gets none of the new reminders (reminders_paused).
 -- 3. reminder_digest_counts: the morning email's counts for one manager (secret key only), with
 --    the same scoping as daily_digest_facts. The server asks only for keys the company has on and
 --    the person's screens open.
 -- 4. document_expiry_reminders and send_document_expiry_reminders (daily job): one inbox message
---    per paper, to its own person. The message names no paper.
+--    per paper, to its own person. The message names no paper. Of managers, only owners, super
+--    admins and HR read the message and its history (an admin can't open restricted papers).
 --
 -- Refusals: MLRN0 through Lira; MLRN1 an unknown reminder; MLRN2 the reminder history is kept.
 
@@ -87,30 +89,85 @@ grant execute on function private.set_reminder(uuid, text, boolean),
 -- 2. Next week's rota
 -- ---------------------------------------------------------------------------------------------
 
--- From Thursday: a place in use (a shift in the last four weeks or next week) with no publication
--- of next week. Client sites are left out while Clients and billing is off.
-create function private.reminder_rota_places(p_organisation_id uuid)
-returns table (id uuid, name text)
+-- An owner has closed the company's account (9.2): its new reminders stop.
+create function private.company_closing(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.company_closures c
+    where c.organisation_id = p_organisation_id and c.cancelled_at is null
+  )
+$$;
+revoke all on function private.company_closing(uuid) from public, anon, authenticated;
+
+create function private.reminders_paused(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_organisation_id in (select private.user_org_ids())
+    and private.company_closing(p_organisation_id)
+$$;
+
+create function public.reminders_paused(p_organisation_id uuid)
+returns boolean
 language sql
 stable
 security invoker
 set search_path = ''
+as $$ select private.reminders_paused(p_organisation_id) $$;
+
+revoke all on function private.reminders_paused(uuid), public.reminders_paused(uuid)
+  from public, anon;
+grant execute on function private.reminders_paused(uuid), public.reminders_paused(uuid)
+  to authenticated;
+
+-- From Thursday: a place in use (a shift in the last four weeks or next week) with no publication
+-- of next week. Client sites are left out while Clients and billing is off. The one place that
+-- decides whose places these are, for Home and the morning email: owners, super admins, admins and
+-- operations managers every place, HR offices only, everyone else none. Row-level security lets HR
+-- read office publications only through this, so publications are read here, as definer.
+create function private.reminder_rota_places(
+  p_organisation_id uuid,
+  p_user_id uuid,
+  p_today date
+)
+returns table (id uuid, name text)
+language sql
+stable
+security definer
+set search_path = ''
 as $$
   with d as (
-    select t.today, date_trunc('week', t.today)::date + 7 as next_week
-    from (select private.org_today(p_organisation_id) as today) t
+    select date_trunc('week', p_today)::date + 7 as next_week
+  ),
+  who as (
+    select
+      coalesce(bool_or(m.packs::text[] && array['owner', 'super_admin', 'admin', 'ops_manager']),
+        false) as every_place,
+      coalesce(bool_or(m.packs::text[] && array['hr']), false) as offices
+    from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = p_user_id
   )
   select s.id, s.name
   from d
+  cross join who
   join public.organisations o on o.id = p_organisation_id and o.shifts_enabled
   join public.sites s on s.organisation_id = o.id
-  where extract(isodow from d.today) >= 4
+  where extract(isodow from p_today) >= 4
+    and (who.every_place or (who.offices and s.kind = 'office'))
     and not s.is_placeholder
     and (o.billing_enabled or s.kind = 'office')
     and exists (
       select 1 from public.shifts h
       where h.organisation_id = o.id and h.site_id = s.id
-        and h.shift_date between d.today - 28 and d.next_week + 6
+        and h.shift_date between p_today - 28 and d.next_week + 6
     )
     and not exists (
       select 1 from public.roster_publications p
@@ -118,26 +175,40 @@ as $$
     )
   order by lower(s.name), s.id
 $$;
+revoke all on function private.reminder_rota_places(uuid, uuid, date)
+  from public, anon, authenticated, service_role;
 
--- One document, so the Data API's row cap never cuts it.
-create function public.reminder_rota_places(p_organisation_id uuid)
+-- The signed-in person's own list. One document, so the Data API's row cap never cuts it.
+create function private.my_reminder_rota_places(p_organisation_id uuid)
 returns jsonb
 language sql
 stable
-security invoker
+security definer
 set search_path = ''
 as $$
   select jsonb_build_object(
     'count', count(*),
     'names', coalesce(to_jsonb((array_agg(p.name))[1:3]), '[]'::jsonb)
   )
-  from private.reminder_rota_places(p_organisation_id) p
+  from private.reminder_rota_places(
+    p_organisation_id, private.session_uid(), private.org_today(p_organisation_id)
+  ) p
+  where p_organisation_id in (select private.user_org_ids())
+    and p_organisation_id not in (select private.hidden_area_org_ids(array['roster']))
 $$;
 
-revoke all on function private.reminder_rota_places(uuid), public.reminder_rota_places(uuid)
+create function public.reminder_rota_places(p_organisation_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select private.my_reminder_rota_places(p_organisation_id) $$;
+
+revoke all on function private.my_reminder_rota_places(uuid), public.reminder_rota_places(uuid)
   from public, anon;
-grant execute on function private.reminder_rota_places(uuid), public.reminder_rota_places(uuid)
-  to authenticated, service_role;
+grant execute on function private.my_reminder_rota_places(uuid), public.reminder_rota_places(uuid)
+  to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. The morning email's counts
@@ -177,7 +248,8 @@ begin
   where m.organisation_id = p_organisation_id and m.user_id = p_user_id
     and m.packs && private.manager_packs()
   limit 1;
-  if v_m.id is null or private.company_hold(p_organisation_id) is not null then
+  if v_m.id is null or private.company_hold(p_organisation_id) is not null
+    or private.company_closing(p_organisation_id) then
     return '{}'::jsonb;
   end if;
   select o.* into v_o from public.organisations o where o.id = p_organisation_id;
@@ -185,7 +257,8 @@ begin
   v_key_worker := case when private.membership_clock_linked(v_m.id) then null else v_m.worker_id end;
 
   if 'rota_unpublished' = any (v_keys) and 'rota_unpublished' = any (v_o.reminders_on) then
-    select count(*)::integer into v_n from private.reminder_rota_places(p_organisation_id);
+    select count(*)::integer into v_n
+    from private.reminder_rota_places(p_organisation_id, p_user_id, v_today);
     v_out := v_out || jsonb_build_object('rota_unpublished', v_n);
   end if;
 
@@ -385,6 +458,23 @@ create policy audit_log_document_expiry_reminders on public.audit_log
     or organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'hr']))
   );
 
+-- The message itself, and its history: the person, owners, super admins and HR. An admin who is
+-- neither can't open restricted papers, so learns of no paper's expiry from them.
+create policy inbox_items_document_expiring on public.inbox_items
+  as restrictive for select to authenticated
+  using (
+    kind <> 'document_expiring'
+    or worker_id in (select private.my_worker_ids())
+    or organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'hr']))
+  );
+create policy audit_log_document_expiring on public.audit_log
+  as restrictive for select to authenticated
+  using (
+    entity <> 'inbox_items'
+    or coalesce(after ->> 'kind', before ->> 'kind', '') <> 'document_expiring'
+    or organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'hr']))
+  );
+
 insert into private.audit_rules (scope, name, areas, admin_reads, kind, background)
 values ('part', 'document_expiry_reminders', '{people}', false, 'people', true);
 
@@ -421,6 +511,7 @@ begin
       and x.expires_on - t.warn_days <= private.org_today(o.id)
       and not private.section_off(o.id, 'documents')
       and private.company_hold(o.id) is null
+      and not private.company_closing(o.id)
       and not exists (
         select 1 from public.worker_documents n
         where n.organisation_id = o.id and n.worker_id = x.worker_id

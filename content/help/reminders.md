@@ -22,4 +22,6 @@ An owner, a super admin or an admin switches reminders on in [Settings > App and
 
 ## Who sees them
 
-Managers see the first five on Home, in the inbox and in the morning email, and only for screens they can already open.
+Managers see the first five on Home, under Also needs you in the inbox, and in the morning email, and only for screens they can already open. For the rota, owners, admins and operations managers are told about every place, HR about offices only.
+
+Nothing is sent once the company account has been closed.

@@ -75,7 +75,7 @@ async function handle(request: Request): Promise<Response> {
   });
   // Slice 4.5: tells each person, once, that a paper of theirs expires soon (a company switch,
   // off by default); a failure never fails the rest.
-  const documents = await runDocumentExpiryReminders().catch((error: unknown) => {
+  const documents = await runDocumentExpiryReminders(startedAt + 35_000).catch((error: unknown) => {
     console.error(
       "people.document_expiry_reminders_failed:",
       error instanceof Error ? error.name : "unknown",

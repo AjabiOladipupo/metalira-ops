@@ -54,7 +54,7 @@ import { loadStaffDocumentCounts } from "@/server/people/staff-documents-data";
 import { CONTRACT_ENDING_DAYS, LEAVE_WAITING_DAYS, type ReminderId } from "@/lib/reminders";
 import type { Database } from "@/types/db";
 
-import { payWindow, readReminders } from "./reminders";
+import { activeReminders, payWindow } from "./reminders";
 
 /**
  * Home's "Needs you today" list (slice 11.1, docs/PHASE_11.md "11.1"): the reads behind
@@ -713,7 +713,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
   );
   // A failed standing read hides the approval rows as rows (fail closed) but the page says it
   // couldn't check them: the rows this person would otherwise have are shown as unavailable.
-  const reminders = await readReminders(supabase, org);
+  const reminders = await activeReminders(supabase, org);
   const plan = todayPlan(access, modules, standing ?? NOT_CONFIRMED, reminders);
   const approvalsUnchecked: ReadonlySet<TodayKey> = standing
     ? new Set()

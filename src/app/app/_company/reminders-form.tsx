@@ -53,8 +53,8 @@ export function RemindersForm({ on }: { on: readonly ReminderId[] }) {
         ))}
       </ul>
       <p className="m-0 text-sm text-fg-muted">
-        Managers see the first five on Home, in the inbox and in the morning email, each only for
-        screens they can already open.
+        Managers see the first five on Home, under Also needs you in the inbox, and in the morning
+        email, each only for screens they can already open.
       </p>
       <p role="status" className="m-0 text-sm font-medium" data-testid="reminders-saved">
         {saved}

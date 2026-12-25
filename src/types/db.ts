@@ -11062,6 +11062,9 @@ isOneToOne: false
 "reminder_rota_places":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"reminders_paused":
+{ Args: { "p_organisation_id": string }; Returns: boolean
+                           },
 "remove_assignment":
 { Args: { "p_assignment_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
                            },

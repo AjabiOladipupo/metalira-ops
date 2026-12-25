@@ -1,7 +1,8 @@
 /**
  * Slice 4.5: the ready-made reminders (docs/PHASE_12_WAVE_4.md). Isomorphic. All are off until an
  * owner or an admin switches them on (public.set_reminder; organisations.reminders_on). The first
- * five show managers on Home, in the inbox and in the morning email; the last goes to the person.
+ * five show managers on Home (and under "Also needs you" on the inbox page) and in the morning email;
+ * the last goes to the person.
  */
 export const REMINDERS = [
   {

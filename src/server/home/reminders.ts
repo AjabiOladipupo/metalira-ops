@@ -30,6 +30,26 @@ export async function readReminders(
 }
 
 /**
+ * The reminders that speak on Home: those switched on, none once an owner has closed the company.
+ * A failed check reads as closed.
+ */
+export async function activeReminders(
+  supabase: Client,
+  organisationId: string,
+): Promise<ReadonlySet<ReminderId>> {
+  const on = await readReminders(supabase, organisationId);
+  if (on.size === 0) return on;
+  try {
+    const { data, error } = await supabase.rpc("reminders_paused", {
+      p_organisation_id: organisationId,
+    });
+    return error || data ? new Set() : on;
+  } catch {
+    return new Set();
+  }
+}
+
+/**
  * The pay period whose pay day is within the Home window and whose regular run isn't released,
  * else null: when the two "before pay day" reminders speak.
  */
