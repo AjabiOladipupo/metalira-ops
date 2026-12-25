@@ -197,6 +197,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Switch claims on, and set the amount above which Finance approves too.",
   },
   {
+    href: "/app/settings/health-plans",
+    title: "Health plans",
+    body: "Keep the list of who is on which HMO plan. Off until you switch it on.",
+  },
+  {
     href: "/app/settings/id-cards",
     title: "ID cards",
     body: "A digital ID card for each person, with a code anyone can scan to check it.",

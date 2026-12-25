@@ -123,6 +123,7 @@ const STAYS: readonly { file: string; text: string; why: string }[] = [
 
 /** Shared labels in src/lib that covered screens print in the app's words, and why. */
 const LABELS_STAY: Readonly<Record<string, string>> = {
+  PENSION_COLUMN_HEADINGS: "A pension file's own headings, shown as the file writes them.",
   APP_ROLE_LABELS: "The name of a sign-in role, as Settings, Team shows it.",
   ROLE_LABELS: "The name of a sign-in role, as Settings, Team shows it.",
   ONBOARDING_ROLE_LABELS: "The name of a sign-in role.",

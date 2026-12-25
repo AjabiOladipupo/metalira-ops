@@ -505,6 +505,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
   },
   {
+    "slug": "health-plans",
+    "title": "Health plan register",
+    "summary": "Keep the list of who is on which HMO plan.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 11,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/health-plans",
+      "/app/settings/health-plans"
+    ],
+    "updated": "2026-12-25",
+    "body": "The register is off until an owner, a super admin or HR switches it on in [Settings > Health plans](/app/settings/health-plans). Only those three see it.\n\nIt is a list only. You still enrol people with the health plan provider. Record the plan's name, the person's member number and the dates. Don't write anything about anyone's health.\n\n## Add your plans\n\nIn [Settings > Health plans](/app/settings/health-plans), add each provider and plan name you use. Retire a plan nobody new should join: people already on it stay listed.\n\n## Add people\n\n1. Open the [register](/app/people/health-plans).\n2. Under **Add someone**, choose the person and the plan, and enter the start date. The member number can wait until the provider sends it.\n3. Select **Add**.\n\nWhen someone leaves a plan, open their line and set the end date. Use **Remove** only for a line added by mistake.\n\n**Download CSV** gives the whole register, with member numbers in full. The download is recorded in the change history. Keep the file safe."
+  },
+  {
     "slug": "id-cards",
     "title": "ID cards",
     "summary": "Give each person a digital ID card that anyone can scan to check they work for you today.",
@@ -852,6 +874,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents)."
+  },
+  {
+    "slug": "pension-files",
+    "title": "Pension file columns",
+    "summary": "Choose and order the columns of each pension schedule.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 20,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/payroll/pension-files"
+    ],
+    "updated": "2026-12-25",
+    "body": "Each pension schedule you download from [Statutory remittances](/app/payroll/remittances) has six columns: staff ID, name, RSA PIN, employee share, employer share and total.\n\nIf a pension fund administrator asks for something else, open [Pension file columns](/app/payroll/pension-files), choose the administrator, then add, remove and reorder the columns. Select **Save columns**. The next download for that administrator uses them. The other administrators keep theirs.\n\nOnly the columns change. The people and amounts are the same. **Use the standard file** goes back.\n\nNo administrator's own template is built in. Check the file against what they ask for before you send it.\n\nBasic pay, housing and transport are the run's own lines. Arrears are not added into them."
   },
   {
     "slug": "profile-picture",
