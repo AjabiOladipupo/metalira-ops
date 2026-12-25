@@ -14,7 +14,12 @@ const MAX_WORDS = 5;
 /** What was typed, trimmed and tidied, at most SEARCH_MAX_LENGTH characters. */
 export function searchText(value: string | string[] | undefined): string {
   const raw = (Array.isArray(value) ? value[0] : value) ?? "";
-  return raw.replace(/\s+/g, " ").replace(/\p{Cc}/gu, "").trim().slice(0, SEARCH_MAX_LENGTH).trim();
+  return raw
+    .replace(/\s+/g, " ")
+    .replace(/\p{Cc}/gu, "")
+    .trim()
+    .slice(0, SEARCH_MAX_LENGTH)
+    .trim();
 }
 
 /**
