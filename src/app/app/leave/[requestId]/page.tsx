@@ -17,7 +17,7 @@ import {
   previewHrDecision,
   type StepDecision,
 } from "@/server/people/leave-data";
-import { loadLeaveWaitingFor } from "@/server/people/extra-approvals";
+import { loadLeaveExtraDecisions, loadLeaveWaitingFor } from "@/server/people/extra-approvals";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -110,6 +110,9 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
   // Slice 4.2a: who the company's extra approval waits for.
   const extraWaiting = (
     await loadLeaveWaitingFor(ctx.supabase, ctx.organisationId, [request.id])
+  ).get(request.id);
+  const extraStep = (
+    await loadLeaveExtraDecisions(ctx.supabase, ctx.organisationId, [request.id])
   ).get(request.id);
   // Slice 3.3: a half day counts half of each date.
   const counted = (count?.days ?? 0) * (request.half ? 0.5 : 1);
@@ -216,11 +219,18 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
                   : "Not decided"
               }
             />
+            {extraStep ? (
+              <StepLine label="Extra approval" decision={extraStep} waiting="Not decided" />
+            ) : null}
             <StepLine
               label="HR"
               decision={request.hrStep}
               waiting={
-                request.status === "pending_hr" ? "Waiting for HR" : "After the line manager"
+                extraStep?.decision === "declined"
+                  ? "Not decided"
+                  : request.status === "pending_hr"
+                    ? "Waiting for HR"
+                    : "After the line manager"
               }
             />
           </div>

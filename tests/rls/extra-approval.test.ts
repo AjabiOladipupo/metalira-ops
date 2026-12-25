@@ -10,7 +10,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { addDays, lagosToday } from "@/lib/dates";
+import { lagosToday } from "@/lib/dates";
 
 import {
   adminClient,
@@ -33,14 +33,6 @@ const staff = {} as Record<"manager" | "finance" | "hr", TestUser>;
 const membershipOf = {} as Record<"manager" | "finance" | "hr", string>;
 let annual: string;
 let counter = 0;
-
-/** Leave starts today or later, inside this year, and needs a working day: skip a weekend. */
-function firstWorkingDay() {
-  let day = lagosToday();
-  while ([0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay())) day = addDays(day, 1);
-  const last = `${day.slice(0, 4)}-12-31`;
-  return { start: day, end: addDays(day, 3) > last ? last : addDays(day, 3) };
-}
 
 async function addWorker() {
   counter += 1;
@@ -114,15 +106,19 @@ const waiting = async (client: Client) => {
   return (data as { id: string }[]).map((r) => r.id);
 };
 
-/** A request for the last days of this year, `days` long, past the line manager. */
-async function leave(days = 2, atHr = true) {
+/**
+ * One day of leave from today (every day is a working day here, so any date works), or half of it,
+ * past the line manager.
+ */
+async function leave({ half = false, atHr = true } = {}) {
   const worker = await addWorker();
   const asker = await workerLogin(worker);
   const asked = await asker.client.rpc("request_leave", {
     p_organisation_id: owner.orgId,
     p_leave_type_id: annual,
-    p_start_date: firstWorkingDay().start,
-    p_end_date: days === 1 ? firstWorkingDay().start : firstWorkingDay().end,
+    p_start_date: today,
+    p_end_date: today,
+    p_half: half ? "morning" : undefined,
   });
   expect(asked.error).toBeNull();
   const { rows } = await db.query<{ id: string }>(
@@ -178,6 +174,19 @@ beforeAll(async () => {
     "update public.memberships set payroll_approver_confirmed_at = now() where organisation_id = $1 and user_id = $2",
     [owner.orgId, staff.finance.id],
   );
+  // Every day a working day, with half days: no weekend or year end changes what a request counts.
+  // Leave starts today or later within this year, so today is the only date that is always open.
+  const week = await owner.client.rpc("set_work_week", {
+    p_organisation_id: owner.orgId,
+    p_days: [1, 2, 3, 4, 5, 6, 7],
+  });
+  expect(week.error).toBeNull();
+  const rules = await owner.client.rpc("set_leave_rules", {
+    p_organisation_id: owner.orgId,
+    p_half_days: true,
+    p_accrual: "yearly",
+  });
+  expect(rules.error).toBeNull();
   const preset = await owner.client.rpc("apply_leave_preset", {
     p_organisation_id: owner.orgId,
     p_preset: "B",
@@ -237,7 +246,7 @@ describe("setting it", () => {
 describe("leave", () => {
   it("holds HR's approval, on every route, until the extra approval is given", async () => {
     expect(await code(setStep(owner.client, "leave", { role: "finance" }))).toBeUndefined();
-    const early = await leave(2, false);
+    const early = await leave({ atHr: false });
     // Not before the line manager.
     expect(await code(extra(staff.finance.client, "leave", early.id))).toBe("MLXA4");
 
@@ -285,9 +294,9 @@ describe("leave", () => {
 
   it("asks only over the size set, and keeps a waiting request's own steps", async () => {
     expect(
-      await code(setStep(owner.client, "leave", { role: "finance", days: 1 })),
+      await code(setStep(owner.client, "leave", { role: "finance", days: 0.5 })),
     ).toBeUndefined();
-    const short = await leave(1);
+    const short = await leave({ half: true });
     expect(await code(hrApprove(staff.hr.client, short.id))).toBeUndefined();
     const long = await leave();
     expect(await code(setStep(owner.client, "leave", null))).toBeUndefined();
@@ -344,6 +353,154 @@ describe("with branch limits (slice 4.3b)", () => {
     expect(await code(extra(boss.client, "leave", id))).toBe("MLBH1");
     expect(await code(extra(owner.client, "leave", id))).toBeUndefined();
     await setStep(owner.client, "leave", null);
+  });
+});
+
+describe("a team with nobody left to finish", () => {
+  it("refuses the extra approval until someone else can give the last one", async () => {
+    const small = await createTenantUser("xa-small", "Small Team Org");
+    const org = small.orgId;
+    async function join(role: "hr" | "finance" | "admin") {
+      const user = await createTestUser(`xa-small-${role}`);
+      const added = await insertMembership(admin, {
+        organisation_id: org,
+        user_id: user.id,
+        role,
+      });
+      expect(added.error).toBeNull();
+      const { rows } = await db.query<{ id: string }>(
+        "update public.memberships set payroll_approver_confirmed_at = now() where organisation_id = $1 and user_id = $2 returning id",
+        [org, user.id],
+      );
+      return { user, membership: rows[0]!.id };
+    }
+    // A third approver while the steps are switched on (MLXA3); gone again before anything is asked.
+    const third = await join("admin");
+    const hr = await join("hr");
+    const finance = await join("finance");
+    const { rows: mine } = await db.query<{ id: string }>(
+      "select id from public.memberships where organisation_id = $1 and user_id = $2",
+      [org, small.id],
+    );
+    for (const call of [
+      small.client.rpc("set_work_week", { p_organisation_id: org, p_days: [1, 2, 3, 4, 5, 6, 7] }),
+      small.client.rpc("apply_leave_preset", { p_organisation_id: org, p_preset: "B" }),
+      small.client.rpc("set_expense_settings", {
+        p_organisation_id: org,
+        p_enabled: true,
+        p_finance_limit_kobo: 5_000_000,
+      }),
+      small.client.rpc("set_approval_extra_step", {
+        p_organisation_id: org,
+        p_kind: "leave",
+        p_enabled: true,
+        p_membership_id: hr.membership,
+      }),
+      small.client.rpc("set_approval_extra_step", {
+        p_organisation_id: org,
+        p_kind: "expense",
+        p_enabled: true,
+        p_membership_id: finance.membership,
+      }),
+    ]) {
+      expect((await call).error).toBeNull();
+    }
+    await db.query("delete from public.memberships where id = $1", [third.membership]);
+    const { data: worker, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: org,
+        staff_id: "SM-0001",
+        first_name: "Musa",
+        last_name: "Bello",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+        line_manager_membership_id: mine[0]!.id,
+      })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const email = `rls-xa-small-${randomUUID()}@example.test`;
+    const password = `${randomUUID()}a1`;
+    const login = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    await admin.from("memberships").insert({
+      organisation_id: org,
+      user_id: login.data.user!.id,
+      role: "worker",
+      worker_id: worker!.id,
+    });
+    await markPasswordTrusted(login.data.user!.id);
+    const musa = anonClient();
+    expect((await musa.auth.signInWithPassword({ email, password })).error).toBeNull();
+
+    const type = await admin
+      .from("leave_types")
+      .select("id")
+      .eq("organisation_id", org)
+      .eq("code", "annual")
+      .single();
+    const asked = await musa.rpc("request_leave", {
+      p_organisation_id: org,
+      p_leave_type_id: type.data!.id,
+      p_start_date: today,
+      p_end_date: today,
+    });
+    expect(asked.error).toBeNull();
+    const request = (
+      await db.query<{ id: string }>("select id from public.leave_requests where worker_id = $1", [
+        worker!.id,
+      ])
+    ).rows[0]!.id;
+    const give = (client: Client, kind: "leave" | "expense", id: string) =>
+      client.rpc("decide_extra_approval", {
+        p_organisation_id: org,
+        p_kind: kind,
+        p_id: id,
+        p_approve: true,
+        p_business: true,
+      });
+    const lm = await small.client.rpc("decide_leave_line_manager", {
+      p_organisation_id: org,
+      p_request_id: request,
+      p_decision: "approved",
+    });
+    expect(lm.error).toBeNull();
+    // The owner was the line manager, so only HR is left, and HR is the extra approver.
+    expect(await code(give(hr.user.client, "leave", request))).toBe("MLXA7");
+    await join("hr");
+    expect(await code(give(hr.user.client, "leave", request))).toBeUndefined();
+
+    const receipt = randomUUID();
+    await db.query(
+      `insert into storage.objects (bucket_id, name, metadata)
+       values ('expense-receipts', $1, '{"size": 100, "mimetype": "image/jpeg"}'::jsonb)`,
+      [`${org}/${receipt}.jpg`],
+    );
+    const sent = await admin.rpc("submit_expense_claim", {
+      p_actor: login.data.user!.id,
+      p_organisation_id: org,
+      p_category: "transport",
+      p_amount_kobo: "9000000",
+      p_spent_on: today,
+      p_note: "Bus to the Ikeja outlet",
+      p_receipt_id: receipt,
+      p_mime_type: "image/jpeg",
+      p_size_bytes: 100,
+      p_sha256: randomBytes(32).toString("hex"),
+    });
+    expect(sent.error).toBeNull();
+    const claimId = (sent.data as { id: string }).id;
+    const manager = await small.client.rpc("decide_expense_claim", {
+      p_organisation_id: org,
+      p_claim_id: claimId,
+      p_step: "manager",
+      p_approve: true,
+      p_business: true,
+    });
+    expect(manager.error).toBeNull();
+    expect(await code(give(finance.user.client, "expense", claimId))).toBe("MLXA7");
+    await join("finance");
+    expect(await code(give(finance.user.client, "expense", claimId))).toBeUndefined();
   });
 });
 

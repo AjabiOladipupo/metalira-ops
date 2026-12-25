@@ -11,7 +11,7 @@ import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { decideExtraSpec, extraStepSpec } from "./extra-approvals";
-import { notifyLeaveDeciders, notifyWorkerOfLeave } from "./leave-notices";
+import { notifyWorkerOfLeave } from "./leave-notices";
 
 export type ExtraActionState = { ok: boolean; message: string } | null;
 
@@ -66,10 +66,10 @@ export async function decideExtraAction(
   const org = organisationId as string | null;
   if (org && result.kind === "leave") {
     const { id, status } = result;
-    after(async () => {
-      if (status === "declined") await notifyWorkerOfLeave(org, id, "hr_declined");
-      else await notifyLeaveDeciders(org, id, "hr");
-    });
+    // HR was emailed when the line manager approved; a request is emailed once a step (L4).
+    if (status === "declined") {
+      after(async () => await notifyWorkerOfLeave(org, id, "extra_declined"));
+    }
   }
   revalidatePath("/app/inbox");
   revalidatePath("/app/leave");

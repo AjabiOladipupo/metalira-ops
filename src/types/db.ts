@@ -9937,6 +9937,11 @@ isOneToOne: false
               "days": number,"shifts": number,"site_names": (string)[]
             }[]
                            },
+"leave_extra_decisions":
+{ Args: { "p_ids": (string)[],"p_organisation_id": string }; Returns: {
+              "actor_name": string,"decided_at": string,"decision": string,"id": string,"note": string
+            }[]
+                           },
 "leave_request_list":
 { Args: { "p_from"?: string,"p_organisation_id": string,"p_request_id"?: string,"p_statuses"?: (string)[],"p_to"?: string }; Returns: {
               "can_cancel": boolean,"can_decide_step1": boolean,"can_decide_step2": boolean,"cancel_reason": string,"cancelled_at": string,"certificate_seen": boolean,"counting": string,"created_at": string,"days": number,"decided_at": string,"department_name": string,"end_date": string,"half": string,"has_line_manager": boolean,"hr_actor_name": string,"hr_decided_at": string,"hr_decision": string,"hr_note": string,"id": string,"leave_type_id": string,"leave_type_name": string,"leave_year": number,"line_manager_name": string,"lm_actor_name": string,"lm_decided_at": string,"lm_decision": string,"lm_note": string,"needs_certificate": boolean,"pay_below_service": boolean,"pay_percent": number,"reason": string,"staff_id": string,"start_date": string,"status": string,"worker_id": string,"worker_name": string

@@ -454,6 +454,11 @@ export const TA_YA: RefusalEntries = {
     "",
     "Save the setting again for new requests.",
   ],
+  MLXA7: [
+    "Nobody else could give the last approval after yours.",
+    "An owner or admin.",
+    "Add another HR person, Finance person or owner to finish this.",
+  ],
   MLYA1: [
     "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",
     "",

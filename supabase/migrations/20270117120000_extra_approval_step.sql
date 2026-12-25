@@ -458,6 +458,114 @@ $$;
 
 revoke all on function private.extra_label(uuid) from public, anon, authenticated, service_role;
 
+-- Would somebody else still be able to give the last approval once p_giver has given the extra one?
+-- The last approval is HR's for leave, and for a claim Finance's above the limit, else the manager's.
+create function private.extra_leaves_finisher(
+  p_organisation_id uuid,
+  p_kind text,
+  p_worker_id uuid,
+  p_subject_id uuid,
+  p_needs_finance boolean,
+  p_giver uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.memberships m
+    join public.workers w on w.organisation_id = m.organisation_id and w.id = p_worker_id
+    where m.organisation_id = p_organisation_id
+      and m.role <> 'worker'
+      and m.packs && private.manager_packs()
+      and m.user_id <> p_giver
+      and not exists (
+        select 1 from public.leave_decisions d
+        where p_kind = 'leave' and d.request_id = p_subject_id and d.decision = 'approved'
+          and d.actor = m.user_id)
+      and not exists (
+        select 1 from public.expense_claim_decisions d
+        where p_kind = 'expense' and d.claim_id = p_subject_id and d.decision = 'approved'
+          and d.decided_by = m.user_id)
+      and p_worker_id not in (select private.identity_worker_ids_for(m.user_id))
+      and not exists (
+        select 1 from auth.users u where u.id = m.user_id and lower(u.email) = lower(btrim(w.email)))
+      and case
+        when p_kind = 'leave' then
+          m.packs && array['owner', 'admin', 'hr']::public.membership_role[]
+          and (not private.member_area_hidden(p_organisation_id, m.user_id, 'leave')
+            or w.line_manager_membership_id = m.id)
+        else
+          not private.member_area_hidden(p_organisation_id, m.user_id, 'people')
+          and case
+            when p_needs_finance then
+              m.packs && array['owner', 'super_admin']::public.membership_role[]
+              or ('finance' = any (m.packs) and m.payroll_approver_confirmed_at is not null)
+            else
+              m.packs && array['owner', 'super_admin']::public.membership_role[]
+              or w.line_manager_membership_id = m.id
+              or (m.worker_id is not null and m.worker_id = w.line_manager_worker_id
+                and not private.membership_clock_linked(m.id))
+          end
+      end
+  )
+$$;
+
+revoke all on function private.extra_leaves_finisher(uuid, text, uuid, uuid, boolean, uuid) from public, anon, authenticated, service_role;
+
+-- L3: leave_request_list's rule for whose requests the caller reads.
+create function private.extra_leave_visible(p_organisation_id uuid, p_worker_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (
+      private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager'])
+      and not private.member_area_hidden(p_organisation_id, private.session_uid(), 'leave')
+    )
+    or p_worker_id in (select private.my_reportee_ids())
+$$;
+
+revoke all on function private.extra_leave_visible(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- L5: the extra decision on each request, for the managers' leave pages.
+create function private.leave_extra_decisions(p_organisation_id uuid, p_ids uuid[])
+returns table (id uuid, decision text, note text, decided_at timestamptz, actor_name text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or p_organisation_id not in (select private.user_org_ids()) then
+    return;
+  end if;
+  return query
+    select r.id, d.decision,
+      case when private.has_role(p_organisation_id, array['owner', 'admin', 'hr'])
+        or r.worker_id in (select private.my_reportee_ids())
+        or private.leave_can_decide_step1(r.organisation_id, r.worker_id) then d.note end,
+      d.created_at, nullif(btrim(p.full_name), '')
+    from public.leave_requests r
+    join public.leave_decisions d on d.request_id = r.id and d.step = 'extra'
+    left join public.profiles p on p.user_id = d.actor
+    where r.organisation_id = p_organisation_id and r.id = any (p_ids)
+      and private.extra_leave_visible(r.organisation_id, r.worker_id);
+end;
+$$;
+
+create function public.leave_extra_decisions(p_organisation_id uuid, p_ids uuid[])
+returns table (id uuid, decision text, note text, decided_at timestamptz, actor_name text)
+language sql stable set search_path = ''
+as $$ select * from private.leave_extra_decisions(p_organisation_id, p_ids) $$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 5. Setting it
 -- ---------------------------------------------------------------------------------------------
@@ -627,7 +735,11 @@ begin
         'kind', 'leave', 'id', r.id, 'since', r.created_at,
         'worker_name', w.first_name || ' ' || w.last_name, 'staff_id', w.staff_id,
         'leave_type', t.name, 'start_date', r.start_date, 'end_date', r.end_date,
-        'days', r.days, 'half', r.half, 'counting', t.counting, 'reason', r.reason
+        'days', r.days, 'half', r.half, 'counting', t.counting,
+        -- L2: the reason only for those leave_request_list shows it to.
+        'reason', case when private.has_role(p_organisation_id, array['owner', 'admin', 'hr'])
+          or r.worker_id in (select private.my_reportee_ids())
+          or private.leave_can_decide_step1(r.organisation_id, r.worker_id) then r.reason end
       ) as item
       from public.leave_requests r
       join public.workers w on w.organisation_id = r.organisation_id and w.id = r.worker_id
@@ -684,7 +796,8 @@ begin
       and r.status in ('pending_line_manager', 'pending_hr') and r.extra_step_id is not null
       and not exists (
         select 1 from public.leave_decisions d where d.request_id = r.id and d.step = 'extra')
-      and private.leave_extra_required(r);
+      and private.leave_extra_required(r)
+      and private.extra_leave_visible(r.organisation_id, r.worker_id);
 end;
 $$;
 
@@ -730,6 +843,11 @@ begin
         select 1 from public.leave_decisions d where d.request_id = p_id and d.step = 'extra') then
       raise exception 'This request has moved on. Refresh the page.' using errcode = 'MLXA4';
     end if;
+    if p_approve and not private.extra_leaves_finisher(
+      p_organisation_id, 'leave', v_request.worker_id, p_id, false, v_uid) then
+      raise exception 'Nobody else could give HR''s approval after yours. Add another HR person or owner to finish this.'
+        using errcode = 'MLXA7';
+    end if;
     v_note := private.leave_clean_text(p_reason, 500);
     if not p_approve and v_note is null then
       raise exception 'Say why, so the worker knows.' using errcode = '22023';
@@ -770,6 +888,11 @@ begin
   if p_business is not true then
     raise exception 'Tick to confirm it was a business expense and not more than the receipt.'
       using errcode = 'MLEXE';
+  end if;
+  if not private.extra_leaves_finisher(
+    p_organisation_id, 'expense', v_claim.worker_id, p_id, v_claim.needs_finance, v_uid) then
+    raise exception 'Nobody else could finish this claim after you. Add another owner, super admin or Finance person.'
+      using errcode = 'MLXA7';
   end if;
   perform private.expense_line(v_claim, 'extra', 'approved', v_uid, null, null);
   return jsonb_build_object('status', private.expense_status(v_claim));
@@ -812,7 +935,8 @@ begin
     'approval_extra_setup(uuid)',
     'extra_approvals_waiting(uuid)',
     'extra_waiting_for(uuid, text, uuid[])',
-    'decide_extra_approval(uuid, text, uuid, boolean, text, boolean)'
+    'decide_extra_approval(uuid, text, uuid, boolean, text, boolean)',
+    'leave_extra_decisions(uuid, uuid[])'
   ] loop
     execute format('revoke all on function private.%s from public, anon, service_role', f);
     execute format('grant execute on function private.%s to authenticated', f);
@@ -876,8 +1000,14 @@ begin
     'or private.expense_may_read(p_organisation_id, v_claim.worker_id)',
     'or private.expense_may_read(p_organisation_id, v_claim.worker_id)
     -- 4.2a
-    or (v_claim.extra_step_id is not null and private.extra_may_give(
-      v_claim.extra_step_id, v_claim.worker_id, v_claim.id, v_claim.submitted_by))');
+    or (v_claim.extra_step_id is not null
+      and private.expense_status(v_claim)
+        = (case when v_claim.needs_finance then ''waiting_finance'' else ''waiting_manager'' end)
+      and not exists (
+        select 1 from public.expense_claim_decisions x
+        where x.claim_id = v_claim.id and x.step = ''extra'')
+      and private.extra_may_give(
+        v_claim.extra_step_id, v_claim.worker_id, v_claim.id, v_claim.submitted_by))');
 end;
 $patch$;
 

@@ -83,7 +83,10 @@ export const extraStepSchema = z
     return { kind: v.kind, enabled: v.enabled, role, membershipId, overDays, overKobo };
   });
 
-export const extraStepSpec: MutationSpec<typeof extraStepSchema, { changed: boolean; id?: string }> = {
+export const extraStepSpec: MutationSpec<
+  typeof extraStepSchema,
+  { changed: boolean; id?: string }
+> = {
   area: "settings",
   module: "people",
   schema: extraStepSchema,
@@ -135,7 +138,10 @@ export const decideExtraSpec: MutationSpec<
   },
 };
 
-export async function loadExtraSetup(supabase: Client, organisationId: string): Promise<ExtraSetup> {
+export async function loadExtraSetup(
+  supabase: Client,
+  organisationId: string,
+): Promise<ExtraSetup> {
   const { data, error } = await supabase.rpc("approval_extra_setup", {
     p_organisation_id: organisationId,
   });
@@ -169,4 +175,36 @@ export async function loadLeaveWaitingFor(
   });
   if (error) throw new Error(`Could not read the approval steps (${error.code})`);
   return new Map((data ?? []).map((r) => [r.id, r.waiting_for]));
+}
+
+export interface ExtraDecisionRow {
+  decision: "approved" | "declined";
+  note: string | null;
+  at: string;
+  by: string | null;
+}
+
+/** The extra decision on each leave request the person may read, for the managers' pages. */
+export async function loadLeaveExtraDecisions(
+  supabase: Client,
+  organisationId: string,
+  ids: readonly string[],
+): Promise<Map<string, ExtraDecisionRow>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase.rpc("leave_extra_decisions", {
+    p_organisation_id: organisationId,
+    p_ids: [...ids],
+  });
+  if (error) throw new Error(`Could not read the approval steps (${error.code})`);
+  return new Map(
+    (data ?? []).map((r) => [
+      r.id,
+      {
+        decision: r.decision === "approved" ? "approved" : "declined",
+        note: r.note,
+        at: r.decided_at ?? "",
+        by: r.actor_name,
+      },
+    ]),
+  );
 }

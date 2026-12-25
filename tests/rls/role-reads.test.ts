@@ -78,6 +78,12 @@ const ALLOWED: Record<string, string> = {
   // Slice 14.0: the row before and after a change goes to private.chat_login_ok with its packs.
   // That asks only "is this a worker's sign-in" of the kind, and decides managers by their packs.
   "private.memberships_end_chat_stays": "hands the kind on to tell a worker's sign-in apart",
+  // Slice 4.3b: only the built-in operations manager can be limited to branches (owner decision
+  // 16). Its packs are exactly ops_manager. A custom role with that pack is never limited, since
+  // it may hold other powers, and a limited member can't change role (and holds no packs at all,
+  // so packs couldn't answer this).
+  "private.memberships_branch_guard": "a limited member stays a built-in operations manager",
+  "private.set_branch_limit": "only the built-in operations manager can be limited",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;

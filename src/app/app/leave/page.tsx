@@ -20,6 +20,7 @@ import {
   type StepDecision,
 } from "@/server/people/leave-data";
 import { canEditLeaveSetup } from "@/server/people/leave-setup";
+import { loadLeaveExtraDecisions } from "@/server/people/extra-approvals";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../_shell/slots";
@@ -87,6 +88,13 @@ function TabLink({ tab, current, label }: { tab: Tab; current: Tab; label: strin
 }
 
 async function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; canDecide: boolean }) {
+  // Slice 4.2a: a request declined at the extra step never reached HR.
+  const ctx = await peoplePageContext();
+  const extra = await loadLeaveExtraDecisions(
+    ctx.supabase,
+    ctx.organisationId,
+    rows.filter((r) => r.status === "declined").map((r) => r.id),
+  );
   const say = await pageSay();
   const columns: Column<LeaveRequestRow>[] = [
     // Slice U.2: tick requests to approve them together or export them.
@@ -132,7 +140,14 @@ async function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; can
       key: "hr",
       header: "HR",
       cell: (r) => {
-        const s = stepCell(r, "hr");
+        const declined = extra.get(r.id);
+        const s =
+          declined?.decision === "declined"
+            ? {
+                tone: "pending" as const,
+                label: `Declined at extra approval${declined.by ? ` · ${declined.by}` : ""}`,
+              }
+            : stepCell(r, "hr");
         return <Status tone={s.tone}>{s.label}</Status>;
       },
     },

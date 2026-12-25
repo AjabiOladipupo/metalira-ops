@@ -310,6 +310,7 @@ export type WorkerLeaveEvent =
   | "line_manager_declined"
   | "hr_approved"
   | "hr_declined"
+  | "extra_declined"
   | "cancelled_by_hr";
 
 /** Tells the worker what happened to their request, by inbox and (within the caps) email. */
@@ -348,6 +349,10 @@ export async function notifyWorkerOfLeave(
       hr_declined: {
         title: `${type} leave declined`,
         body: `HR declined ${lower} leave for ${range}. Open Leave in the app to see why.`,
+      },
+      extra_declined: {
+        title: `${type} leave declined`,
+        body: `Your ${lower} leave for ${range} was not approved. Open Leave in the app to see why.`,
       },
       cancelled_by_hr: {
         title: `${type} leave cancelled`,
