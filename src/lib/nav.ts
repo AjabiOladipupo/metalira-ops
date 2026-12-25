@@ -1278,6 +1278,17 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "hr"],
     areas: ["settings", "people"],
   },
+  // Slice 3.10: contractor payments (off until switched on) and their switch.
+  {
+    href: "/app/payroll/contractors",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    areas: ["payroll"],
+  },
+  {
+    href: "/app/settings/contractors",
+    roles: ["owner", "super_admin", "finance"],
+    areas: ["payroll"],
+  },
   {
     href: "/app/settings/allowances",
     roles: ["owner", "super_admin", "hr"],

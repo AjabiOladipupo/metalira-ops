@@ -105,6 +105,11 @@ company's published ones.
     We also keep when each login last read its chat list, to the nearest 5 minutes, for a day, only to know whether to send a live
     signal. It is shown to nobody, and isn't in a company's or a person's copy.
 
+14. **Contractor payments (slice 3.10, 25 Dec 2026):** a company records people and businesses it pays who aren't
+    employees: name, State, TIN, bank account (encrypted), payments and withholding tax, read by owners, HR and
+    Finance. Neither notice, the DPA, the DPIA nor the ROPA names contractors as data subjects yet: say what each must
+    add, the lawful basis, how long to keep the records, and what a contractor asking for their data is given.
+
 ## What the owner must do
 
 - Fill the `[OWNER: ...]` placeholders: Metalira's registered address and RC number, a privacy contact

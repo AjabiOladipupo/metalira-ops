@@ -411,6 +411,7 @@ describe("read-only", () => {
        order by 1, 2`,
     );
     expect(rows.map((r) => r.tg)).toEqual([
+      "contractor_payments_subscription",
       "credit_notes_subscription",
       "id_cards_subscription",
       "invoice_sends_subscription",
