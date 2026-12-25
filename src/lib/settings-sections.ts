@@ -106,6 +106,11 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
         body: "Leave types, days a year and pay, from a preset or your own.",
       },
       {
+        href: "/app/settings/working-time",
+        title: "Breaks and overtime",
+        body: "Breaks, weekly rest, shift limits and overtime rates, as dated versions.",
+      },
+      {
         href: "/app/settings/holidays",
         title: "Holidays",
         body: "Public holidays and the working week that leave counts.",

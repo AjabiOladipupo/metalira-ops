@@ -86,6 +86,7 @@ export function createPunchSender(
         });
         if (result.ok) return { ok: true };
         // The clock-in it belongs to may still be on its way: try again later.
+        if (result.code === "rejected") return { ok: false, retryable: false, error: "rejected" };
         return queueResultFor(result.code);
       }
       if (!isPunchQueueKind(item.kind)) {

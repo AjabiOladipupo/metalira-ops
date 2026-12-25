@@ -9381,6 +9381,14 @@ isOneToOne: false
 "my_attendance":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"my_break_days":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+              "break_minutes": number,"line_id": string
+            }[]
+                           },
+"my_break_state":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "my_brief_pay_day":
 { Args: { "p_organisation_id": string }; Returns: string
                            },

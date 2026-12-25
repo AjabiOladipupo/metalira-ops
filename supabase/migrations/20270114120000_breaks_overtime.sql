@@ -736,6 +736,35 @@ begin
 end;
 $$;
 
+-- The unpaid break minutes taken off each of one's own days, for My hours.
+create function private.my_break_days(p_organisation_id uuid, p_from date, p_to date)
+returns table (line_id uuid, break_minutes integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.id, l.break_minutes
+  from public.timesheet_lines l
+  where l.organisation_id = p_organisation_id
+    and l.worker_id in (select private.my_self_worker_ids())
+    and l.work_date between p_from and least(p_to, p_from + 62)
+    and l.break_minutes > 0
+$$;
+
+create function public.my_break_days(p_organisation_id uuid, p_from date, p_to date)
+returns table (line_id uuid, break_minutes integer)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select * from private.my_break_days(p_organisation_id, p_from, p_to) $$;
+
+revoke all on function private.my_break_days(uuid, date, date) from public, anon;
+grant execute on function private.my_break_days(uuid, date, date) to authenticated;
+revoke all on function public.my_break_days(uuid, date, date) from public, anon;
+grant execute on function public.my_break_days(uuid, date, date) to authenticated;
+
 create function public.my_break_state(p_organisation_id uuid)
 returns jsonb
 language sql

@@ -1038,6 +1038,13 @@ export const EXTRA_PAGES: readonly {
     module: "people",
     areas: ["settings"],
   },
+  // Slice 3.5: breaks, weekly rest, shift limits and overtime (owner and HR change them).
+  {
+    href: "/app/settings/working-time",
+    roles: ["owner", "super_admin", "admin", "hr", "finance"],
+    module: "shifts",
+    areas: ["settings"],
+  },
   // Slice 4.1: leave types, presets, holidays and the working week.
   { href: "/app/settings/leave", roles: ["owner", "super_admin", "admin", "hr"] },
   { href: "/app/settings/holidays", roles: ["owner", "super_admin", "admin", "hr"] },

@@ -250,6 +250,13 @@ export const AR_BV: RefusalEntries = {
     "Refresh the page and decide the newer version.",
   ],
   MLBGD: ["This version was decided already.", "", "Refresh the page to see the decision."],
+  MLBR0: ["Breaks aren't recorded through Lira.", "", "Use the app's own screens."],
+  MLBR1: ["There's no clock-in for this break.", "", "Clock in first."],
+  MLBR2: ["Your company doesn't record breaks this way.", "", "Ask your supervisor or HR."],
+  MLBR3: ["This break is too old to record.", "", "Ask your supervisor to record it."],
+  MLBR4: ["A break record is never changed.", "", "Record a new one."],
+  MLBR5: ["This day is already decided.", "", "Reopen it to change the break."],
+  MLBR6: ["That break is already started, or none is running.", "", "Check the clock screen."],
   MLBK1: [
     "You raised this request, so you can't approve or reject it.",
     "An owner, a super admin, HR or someone in Finance other than you.",

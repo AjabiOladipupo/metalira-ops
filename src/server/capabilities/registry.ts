@@ -1,5 +1,6 @@
 import "server-only";
 
+import { setLineBreakSpec, setWorkRulesSpec } from "@/server/workforce/work-rules";
 import {
   answerSwapSchema,
   claimIdSchema,
@@ -9172,6 +9173,30 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/timesheet-reopen-actions", "previewBulkReopenTimesheetAction"),
     agent: false,
     agentNote: BULK_REOPEN,
+  },
+  {
+    name: "timesheets.record_break",
+    description:
+      "Records whether a break was taken on one timesheet day, with its minutes and a reason. Never your own day.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setLineBreakSpec),
+    changes: "one",
+    action: at("workforce/work-rules-actions", "setLineBreakAction"),
+    agent: false,
+    agentNote: "A break record changes what a day pays, so a person enters it on Timesheets.",
+  },
+  {
+    name: "settings.set_work_rules",
+    description:
+      "Sets the company's break, rest, shift length and overtime rules from a future date.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setWorkRulesSpec),
+    changes: "one",
+    action: at("workforce/work-rules-actions", "setWorkRulesAction"),
+    agent: false,
+    agentNote: "Pay rules are set by a person, in Settings, Breaks and overtime.",
   },
   {
     name: "timesheets.reject",
