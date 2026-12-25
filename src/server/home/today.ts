@@ -173,6 +173,10 @@ export function todayPlan(
         // Collections' ageing, as the tile read it before: the readers who also show Collections.
         if (!hasAnyPack(access, AGEING_READERS) || !canSeeArea(access, "collections")) continue;
         break;
+      case "extra_approvals":
+        // Slice 4.2a: any manager may be the chosen approver, but a role hiding People gives none.
+        if (!canSeeArea(access, "people")) continue;
+        break;
       case "remind_rota":
         // Slice 4.5: the company's rota, not a line manager's own team.
         if (!hasAnyPack(access, ["owner", "super_admin", "admin", "ops_manager", "hr"])) continue;

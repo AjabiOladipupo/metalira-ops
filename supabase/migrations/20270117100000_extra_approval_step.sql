@@ -97,7 +97,7 @@ insert into private.area_tables (table_name, read_areas, write_areas, own_column
 values ('approval_extra_steps', '{people}', null, null, false, null);
 
 insert into private.audit_rules (scope, name, areas, admin_reads, kind) values
-  ('part', 'approval_extra_steps', '{people}', true, 'company');
+  ('part', 'approval_extra_steps', '{people}', false, 'company');
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. The rule a request is under, fixed when it is made

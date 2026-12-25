@@ -1076,6 +1076,7 @@ import {
   submitExpenseSchema,
   withdrawExpenseSchema,
 } from "@/server/people/expenses";
+import { decideExtraSpec, extraStepSpec } from "@/server/people/extra-approvals";
 import {
   enrolmentSpec,
   healthPlanSpec,
@@ -6884,6 +6885,29 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/expense-actions", "expenseSettingsAction"),
     agent: false,
     agentNote: EXPENSES_NOTE,
+  },
+  // Slice 4.2a, the extra approval step: given and set on screen only.
+  {
+    name: "approvals.decide_extra",
+    description: "Approve or decline a request at the company's extra approval step.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideExtraSpec),
+    changes: "one",
+    action: at("people/extra-approval-actions", "decideExtraAction"),
+    agent: false,
+    agentNote: "Approvals at the extra step are given on screen.",
+  },
+  {
+    name: "approvals.set_extra_step",
+    description: "Set the extra approval step for leave or expense claims.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(extraStepSpec),
+    changes: "one",
+    action: at("people/extra-approval-actions", "saveExtraStepAction"),
+    agent: false,
+    agentNote: "Approval steps are changed on screen.",
   },
   // Slice 3.8, the health plan register and pension file columns: nothing through Lira.
   {

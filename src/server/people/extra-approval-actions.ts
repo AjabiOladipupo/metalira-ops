@@ -38,7 +38,7 @@ export async function saveExtraStepAction(
     return refusal(error);
   }
   // Every owner hears about a change (the owner's answer 13). The daily job retries.
-  if (changed) after(() => sendApprovalStepNotices());
+  if (changed) after(async () => void (await sendApprovalStepNotices()));
   revalidatePath("/app/settings/approvals");
   return { ok: true, message: changed ? "Saved. Every owner is emailed." : "Nothing changed." };
 }
@@ -66,17 +66,17 @@ export async function decideExtraAction(
   const org = organisationId as string | null;
   if (org && result.kind === "leave") {
     const { id, status } = result;
-    after(() =>
-      status === "declined"
-        ? notifyWorkerOfLeave(org, id, "hr_declined")
-        : notifyLeaveDeciders(org, id, "hr"),
-    );
+    after(async () => {
+      if (status === "declined") await notifyWorkerOfLeave(org, id, "hr_declined");
+      else await notifyLeaveDeciders(org, id, "hr");
+    });
   }
   revalidatePath("/app/inbox");
   revalidatePath("/app/leave");
   revalidatePath("/app/expenses");
   return {
     ok: true,
-    message: result.status === "declined" || result.status === "rejected" ? "Not approved." : "Approved.",
+    message:
+      result.status === "declined" || result.status === "rejected" ? "Not approved." : "Approved.",
   };
 }

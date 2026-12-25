@@ -470,7 +470,6 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
   );
   add(
     "expense_claims",
-    "extra_approvals",
     facts.expenseClaims,
     (count) => count > 0,
     (count) => ({

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 
-import { FormAlert } from "@/components/form-alert";
+import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { EXTRA_ROLES, type ExtraKind, type ExtraSetup } from "@/lib/extra-approvals";
 import { keepForm } from "@/lib/keep-form";
@@ -50,6 +50,7 @@ export function ExtraStepForm({
           type="checkbox"
           name="enabled"
           checked={on}
+          data-kept
           onChange={(e) => setOn(e.target.checked)}
           className="size-[18px] accent-foreground"
         />
