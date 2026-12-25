@@ -70,6 +70,10 @@ beforeAll(async () => {
     });
     expect(error).toBeNull();
   }
+  await db.query(
+    "insert into public.leave_types (organisation_id, code, name) values ($1, 'hl', 'Test leave')",
+    [owner.orgId],
+  );
   office = (
     await db.query<{ id: string }>(
       `insert into public.sites (organisation_id, name, kind) values ($1, 'Ikeja', 'office') returning id`,
@@ -164,6 +168,15 @@ describe("who saves a report", () => {
     );
     expect((await save(owner.client, "Bad", { filters: { title: 1 } })).error?.code).toBe("MLSV1");
     expect((await save(owner.client, "Bad", { columns: [] })).error?.code).toBe("23514");
+    expect((await save(owner.client, "Bad", { source: "payslips" })).error?.code).toBe("23514");
+    expect((await save(owner.client, "Bad", { filters: { phone: "1" } })).error?.code).toBe(
+      "MLSV1",
+    );
+    expect(
+      (await save(owner.client, "Bad", { filters: { site: "08030000001" } })).error?.code,
+    ).toBe("MLSV1");
+    const fine = { from: "2026-12-01", group: "00000000-0000-4000-8000-000000000000" };
+    expect((await save(owner.client, "Fine", { filters: fine })).error).toBeNull();
   });
 });
 
@@ -218,5 +231,65 @@ describe("a shared layout", () => {
         filters: { ...layout.filters, group: "00000000-0000-4000-8000-000000000000" },
       }),
     ).rejects.toThrow(/saved group/);
+  });
+
+  const leaveLayout: ReportLayout = {
+    source: "leave",
+    columns: ["name", "from", "to"],
+    filters: { ...DEFAULT_REPORT_FILTERS, period: "custom", from: "2026-01-01", to: "2026-12-31" },
+    addUp: false,
+  };
+  const balances: ReportLayout = {
+    source: "balances",
+    columns: ["name", "leave_type", "left"],
+    filters: DEFAULT_REPORT_FILTERS,
+    addUp: false,
+  };
+
+  it("refuses balances to an operations manager, and years that aren't offered", async () => {
+    await expect(run(staff.ops.client, "ops_manager", balances)).rejects.toThrow(/42501/);
+    await expect(
+      run(owner.client, "owner", {
+        ...balances,
+        filters: { ...DEFAULT_REPORT_FILTERS, year: "2019" },
+      }),
+    ).rejects.toThrow(/leave years/);
+  });
+
+  it("gives leavers their balances under Ended", async () => {
+    await db.query(
+      "update public.workers set status = 'ended', end_date = '2026-12-31' where id = $1",
+      [bola],
+    );
+    const table = await run(owner.client, "owner", {
+      ...balances,
+      filters: { ...DEFAULT_REPORT_FILTERS, people: "ended" },
+    });
+    expect(table.rows.length).toBeGreaterThan(0);
+    expect(new Set(table.rows.map((r) => r[0]))).toEqual(new Set(["Bola Eze"]));
+  });
+
+  it("never cuts the leave requests at the database's 500", async () => {
+    // Written as stored, past the request screen's own rules: 1,101 requests in one year, 600 of
+    // them on one day (split by status there).
+    await db.query("set session_replication_role = replica");
+    const type = await db.query<{ id: string }>(
+      "select id from public.leave_types where organisation_id = $1 limit 1",
+      [owner.orgId],
+    );
+    await db.query(
+      `insert into public.leave_requests
+         (organisation_id, worker_id, leave_type_id, start_date, end_date, leave_year, days,
+          status, cancelled_at)
+       select $1, $2, $3, d, d, 2026, 1,
+         case when n % 2 = 0 then 'declined' else 'cancelled' end,
+         case when n % 2 = 0 then null else now() end
+       from generate_series(1, 1101) n,
+         lateral (select case when n <= 600 then date '2026-03-02'
+                              else date '2026-04-01' + (n % 200) end as d) x`,
+      [owner.orgId, ada, type.rows[0]!.id],
+    );
+    await db.query("set session_replication_role = origin");
+    expect((await run(owner.client, "owner", leaveLayout)).rows).toHaveLength(1101);
   });
 });

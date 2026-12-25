@@ -6,12 +6,15 @@ import { hasAnyPack, type Access } from "@/lib/access";
 import { todayIn } from "@/lib/dates";
 import { departmentPaths } from "@/lib/departments";
 import { EMPLOYMENT_TYPE_LABELS, WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
+import { canReadPay } from "@/lib/pay-access";
 import { EMPTY_FILTERS, matchesPeopleFilters, type PeopleFilters } from "@/lib/people-filters";
 import {
   buildTable,
+  leaveYears,
   reportDates,
   reportSource,
   type ReportLayout,
+  type ReportSourceId,
   type ReportTable,
   type ReportValue,
 } from "@/lib/reports/builder";
@@ -21,6 +24,10 @@ import type { Say } from "@/lib/words";
 import { MutationError } from "@/server/identity/mutate";
 import { GROUP_READERS, loadGroups } from "@/server/people/groups";
 import { loadDepartments, loadPeopleDirectory, type PeopleRow } from "@/server/people/people-data";
+import {
+  DIRECTORY_READERS,
+  loadTimesheetFilterChoices,
+} from "@/server/workforce/timesheet-filters";
 import { loadTimesheetLines } from "@/server/workforce/timesheets-data";
 import type { Database } from "@/types/db";
 
@@ -101,37 +108,68 @@ function personCells(person: PeopleRow, places: ReadonlyMap<string, string>): Ro
   };
 }
 
+/** public.leave_request_list answers at most this many requests, silently. */
+const LEAVE_CAP = 500;
+
+type LeaveList = Database["public"]["Functions"]["leave_request_list"]["Returns"];
+
+const DAY_MS = 86_400_000;
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * Every request touching the dates, never a cut list: a window that fills the database's cap is
+ * halved (and a single day is split by status), and the copies of requests spanning two windows are
+ * dropped by id. If one day of one status still fills it, the report is refused.
+ */
 async function leaveList(viewer: ReportViewer, status: string, from: string, to: string) {
-  const out: Database["public"]["Functions"]["leave_request_list"]["Returns"] = [];
-  for (let start = 0; ; start += PAGE) {
-    const { data, error } = await viewer.supabase
-      .rpc("leave_request_list", {
-        p_organisation_id: viewer.organisationId,
-        p_statuses: status ? [status] : undefined,
-        p_from: from,
-        p_to: to,
-      })
-      .order("start_date")
-      .order("id")
-      .range(start, start + PAGE - 1);
+  const found = new Map<string, LeaveList[number]>();
+  const read = async (start: string, end: string, one: string): Promise<void> => {
+    const { data, error } = await viewer.supabase.rpc("leave_request_list", {
+      p_organisation_id: viewer.organisationId,
+      p_statuses: one ? [one] : undefined,
+      p_from: start,
+      p_to: end,
+    });
     if (error) throw new Error(`Could not load leave requests (${error.code})`);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < PAGE) return out;
-  }
+    const rows = data ?? [];
+    if (rows.length < LEAVE_CAP) {
+      for (const r of rows) found.set(r.id, r);
+      return;
+    }
+    if (start < end) {
+      const middle = Math.floor((Date.parse(start) + Date.parse(end)) / 2 / DAY_MS) * DAY_MS;
+      await read(start, isoDay(middle), one);
+      await read(isoDay(middle + DAY_MS), end, one);
+    } else if (!one) {
+      for (const s of reportSource("leave")!.statuses) await read(start, end, s.value);
+    } else {
+      refuse("That is too many leave requests for one report. Choose a shorter time.");
+    }
+  };
+  await read(from, to, status);
+  return [...found.values()];
 }
 
-async function balanceList(viewer: ReportViewer, year: number) {
+/** Balances of the chosen people, leavers included: without ids the database answers for active staff only. */
+async function balanceList(viewer: ReportViewer, year: number, workerIds: readonly string[]) {
   const out: Database["public"]["Functions"]["leave_balances"]["Returns"] = [];
-  for (let start = 0; ; start += PAGE) {
-    const { data, error } = await viewer.supabase
-      .rpc("leave_balances", { p_organisation_id: viewer.organisationId, p_year: year })
-      .order("worker_id")
-      .order("leave_type_id")
-      .range(start, start + PAGE - 1);
-    if (error) throw new Error(`Could not load leave balances (${error.code})`);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < PAGE) return out;
+  for (let at = 0; at < workerIds.length; at += 500) {
+    for (let start = 0; ; start += PAGE) {
+      const { data, error } = await viewer.supabase
+        .rpc("leave_balances", {
+          p_organisation_id: viewer.organisationId,
+          p_year: year,
+          p_worker_ids: workerIds.slice(at, at + 500),
+        })
+        .order("worker_id")
+        .order("leave_type_id")
+        .range(start, start + PAGE - 1);
+      if (error) throw new Error(`Could not load leave balances (${error.code})`);
+      out.push(...(data ?? []));
+      if ((data ?? []).length < PAGE) break;
+    }
   }
+  return out;
 }
 
 /** The company's date today, in its own time zone. */
@@ -177,6 +215,9 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
   const dates = source.time === "period" ? reportDates(f, today) : null;
   if (source.time === "period" && !dates) {
     refuse("Choose two dates, the first one earlier, no more than a year apart.");
+  }
+  if (f.year && !leaveYears(today).includes(f.year)) {
+    refuse("Choose one of the leave years offered.");
   }
   if (f.group) await assertGroup(viewer, f.group);
   // Invoices and costs aren't about one person, so no directory is read for them.
@@ -272,7 +313,7 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
   } else if (layout.source === "balances") {
     const year = Number(f.year || today.slice(0, 4));
     const [balances, types] = await Promise.all([
-      balanceList(viewer, year),
+      balanceList(viewer, year, [...people.keys()]),
       supabase
         .from("leave_types")
         .select("id, name")
@@ -311,28 +352,49 @@ export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Pr
   return buildTable(source, layout, records);
 }
 
-/** What the filters offer: the places, departments, job titles and groups the person can see. */
-export async function loadReportChoices(viewer: ReportViewer) {
+/**
+ * What the filters offer. Places, departments, job titles and categories follow the Timesheets
+ * screen's own lists: the whole company for those who read the People directory, their own team for
+ * anyone else (Finance). Every place is offered to the former, as a day may be worked anywhere.
+ */
+export async function loadReportChoices(viewer: ReportViewer, sourceId: ReportSourceId) {
   const { supabase, organisationId, access, today } = viewer;
-  const [directory, departments, places, groups] = await Promise.all([
-    loadPeopleDirectory(supabase, organisationId, today, {}, access),
-    loadDepartments(supabase, organisationId),
+  const [choices, places, groups] = await Promise.all([
+    loadTimesheetFilterChoices(supabase, organisationId, access, today),
     loadPlaces(viewer),
     hasAnyPack(access, GROUP_READERS) ? loadGroups(supabase, organisationId) : Promise.resolve([]),
   ]);
-  const paths = departmentPaths(departments);
   const byLabel = (a: { label: string }, b: { label: string }) =>
     a.label.localeCompare(b.label, "en", { sensitivity: "base" });
+  // Claims and pay follow their own screens: whoever sees pay sees everybody's there (Finance too).
+  const money = (sourceId === "claims" || sourceId === "pay") && canReadPay(access);
+  const wholeCompany = money || hasAnyPack(access, DIRECTORY_READERS);
+  if (money && !hasAnyPack(access, DIRECTORY_READERS)) {
+    const [directory, departments] = await Promise.all([
+      loadPeopleDirectory(supabase, organisationId, today, {}, access),
+      loadDepartments(supabase, organisationId),
+    ]);
+    const paths = departmentPaths(departments);
+    return {
+      sites: [...places].map(([value, label]) => ({ value, label })).sort(byLabel),
+      departments: departments
+        .map((d) => ({
+          value: d.id,
+          label: (paths.get(d.id) ?? []).map((p) => p.name).join(" › "),
+        }))
+        .sort(byLabel),
+      jobTitles: directory.filterOptions.jobTitles,
+      categories: directory.filterOptions.categories,
+      groups: groups.map((g) => ({ value: g.id, label: g.name })),
+    };
+  }
   return {
-    sites: [...places].map(([value, label]) => ({ value, label })).sort(byLabel),
-    departments: departments
-      .map((d) => ({
-        value: d.id,
-        label: (paths.get(d.id) ?? []).map((p) => p.name).join(" › "),
-      }))
-      .sort(byLabel),
-    jobTitles: directory.filterOptions.jobTitles,
-    categories: directory.filterOptions.categories,
+    sites: wholeCompany
+      ? [...places].map(([value, label]) => ({ value, label })).sort(byLabel)
+      : choices.options.sites,
+    departments: choices.departments,
+    jobTitles: choices.options.jobTitles,
+    categories: choices.options.categories,
     groups: groups.map((g) => ({ value: g.id, label: g.name })),
   };
 }

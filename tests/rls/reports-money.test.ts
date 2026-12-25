@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accessFromRole, type Access } from "@/lib/access";
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { plainSay } from "@/lib/words";
 import { buildPayDashboard } from "@/lib/payroll/dashboard";
 import {
   DEFAULT_REPORT_FILTERS,
@@ -70,7 +71,7 @@ async function report(
   dates: { period: "custom"; from: string; to: string } = YEAR,
 ): Promise<ReportTable> {
   return loadReport(
-    { supabase: client, organisationId: owner.orgId, access, today, say: (s) => s },
+    { supabase: client, organisationId: owner.orgId, access, today, say: plainSay },
     {
       source,
       columns: reportSource(source)!.columns.map((c) => c.id),
@@ -294,7 +295,7 @@ describe("money reports equal their screens", () => {
         organisationId: billing.orgId,
         access: accessFromRole("owner"),
         today: issued,
-        say: (s) => s,
+        say: plainSay,
       },
       {
         source: "invoices",
@@ -335,5 +336,15 @@ describe("money reports equal their screens", () => {
       columns: ["number", "outstanding"],
     });
     noError(saved.error, "saved");
+    for (const source of ["claims", "costs", "pay"]) {
+      const kept = await owner.client.from("saved_reports").insert({
+        organisation_id: owner.orgId,
+        name: `Money ${source}`,
+        source,
+        columns: ["month"],
+        filters: { period: "this_year", status: "paid_outside" },
+      });
+      noError(kept.error, source);
+    }
   });
 });

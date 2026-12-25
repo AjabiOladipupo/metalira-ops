@@ -16,6 +16,7 @@ import {
   PERIODS,
   adds,
   layoutParams,
+  leaveYears,
   parseLayout,
   type ReportLayout,
   type ReportTable,
@@ -127,7 +128,7 @@ async function Builder({
         };
 
   const viewer = { supabase, organisationId, access, today, say };
-  const choices = await loadReportChoices(viewer);
+  const choices = await loadReportChoices(viewer, source.id);
 
   let table: ReportTable | null = null;
   let problem: string | null = null;
@@ -144,7 +145,7 @@ async function Builder({
   const f = layout.filters;
   const canChange =
     saved && (saved.createdBy === session.user.id || actsAsOwner(access)) ? saved : null;
-  const years = [0, 1, 2, 3].map((n) => String(Number(today.slice(0, 4)) - n));
+  const years = leaveYears(today);
 
   return (
     <>

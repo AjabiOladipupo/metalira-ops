@@ -9,7 +9,8 @@
  *
  * Money (slice 4.4b) is a column of kind "money" holding integer kobo (`bigint`). The money kinds
  * (claims, costs, invoices, pay) show figures as their own screens do; their loaders are in
- * src/server/reports/builder-money.ts.
+ * src/server/reports/builder-money.ts. A migration adds a new kind's id (and any new filter) to
+ * what `saved_reports` accepts.
  */
 
 import { EXPENSE_STATUS_TEXT } from "@/lib/expenses";
@@ -153,7 +154,7 @@ export const REPORT_SOURCES: readonly ReportSource[] = [
     id: "balances",
     label: "Leave left",
     about: "One row for each person and leave type in the year.",
-    page: "/app/leave",
+    page: "/app/leave/balances",
     unit: "Balances",
     columns: [
       ...PERSON,
@@ -410,6 +411,11 @@ function monthSpan(today: string, months: number): { from: string; to: string } 
   const year = at.getUTCFullYear();
   const month = at.getUTCMonth() + 1;
   return { from: `${year}-${String(month).padStart(2, "0")}-01`, to: lastDay(year, month) };
+}
+
+/** The leave years a report offers: this one and the three before it, newest first. */
+export function leaveYears(today: string): string[] {
+  return [0, 1, 2, 3].map((n) => String(Number(today.slice(0, 4)) - n));
 }
 
 /** The most days one report covers. */
