@@ -109,12 +109,12 @@ const waiting = async (client: Client) => {
 /** A request for the last days of this year, `days` long, past the line manager. */
 async function leave(days = 2, atHr = true) {
   const worker = await addWorker();
-  const asked = await owner.client.rpc("request_leave", {
+  const asker = await workerLogin(worker);
+  const asked = await asker.client.rpc("request_leave", {
     p_organisation_id: owner.orgId,
-    p_worker_id: worker,
     p_leave_type_id: annual,
-    p_start: today,
-    p_end: addDays(today, days === 1 ? 0 : 3),
+    p_start_date: today,
+    p_end_date: addDays(today, days === 1 ? 0 : 3),
   });
   expect(asked.error).toBeNull();
   const { rows } = await db.query<{ id: string }>(
@@ -249,7 +249,7 @@ describe("leave", () => {
         "update public.leave_requests set status = 'approved', extra_step_id = null where id = $1",
         [id],
       ),
-    ).rejects.toMatchObject({ code: "MLXA1" });
+    ).rejects.toMatchObject({ code: "MLXA6" });
 
     expect(await waiting(staff.finance.client)).toContain(id);
     // Not the role chosen; an owner doesn't stand in while the chosen one can.
