@@ -34,6 +34,14 @@ const membershipOf = {} as Record<"manager" | "finance" | "hr", string>;
 let annual: string;
 let counter = 0;
 
+/** Leave starts today or later, inside this year, and needs a working day: skip a weekend. */
+function firstWorkingDay() {
+  let day = lagosToday();
+  while ([0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay())) day = addDays(day, 1);
+  const last = `${day.slice(0, 4)}-12-31`;
+  return { start: day, end: addDays(day, 3) > last ? last : addDays(day, 3) };
+}
+
 async function addWorker() {
   counter += 1;
   const { data, error } = await admin
@@ -113,8 +121,8 @@ async function leave(days = 2, atHr = true) {
   const asked = await asker.client.rpc("request_leave", {
     p_organisation_id: owner.orgId,
     p_leave_type_id: annual,
-    p_start_date: today,
-    p_end_date: addDays(today, days === 1 ? 0 : 3),
+    p_start_date: firstWorkingDay().start,
+    p_end_date: days === 1 ? firstWorkingDay().start : firstWorkingDay().end,
   });
   expect(asked.error).toBeNull();
   const { rows } = await db.query<{ id: string }>(
@@ -276,7 +284,9 @@ describe("leave", () => {
   });
 
   it("asks only over the size set, and keeps a waiting request's own steps", async () => {
-    expect(await code(setStep(owner.client, "leave", { role: "finance", days: 1 }))).toBeUndefined();
+    expect(
+      await code(setStep(owner.client, "leave", { role: "finance", days: 1 })),
+    ).toBeUndefined();
     const short = await leave(1);
     expect(await code(hrApprove(staff.hr.client, short.id))).toBeUndefined();
     const long = await leave();
