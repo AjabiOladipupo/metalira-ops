@@ -1,0 +1,209 @@
+# Wave 4: each company sets its own rules
+
+Plan, 25 December 2026. Approved by the owner the same day: Stage 1 and then Stage 2, every recommended answer, merge and go live once tests and reviews pass.
+
+## 1. What your customers get
+
+| They can | Example |
+|---|---|
+| Find anything fast | Type "Musa" or "INV-0042" and open it |
+| Clear everything waiting in one place | Approve 6 leave requests from one list |
+| Save groups of people | "Everyone at the Ikeja outlet" |
+| Build their own reports | Drivers with leave left, by branch |
+| Switch on reminders | "Next week's rota isn't published" |
+| Add an approval step | Leave over 5 days also goes to the owner |
+| Name a stand-in | Ada approves while Tunde is on leave |
+| Limit a manager to a branch | The Ikeja manager sees Ikeja only |
+
+## 2. The slices, in build order
+
+The five items become 10 slices and a final check. S, M and L mean small, medium and large.
+
+**Rules for all of them**
+- Search and the inbox appear for everyone, but show only what each person can already open. **Everything else is off or empty until a company uses it.**
+- Payroll release and bank changes keep today's two-person rules, untouched.
+- Nobody approves their own request.
+- Lira gets nothing new.
+
+### Stage 1: useful to every company
+
+**4.1a Search** (M, medium risk)
+- **Sees:** one search box at the top of the manager app.
+- **Example:** type "Apapa" and see two sites and one client.
+- **Left out:** searching by phone, email, bank or ID number; searching inside documents.
+- **Needs:** wave 3 finished. **Review:** security.
+
+**4.3a Groups** (M, low risk)
+- **Sees:** saved groups that update themselves, by branch, department, job title or staff category.
+- **Example:** a new Ikeja cashier joins "Ikeja cashiers" automatically.
+- **Left out:** groups never decide pay, clock-in or who can see what.
+- **Review:** security.
+
+**4.1b Manager inbox** (M, medium risk)
+- **Sees:** today's Home shows counts. This shows the actual items, with names, oldest first.
+- **Example:** approve Amina's leave without leaving the list.
+- **Left out:** approving payroll or bank changes from the list. Those open their own page, with all its checks.
+- **Reviews:** security and money.
+
+**4.4a Reports: people and time** (L, medium risk)
+- **Sees:** pick columns and filters, save the report, download it.
+- **Example:** late arrivals by branch for November.
+- **Left out:** ID, bank and pension numbers, phone numbers, home addresses, next of kin, birth dates, health plan details and private staff notes. These can't be picked at all.
+- **Needs:** 4.3a. **Review:** security.
+
+**4.4b Reports: money and pay** (M, medium risk)
+- **Sees:** the same tool for costs, claims, invoices and pay.
+- **Example:** total pay by department for the last 3 months.
+- **Left out:** pay for anyone who can't see pay today; changing any figure.
+- **Needs:** 4.4a. **Reviews:** money and security.
+
+**4.5 Ready-made reminders** (M, low risk)
+- **Sees:** six switches, all off:
+  1. Next week's rota isn't published.
+  2. Hours still need approval before pay day.
+  3. Leave has waited over 2 days.
+  4. A client contract ends in 30 days.
+  5. Someone has no pay rate or bank details before payroll.
+  6. An employee's own document expires soon (sent to them).
+- **Example:** on Thursday, "Next week's rota isn't published for Ikeja".
+- **Left out:** building your own rules, SMS and WhatsApp.
+- **Needs:** 4.1b. **Review:** security.
+
+### Stage 2: for larger companies
+
+**4.2a Extra approval step** (L, high risk)
+- **Sees:** a company can add one step to leave and to expense claims.
+- **Example:** claims over ₦200,000 also need the owner.
+- **Left out:** removing any step we have today; timesheets, shift swaps, payroll and bank changes.
+- **Needs:** 4.1b. **Reviews:** security and money.
+
+**4.3b Branch managers, part 1** (L, high risk)
+- **Sees:** nothing yet. It builds the limit, covers staff records, and closes every other page to limited managers.
+- **Needs:** 4.1a, 4.3a, 4.4b. **Review:** security.
+
+**4.3c Branch managers, part 2** (L, high risk: the riskiest slice)
+- **Sees:** choose a manager's branches. Rota, attendance, hours and leave follow, as do search, inbox and emails.
+- **Example:** the Ikeja manager searches for a Lekki cashier and finds nobody.
+- **Left out:** pay, invoices, bank details, company settings, reports and Lira for limited managers.
+- **Needs:** 4.3b, 4.5. **Reviews:** security, twice; money, once.
+
+**4.2b Stand-ins** (M, high risk)
+- **Sees:** a manager names someone to approve while they are away.
+- **Example:** Ada covers Tunde from 5 to 16 January. Each approval says "Ada, for Tunde".
+- **Left out:** payroll and bank changes.
+- **Needs:** 4.2a, 4.3c. **Reviews:** security and money.
+
+**4.6 Final check of the whole wave** (S)
+- One money and security check of everything together, help pages, and fixes. If you stop after Stage 1, a smaller check runs there.
+
+### What can run side by side
+
+| Round | Together |
+|---|---|
+| 1 | 4.1a and 4.3a |
+| 2 | 4.1b and 4.4a |
+| 3 | 4.4b and 4.5 |
+| 4 | 4.2a and 4.3b |
+| 5 | 4.3c, then 4.2b |
+| 6 | 4.6 |
+
+Branch managers are split so the limit is never half-working for a customer. The setting stays hidden until 4.3c is ready.
+
+## 3. What you need to do so the build runs straight through
+
+### Your decisions
+
+Reply **"yes to your recommendations"**, or give the numbers you'd change.
+
+| # | Question | My recommendation | Why |
+|---|---|---|---|
+| 1 | Build all of it now, or Stage 1 first? | Stage 1 now. Stage 2 when a customer asks | Stage 1 helps everyone; Stage 2 is riskier |
+| 2 | What happens to existing companies? | They get search and the inbox. The rest stays off | No surprises |
+| 3 | What can search find? | People by name or staff ID, clients, sites, invoices, projects | Phone or bank number search invites misuse |
+| 4 | What can be approved inside the inbox? | Leave, expense claims and shift requests | Payroll, bank changes and hours need their full page |
+| 5 | Who makes groups, and for what? | Owner, super admin, admin and HR; for lists, letters, reports and reminders | They already manage staff records |
+| 6 | Who builds reports? | Owner, super admin, admin, HR, Finance and operations managers, each within what they see today | No new access |
+| 7 | How are reports shared? | The layout only, so each person sees their own allowed figures. Download only, no emailing | Sharing can't leak pay |
+| 8 | Are the six reminders right? | Yes. An owner or admin switches them on. Managers get them in the app and the one morning email | Fewer emails |
+| 9 | Which approvals can get an extra step? | Leave and expense claims. One step, by a chosen role or named manager, for all requests or those over a set size | An extra step on hours could delay pay |
+| 10 | Must each step be a different person? | Yes, once the extra step is on. It can't be switched on without enough people | The same person twice adds nothing |
+| 11 | What if an approver leaves? | An owner or super admin steps in, never on their own request or twice on one request | Nothing gets stuck |
+| 12 | If steps change, what about waiting requests? | They finish under the old steps | Fair and simple |
+| 13 | Who changes approval steps and branch limits? | Owner and super admin. Every owner is emailed | These settings control everyone else |
+| 14 | How do stand-ins work? | Another manager, up to 30 days, for leave, claims, hours and shift requests | No password sharing |
+| 15 | What counts as a branch? | Any of the company's own places or a client's sites. A manager can have several | Suits shops and guard companies |
+| 16 | Who can be limited, and to what? | Operations managers only at first. They see staff, rota, attendance, hours and leave at their branches; the rest is closed | HR and Finance work across the company |
+| 17 | Which plans include this? | Workforce, Operations and Complete, at no extra charge. Services gets search, the inbox and money reports | As in wave 2 |
+| 18 | Any paid AI checks? | None. ₦0 | Nothing here needs them |
+| 19 | May I settle small details and list them afterwards? | Yes, always the safer choice. I stop only for money, law, or who can see what | Small questions would pause the build |
+
+### The sentence to send
+
+Recommended:
+
+> **Yes to your recommendations. Build wave 4 Stage 1, and merge each slice when its tests and reviews pass. Don't wait for me to try it first. Each merge may update the live database.**
+
+To run everything in one go, use this instead:
+
+> **Yes to your recommendations, but build all of wave 4, Stages 1 and 2. Merge each slice when its tests and reviews pass. Don't wait for me to try it first. Each merge may update the live database.**
+
+The words "build and merge" and "don't wait" matter: earlier waves paused for separate approvals and a try-out.
+
+### What stops the build
+
+1. **Your sentence above.**
+2. **Wave 3 finishing.** Weekly pay (3.9) and contractor payments (3.10) must be live first.
+
+Nothing else blocks it: no accountant, sample files, new settings or spending.
+
+### Only you can do these
+
+| What | When | Does it block? |
+|---|---|---|
+| Try the inbox on your phone (10 minutes) | After round 2 | No |
+| Try a branch manager with two test logins (15 minutes) | After round 5 | Blocks the first customer using it, not the build |
+| Move to the paid email plan, then raise the morning email limit. Unless you've changed it, it stops at 40 a day across all customers | Before live customers | No, but some managers would get no morning email |
+
+### One question for your lawyer (not a blocker)
+
+> "Our app will let a company group its staff, for example by branch or job, build and download staff reports, and limit a manager to chosen branches. Reports can't include ID, bank or pension numbers. Does our Worker Privacy Notice or privacy assessment need new wording for this, and what should it say?"
+
+Send it with the privacy drafts already waiting for them. **Your accountant has nothing to answer**: no tax or pay rule changes.
+
+### Nice to have
+
+- Three reports you or a customer make in a spreadsheet today. Column names only, no staff data.
+- One real approval chain from a larger company.
+
+### What caused delays before
+
+- **Waiting for professional answers.** None are needed this time.
+- **Rework over who may see or approve what.** Questions 5 to 16 settle it first.
+- **Slices changing the same part.** The rounds keep them apart where possible.
+- **AI checks costing more than expected.** None are planned.
+
+## 4. Time and advice
+
+**These are estimates, not promises.** They assume two slices at a time, running without long pauses.
+
+| | Build, review and fixes |
+|---|---|
+| Stage 1 (6 slices) | About 1 to 2 days |
+| Stage 2 (4 slices and the final check) | About 2 to 3 days |
+| **All of wave 4** | **About 3 to 5 days** |
+
+For comparison, wave 2 took about 2 days, and the first nine wave 3 slices took about 1 day. Stage 2 will be slower for its size. It changes who can see staff records across the whole app, and a mistake there could show one branch's staff to another. Allow a week if reviews find something serious.
+
+**My advice: start Stage 1 now, and hold Stage 2 until a customer with branches or longer approvals asks.** Stage 1 helps every company from day one. If one you're talking to now has several branches, build it all.
+
+If your own time is short, put the lawyer's privacy approval and the email plan before any of this.
+
+## What 4.1a built
+
+Search, with no migration and no new permission.
+
+- **Where:** the search box in the manager app's top bar (it did nothing before). Enter opens `/app/search?q=`, which every manager role may open. At least 2 characters; up to 10 results of each kind.
+- **What it finds:** people by name or staff ID, clients, client sites and the company's offices by name, invoices by number, projects by name. It never reads phone, email, bank or ID number columns. Draft invoices have no number, so they aren't found.
+- **Who finds what:** each kind is read only when the page a result opens would let the person in (`canAccessHref`: role, custom-role areas, switched-off parts), with their own client, so row-level security decides the rows. A line manager finds their reportees only, as on the People list.
+- **Code:** `src/lib/search.ts`, `src/server/search/search.ts`, `src/app/app/search/page.tsx`.
+- **Tests:** `tests/unit/search.test.ts`, `tests/rls/search.test.ts`, `tests/e2e/search.spec.ts`.
