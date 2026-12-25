@@ -44,6 +44,7 @@ function refresh() {
   revalidatePath("/m/expenses");
   revalidatePath("/app/my-expenses");
   revalidatePath("/app/expenses");
+  revalidatePath("/app/inbox");
 }
 
 function invalid(error: z.ZodError): ExpenseActionState {

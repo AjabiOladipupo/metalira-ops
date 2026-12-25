@@ -10,6 +10,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { addDays, lagosToday } from "@/lib/dates";
 import { isoWeekday } from "@/lib/headcount";
+import { ALL_MODULES_ON } from "@/lib/modules";
+import { plainSay } from "@/lib/words";
+import { managerMemberships } from "@/server/identity/active-org";
+import { loadMemberships } from "@/server/identity/session";
+import { loadInbox } from "@/server/home/inbox";
 import type { Database, Json } from "@/types/db";
 
 import {
@@ -491,6 +496,27 @@ describe("shift swaps and open shifts", () => {
     ]);
     const waiting = await ops.client.rpc("shift_claims_waiting", org());
     expect(waiting.data).toBe(2);
+    // Slice 4.1b: the inbox lists both, the one asked first on top, and nothing for Finance.
+    const inbox = async (user: TestUser) => {
+      const active = managerMemberships(await loadMemberships(user.client, user.id)).find(
+        (m) => m.organisationId === owner.orgId,
+      )!;
+      return loadInbox({
+        supabase: user.client,
+        organisationId: owner.orgId,
+        userId: user.id,
+        access: active.access,
+        modules: ALL_MODULES_ON,
+        say: plainSay,
+      });
+    };
+    const listed = await inbox(ops);
+    expect(listed.unavailable).toEqual([]);
+    expect(listed.items.filter((i) => i.kind === "shift_swaps").map((i) => i.key)).toEqual([
+      `shift:${first.data}`,
+      `shift:${second.data}`,
+    ]);
+    expect((await inbox(finance)).items.filter((i) => i.kind === "shift_swaps")).toEqual([]);
     expect((await finance.client.rpc("shift_swap_board", org())).error?.code).toBe("42501");
 
     expect((await decide(ops.client, first.data!, true)).error).toBeNull();

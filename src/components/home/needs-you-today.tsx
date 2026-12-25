@@ -10,7 +10,8 @@ import { ALL_CLEAR, couldntCheck, isAllClear, type TodayList } from "@/lib/home/
  * Home's "Needs you today" (slice 11.1): one row for each thing waiting on this person, a number,
  * a plain sentence and one button to the right screen. Rows at zero don't show; with nothing
  * waiting the list is one calm sentence. `id="today"` is where the bell in the top bar lands.
- * Counts only, so nothing here names a person, an amount of pay or a personal number.
+ * Counts only, so nothing here names a person, an amount of pay or a personal number; the inbox
+ * (slice 4.1b) lists the items.
  */
 export function NeedsYouToday({
   list,
@@ -31,9 +32,16 @@ export function NeedsYouToday({
       {/* The top bar's bell takes its number and its panel from this list: one read, so they
           never disagree. */}
       <PublishToday list={list} organisationId={organisationId} />
-      <h2 id="needs-you-today" className="m-0 type-h3">
-        Needs you today
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2 id="needs-you-today" className="m-0 type-h3">
+          Needs you today
+        </h2>
+        {list.rows.length > 0 ? (
+          <Link href="/app/inbox" className="min-h-11 py-2.5 text-sm font-medium underline">
+            See each one in your inbox
+          </Link>
+        ) : null}
+      </div>
 
       {isAllClear(list) ? (
         <div data-testid="today-clear">

@@ -7,7 +7,7 @@ order: 7
 roles: owner, super_admin, admin, hr, ops_manager
 industries: all
 screens: /app/people/letters, /app/settings/letter-templates
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 Letters is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.
 
@@ -31,7 +31,7 @@ Open [People > Letters](/app/people/letters) and select **Send a letter**.
 3. If somebody has a detail missing, add it on their page, or send to the others.
 4. Send it. Your name goes on it.
 
-A policy can go to everyone, to departments, categories or offices, and to people who join later, on their first day. A letter to sign goes to people you choose.
+A policy can go to everyone, to departments, categories, offices or a saved group, and to people who join later, on their first day. A letter to sign goes to people you choose.
 
 ## See who has answered
 

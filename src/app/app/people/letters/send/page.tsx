@@ -8,6 +8,7 @@ import { canAccessHref } from "@/lib/nav";
 import { hasAnyPack } from "@/lib/access";
 import { departmentOptions } from "@/lib/departments";
 import { LETTER_KEEPERS, TO_WRITE } from "@/lib/letters";
+import { groupWorkerIds, loadGroups } from "@/server/people/groups";
 import { loadLetterFacts, loadLetterTemplates } from "@/server/people/letters-data";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadDepartments } from "@/server/people/people-data";
@@ -71,11 +72,13 @@ async function SendLetter({
     .filter((id) => UUID.test(id))
     .slice(0, 500);
   const replacesId = UUID.test(first(query.replaces)) ? first(query.replaces) : "";
-  const [people, tree, offices, replaced] = await Promise.all([
+  const groups = await loadGroups(ctx.supabase, ctx.organisationId);
+  const [people, tree, offices, replaced, members] = await Promise.all([
     loadLetterPeople(ctx.supabase, ctx.organisationId),
     loadDepartments(ctx.supabase, ctx.organisationId),
     listOffices(ctx.supabase, ctx.organisationId),
     replacesId ? loadLetterFacts(ctx.supabase, ctx.organisationId, replacesId) : null,
+    Promise.all(groups.map((g) => groupWorkerIds(ctx.supabase, ctx.organisationId, g.id))),
   ]);
   return (
     <>
@@ -92,6 +95,7 @@ async function SendLetter({
         chosen={chosen.filter((id) => people.some((p) => p.id === id))}
         departments={departmentOptions(tree)}
         offices={offices.map((o) => ({ value: o.id, label: o.name }))}
+        groups={groups.map((g, i) => ({ value: g.id, label: g.name, members: members[i]! }))}
         replaces={
           replaced && ["signed", "paper"].includes(replaced.status)
             ? {

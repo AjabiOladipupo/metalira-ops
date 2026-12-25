@@ -88,6 +88,8 @@ export const LETTER_AUDIENCES = [
   "departments",
   "categories",
   "offices",
+  // A saved group (slice 4.3a).
+  "group",
 ] as const;
 export type LetterAudience = (typeof LETTER_AUDIENCES)[number];
 export const LETTER_AUDIENCE_LABELS: Record<LetterAudience, string> = {
@@ -96,6 +98,7 @@ export const LETTER_AUDIENCE_LABELS: Record<LetterAudience, string> = {
   departments: "Departments",
   categories: "Categories",
   offices: "Offices",
+  group: "A saved group",
 };
 
 /** The blanks a letter can have. `policy`: nobody can be missing it, so a letter to read may have it. */
