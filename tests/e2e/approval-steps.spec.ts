@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { addDays, lagosToday } from "@/lib/dates";
+import { lagosToday } from "@/lib/dates";
 
 import {
   adminClient,
@@ -20,14 +20,6 @@ import {
   supabaseReady,
   uniqueSuffix,
 } from "./helpers/auth";
-
-/** Leave starts today or later, inside this year, and needs a working day: skip a weekend. */
-function firstWorkingDay() {
-  let day = lagosToday();
-  while ([0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay())) day = addDays(day, 1);
-  const last = `${day.slice(0, 4)}-12-31`;
-  return { start: day, end: addDays(day, 3) > last ? last : addDays(day, 3) };
-}
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
@@ -86,6 +78,12 @@ test("an extra approval step holds HR's approval until it is given", async ({
   expect(person.error).toBeNull();
   const client = anonClient();
   await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
+  // Every day a working day, so one day of leave from today can be asked on any date.
+  const week = await client.rpc("set_work_week", {
+    p_organisation_id: owner.orgId,
+    p_days: [1, 2, 3, 4, 5, 6, 7],
+  });
+  expect(week.error).toBeNull();
   const preset = await client.rpc("apply_leave_preset", {
     p_organisation_id: owner.orgId,
     p_preset: "B",
@@ -132,8 +130,8 @@ test("an extra approval step holds HR's approval until it is given", async ({
   const asked = await worker.rpc("request_leave", {
     p_organisation_id: owner.orgId,
     p_leave_type_id: annual.data!.id,
-    p_start_date: firstWorkingDay().start,
-    p_end_date: firstWorkingDay().end,
+    p_start_date: lagosToday(),
+    p_end_date: lagosToday(),
   });
   expect(asked.error).toBeNull();
   const request = await admin
