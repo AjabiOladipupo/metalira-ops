@@ -11077,6 +11077,16 @@ isOneToOne: false
               "auth_user_id": string,"kind": string,"punch_id": string,"recorded_at": string,"selfie_wanted": boolean,"worker_id": string
             }[]
                            },
+"tablet_sign_in_begin":
+{ Args: { "p_company_code": string,"p_ip_key": string,"p_staff_id": string }; Returns: {
+              "alert_organisation_id": string,"auth_user_id": string,"begun_at": string,"holds_on_failure": boolean,"locks_on_failure": boolean,"organisation_id": string,"outcome": string,"pin_hash": string,"worker_id": string
+            }[]
+                           },
+"tablet_sign_in_finish":
+{ Args: { "p_begun_at"?: string,"p_ip_key": string,"p_ok": boolean,"p_worker_id": string }; Returns: {
+              "alert_organisation_id": string,"outcome": string
+            }[]
+                           },
 "take_back_agreed_rates":
 { Args: { "p_contract_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
