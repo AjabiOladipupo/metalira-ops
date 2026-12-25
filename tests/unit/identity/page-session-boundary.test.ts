@@ -50,6 +50,8 @@ const PAGE_MODULES = new Set([
   "src/server/workforce/my-attendance.ts",
   // Slice 12.5: the company's own words for a page (render only).
   "src/server/identity/company-words.ts",
+  // Slice 4.3b: read by the /branch pages only.
+  "src/server/people/branch-staff.ts",
 ]);
 
 const isServerActionModule = (text: string) => /^\s*["']use server["']/m.test(text);

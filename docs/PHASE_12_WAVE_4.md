@@ -289,3 +289,49 @@ Costs, Invoices or Payroll). No new table, pay or tax rule. Lira gets nothing ne
 - **Tests:** `tests/rls/reports-money.test.ts`, `tests/unit/reports/builder.test.ts`.
 
 Accepted limit (4.4b review): a role without pay can still read a saved pay report's name, columns and filter ids through the API (never a figure); the app hides it.
+
+## What 4.3b built
+
+The limit, staff records, and everything else closed. Migration `20270117110000_branch_limit.sql`. There is no
+screen to limit anyone: `private.set_branch_limit` can't be called by a signed-in user, so no customer can reach it
+until 4.3c. With nobody limited nothing behaves differently.
+
+- **Setting:** `memberships.branch_limited` (operations managers only, enforced by a check) and `manager_branches`
+  (the places). Only an owner or super admin changes or removes a limited membership (MLBH4). A limited login
+  belongs to one company only (MLBH2, MLBH3).
+- **Closed by default, in layers:**
+  1. A limited membership holds no role pack and is left out of `user_org_ids()`, so row rules, storage rules,
+     recipient lists and phone alerts leave them out.
+  2. `public.request_gate` runs before every Data API request and refuses a limited login everything (MLBH1)
+     except a short list: own memberships and profile, `branch_staff`, `my_branch_companies` and their own
+     sign-in security. A new table or function is closed without any change.
+  3. The app gives them no active company, so every page, action and route under `/app` refuses; `/app` sends them
+     to `/branch`.
+  4. The one email sender skips them, except messages about their own sign-in and account.
+- **What they see:** `/branch`, the people currently mapped to their places: name, staff ID, job title,
+  department, category, employment, status, start date, their branches, phone and email. No pay, bank, ID numbers
+  or documents.
+- **Tests:** `tests/rls/branch-limit.test.ts` (every registry table and every callable function against the wall,
+  and behind it), `tests/unit/identity/branch-limit-routes.test.ts` (every page and route classified, one email
+  sender).
+
+For 4.3c to restore or decide:
+
+- A limited manager also loses their own pages: My time and clock-in, own pay, leave, documents, letters, chat
+  and account settings (including turning two-step sign-in on from there).
+- If they are someone's line manager, that person's leave goes straight to HR.
+- Owners aren't emailed about a limit yet (decision 13).
+- "Branch" means a current mapping; a mapping that starts later doesn't count yet.
+- Removing a limited manager and inviting them again starts them unlimited. Only an owner or super admin can
+  remove them.
+- On the preview, check that the pre-request hook is set on the hosted database (a limited test login gets MLBH1).
+
+4.3c must close (security review):
+
+- Email check by organisation as well as address, and on the copies of client emails.
+- A check that the pre-request hook is present, in CI or at runtime, and in the restore drill.
+- Own-record rows and Storage files: decide on purpose what stays open, and test with a limited login that
+  has a linked employee record.
+- Refuse to limit a platform admin's login.
+- An end-to-end test of a limited login signing in (two-step, Google and the password flows).
+- The public setter: owner or super admin only, never Lira, never oneself, and the owners are told.
