@@ -956,6 +956,13 @@ export const EXTRA_PAGES: readonly {
     module: "people",
     areas: ["people"],
   },
+  // Slice 3.4: shared clock-in tablets. Owner and admin switch them on; ops adds them; HR reads.
+  {
+    href: "/app/settings/tablets",
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr"],
+    module: "shifts",
+    areas: ["attendance"],
+  },
   // Slice L2.16: certificate and licence types and the post roles that need them.
   {
     href: "/app/settings/certificates",

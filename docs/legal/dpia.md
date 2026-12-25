@@ -97,6 +97,18 @@ provisions on DPIAs to cite.]
 - **Risks to workers:** pressure from colleagues or managers to give up or take shifts; a colleague learning when somebody is not working; more pay or less pay following the change.
 - **Measures:** off by default; only the person can offer their shift; the other worker must accept a swap; a manager who is not one of the two approves; same rest, leave and overlap checks as the rota; no reason asked for.
 
+### 1.3d Shared clock-in tablet (draft, for the lawyer to confirm)
+
+[LAWYER: confirm this entry, the lawful basis, that the short notice on the tablet with the full notice one tap away is enough, and whether the worker privacy notice must name the tablet before a company switches it on.]
+
+- **What:** only where a company switches it on. A tablet registered to one site. A worker types their staff ID and PIN, reads the location and photo notices, is photographed (clock-in only) and is clocked in or out. It replaces a phone for workers without one.
+- **Data:** the punch (as 1.1), the tablet's position when it can tell, one photo at clock-in (as 1.2, deleted after 90 days), which tablet made the punch, and, for a clock-in the tablet refuses, the reason, the time and the employee if the staff ID is theirs. A refused clock-in keeps no photo, no PIN and nothing that was typed.
+- **On the tablet:** no names and no list of workers. A punch waiting for the network holds the photo and the PIN sealed to the server (the tablet can't read it); it is deleted when the server answers, when refused, and at the latest after 14 days.
+- **Lawful basis (proposed):** performance of the employment contract and legitimate interests (recording attendance, stopping one person clocking in for another). Notice, never consent.
+- **Risks to workers:** a shared or watched PIN lets somebody clock in as another; somebody at the gate can lock a person's PIN by guessing (5 wrong tries, 15 minutes); a photo taken where others stand; a lost or stolen tablet.
+- **Measures:** off by default; a one-time code and a secret stored only as a hash; switch off at once; the PIN's 15-minute lock as in the worker app (a lock set by a try at a tablet never counts towards a hold), and a limit for each tablet; only a live photo, never one from a file; the photo lets a manager check; photos seen only by managers allowed to see selfies; punches marked as from a tablet.
+- **Not offered:** a worker without a PIN, or who will not use the tablet, is clocked in by a supervisor.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads

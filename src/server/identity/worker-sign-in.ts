@@ -175,12 +175,23 @@ async function checkBegun(
 
 type Admin = SupabaseClient<Database>;
 
-/** The sign-in store backed by the database, through the secret-key client. */
-export function databaseSignInStore(admin: Admin): WorkerSignInStore {
+/**
+ * The sign-in store backed by the database, through the secret-key client. A shared tablet (slice
+ * 3.4) uses the same two functions under its own names, which tell them a tablet is asking: its
+ * wrong PINs lock for 15 minutes but never count towards a hold.
+ */
+export function databaseSignInStore(
+  admin: Admin,
+  at: "worker_app" | "tablet" = "worker_app",
+): WorkerSignInStore {
+  const names =
+    at === "tablet"
+      ? ({ begin: "tablet_sign_in_begin", finish: "tablet_sign_in_finish" } as const)
+      : ({ begin: "worker_sign_in_begin", finish: "worker_sign_in_finish" } as const);
   return {
     async begin(companyCode, staffId, network) {
       const { data, error } = await admin
-        .rpc("worker_sign_in_begin", {
+        .rpc(names.begin, {
           p_company_code: companyCode,
           p_staff_id: staffId,
           p_ip_key: network,
@@ -218,7 +229,7 @@ export function databaseSignInStore(admin: Admin): WorkerSignInStore {
     },
     async finish(workerId, ok, network, begunAt) {
       const { data, error } = await admin
-        .rpc("worker_sign_in_finish", {
+        .rpc(names.finish, {
           // The generated type says string; the function takes null for an unknown pair.
           p_worker_id: workerId as string,
           p_ok: ok,

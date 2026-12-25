@@ -872,6 +872,14 @@ and the pay), their answer and when the link was opened. Each point is open: **c
 6. **May an accepted offer be taken back, and what follows if it is?** Today the app doesn't let a company withdraw one after it was accepted. It can
    only record that the person isn't joining, and why.
 
+## Shared clock-in tablet (slice 3.4, open questions for the lawyer, 25 Dec 2026)
+
+Confirm with an adviser before a company switches it on:
+
+1. Is a short notice on the tablet, with the full location and photo notices one tap away, shown before each clock-in, enough?
+2. Must the worker privacy notice name the shared tablet?
+3. May a company require the tablet and photo from someone without a smartphone, given the supervisor can clock them in instead?
+
 ## Expenses repaid to employees (slice 3.2)
 
 **Accountant's answer (24 Dec 2026), as the owner reported it.**

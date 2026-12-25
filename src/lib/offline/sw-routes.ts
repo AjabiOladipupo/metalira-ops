@@ -20,6 +20,7 @@ import {
   WORKER_CHECKPOINT_PATH,
   WORKER_INCIDENT_PATH,
   WORKER_OFFLINE_PATH,
+  WORKER_TABLET_PATH,
 } from "../auth/routes";
 
 export type RequestClass = "static" | "public" | "navigation" | "passthrough";
@@ -37,6 +38,9 @@ export const CHECKPOINT_PATH = WORKER_CHECKPOINT_PATH;
 
 /** The incident report page (slice L2.17), precached and shown for /m/incident offline. */
 export const INCIDENT_PATH = WORKER_INCIDENT_PATH;
+
+/** The shared clock-in tablet's page (slice 3.4), precached and shown for /m/tablet offline. */
+export const TABLET_PAGE_PATH = WORKER_TABLET_PATH;
 
 /** Team chat's page for no network (slice 14.2), precached and shown for /m/chat. */
 export const CHAT_OFFLINE_PATH = WORKER_CHAT_OFFLINE_PATH;
