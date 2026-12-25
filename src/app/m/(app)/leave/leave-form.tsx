@@ -11,7 +11,7 @@ import {
   type LeaveCalendar,
 } from "@/lib/leave/days";
 import type { LeaveCounting } from "@/lib/leave/presets";
-import { formatLeaveRange } from "@/lib/leave/requests";
+import { formatLeaveSpan, toLeaveHalf } from "@/lib/leave/requests";
 import { cn } from "@/lib/utils";
 import { cancelOwnLeaveAction, requestLeaveAction } from "@/server/people/own-leave-actions";
 import {
@@ -30,6 +30,8 @@ export interface FormType {
   needsCertificate: boolean;
   /** Days left after requests waiting, or null when the type has no allowance. */
   available: number | null;
+  /** Slice 3.3: days still to be earned this year (monthly leave), else 0. */
+  toCome: number;
   /** "Opens 6 Jan 2027" when the worker hasn't the service yet. */
   opensOn: string | null;
 }
@@ -59,7 +61,9 @@ export function LeaveRequestForm({
   calendar,
   lineManagerName,
   variant = "worker",
+  halfDays = false,
 }: {
+  halfDays?: boolean;
   types: FormType[];
   calendar: FormCalendar;
   lineManagerName: string | null;
@@ -72,7 +76,11 @@ export function LeaveRequestForm({
   const [typeId, setTypeId] = useState(types[0]?.id ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [halfChoice, setHalf] = useState("");
   const type = types.find((t) => t.id === typeId) ?? types[0];
+  // Slice 3.3: half days where the company offers them, on leave counted in working days.
+  const offersHalf = halfDays && type?.counting === "working_days";
+  const half = offersHalf ? toLeaveHalf(halfChoice) : null;
 
   const cal = useMemo(
     () => ({
@@ -86,11 +94,12 @@ export function LeaveRequestForm({
     [calendar],
   );
 
-  const end = to || from;
-  const count =
+  const end = half ? from : to || from;
+  const counted =
     type && from && end && end >= from && spanDays(from, end) <= 366
       ? countLeaveDays(from, end, type.counting, cal)
       : null;
+  const count = counted && half ? { ...counted, days: counted.days * 0.5 } : counted;
 
   if (state?.ok) {
     return (
@@ -100,7 +109,7 @@ export function LeaveRequestForm({
         className="flex flex-col gap-3 rounded-xl border-[1.5px] border-foreground p-4"
       >
         <h2 id="sent" className="m-0 font-display text-[22px] font-bold">
-          {type?.name ?? "Leave"} · {from && end ? formatLeaveRange(from, end, false) : ""}
+          {type?.name ?? "Leave"} · {from && end ? formatLeaveSpan(from, end, half, false) : ""}
         </h2>
         <ol className="m-0 flex list-none flex-col gap-2.5 p-0 text-[15px]">
           <li className="flex items-center gap-2.5">
@@ -134,7 +143,8 @@ export function LeaveRequestForm({
     );
   }
 
-  const short = count && type.available !== null && count.days > type.available;
+  // The database has the last word: a monthly year counts what is earned by the first day.
+  const short = count && type.available !== null && count.days > type.available + type.toCome;
 
   return (
     <section aria-labelledby="ask" className="flex flex-col gap-3.5">
@@ -167,9 +177,26 @@ export function LeaveRequestForm({
             </button>
           ))}
         </div>
+        {offersHalf ? (
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            How long
+            <select
+              data-kept
+              name="half"
+              value={halfChoice}
+              onChange={(e) => setHalf(e.target.value)}
+              className={INPUT}
+            >
+              <option value="">Whole days</option>
+              <option value="morning">Half day, morning</option>
+              <option value="afternoon">Half day, afternoon</option>
+            </select>
+          </label>
+        ) : null}
+        {half ? <input type="hidden" name="endDate" value={from} /> : null}
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-            From
+            {half ? "Date" : "From"}
             <input
               data-kept
               type="date"
@@ -185,20 +212,22 @@ export function LeaveRequestForm({
               className={INPUT}
             />
           </label>
-          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-            To
-            <input
-              data-kept
-              type="date"
-              name="endDate"
-              required
-              min={from || calendar.today}
-              max={calendar.yearEnd}
-              value={end}
-              onChange={(e) => setTo(e.target.value)}
-              className={INPUT}
-            />
-          </label>
+          {half ? null : (
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+              To
+              <input
+                data-kept
+                type="date"
+                name="endDate"
+                required
+                min={from || calendar.today}
+                max={calendar.yearEnd}
+                value={end}
+                onChange={(e) => setTo(e.target.value)}
+                className={INPUT}
+              />
+            </label>
+          )}
         </div>
         <p data-testid="leave-count" aria-live="polite" className="m-0 text-[15px]">
           {count ? (

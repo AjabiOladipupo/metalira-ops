@@ -1,6 +1,7 @@
 -- Slice 3.3: half days and leave that builds up (docs/PHASE_12_WAVE_3.md "What 3.3 built").
 --
--- - organisations.leave_half_days (off) and leave_accrual ('yearly', the default, or 'monthly'),
+-- - organisations.leave_half_days (off), leave_accrual ('yearly', the default, or 'monthly') and
+--   leave_borrow_days (none),
 --   changed only through set_leave_rules (owner, admin or HR; never through Lira). With both left
 --   alone every company behaves as before.
 -- - Half days: one date, morning or afternoon, on a working-day leave type. The balance moves by
@@ -14,8 +15,8 @@
 -- Choices a lawyer should confirm are in docs/RULES_NIGERIA.md "Half days and leave that builds
 -- up (slice 3.3)".
 --
--- Refusals: MLHD0 changed through Lira; MLHD1 half days are off; MLHD2 a half day is one date;
--- MLHD3 half days are for leave counted in working days.
+-- Refusals: MLHF0 changed through Lira; MLHF1 half days are off; MLHF2 a half day is one date;
+-- MLHF3 half days are for leave counted in working days.
 
 -- ---------------------------------------------------------------------------
 -- 0. A helper to restate functions from the definition in force (dropped at commit)
@@ -73,13 +74,17 @@ $remake$;
 alter table public.organisations
   add column leave_half_days boolean not null default false,
   add column leave_accrual text not null default 'yearly'
-    constraint organisations_leave_accrual_value check (leave_accrual in ('yearly', 'monthly'));
+    constraint organisations_leave_accrual_value check (leave_accrual in ('yearly', 'monthly')),
+  add column leave_borrow_days integer
+    constraint organisations_leave_borrow_range check (leave_borrow_days between 1 and 366);
 
 comment on column public.organisations.leave_half_days is
   'Slice 3.3: staff may ask for half a day. Changed only through set_leave_rules.';
 comment on column public.organisations.leave_accrual is
   'Slice 3.3: yearly (all at once, the default) or monthly (a share each month), for years not yet granted. Changed only through set_leave_rules.';
-revoke update (leave_half_days, leave_accrual) on table public.organisations from anon, authenticated;
+comment on column public.organisations.leave_borrow_days is
+  'Slice 3.3: days staff may take before earning them, on monthly leave; null (the default) none. Never deducted from pay by itself. Changed only through set_leave_rules.';
+revoke update (leave_half_days, leave_accrual, leave_borrow_days) on table public.organisations from anon, authenticated;
 
 alter table public.leave_requests
   add column half text
@@ -318,7 +323,16 @@ as $$
       )
       select min(
         private.leave_balance(p_organisation_id, p_worker_id, p_leave_type_id, p_year)
-        + private.leave_to_come(p_organisation_id, p_worker_id, p_leave_type_id, p_year, d.day)
+        + least(
+          private.leave_to_come(p_organisation_id, p_worker_id, p_leave_type_id, p_year, d.day)
+          -- The company's cap on days taken before they are earned, never past the year's days.
+          + coalesce((
+            select o.leave_borrow_days from public.organisations o where o.id = p_organisation_id
+          ), 0),
+          private.leave_to_come(
+            p_organisation_id, p_worker_id, p_leave_type_id, p_year, make_date(p_year, 12, 31)
+          )
+        )
         -- Approved leave after this date is already in the balance but not yet due.
         + coalesce((select sum(l.days) from live l where l.status = 'approved' and l.start_date > d.day), 0)
         - coalesce((select sum(l.days) from live l where l.status <> 'approved' and l.start_date <= d.day), 0)
@@ -521,17 +535,17 @@ select pg_temp.remake('private.request_leave(uuid,uuid,date,date,text)', array[
     if not exists (
       select 1 from public.organisations o where o.id = p_organisation_id and o.leave_half_days
     ) then
-      raise exception ''Your company doesn''''t offer half days.'' using errcode = ''MLHD1'';
+      raise exception ''Your company doesn''''t offer half days.'' using errcode = ''MLHF1'';
     end if;
     if p_start_date <> p_end_date then
-      raise exception ''A half day is one date.'' using errcode = ''MLHD2'';
+      raise exception ''A half day is one date.'' using errcode = ''MLHF2'';
     end if;
   end if;
   if p_start_date < v_today then',
   '  -- One request at a time per worker',
   '  if p_half is not null and v_type.counting <> ''working_days'' then -- 3.3
     raise exception ''% is counted in calendar days, so it has no half days.'', v_type.name
-      using errcode = ''MLHD3'';
+      using errcode = ''MLHF3'';
   end if;
 
   -- One request at a time per worker',
@@ -809,6 +823,47 @@ $calendar$;
 -- 6. Payroll
 -- ---------------------------------------------------------------------------
 
+-- Days of a monthly year taken beyond what was earned by the last day, for HR to see on the final
+-- pay form. {} unless there are some: nothing is ever deducted by itself.
+create function private.leave_borrowed(
+  p_organisation_id uuid, p_worker_id uuid, p_leave_type_id uuid, p_year integer, p_end date
+)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select case when x.days > 0 then jsonb_build_object('borrowed_days', trim_scale(x.days))
+      else '{}'::jsonb end
+    from public.leave_ledger g
+    join public.workers w on w.organisation_id = g.organisation_id and w.id = g.worker_id
+    join public.leave_entitlements e
+      on e.organisation_id = g.organisation_id and e.id = g.entitlement_id
+    cross join lateral (
+      select - private.leave_earned_by(
+          private.leave_prorate(e.days_per_year, w.start_date, p_year), w.start_date, p_year, p_end
+        )
+        - coalesce(sum(l.days), 0) as days
+      from public.leave_ledger l
+      left join public.leave_requests r
+        on r.organisation_id = l.organisation_id and r.id = l.request_id
+      where l.organisation_id = g.organisation_id and l.worker_id = g.worker_id
+        and l.leave_type_id = g.leave_type_id and l.leave_year = g.leave_year
+        and l.kind <> 'accrual'
+        -- Leave booked after the last day is never taken.
+        and (r.id is null or r.start_date <= p_end)
+    ) x
+    where g.organisation_id = p_organisation_id and g.worker_id = p_worker_id
+      and g.leave_type_id = p_leave_type_id and g.leave_year = p_year and g.kind = 'grant'
+      and g.accrues
+  ), '{}'::jsonb)
+$$;
+
+revoke all on function private.leave_borrowed(uuid, uuid, uuid, integer, date)
+  from public, anon, authenticated;
+
 -- Half leave carries 'half' into the engine; nothing is added for whole days, so a company without
 -- half days gets byte for byte the inputs it had.
 do $pay$
@@ -860,7 +915,12 @@ begin
        'v_days := greatest(floor(v_entitlement * v_months / 12.0)::integer - v_taken - v_elsewhere, 0);',
        'v_days := trim_scale(greatest(floor(v_entitlement * v_months / 12.0) - v_taken - v_elsewhere, 0));
   v_taken := trim_scale(v_taken);
-  v_elsewhere := trim_scale(v_elsewhere);')
+  v_elsewhere := trim_scale(v_elsewhere);'),
+      ('payroll_leave_in_lieu',
+       '''year'', v_year
+  );',
+       '''year'', v_year
+  ) || private.leave_borrowed(p_organisation_id, p_worker_id, v_type, v_year, p_end); -- 3.3')
     ) as x(name, old, new)
   loop
     select pg_get_functiondef(p.oid) into strict v_def
@@ -921,11 +981,11 @@ end;
 $public_item$;
 
 -- ---------------------------------------------------------------------------
--- 7. The two settings
+-- 7. The leave rules
 -- ---------------------------------------------------------------------------
 
 create function private.set_leave_rules(
-  p_organisation_id uuid, p_half_days boolean, p_accrual text
+  p_organisation_id uuid, p_half_days boolean, p_accrual text, p_borrow_days integer
 )
 returns jsonb
 language plpgsql
@@ -936,22 +996,30 @@ as $$
 declare
   v_half boolean;
   v_accrual text;
+  v_borrow integer;
+  v_new_borrow integer := nullif(p_borrow_days, 0);
 begin
   if private.from_lira_card()
     or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
-    raise exception 'Leave rules are changed in Settings, not through Lira.' using errcode = 'MLHD0';
+    raise exception 'Leave rules are changed in Settings, not through Lira.' using errcode = 'MLHF0';
   end if;
   perform private.require_leave_setup_role(p_organisation_id);
   if p_half_days is null or p_accrual is null or p_accrual not in ('yearly', 'monthly') then
     raise exception 'Choose both leave rules.' using errcode = '22023';
   end if;
+  if v_new_borrow not between 1 and 366 then
+    raise exception 'Days taken before they are earned: a whole number from 0 to 366.'
+      using errcode = '22023';
+  end if;
 
   -- The yearly grant takes turns with a change of how it is given.
   perform pg_advisory_xact_lock(hashtextextended('leave_year:' || p_organisation_id::text, 0));
-  select o.leave_half_days, o.leave_accrual into v_half, v_accrual
+  select o.leave_half_days, o.leave_accrual, o.leave_borrow_days into v_half, v_accrual, v_borrow
   from public.organisations o where o.id = p_organisation_id for update;
-  if (v_half, v_accrual) is not distinct from (p_half_days, p_accrual) then
-    return jsonb_build_object('half_days', v_half, 'accrual', v_accrual, 'changed', false);
+  if (v_half, v_accrual, v_borrow) is not distinct from (p_half_days, p_accrual, v_new_borrow) then
+    return jsonb_build_object(
+      'half_days', v_half, 'accrual', v_accrual, 'borrow_days', v_borrow, 'changed', false
+    );
   end if;
   -- This year stands as it was: anyone not yet granted gets it the old way first.
   if v_accrual <> p_accrual then
@@ -960,32 +1028,41 @@ begin
     );
   end if;
   update public.organisations o
-  set leave_half_days = p_half_days, leave_accrual = p_accrual
+  set leave_half_days = p_half_days, leave_accrual = p_accrual, leave_borrow_days = v_new_borrow
   where o.id = p_organisation_id;
   perform private.log_audit_impl(
     p_organisation_id, 'leave.rules_changed', 'organisations', p_organisation_id,
-    jsonb_build_object('leave_half_days', v_half, 'leave_accrual', v_accrual),
-    jsonb_build_object('leave_half_days', p_half_days, 'leave_accrual', p_accrual),
+    jsonb_build_object(
+      'leave_half_days', v_half, 'leave_accrual', v_accrual, 'leave_borrow_days', v_borrow
+    ),
+    jsonb_build_object(
+      'leave_half_days', p_half_days, 'leave_accrual', p_accrual,
+      'leave_borrow_days', v_new_borrow
+    ),
     null
   );
-  return jsonb_build_object('half_days', p_half_days, 'accrual', p_accrual, 'changed', true);
+  return jsonb_build_object(
+    'half_days', p_half_days, 'accrual', p_accrual, 'borrow_days', v_new_borrow, 'changed', true
+  );
 end;
 $$;
 
-revoke all on function private.set_leave_rules(uuid, boolean, text) from public, anon;
-grant execute on function private.set_leave_rules(uuid, boolean, text) to authenticated;
+revoke all on function private.set_leave_rules(uuid, boolean, text, integer) from public, anon;
+grant execute on function private.set_leave_rules(uuid, boolean, text, integer) to authenticated;
 
-create function public.set_leave_rules(p_organisation_id uuid, p_half_days boolean, p_accrual text)
+create function public.set_leave_rules(
+  p_organisation_id uuid, p_half_days boolean, p_accrual text, p_borrow_days integer default null
+)
 returns jsonb
 language sql
 volatile
 security invoker
 set search_path = ''
 as $$
-  select private.set_leave_rules(p_organisation_id, p_half_days, p_accrual)
+  select private.set_leave_rules(p_organisation_id, p_half_days, p_accrual, p_borrow_days)
 $$;
 
-revoke all on function public.set_leave_rules(uuid, boolean, text) from public, anon;
-grant execute on function public.set_leave_rules(uuid, boolean, text) to authenticated;
+revoke all on function public.set_leave_rules(uuid, boolean, text, integer) from public, anon;
+grant execute on function public.set_leave_rules(uuid, boolean, text, integer) to authenticated;
 
 insert into private.audit_database_events (name) values ('leave.rules_changed');

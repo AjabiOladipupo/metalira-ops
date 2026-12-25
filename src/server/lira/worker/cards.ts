@@ -48,6 +48,12 @@ export const requestLeaveToolInput = z
     from: z.string().regex(ISO).describe("First day of leave, YYYY-MM-DD."),
     to: z.string().regex(ISO).describe("Last day of leave, YYYY-MM-DD."),
     reason: z.string().max(500).optional().describe("The worker's own reason, if they gave one."),
+    half: z
+      .enum(["morning", "afternoon"])
+      .optional()
+      .describe(
+        "Only for half a day, where the worker asked for one: which half. From and to are the same day.",
+      ),
   })
   .strict();
 
@@ -62,7 +68,7 @@ export const WORKER_CARDS: Readonly<Record<string, CardConfig<"worker">>> = {
   "me.request_leave": {
     spec: liraRequestLeaveSpec,
     title: "Ask for leave",
-    fields: { leaveType: null, from: null, to: null, reason: "Your reason" },
+    fields: { leaveType: null, from: null, to: null, half: null, reason: "Your reason" },
     toolInput: requestLeaveToolInput,
     toolDescription:
       "Gets the worker's own leave request ready as a card: a leave type by name and the first and last day. The worker checks it and presses Confirm; their line manager and then HR decide. Never approves leave.",
@@ -79,8 +85,15 @@ export const WORKER_CARDS: Readonly<Record<string, CardConfig<"worker">>> = {
       const leave = await loadMyLeave(ctx.supabase, ctx.organisationId, workerId, today);
       const type = findLeaveType(leave, name);
       if (typeof type === "string") return type;
+      const half = str(raw.half);
+      if (half) {
+        if (!leave.halfDays) return "Your company doesn't offer half days. Ask for the whole day.";
+        if (from !== to) return "A half day is one date.";
+        if (type.counting !== "working_days") return `${type.name} leave has no half days.`;
+      }
       const reason = str(raw.reason);
       return {
+        ...(half ? { half } : {}),
         leaveTypeId: type.id,
         startDate: from,
         endDate: to,

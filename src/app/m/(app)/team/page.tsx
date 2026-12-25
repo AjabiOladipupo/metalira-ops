@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { Status } from "@/components/status";
 import { APP_HOME_PATH, WORKER_HOME_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDayCount } from "@/lib/leave/days";
-import { formatLeaveRange } from "@/lib/leave/requests";
+import { formatLeaveSpan } from "@/lib/leave/requests";
 import { workerMessages } from "@/lib/messages/worker";
 import { formatShortDay, timeIn } from "@/lib/roster";
 import { exceptionLabels } from "@/lib/timesheets/approval";
@@ -113,7 +113,8 @@ function LeaveCard({ request, timeZone }: { request: CrewLeave; timeZone: string
         {formatDayCount(request.days, request.counting)}
       </span>
       <span className="text-sm text-fg-muted">
-        {request.leaveTypeName} · {formatLeaveRange(request.startDate, request.endDate)}
+        {request.leaveTypeName} ·{" "}
+        {formatLeaveSpan(request.startDate, request.endDate, request.half)}
       </span>
       <span className="text-sm tabular-nums" data-testid="crew-leave-balance">
         {plural(request.balance, "day")} left · {plural(Math.max(after, 0), "day")} after this

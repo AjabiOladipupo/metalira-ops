@@ -22,6 +22,7 @@ import { canEditLeaveSetup } from "@/server/people/leave-setup";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
+import { LeaveRulesForm } from "./_components/leave-forms";
 
 export const metadata: Metadata = { title: "Leave settings" };
 
@@ -83,7 +84,15 @@ async function LeaveSettings({
 }) {
   const say = await pageSay();
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
-  const setup = await loadLeaveSetup(ctx.supabase, ctx.organisationId);
+  const [setup, rulesRow] = await Promise.all([
+    loadLeaveSetup(ctx.supabase, ctx.organisationId),
+    ctx.supabase
+      .from("organisations")
+      .select("leave_half_days, leave_accrual, leave_borrow_days")
+      .eq("id", ctx.organisationId)
+      .single(),
+  ]);
+  if (rulesRow.error) throw new Error(`Could not load the leave rules (${rulesRow.error.code})`);
   const canEdit = canEditLeaveSetup(ctx.access);
   const applied = first(query.applied);
   const active = setup.types.filter((t) => t.status === "active").length;
@@ -204,6 +213,27 @@ async function LeaveSettings({
         </div>
       </section>
 
+      <section aria-labelledby="rules" className="flex flex-col gap-3">
+        <h2 id="rules" className="m-0 type-h3">
+          Half days and how leave is given
+        </h2>
+        {canEdit ? (
+          <LeaveRulesForm
+            halfDays={rulesRow.data.leave_half_days}
+            accrual={rulesRow.data.leave_accrual}
+            borrowDays={rulesRow.data.leave_borrow_days}
+          />
+        ) : (
+          <p className="m-0 text-sm text-fg-muted">
+            Half days are {rulesRow.data.leave_half_days ? "on" : "off"}. Leave is given{" "}
+            {rulesRow.data.leave_accrual === "monthly"
+              ? "a share each month"
+              : "all at once each year"}
+            .
+          </p>
+        )}
+      </section>
+
       <section aria-labelledby="types" className="flex flex-col gap-3">
         <h2 id="types" className="m-0 type-h3">
           Your leave types
@@ -225,7 +255,11 @@ async function LeaveSettings({
           employment contracts before going live. {ADVISER_LINE}
         </p>
         <p className="m-0 text-[13px] text-fg-muted">
-          {say("Days are whole days. Working-day types skip each {worker}'s off-days and your")}{" "}
+          {rulesRow.data.leave_half_days
+            ? say("Working-day types allow half days and skip each {worker}'s off-days and your")
+            : say(
+                "Days are whole days. Working-day types skip each {worker}'s off-days and your",
+              )}{" "}
           <Link href="/app/settings/holidays" className="text-signal">
             public holidays
           </Link>

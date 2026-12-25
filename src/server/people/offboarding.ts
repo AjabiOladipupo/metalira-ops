@@ -649,10 +649,10 @@ const payPrefillRow = z.object({
     .object({
       entitlement_days: z.number().int(),
       months_in_year: z.number().int(),
-      taken_days: z.number().int(),
+      taken_days: z.number().multipleOf(0.5),
       service_months: z.number().int(),
-      paid_elsewhere_days: z.number().int().min(0).optional(),
-      days: z.number().int(),
+      paid_elsewhere_days: z.number().multipleOf(0.5).min(0).optional(),
+      days: z.number().multipleOf(0.5),
       year: z.number().int(),
     })
     .nullable(),

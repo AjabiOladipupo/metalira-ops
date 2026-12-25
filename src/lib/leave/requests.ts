@@ -138,3 +138,21 @@ export function cleanLeaveText(value: string | null | undefined, max = 500): str
   if (/[0-9](?:[ -]*[0-9]){9,}/.test(text)) return null;
   return text;
 }
+
+/** Slice 3.3: which half of the day a half-day request is for; null for whole days. */
+export type LeaveHalf = "morning" | "afternoon";
+
+export function toLeaveHalf(value: string | null | undefined): LeaveHalf | null {
+  return value === "morning" || value === "afternoon" ? value : null;
+}
+
+/** The dates of a request: the range, and "morning only" or "afternoon only" for a half day. */
+export function formatLeaveSpan(
+  startDate: string,
+  endDate: string,
+  half: string | null | undefined,
+  withYear = true,
+): string {
+  const range = formatLeaveRange(startDate, endDate, withYear);
+  return toLeaveHalf(half) ? `${range}, ${half} only` : range;
+}

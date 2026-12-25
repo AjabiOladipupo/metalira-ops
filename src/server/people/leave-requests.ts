@@ -79,6 +79,9 @@ export function fromLeaveRequestError(error: PostgrestError): never {
     case "MLLQ4":
     case "MLLQ7":
     case "MLTA5":
+    case "MLHF1":
+    case "MLHF2":
+    case "MLHF3":
     case "22023":
     case "23514":
       throw new MutationError("invalid", error.message);
@@ -140,6 +143,7 @@ export async function runRequestLeave(
     p_start_date: data.startDate,
     p_end_date: data.endDate,
     p_reason: data.reason ?? undefined,
+    p_half: data.half ?? undefined,
   });
   if (error) fromLeaveRequestError(error);
   const o = asObject(result);

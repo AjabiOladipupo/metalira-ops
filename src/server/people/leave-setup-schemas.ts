@@ -166,3 +166,24 @@ export const applyPresetSchema = z.object({
 export const holidayYearSchema = z.object({ year });
 
 export type EntitlementVersionInput = z.output<typeof entitlementVersionSchema>;
+
+/** Slice 3.3: the company's two leave rules (Settings, Leave). */
+export const leaveRulesSchema = z.object({
+  halfDays: z
+    .union([z.boolean(), z.string().max(5)])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true"),
+  accrual: z.enum(["yearly", "monthly"], { error: "Choose how leave is given" }),
+  /** Days staff may take before earning them; empty or 0: none. */
+  borrowDays: z
+    .union([
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{0,3}$/, "A whole number of days, or leave it empty"),
+    ])
+    .nullish()
+    .transform((v) => (v === "" || v === null || v === undefined ? 0 : Number(v)))
+    .pipe(z.number().int("A whole number of days").min(0).max(366, "At most 366 days")),
+});

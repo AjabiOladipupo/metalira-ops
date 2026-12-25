@@ -428,6 +428,7 @@ import {
   createLeaveTypeSpec,
   removeHolidaySpec,
   saveLeaveTypeSpec,
+  setLeaveRulesSpec,
   setWorkWeekSpec,
 } from "@/server/people/leave-setup";
 import { loadHolidays, loadLeaveSetupSummary } from "@/server/people/leave-setup-data";
@@ -8559,6 +8560,18 @@ export const CAPABILITIES: readonly Capability[] = [
     // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts); a conditional write.
     preview: previewSaveLeaveTypeCard,
     agent: true,
+  },
+  {
+    name: "leave.set_rules",
+    description:
+      "Switches half-day leave on or off and chooses whether leave is given all at once each year or a share each month.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setLeaveRulesSpec),
+    changes: "one",
+    action: at("people/leave-setup-actions", "setLeaveRulesAction"),
+    agent: false,
+    agentNote: "Leave rules are a company setting, changed in Settings, Leave.",
   },
   {
     name: "leave.add_entitlement_version",

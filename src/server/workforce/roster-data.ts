@@ -290,6 +290,7 @@ export async function loadRosterLeave(
     startDate: r.start_date,
     endDate: r.end_date,
     status: r.status === "approved" ? "approved" : "pending",
+    half: r.half,
   }));
 }
 

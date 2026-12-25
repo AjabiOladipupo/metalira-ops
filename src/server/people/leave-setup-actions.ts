@@ -17,6 +17,7 @@ import {
   createLeaveTypeSpec,
   removeHolidaySpec,
   saveLeaveTypeSpec,
+  setLeaveRulesSpec,
   setWorkWeekSpec,
 } from "./leave-setup";
 import { errorSummary } from "@/lib/observability/scrub";
@@ -185,4 +186,19 @@ export async function applyPresetAction(
   }
   revalidatePath(LEAVE_PATH);
   redirect(`${LEAVE_PATH}?applied=${result.preset}`);
+}
+
+/** Slice 3.3: saves half days and how leave is given. */
+export async function setLeaveRulesAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const fields = formFields(formData);
+  try {
+    await mutate(setLeaveRulesSpec, fields);
+  } catch (error) {
+    return refusal(error, fields);
+  }
+  revalidatePath(LEAVE_PATH);
+  return { ok: true, status: 200, message: "Saved" };
 }

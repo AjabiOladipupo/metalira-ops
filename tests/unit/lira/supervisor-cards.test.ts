@@ -157,6 +157,7 @@ function leave(n: number, over: Partial<CrewLeave> = {}): CrewLeave {
     startDate: "2026-12-07",
     endDate: "2026-12-09",
     days: 3,
+    half: null,
     reason: "Family wedding in Ibadan",
     balance: 12,
     otherPending: 0,

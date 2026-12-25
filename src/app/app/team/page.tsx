@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { canSeeArea } from "@/lib/access";
 import { addDays } from "@/lib/dates";
 import { formatDayCount } from "@/lib/leave/days";
-import { formatLeaveRange, STATUS_LABELS } from "@/lib/leave/requests";
+import { formatLeaveSpan, STATUS_LABELS } from "@/lib/leave/requests";
 import { formatOpenedShifts } from "@/lib/leave/roster";
 import {
   formatLeaveBalance,
@@ -239,7 +239,7 @@ function LeaveTab({ board }: { board: TeamBoard }) {
                 {r.workerName}
               </h3>
               <span className="text-sm">
-                {r.leaveTypeName} · {formatLeaveRange(r.startDate, r.endDate, false)} ·{" "}
+                {r.leaveTypeName} · {formatLeaveSpan(r.startDate, r.endDate, r.half, false)} ·{" "}
                 {formatDayCount(r.days, r.counting)}
               </span>
               {r.reason ? (

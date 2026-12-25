@@ -104,8 +104,11 @@ const leaveSchema = z
     end_date: isoDate,
     pay_percent: z.number().int().min(0).max(100).nullable(),
     pay_below_service: z.boolean().nullable(),
+    // Slice 3.3: only on a half day.
+    half: z.boolean().optional(),
   })
   .transform((q) => ({
+    ...(q.half ? { half: true } : {}),
     requestId: q.request_id,
     typeCode: q.type_code,
     counting: q.counting,
@@ -287,8 +290,10 @@ const otherLeaveSchema = z
     to: isoDate,
     taken_kobo: signedKobo.nullable(),
     leave_no_shift: z.array(noShiftSchema),
+    half: z.boolean().optional(),
   })
   .transform((q) => ({
+    ...(q.half ? { half: true } : {}),
     requestId: q.request_id,
     late: q.late,
     counting: q.counting,
@@ -458,8 +463,10 @@ const leaveArrearsSchema = z
     final_pay: z.boolean().optional(),
     // And an approved run has already said that nothing here can take it.
     asked: z.boolean().optional(),
+    half: z.boolean().optional(),
   })
   .transform((q) => ({
+    ...(q.half ? { half: true } : {}),
     requestId: q.request_id,
     typeCode: q.type_code,
     counting: q.counting,
