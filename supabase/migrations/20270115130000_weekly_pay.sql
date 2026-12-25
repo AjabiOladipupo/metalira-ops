@@ -128,7 +128,8 @@ begin
       join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
       where s.organisation_id = new.organisation_id and s.worker_id = new.worker_id
         and r.off_cycle_reason = 'weekly' and r.discarded_at is null and r.status <> 'reversed'
-        and s.stands and s.to_date >= new.effective_from
+        -- An item added by hand is dated to the week's end: it pays no day of work.
+        and s.stands and s.source_kind <> 'adjustment' and s.to_date >= new.effective_from
     ) or exists (
       select 1 from public.payroll_run_workers x
       join public.payroll_runs r on r.organisation_id = x.organisation_id and r.id = x.run_id
@@ -575,6 +576,8 @@ $$;
 -- A cycle left to weekly runs was never "missed", paid outside or waiting to be settled (12.4).
 do $$
 begin
+  perform pg_temp.patch('private.payroll_anomaly_severity(text)'::regprocedure,
+    $old$'overpayment_window_passed',$old$, $new$'overpayment_window_passed', 'weekly_left_off',$new$);
   perform pg_temp.patch('private.pay_day_left_out(uuid,uuid,date)'::regprocedure,
     'where e.excluded', 'where e.excluded and not e.weekly');
   perform pg_temp.patch('private.payroll_unpaid_lines(uuid,uuid[],date,date,uuid)'::regprocedure,

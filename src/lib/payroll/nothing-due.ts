@@ -11,7 +11,7 @@ import type { AnomalyCode } from "@/lib/payroll/run";
  */
 
 /** Warnings about details a payslip of ₦0 doesn't need: they don't keep somebody on the run. */
-const DETAILS_ONLY: ReadonlySet<AnomalyCode> = new Set<AnomalyCode>([
+export const DETAILS_ONLY: ReadonlySet<AnomalyCode> = new Set<AnomalyCode>([
   "no_pension_details",
   "bank_missing",
   "bank_not_checked",

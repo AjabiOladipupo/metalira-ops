@@ -98,7 +98,7 @@ import {
   readAllById,
   readParts,
 } from "@/server/supabase/read-all";
-import { nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
+import { DETAILS_ONLY, nothingDue, type NothingDuePerson } from "@/lib/payroll/nothing-due";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
@@ -1410,6 +1410,7 @@ export async function calculateRun(
   const taxCache = new Map<string, ReturnType<typeof workerTax>>();
   // Slice 3.9: a year the engine refuses fails only that worker (blocking), never the run.
   const taxRefused = new Set<string>();
+  const refusals = new Map<string, string>(); // the engine's own words, by worker
   const taxOf = (workerId: string) => {
     let tax = taxCache.get(workerId);
     if (!tax) {
@@ -1418,6 +1419,7 @@ export async function calculateRun(
       } catch (e) {
         if (!(e instanceof PayrollInputError)) throw e;
         taxRefused.add(workerId);
+        refusals.set(workerId, e.message);
         // Never paid from: only the run's other readers of the tax year see this.
         const bare = { ...ctx, kind: "regular" as const, tax: { ...ctx.tax, workers: new Map() } };
         tax = workerTax(bare, byId.get(workerId)!, []);
@@ -1470,6 +1472,7 @@ export async function calculateRun(
         );
       } catch (e) {
         if (!(e instanceof PayrollInputError)) throw e;
+        refusals.set(w.workerId, e.message);
         out.set(w.workerId, null);
       }
     }
@@ -1587,6 +1590,20 @@ export async function calculateRun(
         ),
       ),
     );
+  }
+  if (weekly) {
+    for (const [id, reason] of refusals) {
+      if (slips.get(id) || adjustments.some((x) => x.workerId === id)) continue;
+      const i = anomalies.findIndex((x) => x.workerId === id && x.code === "calculation_failed");
+      if (i >= 0) {
+        anomalies[i] = {
+          workerId: id,
+          code: "weekly_left_off",
+          severity: "warning",
+          detail: { reason },
+        };
+      }
+    }
   }
   for (const p of paidAfter) {
     if (p.handled) continue;
@@ -1891,19 +1908,8 @@ export async function calculateRun(
   // Slice PS.2: decided last, when everything about a person is known; the fingerprint above still
   // covers them. Only on the monthly run: any other run's people were chosen.
   const leftIds = new Set(
-    weekly
-      ? // Slice 3.9: no ₦0 payslip (a week of unpaid leave only, say).
-        workers
-          .filter(
-            (w) =>
-              w.payslip.grossKobo === 0n &&
-              w.payslip.netKobo === 0n &&
-              w.payslip.carriedForwardKobo === 0n &&
-              !adjustments.some((a) => a.workerId === w.workerId),
-          )
-          .map((w) => w.workerId)
-      : offCycle || options.workerIds
-        ? []
+    offCycle || options.workerIds
+      ? []
         : runWorkers
             .filter((w) =>
               nothingDue({
@@ -1919,8 +1925,26 @@ export async function calculateRun(
             )
             .map((w) => w.workerId),
   );
-  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId));
-  const onRunAnomalies = anomalies.filter((a) => a.workerId === null || !leftIds.has(a.workerId));
+  // Slice 3.9: a weekly run has no "nothing due" list (that is the monthly run's). It only makes no
+  // ₦0 payslip (a week of unpaid leave, say), and never hides a problem a person must see.
+  const noSlip = new Set(
+    weekly
+      ? workers
+          .filter(
+            (w) =>
+              w.payslip.grossKobo === 0n &&
+              w.payslip.netKobo === 0n &&
+              w.payslip.carriedForwardKobo === 0n &&
+              !adjustments.some((a) => a.workerId === w.workerId) &&
+              anomalies.every((a) => a.workerId !== w.workerId || DETAILS_ONLY.has(a.code)),
+          )
+          .map((w) => w.workerId)
+      : [],
+  );
+  const onRunWorkers = workers.filter((w) => !leftIds.has(w.workerId) && !noSlip.has(w.workerId));
+  const onRunAnomalies = anomalies.filter(
+    (a) => a.workerId === null || (!leftIds.has(a.workerId) && !noSlip.has(a.workerId)),
+  );
   const totals = runTotals(onRunWorkers.map((w) => w.payslip));
   return {
     period,

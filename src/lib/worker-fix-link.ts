@@ -79,6 +79,7 @@ const ANOMALY_FIX: Record<string, WorkerFix> = {
   not_paid_here_has_days: "paid_here",
   paid_here_again: "paid_here",
   was_paid_outside: "paid_here",
+  weekly_left_off: "paid_here",
   paye_gap_outside: "paid_here",
   leave_pay_missing: "page",
   leave_correction_pending: "page",
