@@ -33,7 +33,7 @@ import { zipFiles } from "./zip";
 export interface ReportDownload {
   bytes: Uint8Array;
   fileName: string;
-  contentType: "application/pdf" | "application/zip";
+  contentType: "application/pdf" | "application/zip" | "text/csv; charset=utf-8";
 }
 
 /** A month from January 2020 to the company's current month. */

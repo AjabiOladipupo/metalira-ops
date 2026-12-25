@@ -681,11 +681,13 @@ export function navForRole(
             // Reports makes a service report (Clients) or the accountant pack (Invoices): a role
             // hiding both has nothing to make there, so no dead-end menu item (11.2 review L1).
             (item.href !== REPORTS_NAV_ITEM.href ||
-              canSeeArea(access, "clients") ||
-              canSeeArea(access, "invoices") ||
-              // Slice 12.0: the accountant pack of payroll alone, for its makers.
-              (canSeeArea(access, "accountant_pack") &&
-                hasAnyPack(access, ["owner", "super_admin", "finance"]))),
+              // Slice 4.4a: admin and HR open the page from People; the menu is unchanged.
+              (hasAnyPack(who, item.roles) &&
+                (canSeeArea(access, "clients") ||
+                  canSeeArea(access, "invoices") ||
+                  // Slice 12.0: the accountant pack of payroll alone, for its makers.
+                  (canSeeArea(access, "accountant_pack") &&
+                    hasAnyPack(access, ["owner", "super_admin", "finance"]))))),
         ),
       ],
     };
@@ -1358,11 +1360,12 @@ export const EXTRA_PAGES: readonly {
     areas: [],
   },
   // Slice L2.12: Reports, the client service report (owner and ops_manager) and the accountant
-  // pack (owner and Finance). Each download checks its own makers and areas; the page shows each
-  // to its makers only.
+  // pack (owner and Finance). Slice 4.4a: built reports, so admin and HR open it too (from People;
+  // the menu item keeps its own roles). Each download checks its own makers and areas; the page
+  // shows each part to its makers only.
   {
     href: "/app/reports",
-    roles: ["owner", "super_admin", "ops_manager", "finance"],
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "finance"],
     areas: [],
   },
   // Slice MC.1: My time (own shifts and clock-in) for any manager login linked to their own

@@ -1,0 +1,306 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { hasAnyPack, type Access } from "@/lib/access";
+import { todayIn } from "@/lib/dates";
+import { departmentPaths } from "@/lib/departments";
+import { EMPLOYMENT_TYPE_LABELS, WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
+import { EMPTY_FILTERS, matchesPeopleFilters, type PeopleFilters } from "@/lib/people-filters";
+import {
+  buildTable,
+  reportDates,
+  reportSource,
+  type ReportLayout,
+  type ReportTable,
+  type ReportValue,
+} from "@/lib/reports/builder";
+import { siteLabel } from "@/lib/office-sites";
+import { STATUS_LABELS, isLeaveStatus } from "@/lib/leave/requests";
+import { LINE_STATUS_TEXT } from "@/lib/timesheets/approval";
+import type { Say } from "@/lib/words";
+import { MutationError } from "@/server/identity/mutate";
+import { GROUP_READERS, loadGroups } from "@/server/people/groups";
+import { loadDepartments, loadPeopleDirectory, type PeopleRow } from "@/server/people/people-data";
+import { loadTimesheetLines } from "@/server/workforce/timesheets-data";
+import type { Database } from "@/types/db";
+
+/**
+ * The rows of a built report (slice 4.4a). Everything is read with the signed-in person's own
+ * client, through the same readers the screens use, so row-level security decides what is in it.
+ * Only the fields named here are ever copied into a row: nothing private is selected into a report.
+ */
+
+type Client = SupabaseClient<Database>;
+
+export interface ReportViewer {
+  supabase: Client;
+  organisationId: string;
+  access: Access;
+  /** The company's date today. */
+  today: string;
+  say: Say;
+}
+
+type Row = Record<string, ReportValue>;
+
+/** The most timesheet days one report reads; more asks for narrower dates. */
+export const MAX_REPORT_DAYS = 60_000;
+
+const PAGE = 1000;
+
+function refuse(message: string): never {
+  throw new MutationError("invalid", message);
+}
+
+/** A group filter never silently falls back to everybody: it names a group the person can open. */
+async function assertGroup(viewer: ReportViewer, groupId: string): Promise<void> {
+  const groups = hasAnyPack(viewer.access, GROUP_READERS)
+    ? await loadGroups(viewer.supabase, viewer.organisationId)
+    : [];
+  if (!groups.some((g) => g.id === groupId)) {
+    refuse(
+      "This report is filtered by a saved group that was deleted or that your role can't open.",
+    );
+  }
+}
+
+async function loadPlaces(viewer: ReportViewer): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await viewer.supabase
+      .from("sites")
+      .select("id, name, kind")
+      .eq("organisation_id", viewer.organisationId)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Could not read places (${error.code})`);
+    for (const s of data ?? []) names.set(s.id, siteLabel(s, true));
+    if ((data ?? []).length < PAGE) return names;
+  }
+}
+
+function category(value: WorkerCategory | null): string {
+  return value ? WORKER_CATEGORY_LABELS[value] : "";
+}
+
+function personCells(person: PeopleRow): Row {
+  return {
+    staff_id: person.staffId,
+    name: person.name,
+    job_title: person.jobTitle ?? "",
+    department: person.departmentPath.map((d) => d.name).join(" › "),
+    branch: person.siteNames.join("; "),
+    category: category(person.category),
+  };
+}
+
+async function leaveList(viewer: ReportViewer, status: string, from: string, to: string) {
+  const out: Database["public"]["Functions"]["leave_request_list"]["Returns"] = [];
+  for (let start = 0; ; start += PAGE) {
+    const { data, error } = await viewer.supabase
+      .rpc("leave_request_list", {
+        p_organisation_id: viewer.organisationId,
+        p_statuses: status ? [status] : undefined,
+        p_from: from,
+        p_to: to,
+      })
+      .order("start_date")
+      .order("id")
+      .range(start, start + PAGE - 1);
+    if (error) throw new Error(`Could not load leave requests (${error.code})`);
+    out.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) return out;
+  }
+}
+
+async function balanceList(viewer: ReportViewer, year: number) {
+  const out: Database["public"]["Functions"]["leave_balances"]["Returns"] = [];
+  for (let start = 0; ; start += PAGE) {
+    const { data, error } = await viewer.supabase
+      .rpc("leave_balances", { p_organisation_id: viewer.organisationId, p_year: year })
+      .order("worker_id")
+      .order("leave_type_id")
+      .range(start, start + PAGE - 1);
+    if (error) throw new Error(`Could not load leave balances (${error.code})`);
+    out.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) return out;
+  }
+}
+
+/** The company's date today, in its own time zone. */
+export async function companyToday(supabase: Client, organisationId: string): Promise<string> {
+  const { data, error } = await supabase
+    .from("organisations")
+    .select("timezone")
+    .eq("id", organisationId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read the company (${error.code})`);
+  return todayIn(data?.timezone ?? "Africa/Lagos");
+}
+
+/** The people the report's "who" filters leave, by id. */
+function chosenPeople(
+  everyone: readonly PeopleRow[],
+  layout: ReportLayout,
+): Map<string, PeopleRow> {
+  const source = reportSource(layout.source)!;
+  const f = layout.filters;
+  const filters: PeopleFilters = {
+    ...EMPTY_FILTERS,
+    dept: f.dept,
+    // A day report's place is where the day was worked, filtered on the day itself.
+    site: layout.source === "days" ? "" : f.site,
+    title: f.title,
+    category: f.category as PeopleFilters["category"],
+    ...(f.group ? { group: f.group } : {}),
+    status: source.peopleStatus ? f.people : "any",
+  };
+  return new Map(everyone.filter((p) => matchesPeopleFilters(p, filters)).map((p) => [p.id, p]));
+}
+
+/**
+ * The report a layout asks for. The caller has checked that the person may build this kind of
+ * report (reportSourcesFor).
+ */
+export async function loadReport(viewer: ReportViewer, layout: ReportLayout): Promise<ReportTable> {
+  const source = reportSource(layout.source)!;
+  const { supabase, organisationId, access, today } = viewer;
+  const f = layout.filters;
+  if (layout.columns.length === 0) refuse("Tick at least one column.");
+  const dates = source.time === "period" ? reportDates(f, today) : null;
+  if (source.time === "period" && !dates) {
+    refuse("Choose two dates, the first one earlier, no more than a year apart.");
+  }
+  if (f.group) await assertGroup(viewer, f.group);
+
+  const directory = await loadPeopleDirectory(
+    supabase,
+    organisationId,
+    today,
+    f.group ? { group: f.group } : {},
+    access,
+  );
+  const people = chosenPeople(directory.everyone, layout);
+  const records: Row[] = [];
+
+  if (layout.source === "people") {
+    for (const p of directory.everyone) {
+      if (!people.has(p.id)) continue;
+      records.push({
+        ...personCells(p),
+        employment: EMPLOYMENT_TYPE_LABELS[p.employmentType],
+        status: p.status === "ended" ? "Ended" : "Active",
+        start_date: p.startDate ?? "",
+        end_date: p.endDate ?? "",
+        line_manager: p.lineManagerName ?? "",
+      });
+    }
+    // The directory is already by name.
+  } else if (layout.source === "days") {
+    const [lines, places] = await Promise.all([
+      loadTimesheetLines(supabase, organisationId, dates!.from, dates!.to, MAX_REPORT_DAYS + PAGE),
+      loadPlaces(viewer),
+    ]);
+    if (lines.length > MAX_REPORT_DAYS) {
+      refuse("That is too many days for one report. Choose a shorter time.");
+    }
+    for (const line of lines) {
+      const person = people.get(line.workerId);
+      if (!person) continue;
+      if (f.status && line.status !== f.status) continue;
+      if (f.site && (f.site === "none" ? line.siteId !== null : line.siteId !== f.site)) continue;
+      records.push({
+        ...personCells(person),
+        branch: line.siteId ? (places.get(line.siteId) ?? viewer.say("Another {site}")) : "",
+        date: line.workDate,
+        month: line.workDate.slice(0, 7),
+        day_status: LINE_STATUS_TEXT[line.status],
+        late_days: line.exceptions.includes("late") ? 1 : 0,
+        late_minutes: line.lateMinutes,
+        early_minutes: line.earlyMinutes,
+        worked_minutes: line.workedMinutes,
+        overtime_minutes: line.otMinutes,
+        no_shows: line.exceptions.includes("no_show") ? 1 : 0,
+      });
+    }
+  } else if (layout.source === "leave") {
+    for (const r of await leaveList(viewer, f.status, dates!.from, dates!.to)) {
+      const person = people.get(r.worker_id);
+      if (!person || r.end_date < dates!.from || r.start_date > dates!.to) continue;
+      records.push({
+        ...personCells(person),
+        leave_type: r.leave_type_name,
+        from: r.start_date,
+        to: r.end_date,
+        days: r.days,
+        leave_status: isLeaveStatus(r.status) ? STATUS_LABELS[r.status] : "",
+      });
+    }
+  } else {
+    const year = Number(f.year || today.slice(0, 4));
+    const [balances, types] = await Promise.all([
+      balanceList(viewer, year),
+      supabase
+        .from("leave_types")
+        .select("id, name")
+        .eq("organisation_id", organisationId)
+        .limit(PAGE),
+    ]);
+    if (types.error) throw new Error(`Could not read leave types (${types.error.code})`);
+    const typeNames = new Map(types.data.map((t) => [t.id, t.name]));
+    for (const b of balances) {
+      const person = people.get(b.worker_id);
+      if (!person) continue;
+      records.push({
+        ...personCells(person),
+        leave_type: typeNames.get(b.leave_type_id) ?? "Leave",
+        entitled: b.granted + b.carried + b.adjusted,
+        taken: b.taken,
+        waiting: b.pending,
+        left: b.available,
+      });
+    }
+    records.sort(
+      (a, b) =>
+        String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base" }) ||
+        String(a.leave_type).localeCompare(String(b.leave_type)),
+    );
+  }
+  if (layout.source === "days" || layout.source === "leave") {
+    const key = layout.source === "days" ? "date" : "from";
+    records.sort(
+      (a, b) =>
+        String(a[key]).localeCompare(String(b[key])) ||
+        String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base" }),
+    );
+  }
+
+  return buildTable(source, layout, records);
+}
+
+/** What the filters offer: the places, departments, job titles and groups the person can see. */
+export async function loadReportChoices(viewer: ReportViewer) {
+  const { supabase, organisationId, access, today } = viewer;
+  const [directory, departments, places, groups] = await Promise.all([
+    loadPeopleDirectory(supabase, organisationId, today, {}, access),
+    loadDepartments(supabase, organisationId),
+    loadPlaces(viewer),
+    hasAnyPack(access, GROUP_READERS) ? loadGroups(supabase, organisationId) : Promise.resolve([]),
+  ]);
+  const paths = departmentPaths(departments);
+  const byLabel = (a: { label: string }, b: { label: string }) =>
+    a.label.localeCompare(b.label, "en", { sensitivity: "base" });
+  return {
+    sites: [...places].map(([value, label]) => ({ value, label })).sort(byLabel),
+    departments: departments
+      .map((d) => ({
+        value: d.id,
+        label: (paths.get(d.id) ?? []).map((p) => p.name).join(" › "),
+      }))
+      .sort(byLabel),
+    jobTitles: directory.filterOptions.jobTitles,
+    categories: directory.filterOptions.categories,
+    groups: groups.map((g) => ({ value: g.id, label: g.name })),
+  };
+}
