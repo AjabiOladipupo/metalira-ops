@@ -10,6 +10,7 @@ import { COMPANY_HEADER, companyVerdict } from "@/lib/company-check";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { accessFromRole } from "@/lib/access";
+import { BRANCH_HOME_PATH } from "@/lib/auth/routes";
 import { companyOff } from "@/lib/admin/modules";
 import { isRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
@@ -41,6 +42,12 @@ export interface Session {
   active: ManagerMembership | null;
   /** The request was made on a page of another company (slice 13.15): `active` is null. */
   madeForAnotherCompany?: true;
+  /**
+   * Slice 4.3b: the company where they are limited to branches. They have no membership above and
+   * no active company, so every page, action and route that needs one refuses them; only the pages
+   * under /branch read this.
+   */
+  branch?: { organisationId: string; organisationName: string };
 }
 
 function supabaseConfigured(): boolean {
@@ -60,6 +67,8 @@ function supabaseConfigured(): boolean {
 export async function loadMemberships(
   supabase: SupabaseClient<Database>,
   userId: string,
+  /** Called when a row's company can't be read: a manager limited to branches (slice 4.3b). */
+  onHidden?: () => void,
 ): Promise<Membership[]> {
   const { data, error } = await supabase
     .from("memberships")
@@ -68,6 +77,7 @@ export async function loadMemberships(
     )
     .eq("user_id", userId);
   if (error) throw new Error(`Could not load memberships: ${error.message}`);
+  if ((data ?? []).some((row) => !row.organisations)) onHidden?.();
 
   // Custom role names, read under RLS (the company's managers read its roles).
   const customIds = [
@@ -87,7 +97,7 @@ export async function loadMemberships(
   // Slice MC.1 (security review L2): a manager login's worker record counts only with an accepted
   // clock-in link for exactly that record (the database's private.membership_may_clock agrees).
   const managerRecords = (data ?? []).flatMap((row) =>
-    row.role !== "worker" && row.worker_id ? [row.worker_id] : [],
+    row.organisations && row.role !== "worker" && row.worker_id ? [row.worker_id] : [],
   );
   const accepted = new Set<string>();
   if (managerRecords.length > 0) {
@@ -146,6 +156,16 @@ export async function loadMemberships(
   });
 }
 
+/** The company where the signed-in person is limited to branches (slice 4.3b), if any. */
+async function loadBranch(supabase: SupabaseClient<Database>): Promise<Session["branch"]> {
+  const { data, error } = await supabase.rpc("my_branch_companies");
+  if (error) throw new Error(`Could not load branches: ${error.message}`);
+  const row = data?.[0];
+  return row
+    ? { organisationId: row.organisation_id, organisationName: row.organisation_name }
+    : undefined;
+}
+
 /**
  * The session of `userId`: their memberships, profile name and active organisation, read under
  * RLS with the caller's own client. Shared by the verified and the page lookups below.
@@ -155,12 +175,18 @@ async function loadSession(
   user: { id: string; email: string },
 ): Promise<Session> {
   const cookieStore = await cookies();
+  let hidden = false;
   const [memberships, profile] = await Promise.all([
-    loadMemberships(supabase, user.id),
+    loadMemberships(supabase, user.id, () => {
+      hidden = true;
+    }),
     supabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
   ]);
 
+  // Asked only when a company can't be read, so nobody else pays for the call.
+  const branch = hidden ? await loadBranch(supabase) : undefined;
   return {
+    ...(branch ? { branch } : {}),
     user: { id: user.id, email: user.email, fullName: profile.data?.full_name ?? null },
     memberships,
     managerMemberships: managerMemberships(memberships),
@@ -236,6 +262,8 @@ export async function requireAppAccess(
   // Slice 2.6a: a session that owes a two-step code reads nothing, so it looks like someone with no company:
   // ask for the code instead.
   if (session && !session.active) await redirectIfCodeOwed(href);
+  // Slice 4.3b: a manager limited to branches has their own pages, and no other.
+  if (session?.branch) redirect(BRANCH_HOME_PATH);
   const access = appAccess(
     session !== null,
     session?.active ?? null,

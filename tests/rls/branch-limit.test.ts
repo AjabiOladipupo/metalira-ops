@@ -166,7 +166,7 @@ describe("the wall", () => {
           await db.query("select public.request_gate()");
           open.push(`${method} ${path}`);
         } catch (error) {
-          expect((error as { code?: string }).code, `${method} ${path}`).toBe("MLBR1");
+          expect((error as { code?: string }).code, `${method} ${path}`).toBe("MLBH1");
         } finally {
           await db.query("rollback");
         }
@@ -185,7 +185,7 @@ describe("the wall", () => {
     for (const spec of TABLES) {
       if (OPEN_READS.includes(`/${spec.table}`)) continue;
       const { data, error } = await untyped(limited.client).from(spec.table).select("*").limit(1);
-      expect(error?.code, spec.table).toBe("MLBR1");
+      expect(error?.code, spec.table).toBe("MLBH1");
       expect(data, spec.table).toBeNull();
     }
     const calls = [
@@ -195,7 +195,7 @@ describe("the wall", () => {
       }),
       await limited.client.rpc("create_organisation", { p_name: "Another" }),
     ];
-    for (const call of calls) expect(call.error?.code).toBe("MLBR1");
+    for (const call of calls) expect(call.error?.code).toBe("MLBH1");
   });
 
   it("leaves everyone else alone", async () => {
@@ -290,24 +290,24 @@ describe("the limit itself", () => {
   });
 
   it("is for operations managers only", async () => {
-    await expect(set(await memberOf(owner.id), true)).rejects.toMatchObject({ code: "MLBR5" });
+    await expect(set(await memberOf(owner.id), true)).rejects.toMatchObject({ code: "MLBH5" });
   });
 
   it("refuses a role change, and a login shared with another company", async () => {
     await expect(
       db.query("update public.memberships set role = 'admin' where id = $1", [membershipId]),
-    ).rejects.toMatchObject({ code: "MLBR4" });
+    ).rejects.toMatchObject({ code: "MLBH4" });
     const second = await createTenantUser("branch-second", "Other Co");
-    await expect(
-      insertMembershipAsOwnerCode(second.orgId, limited.id),
-    ).rejects.toMatchObject({ code: "MLBR3" });
+    await expect(insertMembershipAsOwnerCode(second.orgId, limited.id)).rejects.toMatchObject({
+      code: "MLBH3",
+    });
     const added = await insertMembership(admin, {
       organisation_id: owner.orgId,
       user_id: second.id,
       role: "ops_manager",
     });
     expect(added.error).toBeNull();
-    await expect(set(await memberOf(second.id), true)).rejects.toMatchObject({ code: "MLBR2" });
+    await expect(set(await memberOf(second.id), true)).rejects.toMatchObject({ code: "MLBH2" });
   });
 
   it("closes their email and keeps two-step asking", async () => {
@@ -325,7 +325,10 @@ describe("the limit itself", () => {
       [membershipId],
     );
     expect(rows[0]).toEqual({ packs: "{ops_manager}", n: 0 });
-    const list = await limited.client.from("workers").select("id").eq("organisation_id", owner.orgId);
+    const list = await limited.client
+      .from("workers")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
     expect(list.data!.length).toBeGreaterThanOrEqual(2);
   });
 });

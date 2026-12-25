@@ -5,9 +5,9 @@
 -- 4.3c adds the screen: no signed-in person may call set_branch_limit yet, and every check below
 -- reads as before while memberships.branch_limited is false everywhere.
 --
--- Refusals: MLBR1 (not open to a limited manager), MLBR2 (the login belongs to another company),
--- MLBR3 (the login is limited in another company), MLBR4 (lift the limit first), MLBR5 (only an
--- operations manager can be limited), MLBR6 (a place that isn't the company's).
+-- Refusals: MLBH1 (not open to a limited manager), MLBH2 (the login belongs to another company),
+-- MLBH3 (the login is limited in another company), MLBH4 (lift the limit first), MLBH5 (only an
+-- operations manager can be limited), MLBH6 (a place that isn't the company's).
 
 alter table public.memberships add column branch_limited boolean not null default false;
 alter table public.memberships add constraint memberships_branch_limit_kind
@@ -85,7 +85,7 @@ begin
     if old.branch_limited and auth.uid() is not null
       and not private.has_role(old.organisation_id, array['owner', 'super_admin']) then
       raise exception 'Only an owner or super admin can remove a manager who is limited to branches.'
-        using errcode = 'MLBR4';
+        using errcode = 'MLBH4';
     end if;
     return old;
   end if;
@@ -93,17 +93,17 @@ begin
   if new.branch_limited then
     if new.role::text <> 'ops_manager' then
       raise exception 'Lift this manager''s branch limit before you change their role.'
-        using errcode = 'MLBR4';
+        using errcode = 'MLBH4';
     end if;
     if exists (select 1 from public.memberships m
       where m.user_id = new.user_id and m.id <> new.id) then
       raise exception 'This login also belongs to another company, so it can''t be limited to branches.'
-        using errcode = 'MLBR2';
+        using errcode = 'MLBH2';
     end if;
   elsif exists (select 1 from public.memberships m
     where m.user_id = new.user_id and m.branch_limited and m.id <> new.id) then
     raise exception 'This login is limited to branches in another company. Use a different email address.'
-      using errcode = 'MLBR3';
+      using errcode = 'MLBH3';
   end if;
   return new;
 end;
@@ -187,11 +187,11 @@ begin
     raise exception 'That person wasn''t found.' using errcode = 'P0002';
   end if;
   if v_member.role::text <> 'ops_manager' then
-    raise exception 'Only an operations manager can be limited to branches.' using errcode = 'MLBR5';
+    raise exception 'Only an operations manager can be limited to branches.' using errcode = 'MLBH5';
   end if;
   if p_limited and exists (select 1 from unnest(v_sites) s where not exists (
       select 1 from public.sites t where t.organisation_id = p_organisation_id and t.id = s)) then
-    raise exception 'One of those places isn''t your company''s.' using errcode = 'MLBR6';
+    raise exception 'One of those places isn''t your company''s.' using errcode = 'MLBH6';
   end if;
   if not p_limited then
     v_sites := '{}';
@@ -371,7 +371,7 @@ begin
       '/rpc/two_step_start_clean', '/rpc/two_step_turn_on', '/rpc/two_step_turn_off')) then
     return;
   end if;
-  raise exception 'Your role is limited to your branches. This isn''t open to you.' using errcode = 'MLBR1';
+  raise exception 'Your role is limited to your branches. This isn''t open to you.' using errcode = 'MLBH1';
 end;
 $$;
 

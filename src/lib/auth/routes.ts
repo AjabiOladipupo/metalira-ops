@@ -8,6 +8,8 @@ export const SIGN_UP_PATH = "/sign-up";
 export const CHECK_EMAIL_PATH = "/check-email";
 export const NO_ACCESS_PATH = "/no-access";
 export const APP_HOME_PATH = "/app";
+/** Slice 4.3b: the pages of a manager limited to branches. */
+export const BRANCH_HOME_PATH = "/branch";
 /**
  * Where a manager chooses their password after an email link (slice 1.13). A password counts
  * only once chosen after the address was confirmed; until then the app sends them here.

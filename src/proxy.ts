@@ -77,6 +77,9 @@ export const config = {
   // covered too. /auth/* route handlers manage their own cookies.
   matcher: [
     "/app/:path*",
+    // Slice 4.3b: the pages of a manager limited to branches.
+    "/branch",
+    "/branch/:path*",
     "/m",
     "/m/:path*",
     "/sign-in",

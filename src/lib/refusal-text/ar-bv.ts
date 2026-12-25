@@ -250,6 +250,28 @@ export const AR_BV: RefusalEntries = {
     "Refresh the page and decide the newer version.",
   ],
   MLBGD: ["This version was decided already.", "", "Refresh the page to see the decision."],
+  MLBH1: [
+    "Your role is limited to your branches, so this isn't open to you.",
+    "",
+    "Ask an owner if you need it.",
+  ],
+  MLBH2: [
+    "This login also belongs to another company, so it can't be limited to branches.",
+    "",
+    "Invite them with a different email address.",
+  ],
+  MLBH3: [
+    "This login is limited to branches in another company.",
+    "",
+    "Use a different email address.",
+  ],
+  MLBH4: ["This manager is limited to branches.", "", "Ask an owner to lift the limit first."],
+  MLBH5: [
+    "Only an operations manager can be limited to branches.",
+    "",
+    "Choose an operations manager.",
+  ],
+  MLBH6: ["One of those places isn't your company's.", "", "Reload and choose again."],
   MLBR0: ["Breaks aren't recorded through Lira.", "", "Use the app's own screens."],
   MLBR1: ["There's no clock-in for this break.", "", "Clock in first."],
   MLBR2: ["Your company doesn't record breaks this way.", "", "Ask your supervisor or HR."],

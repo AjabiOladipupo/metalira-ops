@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { redirect } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { EndChat } from "@/components/chat/end-chat";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/roles";
 import { signOut } from "@/server/identity/actions";
-import { APP_HOME_PATH } from "@/lib/auth/routes";
+import { APP_HOME_PATH, BRANCH_HOME_PATH } from "@/lib/auth/routes";
 import { getPageSession } from "@/server/identity/session";
 import { redirectIfCodeOwed } from "@/server/identity/two-step";
 
@@ -48,6 +49,8 @@ async function NoAccessActions() {
   const session = await getPageSession();
   // Slice 2.6a: a session that owes a two-step code reads no company either: ask for the code.
   if (session && !session.active) await redirectIfCodeOwed(APP_HOME_PATH);
+  // Slice 4.3b: pages that find no company send a limited manager here; theirs are elsewhere.
+  if (session?.branch) redirect(BRANCH_HOME_PATH);
   const active = session?.active;
   // Without a manager membership every membership is a worker or client approver role.
   const roles = !active && session ? session.memberships.map((m) => m.role) : [];
