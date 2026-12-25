@@ -216,6 +216,6 @@ The manager inbox at `/app/inbox`, linked from Home's "Needs you today". No new 
 - **Approving in the list:** leave, expense claims and shift requests only, with the same forms, server actions and checks as their own pages (HR's preview included). Pay runs, bank changes and hours open their own page.
 - **Who sees what:** the same rule as Home (`todayPlan`: role, areas, switched-off parts, the owner's confirmation), read under the person's own row-level security, and only what they may decide. Never their own request.
 - **Limits:** the oldest 25 of each kind, then a link to the kind's page.
-- **Migration:** `20270116120000` adds only when a shift was asked to what the rota already reads.
+- **Migration:** `20270116160000` adds only when a shift was asked to what the rota already reads.
 - **Code:** `src/server/home/inbox.ts`, `src/lib/manager-inbox.ts`, `src/app/app/inbox/page.tsx`.
 - **Tests:** `tests/rls/inbox.test.ts`, one case in `tests/rls/shift-swaps.test.ts`, `tests/e2e/inbox.spec.ts`.
