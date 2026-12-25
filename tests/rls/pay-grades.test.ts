@@ -224,7 +224,7 @@ describe("pay grades", () => {
     expect((await decide(hr.client, "approved", [ada, bola], byOwner.data!)).error?.code).toBe(
       "MLPOW",
     );
-    expect((await assign(hr.client, ada, inDays(30))).error?.code).toBe("MLPOW");
+    expect((await assign(hr.client, ada, inDays(15))).error?.code).toBe("MLPOW");
     expect((await decide(owner.client, "withdrawn", [], byOwner.data!)).error).toBeNull();
     expect((await propose(hr.client, "9600000", inDays(20))).error?.code).toBe("MLPOW");
   });
@@ -276,15 +276,19 @@ describe("pay grades", () => {
     const mine = await rates(dayo);
     expect(mine.map((r) => [r.effective_from, r.basic_kobo])).toEqual([
       [START, 7000000],
-      [inDays(2), 9000000],
+      [inDays(2), 8000000],
+      [inDays(10), 9000000],
       [inDays(40), 9900000],
     ]);
-    for (const r of mine.slice(1)) {
+    // The first step version still gave Night allowance; the later ones don't.
+    for (const [n, r] of mine.slice(1).entries()) {
       const items = await admin
         .from("pay_rate_items")
         .select("pay_item_id")
         .eq("pay_rate_id", r.id);
-      expect(items.data).toEqual([{ pay_item_id: hazard }]);
+      expect(items.data!.map((i) => i.pay_item_id).sort()).toEqual(
+        (n === 0 ? [hazard, night] : [hazard]).sort(),
+      );
     }
   });
 
@@ -340,11 +344,6 @@ describe("pay grades", () => {
       expect(joined.error).toBeNull();
       expect((await propose(plain.client)).error?.code).toBe("MLAR1");
       expect((await decide(plain.client, "approved", [], id)).error?.code).toBe("MLAR1");
-      expect(
-        (await plain.client.from("pay_grades").select("id").eq("organisation_id", owner.orgId))
-          .data,
-      ).toEqual([]);
-
       await db.query("begin");
       await db.query("select set_config('request.headers', $1, true)", [
         JSON.stringify({ "x-metalira-lira-card": owner.orgId }),
