@@ -173,7 +173,7 @@ values
 
 insert into private.audit_rules (scope, name, areas, admin_reads, with_hr, kind) values
   ('part', 'work_rules', '{payroll}', false, false, 'payroll'),
-  ('part', 'break_records', '{timesheets}', true, false, 'timesheets');
+  ('part', 'break_records', '{timesheets}', false, false, 'timesheets');
 
 insert into private.audit_database_events (name) values
   ('work_rules.set'), ('break.recorded'), ('break.corrected');
@@ -192,6 +192,15 @@ begin
   foreach t in array array['work_rules', 'break_records'] loop
     execute format('create trigger %I after insert on public.%I referencing new table as new_rows
       for each statement execute function private.area_write_guard()', t || '_area_ins', t);
+    execute format('create trigger %I after update on public.%I referencing old table as old_rows
+      new table as new_rows for each statement execute function private.area_write_guard()',
+      t || '_area_upd', t);
+    execute format('create trigger %I after delete on public.%I referencing old table as old_rows
+      for each statement when (not private.deleting_company())
+      execute function private.area_write_guard()', t || '_area_del', t);
+    execute format('alter table public.%I enable always trigger %I', t, t || '_area_ins');
+    execute format('alter table public.%I enable always trigger %I', t, t || '_area_upd');
+    execute format('alter table public.%I enable always trigger %I', t, t || '_area_del');
   end loop;
 end;
 $area$;
