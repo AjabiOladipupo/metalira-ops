@@ -231,10 +231,10 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'DELETE' then
-    raise exception 'Contractor records are kept as history.' using errcode = 'MLCT9';
+    raise exception 'Contractor records are kept as history.' using errcode = 'MLPY9';
   end if;
   if old.status in ('paid', 'rejected', 'cancelled') then
-    raise exception 'This has already been decided.' using errcode = 'MLCT9';
+    raise exception 'This has already been decided.' using errcode = 'MLPY9';
   end if;
   return new;
 end;
@@ -268,7 +268,7 @@ as $$
 begin
   if private.from_lira_card()
     or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
-    raise exception 'Lira can''t work with contractor payments. Do it on screen.' using errcode = 'MLCT0';
+    raise exception 'Lira can''t work with contractor payments. Do it on screen.' using errcode = 'MLPY0';
   end if;
 end;
 $$;
@@ -284,7 +284,7 @@ begin
   if not exists (
     select 1 from public.organisations o where o.id = p_organisation_id and o.contractors_enabled
   ) then
-    raise exception 'Contractor payments are switched off.' using errcode = 'MLCT1';
+    raise exception 'Contractor payments are switched off.' using errcode = 'MLPY1';
   end if;
 end;
 $$;
@@ -357,7 +357,7 @@ begin
   perform private.contractors_require_preparer(p_organisation_id);
   if p_kind = 'individual' and p_resident and v_state is null then
     raise exception 'Choose the State this person lives in. Their tax is paid to it.'
-      using errcode = 'MLCT2';
+      using errcode = 'MLPY2';
   end if;
   if p_contractor_id is null then
     insert into public.contractors
@@ -408,7 +408,7 @@ begin
       v_uid);
   exception when unique_violation then
     raise exception 'An account is already waiting for approval. Decide or withdraw it first.'
-      using errcode = 'MLCT3';
+      using errcode = 'MLPY3';
   end;
   return p_new_id;
 end;
@@ -450,16 +450,16 @@ begin
   end if;
   if p_decision in ('approve', 'reject') then
     if v_row.status <> 'pending' then
-      raise exception 'This account has already been decided. Reload the page.' using errcode = 'MLCT4';
+      raise exception 'This account has already been decided. Reload the page.' using errcode = 'MLPY4';
     end if;
     if v_uid = v_row.requested_by then
       raise exception 'You entered this account, so someone else must approve or reject it.'
-        using errcode = 'MLCT5';
+        using errcode = 'MLPY5';
     end if;
   elsif not (v_row.status = 'pending'
     or (v_row.status = 'approved' and v_row.applies_after > now())) then
     raise exception 'This account can no longer be stopped. Enter a new one instead.'
-      using errcode = 'MLCT4';
+      using errcode = 'MLPY4';
   end if;
   update public.contractor_bank_changes c set
     status = case p_decision when 'approve' then 'approved' when 'reject' then 'rejected'
@@ -507,7 +507,7 @@ begin
     and r.effective_from <= p_pay_on and (r.effective_to is null or r.effective_to >= p_pay_on)
   order by r.effective_from desc limit 1;
   if v_rate is null then
-    raise exception 'There is no withholding tax rate for that date.' using errcode = 'MLCT6';
+    raise exception 'There is no withholding tax rate for that date.' using errcode = 'MLPY6';
   end if;
   if p_tin is null then
     v_rate := least(v_rate * 2, 2000);
@@ -605,16 +605,16 @@ begin
     v_uid := private.contractors_require_preparer(p_organisation_id);
     if v_row.status not in ('waiting', 'approved') then
       raise exception 'Only a payment that isn''t in a bank file can be cancelled.'
-        using errcode = 'MLCT4';
+        using errcode = 'MLPY4';
     end if;
   else
     v_uid := private.require_payroll_approver(p_organisation_id);
     if v_row.status <> 'waiting' then
-      raise exception 'This payment has already been decided. Reload the page.' using errcode = 'MLCT4';
+      raise exception 'This payment has already been decided. Reload the page.' using errcode = 'MLPY4';
     end if;
     if v_uid = v_row.created_by then
       raise exception 'You entered this payment, so someone else must approve or reject it.'
-        using errcode = 'MLCT5';
+        using errcode = 'MLPY5';
     end if;
     if p_decision = 'approve' then
       -- The contractor must still be as the tax was worked out.
@@ -626,7 +626,7 @@ begin
         or private.contractor_authority(v_c.kind, v_c.resident, v_c.residence_state) <> v_row.authority
       then
         raise exception 'The contractor''s details changed. Cancel this payment and enter it again.'
-          using errcode = 'MLCT7';
+          using errcode = 'MLPY7';
       end if;
     end if;
   end if;
@@ -722,7 +722,7 @@ begin
       = (i ->> 'bank_change_id')::uuid;
   if v_matched <> v_given then
     raise exception 'The payments or bank accounts changed while the file was made. Make it again.'
-      using errcode = 'MLCT8';
+      using errcode = 'MLPY8';
   end if;
   insert into public.contractor_batches (id, organisation_id, bank_format, file_path, file_sha256,
     payment_count, total_net_kobo, made_by)
@@ -769,7 +769,7 @@ declare
   v_row public.contractor_batches%rowtype := private.contractor_batch_lock(p_organisation_id, p_batch_id);
 begin
   if v_row.status = 'voided' then
-    raise exception 'That file was voided. Make a new one.' using errcode = 'MLCT4';
+    raise exception 'That file was voided. Make a new one.' using errcode = 'MLPY4';
   end if;
   update public.contractor_batches b set first_downloaded_at = coalesce(b.first_downloaded_at, now())
   where b.id = v_row.id;
@@ -794,14 +794,14 @@ declare
   v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
 begin
   if v_row.status <> 'made' then
-    raise exception 'Only a file that isn''t paid or voided can be voided.' using errcode = 'MLCT4';
+    raise exception 'Only a file that isn''t paid or voided can be voided.' using errcode = 'MLPY4';
   end if;
   if v_reason is null then
     raise exception 'Say why you are voiding the file.' using errcode = '22023';
   end if;
   if v_row.first_downloaded_at is not null and p_not_uploaded is not true then
     raise exception 'The file was downloaded. Confirm it was not uploaded to the bank.'
-      using errcode = 'MLCTA';
+      using errcode = 'MLPYA';
   end if;
   update public.contractor_batches b set status = 'voided', voided_by = private.session_uid(),
     voided_at = now(), void_reason = v_reason
@@ -825,7 +825,7 @@ declare
   v_row public.contractor_batches%rowtype := private.contractor_batch_lock(p_organisation_id, p_batch_id);
 begin
   if v_row.status <> 'made' then
-    raise exception 'This file is already paid or voided.' using errcode = 'MLCT4';
+    raise exception 'This file is already paid or voided.' using errcode = 'MLPY4';
   end if;
   if p_paid_on is null or p_paid_on < (v_row.made_at at time zone 'Africa/Lagos')::date
     or p_paid_on > (now() at time zone 'Africa/Lagos')::date then

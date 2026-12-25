@@ -178,6 +178,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Set up your company details"
   },
   {
+    "screen": "/app/payroll/contractors",
+    "slug": "contractors",
+    "title": "Contractor payments"
+  },
+  {
+    "screen": "/app/settings/contractors",
+    "slug": "contractors",
+    "title": "Contractor payments"
+  },
+  {
     "screen": "/app/costs",
     "slug": "costs",
     "title": "See and log what the company spends"

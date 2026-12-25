@@ -1,0 +1,18 @@
+import { MutationError, mutate } from "@/server/identity/mutate";
+import { whtScheduleSpec } from "@/server/payroll/contractors";
+
+import { download, refused } from "../../respond";
+
+/** The month's contractor withholding tax as CSV (slice 3.10), checked and logged by `mutate()`. */
+export async function GET(request: Request) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") {
+    return refused(new MutationError("forbidden", "Download from the page."));
+  }
+  try {
+    const month = new URL(request.url).searchParams.get("month") ?? "";
+    const file = await mutate(whtScheduleSpec, { month });
+    return download(file.csv, "text/csv; charset=utf-8", file.fileName);
+  } catch (error) {
+    return refused(error);
+  }
+}

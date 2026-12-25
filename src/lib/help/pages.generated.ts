@@ -338,6 +338,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Company details](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** in [Settings > App and features](/app/settings/app) you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
   },
   {
+    "slug": "contractors",
+    "title": "Contractor payments",
+    "summary": "Pay people and businesses who aren't employees, with withholding tax.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 15,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/payroll/contractors",
+      "/app/settings/contractors"
+    ],
+    "updated": "2026-12-25",
+    "body": "Contractor payments are off until an owner or Finance switches them on in [Settings > Contractor payments](/app/settings/contractors). Contractors are kept apart from employees and are never in a pay run.\n\n## Add a contractor and their account\n\n1. Open [Contractor payments](/app/payroll/contractors).\n2. Select **Add a contractor**. Say whether it is a person or a business, whether they live in Nigeria, the State (for a person) and the TIN.\n3. Open the contractor and select **Add an account**. A second person, an owner or Finance, approves it. It can be paid 72 hours after approval.\n\n## Pay them\n\n1. Under **Add a payment**, enter the amount before VAT and after any discount, the VAT on their invoice and the kind of work. Metalira Ops works out the withholding tax.\n2. A second person approves the payment. Nobody approves their own.\n3. An owner or Finance ticks approved payments and selects **Make the bank file**. Download it and upload it to your own bank. Metalira never moves money.\n4. When the bank has paid, select **Mark as paid**. Void the file instead if you never uploaded it.\n\n## Withholding tax\n\nThe rate depends on the kind of work and on whether the contractor lives in Nigeria. It doubles without a TIN, up to 20%. [Withholding tax to send](/app/payroll/contractors/tax) lists what you withheld each month and by authority: the State where a person lives, or the Nigeria Revenue Service for a business or a non-resident. Pay it by the 21st of the next month. Each paid payment has a certificate to give the contractor. Confirm the rates and the certificate with your accountant."
+  },
+  {
     "slug": "costs",
     "title": "See and log what the company spends",
     "summary": "Log each cost once, see it by month, category and place, and see how it fits Money overview.",

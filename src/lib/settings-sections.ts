@@ -192,6 +192,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Pay items of your own, such as Night allowance, shown by name on payslips.",
   },
   {
+    href: "/app/settings/contractors",
+    title: "Contractor payments",
+    body: "Pay people who aren't employees, with withholding tax. Off until you switch it on.",
+  },
+  {
     href: "/app/settings/expenses",
     title: "Expense claims",
     body: "Switch claims on, and set the amount above which Finance approves too.",
