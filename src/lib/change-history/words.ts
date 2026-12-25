@@ -699,7 +699,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   statutory_payment_resolutions: part("how an overpayment was settled", "kind amount_kobo"),
   statutory_remittances: part("tax or pension due", "kind amount_kobo due_date"),
   statutory_remittance_voids: part("tax or pension no longer due"),
-  worker_pay_exclusions: part("someone not paid through payroll"),
+  worker_pay_exclusions: part("someone left out of the monthly run", "weekly"),
   worker_pay_settlements: part("pay settled outside the app"),
   worker_set_off_agreements: part("a signed deduction agreement", "kind amount_kobo signed_on"),
   set_off_agreement_files: part("a deduction agreement's file"),
@@ -854,7 +854,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -1189,6 +1189,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
     "approved a payroll run",
     "period_start period_end worker_count gross_kobo net_kobo",
   ),
+  "payroll.weekly_pay_set": did("switched weekly pay on or off"),
   "payroll.run_released": did("released a payroll run", "item_count total_kobo uploaded_on"),
   "payroll.run_discarded": did("threw away a payroll draft", "period_start period_end"),
   "payroll.off_cycle_discarded": did("threw away an extra payroll draft"),

@@ -394,6 +394,26 @@ begin
 end;
 $$;
 
+-- A cycle left to weekly runs was never "missed", paid outside or waiting to be settled (12.4).
+do $$
+begin
+  perform pg_temp.patch('private.pay_runs_left_out(uuid,uuid)'::regprocedure,
+    'where e.excluded', 'where e.excluded and not e.weekly');
+  perform pg_temp.patch('private.payroll_left_out_people(uuid,date,date,uuid)'::regprocedure,
+    'e.worker_id, e.id, e.excluded', 'e.worker_id, e.id, e.excluded, e.weekly');
+  perform pg_temp.patch('private.payroll_left_out_people(uuid,date,date,uuid)'::regprocedure,
+    'select x.worker_id, x.id, c.approved_days, c.open_days, c.leave_days, c.earlier_days',
+    'select x.worker_id, x.id, case when x.weekly then 0 else c.approved_days end,
+    case when x.weekly then 0 else c.open_days end, case when x.weekly then 0 else c.leave_days end,
+    case when x.weekly then 0 else c.earlier_days end');
+  perform pg_temp.patch('private.payroll_brought_back(uuid,date,uuid)'::regprocedure,
+    'where l.excluded', 'where l.excluded and not l.weekly');
+  perform pg_temp.patch('private.payroll_brought_back(uuid,date,uuid)'::regprocedure,
+    'where v_left.id is not null and e.excluded',
+    'where v_left.id is not null and e.excluded and not e.weekly');
+end;
+$$;
+
 -- Approval counts a weekly payslip's year in weeks, as the server did (src/lib/payroll/ytd.ts).
 create function private.payroll_ytd_weeks(
   p_organisation_id uuid, p_worker_id uuid, p_pay_date date, p_run_id uuid

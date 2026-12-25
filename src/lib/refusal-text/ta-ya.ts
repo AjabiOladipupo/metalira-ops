@@ -371,6 +371,47 @@ export const TA_YA: RefusalEntries = {
     "An owner, a super admin or an admin.",
     "Open Settings, App and features and choose your words under Words.",
   ],
+  MLWK1: [
+    "Weekly pay is off for this company.",
+    "The owner or a super admin.",
+    "Ask them to switch it on under Weekly pay on the Payroll page.",
+  ],
+  MLWK2: [
+    "Weekly pay is for people paid by the day or the hour.",
+    "The owner or HR sets pay rates.",
+    "Set a daily or hourly pay rate first.",
+  ],
+  MLWK3: [
+    "They've been paid by the week this tax year, so monthly pay can't restart until next year.",
+    "",
+    "Choose a pay cycle paid next year.",
+  ],
+  MLWK4: [
+    "A week starts on a Monday, and its pay date is in the week or up to 14 days after it.",
+    "",
+    "Choose the dates again.",
+  ],
+  MLWK5: [
+    "Nobody is paid by the week in that week, or more than 500 people are.",
+    "",
+    "Check who is paid by the week.",
+  ],
+  MLWK6: [
+    "That week already has a run that isn't approved.",
+    "",
+    "Open it and finish or discard it first.",
+  ],
+  MLWK7: [
+    "Someone on this run isn't paid by the week.",
+    "",
+    "Discard the run and prepare the week again.",
+  ],
+  MLWK8: [
+    "Some people are still paid by the week.",
+    "The owner or HR.",
+    "Move them back to monthly pay first.",
+  ],
+  MLWK9: ["A weekly run takes one-off items only.", "", "Add each week's amount on its own run."],
   MLYA1: [
     "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",
     "",

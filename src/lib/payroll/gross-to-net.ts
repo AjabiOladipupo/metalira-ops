@@ -676,7 +676,8 @@ export function grossToNet(
 
     // Minimum-wage exemption (v2): annualised total income G × 12 ÷ m at or below 12 × the
     // monthly minimum wage, that is G ≤ minimum wage × m.
-    const exemptMinimum = adviser !== null && grossToDate * n <= adviser.minimumWageMonthlyKobo * 12n * m;
+    const exemptMinimum =
+      adviser !== null && grossToDate * n <= adviser.minimumWageMonthlyKobo * 12n * m;
     if (adviser !== null) {
       trace.push(
         traceStep(

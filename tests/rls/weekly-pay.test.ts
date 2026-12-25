@@ -198,7 +198,13 @@ beforeAll(async () => {
     other_allowances_kobo: 0,
   });
   // Pension applies from three employees.
-  await addWorker("Tobi", { pay_type: "monthly", basic_kobo: 6_000_000, housing_kobo: 0, transport_kobo: 0, other_allowances_kobo: 0 });
+  await addWorker("Tobi", {
+    pay_type: "monthly",
+    basic_kobo: 6_000_000,
+    housing_kobo: 0,
+    transport_kobo: 0,
+    other_allowances_kobo: 0,
+  });
   for (const d of ["07", "08", "09", "10", "11", "14", "15", "16", "17", "18"]) {
     await addLine(owner.orgId, daily, `2026-12-${d}`);
   }

@@ -688,6 +688,7 @@ async function yearPayslips(
   runId: string | null,
   /** Rule set versions that exempt daily workers (NTA 2025 v1). */
   exemptSets: ReadonlySet<string>,
+  forWeekly = false,
 ): Promise<Map<string, YearSlip[]>> {
   const out = new Map<string, YearSlip[]>();
   if (workerIds.length === 0) return out;
@@ -695,7 +696,7 @@ async function yearPayslips(
   const runQuery = () => {
     let q = supabase
       .from("payroll_runs")
-      .select("id, kind, pay_date, rule_set_id, off_cycle_reason")
+      .select("id, kind, pay_date, rule_set_id")
       .eq("organisation_id", organisationId)
       .in("status", ["approved", "released"])
       .neq("kind", "reversal")
@@ -705,13 +706,7 @@ async function yearPayslips(
     return q;
   };
   // Paged, so no run is dropped past a page's end (money review L6).
-  const runs: {
-    id: string;
-    kind: string;
-    pay_date: string;
-    rule_set_id: string | null;
-    off_cycle_reason: string | null;
-  }[] = [];
+  const runs: { id: string; kind: string; pay_date: string; rule_set_id: string | null }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await runQuery()
       .order("id")
@@ -722,8 +717,20 @@ async function yearPayslips(
   }
   if (runs.length === 0) return out;
   const payDates = new Map(runs.map((r) => [r.id, r.pay_date] as const));
-  // Slice 3.9: weekly payslips are marked, so PAYE never mixes weeks and months.
-  const weeklyRuns = new Set(runs.filter((r) => r.off_cycle_reason === "weekly").map((r) => r.id));
+  // Slice 3.9: a weekly run marks the weekly payslips, so PAYE never mixes weeks and months.
+  const weeklyRuns = new Set<string>();
+  if (forWeekly) {
+    const { data, error } = await supabase
+      .from("payroll_runs")
+      .select("id")
+      .eq("organisation_id", organisationId)
+      .eq("off_cycle_reason", "weekly")
+      .gte("pay_date", `${year}-01-01`)
+      .lte("pay_date", `${year}-12-31`)
+      .limit(1000);
+    if (error) throw new Error(`Could not read the year's weekly runs (${error.code})`);
+    for (const r of data ?? []) weeklyRuns.add(r.id);
+  }
   const exemptRuns = new Set(
     runs.filter((r) => r.rule_set_id !== null && exemptSets.has(r.rule_set_id)).map((r) => r.id),
   );
@@ -1136,14 +1143,15 @@ export async function calculateRun(
   );
   // Slice 3.9: a week run again pays only what no payslip has paid.
   const weekly = offCycle?.reason === "weekly";
-  const paidDays = correction || weekly
-    ? await paidElsewhere(
-        supabase,
-        organisationId,
-        parsedRaw.workers.map((w) => w.workerId),
-        target.runId,
-      )
-    : new Set<string>();
+  const paidDays =
+    correction || weekly
+      ? await paidElsewhere(
+          supabase,
+          organisationId,
+          parsedRaw.workers.map((w) => w.workerId),
+          target.runId,
+        )
+      : new Set<string>();
   const parsed: PayrollInputs = correction
     ? {
         ...parsedRaw,
@@ -1305,11 +1313,11 @@ export async function calculateRun(
       )
     : adjustmentsOnly
       ? inputs.workers.filter(
-        (w) =>
-          withItems.has(w.workerId) ||
-          (correction && (w.lines.length > 0 || w.arrears.length > 0 || w.leave.length > 0)),
-      )
-    : inputs.workers;
+          (w) =>
+            withItems.has(w.workerId) ||
+            (correction && (w.lines.length > 0 || w.arrears.length > 0 || w.leave.length > 0)),
+        )
+      : inputs.workers;
   const workerIds = runWorkers.map((w) => w.workerId);
   const [history, bank, openDays, carried, regulars, year, settledLater, taxContext] =
     await Promise.all([
@@ -1334,6 +1342,7 @@ export async function calculateRun(
         workerIds,
         target.runId,
         new Set(versions.filter((v) => v.set.rules.dailyWorkersExempt).map((v) => v.id)),
+        weekly,
       ),
       // Slice 5.8: only a final-pay or missed-worker run takes a carry for an earlier period.
       fullPay

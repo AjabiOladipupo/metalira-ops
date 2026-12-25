@@ -435,6 +435,7 @@ import {
 } from "@/server/people/leave-setup";
 import { loadHolidays, loadLeaveSetupSummary } from "@/server/people/leave-setup-data";
 import { addPayItemSpec, retirePayItemSpec } from "@/server/payroll/pay-items";
+import { weeklyPaySwitchSpec, weeklyPersonSpec, weeklyRunSpec } from "@/server/payroll/weekly";
 import {
   PAYROLL_RULES_READERS,
   addRuleSetVersionSpec,
@@ -9559,6 +9560,42 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("payroll/run-actions", "discardRegularRunAction"),
     preview: previewDiscardRegularPayrollRun,
     // Slice PR.1 (owner, 13 Dec 2026): on screen only. Lira never discards a pay run.
+    agent: false,
+    agentNote: NO_PAYROLL,
+  },
+  // Slice 3.9 weekly pay: on screen only.
+  {
+    name: "payroll.weekly_switch",
+    description: "Switch weekly pay on or off for the company.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(weeklyPaySwitchSpec),
+    changes: "one",
+    action: at("payroll/weekly-actions", "weeklyPaySwitchAction"),
+    agent: false,
+    agentNote: NO_PAYROLL,
+  },
+  // Slice 3.9 weekly pay: on screen only.
+  {
+    name: "payroll.weekly_person",
+    description: "Pay a day or hourly worker by the week, or by the month again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(weeklyPersonSpec),
+    changes: "one",
+    action: at("payroll/weekly-actions", "weeklyPersonAction"),
+    agent: false,
+    agentNote: NO_PAYROLL,
+  },
+  // Slice 3.9 weekly pay: on screen only.
+  {
+    name: "payroll.weekly_run",
+    description: "Prepare a week's payroll run for weekly-paid people.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(weeklyRunSpec),
+    changes: "many",
+    action: at("payroll/weekly-actions", "weeklyRunAction"),
     agent: false,
     agentNote: NO_PAYROLL,
   },

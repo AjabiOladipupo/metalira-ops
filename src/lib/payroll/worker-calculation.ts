@@ -247,7 +247,12 @@ export function workerTax(
   // Slice 5.9a (money review M3): the proof rule applies from the rule set's effective date. For
   // the months of the year so far before it, the declared rent keeps its relief.
   let rentBeforeProof: WorkerTax["rentBeforeProof"];
-  if (adviser?.reliefs.rentProofRequired && ctx.runVersion && rentUnverified && !yearToDate.weekly) {
+  if (
+    adviser?.reliefs.rentProofRequired &&
+    ctx.runVersion &&
+    rentUnverified &&
+    !yearToDate.weekly
+  ) {
     const from = Number(yearToDate.fromMonth.slice(5, 7));
     const effYear = Number(ctx.runVersion.effectiveFrom.slice(0, 4));
     const effMonth = Number(ctx.runVersion.effectiveFrom.slice(5, 7));
