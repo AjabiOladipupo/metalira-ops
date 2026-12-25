@@ -410,6 +410,31 @@ Record contractors apart from employees, take withholding tax, and pay by bank f
 ### 3.11 Splitting a person's cost
 "This nurse's salary is 60% Grant A, 40% Grant B." It changes reports only, never the person's pay.
 
+#### What 3.11 built (25 Dec 2026)
+
+Branch `slice/w3-11-cost-split`, migration `20270115150000_cost_splits.sql`.
+
+- **A split** is set on the person's Pay tab: up to 10 lines, each a company-named grant, a project, a client site,
+  an office or overhead, with percentages to two places (basis points) adding up to 100%, from a month, with a reason.
+  Versions are insert-only; the newest version from a month or earlier is in force; an empty one ends the split.
+- **Grants** are new company-named tags, because a company with Projects switched off has no other way to name one.
+- **Who:** owner, super admin, HR and Finance with Payroll shown; never Lira. No second approver (nothing is paid).
+- **Reports only.** Payroll never reads a split. Each month's cost of a split person is added up per pay run and
+  shared by largest remainder, so company totals are the same to the kobo. It reaches margins and overhead, the
+  labour cost lines, the operations manager's site totals (same small-group rule), project budgets and the Projects
+  dashboard, and the accountant pack (`labour-cost-by-split.csv`, only when something is split).
+- **Where a part counts:** a client site as that site's cost; an office or overhead in the overhead pool; a project
+  at its own site if it has one, else not tied to a site; a grant not tied to a site.
+- **A split payslip's months with no split** (only where one pay period straddles the start or end of a split) are
+  shared to projects by the period's own approved days, as the labour cost lines are. Pay for late days of an
+  earlier period on that payslip follows those days too, not their own projects as 8.8 does elsewhere.
+- **The operations manager's totals** count a person towards the 3 workers at a place only when at least 10% of
+  their month goes there.
+- **With no split**, every report is as before (`tests/rls/cost-splits.test.ts`, `tests/unit/revenue/cost-split.test.ts`).
+- **Claude defaults, for the owner to confirm:** a split may start in a past month and then changes those months'
+  reports; the split follows the calendar month worked; someone may split their own cost; margins screens show
+  grant shares as not tied to a site (grant totals are in the accountant pack only).
+
 ---
 
 ## Order

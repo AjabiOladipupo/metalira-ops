@@ -85,6 +85,17 @@ export const CC_DX: RefusalEntries = {
     "An owner, super admin, admin, HR or operations manager other than you.",
     "Ask one of them to check it.",
   ],
+  MLCG0: [
+    "Lira can't change how a person's cost is split.",
+    "An owner, a super admin, HR or Finance does it.",
+    "Open the person's Pay tab.",
+  ],
+  MLCG1: [
+    "That cost split or grant name can't be used.",
+    "",
+    "Use lines that add up to 100%, each grant, project or site once, and give a reason.",
+  ],
+  MLCG2: ["That person, grant, project or site wasn't found.", "", "Pick one from the list."],
   MLCH0: [
     "Team chat is used and switched on screen, not through Lira.",
     "",

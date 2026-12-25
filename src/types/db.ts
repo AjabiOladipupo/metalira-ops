@@ -1201,6 +1201,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"cost_grants": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"name": string,"organisation_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"name": string,"organisation_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"name"?: string,"organisation_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cost_grants_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"credit_note_documents": {
                   Row: {
                     "credit_note_id": string,"id": string,"made_at": string,"made_by": string | null,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string
@@ -7629,6 +7649,32 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_cost_splits": {
+                  Row: {
+                    "created_at": string,"created_by": string,"effective_from": string,"id": string,"organisation_id": string,"parts": NonNullable<Json>,"reason": string,"version": number,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"effective_from": string,"id"?: string,"organisation_id": string,"parts": NonNullable<Json>,"reason": string,"version": number,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"effective_from"?: string,"id"?: string,"organisation_id"?: string,"parts"?: NonNullable<Json>,"reason"?: string,"version"?: number,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_cost_splits_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_cost_splits_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_credentials": {
                   Row: {
                     "auth_user_id": string,"created_at": string,"failed_attempts": number,"held_at": string | null,"id": string,"last_sign_in_at": string | null,"locked_until": string | null,"organisation_id": string,"pin_set_at": string,"privacy_notice_accepted_at": string,"updated_at": string,"worker_id": string
@@ -11116,6 +11162,9 @@ isOneToOne: false
 "set_contract_vat_treatment":
 { Args: { "p_contract_id": string,"p_organisation_id": string,"p_reason": string,"p_reference": string,"p_treatment": string }; Returns: undefined
                            },
+"set_cost_grant":
+{ Args: { "p_grant_id": string,"p_name": string,"p_organisation_id": string }; Returns: string
+                           },
 "set_daily_email":
 { Args: { "p_on": boolean,"p_organisation_id": string }; Returns: Json
                            },
@@ -11226,6 +11275,9 @@ isOneToOne: false
                            },
 "set_work_week":
 { Args: { "p_days": (number)[],"p_organisation_id": string }; Returns: (number)[]
+                           },
+"set_worker_cost_split":
+{ Args: { "p_effective_from": string,"p_organisation_id": string,"p_parts": Json,"p_reason": string,"p_worker_id": string }; Returns: string
                            },
 "set_worker_lira":
 { Args: { "p_daily_cap": number,"p_enabled": boolean,"p_organisation_id": string,"p_privacy_version": string }; Returns: Json
@@ -11707,6 +11759,9 @@ isOneToOne: false
 { Args: { "p_at"?: string,"p_organisation_id": string,"p_worker_id": string }; Returns: {
               "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_detail_change_id": string,"bank_name": string
             }[]
+                           },
+"worker_cost_split_view":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "worker_details_lookup":
 { Args: { "p_token": string }; Returns: {

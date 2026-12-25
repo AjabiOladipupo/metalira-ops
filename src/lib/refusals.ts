@@ -193,6 +193,8 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLSH3: "too late to offer, ask, accept or approve (slice 3.1)",
   MLSH4: "why a person can't take a shift or a swap can't be made (slice 3.1)",
   MLSH6: "a shift already offered, posted or asked for (slice 3.1)",
+  MLCG1: "a cost split, or a grant's name, that can't be used (slice 3.11)",
+  MLCG2: "a person, grant, project or site that isn't there (slice 3.11)",
   MLSH7: "not a published shift of yours, or a week not published (slice 3.1)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",

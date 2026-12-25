@@ -1179,6 +1179,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > App and features](/app/settings/app), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Costs** and **Stores** are left out of the menu. **Money overview** stays: what is left over each month once wages and other costs come off what you billed. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)"
   },
   {
+    "slug": "split-cost",
+    "title": "Split a person's cost across grants or projects",
+    "summary": "Share one salary across funders or budgets in reports, without changing what the person is paid.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 9,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [],
+    "updated": "2026-12-25",
+    "body": "A cost split says, for example, that a programme officer's salary is 60% one grant and 40% another. It changes reports only. Their pay and payslip stay the same.\n\n## Set a split\n\n1. Open the person under [People](/app/people), then **Pay**.\n2. Under **Cost split**, add a grant name if you need one.\n3. On each line, choose a grant, a project, a site or overhead, and a percentage. The lines add up to 100%.\n4. Choose the month it starts and say why, then **Save split**.\n\nA past month can be chosen. That month's reports then change.\n\n## Where it shows\n\n- **Money overview** and **project budgets** use the split. A grant's share is not tied to a site.\n- **The accountant pack** adds a file with each part by month, grant and project.\n\n## Change or end it\n\nSave a new split from a month, or choose **End the split from that month**. Earlier versions stay listed."
+  },
+  {
     "slug": "staff-documents",
     "title": "Staff documents",
     "summary": "Keep each person's ID copy, signed contract and other papers, and see what is missing or running out.",

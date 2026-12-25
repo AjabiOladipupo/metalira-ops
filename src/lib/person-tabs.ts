@@ -36,6 +36,7 @@ export const PERSON_SECTIONS = {
   "next-of-kin": "overview",
   pay: "pay",
   "paid-here": "pay",
+  "cost-split": "pay",
   tax: "pay",
   bank: "pay",
   "tax-pension": "pay",
