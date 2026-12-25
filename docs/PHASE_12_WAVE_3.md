@@ -430,3 +430,30 @@ Slices that don't touch pay can be built side by side. Pay slices go one after a
 
 An owner or confirmed Finance can undo the mark, with a reason, never on their own claim. The claim goes back to
 approved and the next pay run takes it. Migration `20270113120000_expense_undo_outside.sql`; the undo is a new line.
+
+### What 3.10 built
+
+Contractor payments, off until an owner or Finance switches them on (Settings > Contractor payments). Migration
+`20270115140000_contractor_payments.sql`, codes MLPY0 to MLPYA. No pay run reads any of it, so a company that
+leaves it off changes by nothing.
+
+- `/app/payroll/contractors`: contractors (person or business, resident or not, State, TIN), kept apart from
+  employees. Bank account numbers are encrypted and shown as their last four digits.
+- A second person (owner or confirmed Finance) approves each bank account, which is paid 72 hours later, and each
+  payment. Nobody approves their own.
+- Withholding tax is worked out by the database from the rates in RULES_NIGERIA.md "Withholding tax on contractor
+  payments". The net is the amount plus VAT less the tax.
+- An owner or Finance makes a bank file (generic CSV) from approved payments, downloads it by a short-lived link,
+  then marks it paid or voids it. Metalira never moves money.
+- `/app/payroll/contractors/tax`: tax withheld each month by authority, its due date (the 21st), a CSV download and
+  a certificate PDF for each paid payment.
+- Read by owner, super admin, HR and Finance (Payroll area). Admins see none of it. Lira reads and does nothing.
+- A read-only company can't add payments.
+
+Claude defaults (owner to confirm): HR may enter contractors, accounts and payments but not approve them or make
+files; files hold at most 500 payments.
+
+Gaps: no account-name lookup; no notice to approvers and nothing on Home; contractor costs don't reach Costs or
+Revenue; a bank file left behind by a failed or voided batch is not swept (company deletion removes it); a
+contractor who is also the approver isn't detected.
+
