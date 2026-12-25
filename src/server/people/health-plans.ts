@@ -113,12 +113,9 @@ export const enrolmentSpec: MutationSpec<typeof enrolmentSchema, null> = {
     const sealed = number
       ? encryptPiiForDb(number, context(organisationId, data.enrolmentId ?? newId))
       : null;
-    const tail = number
-      ? number
-          .replace(/[^A-Za-z0-9]/g, "")
-          .toUpperCase()
-          .slice(-4)
-      : null;
+    // A tail only of 8 letters and digits or more: a shorter one would show most of the number.
+    const plain = number?.replace(/[^A-Za-z0-9]/g, "").toUpperCase() ?? "";
+    const tail = plain.length >= 8 ? plain.slice(-4) : null;
     const { error } = await supabase.rpc("save_hmo_enrolment", {
       p_organisation_id: organisationId,
       p_enrolment_id: (data.enrolmentId ?? null) as unknown as string,
@@ -170,7 +167,7 @@ export interface Enrolment {
   staffId: string;
   left: boolean;
   planId: string;
-  /** Masked: `••••1234`, or empty when none is recorded. */
+  /** Masked: `••••1234` (`••••` for a short one), or empty when none is recorded. */
   memberNumber: string;
   startsOn: string;
   endsOn: string | null;
@@ -212,6 +209,7 @@ type EnrolmentRow = {
   id: string;
   worker_id: string;
   plan_id: string;
+  member_number_enc: string | null;
   member_number_last4: string | null;
   starts_on: string;
   ends_on: string | null;
@@ -231,7 +229,9 @@ export async function loadRegister(
     readAllById(() =>
       supabase
         .from("worker_hmo_enrolments")
-        .select("id, worker_id, plan_id, member_number_last4, starts_on, ends_on")
+        .select(
+          "id, worker_id, plan_id, member_number_enc, member_number_last4, starts_on, ends_on",
+        )
         .eq("organisation_id", organisationId),
     ),
     readAllById(() =>
@@ -264,7 +264,7 @@ export async function loadRegister(
         staffId: w?.staff_id ?? "",
         left: w?.status !== "active",
         planId: e.plan_id,
-        memberNumber: e.member_number_last4 ? `${MASK.repeat(4)}${e.member_number_last4}` : "",
+        memberNumber: e.member_number_enc ? `${MASK.repeat(4)}${e.member_number_last4 ?? ""}` : "",
         startsOn: e.starts_on,
         endsOn: e.ends_on,
       };
@@ -329,7 +329,8 @@ export const healthRegisterFileSpec: MutationSpec<
         e.workerName,
         planById.get(e.planId)?.providerName ?? "",
         planById.get(e.planId)?.planName ?? "",
-        number,
+        // Forced text: a spreadsheet must not drop leading zeros or round a long number.
+        number && `'${number}`,
         e.startsOn,
         e.endsOn ?? "",
         e.left ? "Left" : "Working",

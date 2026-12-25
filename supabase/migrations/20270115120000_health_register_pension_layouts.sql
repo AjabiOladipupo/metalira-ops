@@ -34,7 +34,7 @@ create table public.worker_hmo_enrolments (
   plan_id uuid not null,
   member_number_enc bytea,
   member_number_last4 text constraint worker_hmo_enrolments_last4 check (
-    member_number_last4 ~ '^[A-Z0-9]{1,4}$'),
+    member_number_last4 ~ '^[A-Z0-9]{4}$'),
   starts_on date not null,
   ends_on date,
   created_at timestamptz not null default now(),
@@ -42,8 +42,9 @@ create table public.worker_hmo_enrolments (
   constraint worker_hmo_enrolments_dates check (
     starts_on between date '1990-01-01' and date '2100-12-31'
     and (ends_on is null or (ends_on >= starts_on and ends_on <= date '2100-12-31'))),
+  -- A tail is kept only for a number of 8 letters and digits or more, so it never shows most of one.
   constraint worker_hmo_enrolments_number check (
-    (member_number_enc is null) = (member_number_last4 is null)),
+    member_number_last4 is null or member_number_enc is not null),
   foreign key (organisation_id, worker_id) references public.workers (organisation_id, id),
   foreign key (organisation_id, plan_id) references public.hmo_plans (organisation_id, id)
 );
@@ -85,16 +86,53 @@ values
   ('worker_hmo_enrolments', '{people}', null, null, false, null),
   ('pension_file_layouts', '{payroll}', null, null, false, null);
 
+-- As private.audit_row_change, but no part of the member number, sealed or not, reaches the log.
+create function private.audit_health_enrolment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old jsonb;
+  v_new jsonb;
+  v_row jsonb;
+begin
+  if tg_op in ('UPDATE', 'DELETE') then
+    v_old := to_jsonb(old);
+  end if;
+  if tg_op in ('INSERT', 'UPDATE') then
+    v_new := to_jsonb(new);
+  end if;
+  if tg_op = 'UPDATE' and (v_old - 'updated_at') = (v_new - 'updated_at') then
+    return null;
+  end if;
+  v_row := coalesce(v_new, v_old);
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+  values (
+    (v_row ->> 'organisation_id')::uuid, auth.uid(), tg_table_name || '.' || lower(tg_op),
+    tg_table_name, (v_row ->> 'id')::uuid,
+    private.audit_redact(v_old - 'member_number_enc' - 'member_number_last4'),
+    private.audit_redact(v_new - 'member_number_enc' - 'member_number_last4')
+  );
+  return null;
+end;
+$$;
+
+revoke all on function private.audit_health_enrolment() from public, anon, authenticated, service_role;
+
 do $guards$
 declare
   t record;
 begin
   for t in
     select * from (values
-      ('hmo_plans', 'people', 'array[''owner'', ''super_admin'', ''hr'']'),
-      ('worker_hmo_enrolments', 'people', 'array[''owner'', ''super_admin'', ''hr'']'),
-      ('pension_file_layouts', 'payroll', 'array[''owner'', ''super_admin'', ''hr'', ''finance'']')
-    ) as v (name, area, roles)
+      ('hmo_plans', 'people', 'array[''owner'', ''super_admin'', ''hr'']', 'audit_row_change'),
+      ('worker_hmo_enrolments', 'people', 'array[''owner'', ''super_admin'', ''hr'']',
+        'audit_health_enrolment'),
+      ('pension_file_layouts', 'payroll', 'array[''owner'', ''super_admin'', ''hr'', ''finance'']',
+        'audit_row_change')
+    ) as v (name, area, roles, audit)
   loop
     execute format('alter table public.%I enable row level security', t.name);
     execute format('revoke all on table public.%I from anon, authenticated, service_role', t.name);
@@ -105,10 +143,10 @@ begin
       organisation_id not in (select private.hidden_all_area_org_ids(array[%L])))',
       t.name || '_area', t.name, t.area);
     execute format('create trigger %I after insert or update on public.%I
-      for each row execute function private.audit_row_change()', t.name || '_audit', t.name);
+      for each row execute function private.%I()', t.name || '_audit', t.name, t.audit);
     execute format('create trigger %I after delete on public.%I
       for each row when (not private.deleting_company_row(old.organisation_id))
-      execute function private.audit_row_change()', t.name || '_audit_del', t.name);
+      execute function private.%I()', t.name || '_audit_del', t.name, t.audit);
     execute format('create trigger %I before truncate on public.%I
       for each statement execute function private.append_only_no_truncate()', t.name || '_no_truncate', t.name);
   end loop;
@@ -154,6 +192,7 @@ set search_path = ''
 as $$
 begin
   perform private.hmo_require(p_organisation_id, false);
+  perform private.assert_area_visible(p_organisation_id, 'settings');
   if p_enabled is null then
     raise exception 'Choose on or off.' using errcode = '22023';
   end if;
@@ -216,6 +255,15 @@ declare
   v_id uuid := coalesce(p_enrolment_id, p_new_id);
 begin
   perform private.hmo_require(p_organisation_id, true);
+  -- AES-256-GCM as src/server/crypto/pii.ts writes it (L2.16's check): version 1, then 30 to 69 bytes
+  -- for a number of 1 to 40 characters. A tail needs a sealed number of at least 8.
+  if (p_number_enc is not null and (
+      case when octet_length(p_number_enc) between 30 and 69
+        then get_byte(p_number_enc, 0) <> 1 else true end))
+    or (p_number_last4 is not null and (p_number_enc is null or octet_length(p_number_enc) < 37
+      or p_number_last4 !~ '^[A-Z0-9]{4}$')) then
+    raise exception 'That member number can''t be saved. Enter it again.' using errcode = '22023';
+  end if;
   if p_starts_on is null or (p_ends_on is not null and p_ends_on < p_starts_on) then
     raise exception 'The end date can''t be before the start date.' using errcode = 'MLHP3';
   end if;

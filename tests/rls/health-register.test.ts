@@ -34,7 +34,7 @@ const enrol = (who: Client, over: Record<string, unknown> = {}) =>
     p_new_id: randomUUID(),
     p_worker_id: worker,
     p_plan_id: plan,
-    p_number_enc: "\\x0102" as unknown as string,
+    p_number_enc: `\\x01${"ab".repeat(39)}` as unknown as string,
     p_number_last4: "9X12",
     p_keep_number: false,
     p_starts_on: "2026-01-01",
@@ -146,13 +146,60 @@ describe("the health plan register", () => {
       [owner.orgId],
     );
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(Object.keys(row.after)).not.toContain("member_number_enc");
+    for (const row of rows) {
+      expect(Object.keys(row.after)).not.toContain("member_number_enc");
+      expect(Object.keys(row.after)).not.toContain("member_number_last4");
+    }
     const seen = await staff.admin.client
       .from("audit_log")
       .select("id")
       .eq("organisation_id", owner.orgId)
       .in("entity", ["hmo_plans", "worker_hmo_enrolments"]);
     expect(seen.data).toEqual([]);
+  });
+
+  it("refuses a value that isn't sealed, and a tail for a short number", async () => {
+    for (const over of [
+      { p_number_enc: "\\x0102" },
+      { p_number_enc: `\\x02${"ab".repeat(39)}` },
+      { p_number_enc: `\\x01${"ab".repeat(30)}` },
+      { p_number_enc: null },
+    ]) {
+      const res = await enrol(owner.client, { p_starts_on: "2028-01-01", ...over });
+      expect(res.error?.code).toBe("22023");
+    }
+  });
+
+  it("refuses an HR role that hides People, and a Finance role that hides Payroll", async () => {
+    const join = async (name: string, pack: "hr" | "finance", areas: string[]) => {
+      const role = await owner.client.rpc("create_custom_role", {
+        p_organisation_id: owner.orgId,
+        p_name: name,
+        p_packs: [pack],
+        p_areas: areas,
+      });
+      expect(role.error).toBeNull();
+      const user = await createTestUser(`hp-${pack}-hidden`);
+      const invite = await owner.client.rpc("create_membership_invite", {
+        p_organisation_id: owner.orgId,
+        p_email: user.email,
+        p_role: "custom",
+        p_custom_role_id: role.data!,
+      });
+      expect(invite.error).toBeNull();
+      const joined = await user.client.rpc("accept_membership_invite", { p_token: invite.data! });
+      expect(joined.error).toBeNull();
+      return user;
+    };
+    const hr = await join("HR without people", "hr", ["settings", "payroll"]);
+    expect((await hr.client.from("worker_hmo_enrolments").select("id")).data).toEqual([]);
+    expect((await addPlan(hr.client, "Hidden")).error?.code).toBe("MLAR1");
+
+    expect((await layout(owner.client, ["total"])).error).toBeNull();
+    const finance = await join("Finance without payroll", "finance", ["settings", "people"]);
+    expect((await finance.client.from("pension_file_layouts").select("id")).data).toEqual([]);
+    expect((await layout(finance.client, ["rsa_pin"])).error?.code).toBe("MLAR1");
+    expect((await layout(owner.client, null)).error).toBeNull();
   });
 
   it("refuses a change carried by Lira", async () => {
