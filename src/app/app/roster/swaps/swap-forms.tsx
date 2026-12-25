@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useId } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { StatusDot } from "@/components/status";
 import { keepForm } from "@/lib/keep-form";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
@@ -110,6 +111,32 @@ export function DecideForm({ claimId, name }: { claimId: string; name: string })
         </button>
       </div>
     </form>
+  );
+}
+
+/** One waiting request with what stops it or what it costs, and the decision (also the inbox's). */
+export function ClaimDecision({
+  claim,
+  lines,
+}: {
+  claim: { id: string; worker_name: string; problem: string | null };
+  /** The "Costs more" lines, already worded. */
+  lines: readonly string[];
+}) {
+  return (
+    <>
+      {claim.problem ? (
+        <p className="m-0 text-sm font-medium">Can&apos;t be approved: {claim.problem}</p>
+      ) : (
+        lines.map((line) => (
+          <p key={line} className="m-0 flex items-start gap-2 text-sm font-medium">
+            <StatusDot tone="action" className="mt-1.5" />
+            <span>{line}</span>
+          </p>
+        ))
+      )}
+      <DecideForm claimId={claim.id} name={claim.worker_name} />
+    </>
   );
 }
 

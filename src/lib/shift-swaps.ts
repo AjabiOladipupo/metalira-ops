@@ -33,6 +33,8 @@ const claim = z.object({
   reason: z.string().nullable(),
   worker_name: z.string(),
   swap: shift.nullable(),
+  /** When it was asked (slice 4.1b, the inbox's oldest first). */
+  created_at: z.string().optional(),
 });
 export type SwapClaim = z.output<typeof claim>;
 
@@ -199,3 +201,8 @@ export const claimShiftSchema = z.object({
   swapAssignmentId: z.uuid().optional(),
 });
 export const answerSwapSchema = z.object({ claimId: z.uuid(), answer: z.enum(["yes", "no"]) });
+
+/** Each "Costs more" line, with its amount for someone who may see pay (keyed `worker:date`). */
+export function extraLines(extra: readonly ExtraShift[], costs: Record<string, string>): string[] {
+  return extra.map((e) => extraLine(e, "neutral" in e ? undefined : costs[`${e.w}:${e.date}`]));
+}
