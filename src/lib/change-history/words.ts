@@ -658,6 +658,20 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   pay_rate_items: part("an allowance on someone's pay", "amount_kobo", {
     added: "added an allowance to someone's pay",
   }),
+  pay_grades: part("a pay grade", "name", { named: "name" }),
+  pay_grade_steps: part(
+    "a pay grade step's amounts",
+    "step effective_from basic_kobo housing_kobo transport_kobo other_allowances_kobo",
+    { added: "added amounts to a pay grade step" },
+  ),
+  pay_grade_changes: part(
+    "a proposed pay grade raise",
+    "step effective_from basic_kobo housing_kobo transport_kobo other_allowances_kobo status",
+    { added: "proposed new amounts for a pay grade step" },
+  ),
+  pay_grade_assignments: part("someone's place on the pay grades", "step effective_from", {
+    added: "put someone on a pay grade",
+  }),
   tax_rule_sets: part("the payroll rules", "name effective_from effective_to", { named: "name" }),
   leave_day_answers: part("an answer about leave days"),
   rota_pay_exceptions: part("someone paid by their usual days"),

@@ -332,6 +332,35 @@ How to check: add "Night allowance", change a person's pay with ₦5,000, open a
 
 **Example:** Grade 4 Step 2 is ₦180,000. Raise the table once and everyone on that step gets a new dated pay rate, after a second person approves.
 
+#### What 3.7 built (25 Dec 2026)
+
+Migration `20270115110000_pay_grades.sql`. Off until an owner or super admin switches it on (Settings > Pay grades).
+Pay runs read only pay rates, so a company that leaves it off is paid exactly as before.
+
+**Table.** `pay_grades`, and `pay_grade_steps`: insert-only dated amounts (basic, housing, transport, other, named
+allowances) for a grade's step. **On a step:** from the person's Pay tab (owner, super admin, HR), which writes a new
+monthly pay rate through `add_pay_rate` and records it in `pay_grade_assignments`. A person is on a step while their
+latest pay version is one the grade wrote and still pays what the step said.
+
+**Raise.** A later amount is a proposal (`pay_grade_changes`; owner, super admin, HR; today or later). A second person
+(owner, super admin, HR or Finance; an unconfirmed HR or Finance grant waits for an owner) sees each person's pay now and
+after, and approves: the new amounts and one pay rate a person are written together, or nothing is. The list they saw is
+checked (MLPG6). Pay changed by hand, or already dated on or after the start, is left and listed. Never through Lira.
+
+**Own pay.** Assigning yourself, or a raise that includes the proposer's or approver's own record, is refused (MLPOW,
+MLPG9). The MC.1 tick on payroll approval is unchanged.
+
+Claude's defaults (for the owner to confirm or change): the approver list above; a new step needs one person, only a
+later amount needs two; the person's other named allowances stay, ones only the old step gave go; grades can't be renamed
+or removed; at most 40 grades and 50 steps. About 12 ms a person on approval (1,500 people: 18 s; the limit on that call
+is 60 s).
+
+Not built: bulk putting people on steps (import), step progression by date, a solo approval path for a company with one
+pay editor and no Finance user.
+
+How to check: switch it on, add Grade 4 step 2 at ₦180,000, put two people on it, propose ₦200,000, approve as a second
+user, and look at their Pay tabs.
+
 ### 3.8 Health plan register and pension files
 
 **Example:** HR sees who is on which HMO plan and downloads the month's pension file in the manager's own layout.

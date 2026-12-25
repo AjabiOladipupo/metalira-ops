@@ -363,6 +363,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Patrol rounds and checkpoints"
   },
   {
+    "screen": "/app/settings/pay-grades",
+    "slug": "pay-grades",
+    "title": "Pay grades"
+  },
+  {
     "screen": "/app/payroll/[id]/payslips",
     "slug": "payslips",
     "title": "Payslips"
