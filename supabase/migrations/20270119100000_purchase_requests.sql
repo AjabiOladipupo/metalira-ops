@@ -524,7 +524,7 @@ create constraint trigger memberships_purchase_approver
   deferrable initially deferred
   for each row when (
     not private.deleting_company_row(old.organisation_id)
-    and private.is_purchase_first_approver(old.organisation_id, old.user_id)
+    and (private.is_purchase_first_approver(old.organisation_id, old.user_id) is true)
   )
   execute function private.purchase_first_approver_left();
 
