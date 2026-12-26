@@ -1432,6 +1432,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
   },
   {
+    "slug": "surveys",
+    "title": "Surveys",
+    "summary": "Ask your staff short questions and see the totals, without names.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/surveys",
+      "/app/surveys/new",
+      "/app/surveys/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Surveys are off until an owner or an admin turns them on in [Settings > App and features](/app/settings/app), under **Personal files**. They come with the Workforce, Operations and Complete plans.\n\n## Run one\n\nAn owner, a super admin or HR runs surveys.\n\n1. Open [Surveys](/app/surveys) and select **New survey**.\n2. Write up to 10 questions: a scale of 1 to 5, yes or no, a pick from your list, or a written answer.\n3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10).\n4. **Save draft**, then **Open the survey**. Who is asked is fixed at that moment.\n5. **Close the survey** when you're ready. Closing is final, and the results appear then.\n\nPeople answer under **Me > Surveys** on their phone, or under **Surveys** in the manager app. A row on the phone's Home says one is waiting; no email or inbox notice is sent. Before answering they see how many were asked, and the group's name.\n\nTurning Surveys off stops answers at once. Open surveys are then closed overnight.\n\n## How answers are kept anonymous\n\n- Only totals are kept, never one person's set of answers.\n- Nothing is shown until the survey closes and 5 or more people have answered. A question fewer than 5 answered stays hidden.\n- There are no breakdowns by place, department or person.\n- While open you see how many answered in steps of 5, never who. The app doesn't record when each person answered.\n\nSomeone who knows or controls the other answers could work a person's answer out. Ask only what people can safely say on those terms.\n- Written answers appear in random order, exactly as typed, so a person's wording can give them away. They're deleted 12 months after closing; the totals stay."
+  },
+  {
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use",
     "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",

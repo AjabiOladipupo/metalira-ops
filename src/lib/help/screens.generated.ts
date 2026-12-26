@@ -508,6 +508,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Your subscription"
   },
   {
+    "screen": "/app/surveys",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/new",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/[id]",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
     "screen": "/app/switched-off",
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use"
