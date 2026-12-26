@@ -76,8 +76,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "screens": [
       "/app/settings/approvals"
     ],
-    "updated": "2026-12-25",
-    "body": "Off until an owner or a super admin sets it in [Settings > Approval steps](/app/settings/approvals).\n\nYou can add one step to leave and one to expense claims. It never removes a step you have today.\n\n## Set it\n\n1. Switch on **Ask for an extra approval**.\n2. Choose a role or one person.\n3. Optional: only for leave over a number of days, or claims over an amount. Leave it empty for every request.\n4. Select **Save**. Every owner is emailed.\n\nIt needs at least three different approvers, because each step of a request is a different person.\n\n## Approve\n\nThe extra approver finds the request in the [Inbox](/app/inbox). For leave, it shows after the line manager has approved; HR can approve once it is given. For a claim above your limit, it comes between the line manager and Finance. For a smaller claim, it comes before the line manager.\n\nIf the chosen approver has left, is the person asking, or already approved another step, an owner or super admin gives it. Nobody approves their own, and nobody approves one request twice.\n\n## Changes\n\nRequests already waiting keep the steps they were made under. To change a waiting request's steps, cancel it and ask again."
+    "updated": "2026-12-26",
+    "body": "Off until an owner or a super admin sets it in [Settings > Approval steps](/app/settings/approvals).\n\nYou can add one step to leave and one to expense claims. It never removes a step you have today.\n\n## Set it\n\n1. Switch on **Ask for an extra approval**.\n2. Choose a role or one person.\n3. Optional: only for leave over a number of days, or claims over an amount. Leave it empty for every request.\n4. Select **Save**. Every owner is emailed.\n\nIt needs at least three different approvers, because each step of a request is a different person.\n\n## Approve\n\nThe extra approver finds the request in the [Inbox](/app/inbox). For leave, it shows after the line manager has approved; HR can approve once it is given. For a claim above your limit, it comes between the line manager and Finance. For a smaller claim, it comes before the line manager.\n\nIf the chosen approver has left, is the person asking, or already approved another step, an owner or super admin gives it. Nobody approves their own, and nobody approves one request twice. That includes a step given by a stand-in, for both people. It is the same if the chosen person is limited to branches or is no longer a manager.\n\n## Changes\n\nRequests already waiting keep the steps they were made under. To change a waiting request's steps, cancel it and ask again."
   },
   {
     "slug": "approve-timesheets",
@@ -194,8 +194,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "screens": [
       "/app/settings/team"
     ],
-    "updated": "2026-12-25",
-    "body": "An owner or a super admin can limit an operations manager to one place or several. It is not available through Lira.\n\n## Limit a manager\n\n1. Open [Settings > Team](/app/settings/team) and find the manager's name under Branch managers.\n2. Tick their places.\n3. Select the limit button. Every owner is emailed.\n\nTo give them the whole company again, select **Remove the limit**.\n\n## What they see\n\nAt their own places only: the people mapped there, who has clocked in today, the rota, hours waiting for a decision and leave.\n\n- They can add people to shifts, take them off and publish a week.\n- They approve or reject a day of hours. A disputed day, or one whose times need a closer look, is left for an owner or another manager on Timesheets.\n- They can add someone only for a day that person is at their places, and can't take anyone off a shift that has started.\n- They give the first leave approval for people with no line manager.\n\n## What stays closed\n\nPay, invoices, bank details, company settings, reports, chat, Lira and every file. Their own pages, such as their own leave and pay, are closed too. Nobody can limit themselves, and the manager can never decide their own hours or leave."
+    "updated": "2026-12-26",
+    "body": "An owner or a super admin can limit an operations manager to one place or several. It is not available through Lira.\n\n## Limit a manager\n\n1. Open [Settings > Team](/app/settings/team) and find the manager's name under Branch managers.\n2. Tick their places.\n3. Select the limit button. Every owner is emailed.\n\nTo give them the whole company again, select **Remove the limit**.\n\n## What they see\n\nAt their own places only: the people mapped there, who has clocked in today, the rota, hours waiting for a decision and leave.\n\n- They can add people to shifts, take them off and publish a week.\n- They approve or reject a day of hours. A disputed day, or one whose times need a closer look, is left for an owner or another manager on Timesheets.\n- They can add someone only for a day that person is at their places, and can't take anyone off a shift that has started.\n- They give the first leave approval for people with no line manager.\n\n## What stays closed\n\nPay, invoices, bank details, company settings, reports, chat, Lira and every file. Their own pages, such as their own leave and pay, are closed too. Nobody can limit themselves, and the manager can never decide their own hours or leave.\n\n## People whose line manager is limited\n\nA limited manager no longer counts as anyone's deciding line manager.\n\n- Leave: an owner, admin or operations manager gives the first approval. A limited manager can give it for people at their places. Requests already waiting move the same way.\n- Expense claims: an owner or super admin gives the line manager's step.\n- Hours: an owner, admin or operations manager decides them, or the limited manager for days worked at their places."
   },
   {
     "slug": "breaks-and-overtime",
@@ -640,6 +640,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-22",
     "body": "Cards are off until an owner or a super admin turns them on in [Settings > ID cards](/app/settings/id-cards).\n\n## Make cards\n\n1. Ask each person to open **Me > My ID card** in the app and read the short notice, and to add a profile picture.\n2. Open [People > ID cards](/app/people/id-cards).\n3. Look at each picture. Tick it if it is that person, then select **Make cards**. Up to 50 at a time.\n\nThe same page lists who isn't ready and why. An owner, a super admin or HR makes cards; nobody checks their own picture unless they are the only one who can.\n\n## Someone who doesn't use the app\n\n1. Open **The notice, to show or print** and give it to them.\n2. On their page, in **Documents** under **ID card**, record that you gave it.\n3. Take their picture there. It is used on the card only.\n\n## Lost, worn or running out\n\nOpen the person's page, then **Documents**, then **ID card**.\n\n- **Lost, or stop this card:** it stops at once. An older card still in its 14 days stops too.\n- **Renew or replace:** makes a new one. Tick **Keep the old card working for 14 days** if you need time to hand it over.\n\nA card works for one year and stops after the person's last day. Blocking their sign-in doesn't stop it: stop the card too. A new job title or name doesn't change a card: replace it.\n\n## Print them\n\n1. Open [People > ID cards](/app/people/id-cards) and select **Print cards**.\n2. Choose everyone, a department, a site or office, or tick people.\n3. Choose **Card size** for a card printer or a print shop, or **A4 sheets** to print and cut yourself.\n4. Download. Big companies get several files of up to 90 cards, each listed on the page.\n\nThis file holds working cards. Send it only to your printer and delete it afterwards. If you lose it, replace the cards in it: a card's history on the person's page says when it was last downloaded.\n\nPrint on both sides, turning on the long edge, at 100% size. Scan one printed card with your phone before you print the rest. To print one card, open the person's page and select **Print this card**.\n\n## What a scan shows\n\nThe picture, name, job title, staff ID, your company, its phone number and the card's last day. A card that doesn't work says only that it isn't valid."
+  },
+  {
+    "slug": "inbox",
+    "title": "Your inbox",
+    "summary": "Everything waiting for your approval, oldest first.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 13,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/inbox"
+    ],
+    "updated": "2026-12-26",
+    "body": "Open the [Inbox](/app/inbox) to see what is waiting for you.\n\nIt lists pay runs, bank changes, hours, leave, shift requests, expense claims and extra approvals that you can act on. Each item shows how long it has waited.\n\n## Decide\n\n- Open **Decide** under a leave request, or use the buttons on a claim or a shift request.\n- For pay runs and bank details, the button takes you to the page where you decide.\n- If there are many of one kind, the oldest 25 show and a link takes you to the rest.\n\n## When Approve is off\n\nA line under the item says why. Another approval may be needed first, or you, or someone for you, already approved an earlier step. You can still decline."
   },
   {
     "slug": "incidents",
@@ -1111,6 +1136,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "An owner, a super admin or an admin switches reminders on in [Settings > App and features](/app/settings/app), under **Reminders**. Each switch saves as you click it.\n\n## The reminders\n\n- **Next week's rota isn't published.** From Thursday, for each place with shifts in the last four weeks.\n- **Hours still need approval before pay day.** In the 7 days before pay day.\n- **Leave has waited over 2 days.**\n- **A client contract ends in 30 days.**\n- **No pay rate or bank details before payroll.** In the 7 days before pay day.\n- **A person's own document expires soon.** Sent to that person in the app, once for each document. It needs Documents switched on, and uses the warning days of the document's type.\n\n## Who sees them\n\nManagers see the first five on Home, under Also needs you in the inbox, and in the morning email, and only for screens they can already open. For the rota, owners, admins and operations managers are told about every place, HR about offices only.\n\nNothing is sent once the company account has been closed."
   },
   {
+    "slug": "search",
+    "title": "Search",
+    "summary": "Find people, clients, sites, invoices and projects from the top bar.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 8,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/search"
+    ],
+    "updated": "2026-12-26",
+    "body": "Type at least 2 letters or numbers in the search box at the top, then press Enter.\n\nYou can search part of a name, a staff ID or an invoice number.\n\n## What you find\n\nPeople, clients, sites, invoices and projects. Search only shows what you can already open, so two people can see different results for the same words.\n\n## Nothing found\n\nTry fewer letters, or part of the name."
+  },
+  {
     "slug": "set-up-a-charity",
     "title": "Set up a charity or NGO",
     "summary": "An example centre with a front desk and a Saturday food post, and volunteers you don't pay here, to copy with your own names.",
@@ -1334,6 +1384,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Documents is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Choose what you keep\n\nOpen [Settings > Document types](/app/settings/document-types). You start with ID copy, Signed contract, Guarantor form and Reference letter.\n\n1. Select **Change** on a type, or add your own.\n2. Choose who opens it. **Restricted** is the start: the owner, super admins, HR and the person.\n3. Choose who must have it: everyone, some staff categories or some departments.\n\nAdmins and operations managers see that a restricted paper is on file and when it expires. They can't open it. Making a type stricter closes its files at once. Making it more open tells you how many files that opens, and asks first.\n\n**HR only** hides a paper from the person in the app. It is still in a copy of their own data, if they ask for one.\n\n## Add a document\n\n1. Open the person's page, then **Documents**.\n2. Select **Add a document**, choose the type and the file, and add the expiry date.\n\nPDF, PNG or JPEG, up to 10 MB. The app keeps no file name.\n\n## Ask for one\n\nOpen [People > Documents](/app/people/documents). **Missing** lists who must have a paper and has none. **Expiring** lists what runs out soon.\n\nSelect **Ask for it**. The person gets a message in the app, and an email if they have an address. Choose one type above the list to ask everyone on the page at once.\n\nWhat a person sends shows under **To check**. Open it on their page. Is it theirs, and can you read it? Then accept it, or send it back with a reason they will read.\n\n## Put it on the wrong person?\n\nOn the person's page, an owner, a super admin or HR selects **Something is wrong** under the document.\n\n- **Wrong person:** it closes for that person at once and goes on the right person's file.\n- **Wrong type or dates:** it stays on this person's file, corrected.\n- **Wrong file:** it closes for everyone. Add the right one after.\n\nThe history keeps who changed it, when and why.\n\n## Good to know\n\n- Nobody adds to, checks or corrects their own file. Your own papers are in **My documents** if your login is linked to your employee record.\n- The change log records each time a manager opens a file. For a restricted paper it doesn't show why it was corrected: the history on the person's page does.\n- A line manager opens their own team's papers of the types that allow it, from [My team](/app/team).\n- Documents are kept while your company uses the app, for people who left too.\n- Keep your own copy of signed papers. Our daily backup covers records, not uploaded files. [Settings > Data and export](/app/settings/data) downloads all of them.\n- Licences and training stay in [Certificates](/app/people/certificates), because rotas read them."
+  },
+  {
+    "slug": "stand-ins",
+    "title": "Stand-ins",
+    "summary": "Name another manager to approve for you while you are away.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 14,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/stand-ins"
+    ],
+    "updated": "2026-12-26",
+    "body": "Open [Stand-ins](/app/stand-ins), linked from the Inbox.\n\n## Name someone\n\n1. Under **While you are away**, choose another manager.\n2. Choose the first and last day. Up to 30 days, starting today or within 90 days.\n3. Save.\n\nYou, an owner or a super admin can end it early. It also ends if either person's role changes.\n\n## What the stand-in can do\n\nOn the Stand-ins page only, they can decide what you could: leave, expense claims (not the Finance step), an extra approval you were chosen for, a day of hours and shift requests. Never payroll or bank changes, and never their own request.\n\n## One person, one step\n\nNobody approves two steps of one request, including through a stand-in. That counts for both of you, so an owner or super admin may need to give the next step. You can still decline."
   },
   {
     "slug": "subscription",

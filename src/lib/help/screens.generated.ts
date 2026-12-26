@@ -288,6 +288,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "ID cards"
   },
   {
+    "screen": "/app/inbox",
+    "slug": "inbox",
+    "title": "Your inbox"
+  },
+  {
     "screen": "/app/incidents",
     "slug": "incidents",
     "title": "Incidents"
@@ -468,6 +473,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Switch on reminders"
   },
   {
+    "screen": "/app/search",
+    "slug": "search",
+    "title": "Search"
+  },
+  {
     "screen": "/app/setup/start",
     "slug": "set-up-your-company",
     "title": "Start here: set up your company"
@@ -486,6 +496,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/document-types",
     "slug": "staff-documents",
     "title": "Staff documents"
+  },
+  {
+    "screen": "/app/stand-ins",
+    "slug": "stand-ins",
+    "title": "Stand-ins"
   },
   {
     "screen": "/app/settings/subscription",

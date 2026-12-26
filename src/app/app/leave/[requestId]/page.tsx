@@ -17,7 +17,12 @@ import {
   previewHrDecision,
   type StepDecision,
 } from "@/server/people/leave-data";
-import { loadLeaveExtraDecisions, loadLeaveWaitingFor } from "@/server/people/extra-approvals";
+import { BARRED_APPROVAL_TEXT } from "@/lib/extra-approvals";
+import {
+  loadApprovalsBarred,
+  loadLeaveExtraDecisions,
+  loadLeaveWaitingFor,
+} from "@/server/people/extra-approvals";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -114,6 +119,11 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
   const extraStep = (
     await loadLeaveExtraDecisions(ctx.supabase, ctx.organisationId, [request.id])
   ).get(request.id);
+  const barred =
+    yours &&
+    (await loadApprovalsBarred(ctx.supabase, ctx.organisationId, "leave", [request.id])).has(
+      request.id,
+    );
   // Slice 3.3: a half day counts half of each date.
   const counted = (count?.days ?? 0) * (request.half ? 0.5 : 1);
 
@@ -237,6 +247,14 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
         </section>
 
         <div className="flex flex-col gap-4">
+          {barred ? (
+            <p
+              data-testid="approval-barred"
+              className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm font-medium"
+            >
+              {BARRED_APPROVAL_TEXT}
+            </p>
+          ) : null}
           {request.canDecideStep1 ? (
             <section
               aria-labelledby="decide1"
@@ -250,6 +268,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               </p>
               <DecideLeaveForm
                 step="line_manager"
+                approveWaits={barred}
                 requestId={request.id}
                 needsCertificate={request.needsCertificate}
                 certificateSeen={request.certificateSeen}
@@ -288,7 +307,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               ) : null}
               <DecideLeaveForm
                 step="hr"
-                approveWaits={extraWaiting !== undefined}
+                approveWaits={barred || extraWaiting !== undefined}
                 requestId={request.id}
                 needsCertificate={request.needsCertificate}
                 certificateSeen={request.certificateSeen}

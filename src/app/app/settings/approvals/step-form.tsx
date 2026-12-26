@@ -45,6 +45,12 @@ export function ExtraStepForm({
           : "Today: line manager, then Finance above your limit. The extra approval comes before the last of these."}
       </p>
       <input type="hidden" name="kind" value={kind} />
+      {rule?.membership_id && !people.some((p) => p.id === rule.membership_id) ? (
+        <p data-testid="approver-gone" className="m-0 text-sm font-medium">
+          The person chosen can&apos;t approve now because their role or access has changed. An
+          owner or super admin approves instead. Choose someone else.
+        </p>
+      ) : null}
       <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
         <input
           type="checkbox"

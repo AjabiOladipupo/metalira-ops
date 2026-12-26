@@ -435,6 +435,79 @@ describe("leave", () => {
   });
 });
 
+describe("a limited manager who is someone's line manager", () => {
+  const limit = async (on: boolean) => {
+    const set = await owner.client.rpc("set_branch_limit", {
+      ...org(),
+      p_membership_id: membershipId,
+      p_limited: on,
+      p_site_ids: on ? [ikeja] : [],
+    });
+    expect(set.error).toBeNull();
+  };
+  const waiting = (week: number) =>
+    seedRaw(
+      `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+         start_date, end_date, days, status)
+       values ($1, $2, $3, $4, $5::date + $6::int, $5::date + $6::int, 1, 'pending_line_manager')
+       returning id`,
+      [owner.orgId, amina, leaveType, Number(WEEK.slice(0, 4)), WEEK, week * 7],
+    );
+
+  it("doesn't leave their leave stuck, for a request that was already waiting too", async () => {
+    await limit(false);
+    await db.query("update public.workers set line_manager_worker_id = $2 where id = $1", [
+      amina,
+      self,
+    ]);
+    const first = await waiting(2);
+    const second = await waiting(3);
+    await limit(true);
+    const list = await limited.client.rpc("branch_leave", org());
+    const rows = list.data as { id: string; can_decide: boolean }[];
+    expect(rows.find((r) => r.id === first)!.can_decide).toBe(true);
+    const own = await limited.client.rpc("branch_decide_leave", {
+      ...org(),
+      p_request_id: first,
+      p_decision: "approved",
+    });
+    expect(own.error).toBeNull();
+    const other = await unlimited.client.rpc("decide_leave_line_manager", {
+      ...org(),
+      p_request_id: second,
+      p_decision: "approved",
+    });
+    expect(other.error).toBeNull();
+    await db.query("update public.workers set line_manager_worker_id = null where id = $1", [
+      amina,
+    ]);
+  });
+
+  it("reads as an owner or super admin when they were the named extra approver", async () => {
+    await limit(false);
+    const set = await owner.client.rpc("set_approval_extra_step", {
+      ...org(),
+      p_kind: "leave",
+      p_enabled: true,
+      p_membership_id: membershipId,
+    });
+    expect(set.error).toBeNull();
+    await limit(true);
+    const setup = await owner.client.rpc("approval_extra_setup", org());
+    const data = setup.data as {
+      rules: { kind: string; label: string }[];
+      people: { id: string }[];
+    };
+    expect(data.rules.find((r) => r.kind === "leave")!.label).toBe("an owner or super admin");
+    expect(data.people.map((p) => p.id)).not.toContain(membershipId);
+    await owner.client.rpc("set_approval_extra_step", {
+      ...org(),
+      p_kind: "leave",
+      p_enabled: false,
+    });
+  });
+});
+
 describe("files and email", () => {
   it("closes every file to a limited login, their own record's too", async () => {
     const path = `${owner.orgId}/${self}/own.pdf`;

@@ -16,7 +16,11 @@ import { describeHrDecision } from "@/server/capabilities/leave-previews";
 import { organisationToday } from "@/server/business/contracts-data";
 import { listPayRunsWaiting, notInFilter } from "@/server/lira/reads/data";
 import { loadBankChanges } from "@/server/people/bank-changes";
-import { loadExtraWaiting, loadLeaveWaitingFor } from "@/server/people/extra-approvals";
+import {
+  loadApprovalsBarred,
+  loadExtraWaiting,
+  loadLeaveWaitingFor,
+} from "@/server/people/extra-approvals";
 import { loadExpenseClaims, loadExpenseTagOptions } from "@/server/people/expenses";
 import {
   loadLeaveRequests,
@@ -46,6 +50,8 @@ export type InboxItem = { key: string; since: string; name: string } & (
   | {
       kind: "leave";
       row: LeaveRequestRow;
+      /** Slice 4.6: this person can only decline it. */
+      barred: boolean;
       /** What HR's approval does, as the request's page shows it; null at the manager's step. */
       preview: CapabilityPreview | null;
     }
@@ -110,6 +116,12 @@ async function leaveItems({ supabase, organisationId }: InboxInput): Promise<Kin
     mine.filter((r) => r.canDecideStep2).map((r) => r.id),
   );
   const rows = mine.filter((r) => !held.has(r.id));
+  const barred = await loadApprovalsBarred(
+    supabase,
+    organisationId,
+    "leave",
+    rows.map((r) => r.id),
+  );
   const oldest = rows
     .map((r) => ({ r, since: r.createdAt }))
     .sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
@@ -120,6 +132,7 @@ async function leaveItems({ supabase, organisationId }: InboxInput): Promise<Kin
       since,
       name: r.workerName,
       row: r,
+      barred: barred.has(r.id),
       preview: r.canDecideStep2
         ? await previewHrDecision(supabase, organisationId, {
             requestId: r.id,

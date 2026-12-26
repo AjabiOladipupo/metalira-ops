@@ -6,6 +6,7 @@ import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { useSay } from "@/components/words";
 import { formatDate } from "@/lib/dates";
+import { BARRED_APPROVAL_TEXT } from "@/lib/extra-approvals";
 import {
   EXPENSE_CONFIRM_TEXT,
   expenseCategoryLabel,
@@ -169,7 +170,7 @@ function Decide({
               type="submit"
               name="approve"
               value="true"
-              disabled={pending || (last && !!claim.extraWaiting)}
+              disabled={pending || claim.barred || (last && !!claim.extraWaiting)}
             >
               Approve
             </Button>
@@ -186,6 +187,7 @@ function Decide({
             : `${claim.extraWaiting} also approves this claim.`}
         </p>
       ) : null}
+      {claim.barred ? <p className="m-0 text-sm font-medium">{BARRED_APPROVAL_TEXT}</p> : null}
       <Message state={state} />
     </form>
   );

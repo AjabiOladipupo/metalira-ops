@@ -73,6 +73,8 @@ export const standInItemSchema = z.object({
   end_date: z.string().optional(),
   days: z.number().optional(),
   certificate: z.boolean().optional(),
+  /** Slice 4.6: who must approve before this one can. */
+  waiting_for: z.string().optional(),
   category: z.string().optional(),
   amount_kobo: z.string().optional(),
   spent_on: z.string().optional(),

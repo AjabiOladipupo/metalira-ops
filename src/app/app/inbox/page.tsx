@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
+import { BARRED_APPROVAL_TEXT } from "@/lib/extra-approvals";
 import { formatNaira, toKobo } from "@/lib/money";
 import { couldntCheck, type TodayList } from "@/lib/home/today";
 import { INBOX_KIND_LABEL, isInboxKey } from "@/lib/manager-inbox";
@@ -60,7 +61,11 @@ function ItemBody({ item, inbox }: { item: InboxItem; inbox: Inbox }) {
                   ))}
                 </div>
               ) : null}
+              {item.barred ? (
+                <p className="m-0 text-sm font-medium">{BARRED_APPROVAL_TEXT}</p>
+              ) : null}
               <DecideLeaveForm
+                approveWaits={item.barred}
                 step={r.canDecideStep2 ? "hr" : "line_manager"}
                 requestId={r.id}
                 needsCertificate={r.needsCertificate}
