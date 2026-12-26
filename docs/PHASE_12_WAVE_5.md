@@ -138,6 +138,67 @@ About **1 to 2 days** of my building, review and fixes for all 8 slices, two at 
 
 **My advice: hold wave 5 until companies are using what's live.** It adds little to a small company's first month. If one you're selling to asks for reviews or hiring, build that part.
 
+## What 5.2 built
+
+Migration `20270118100000_training.sql`. Off until an owner or an admin switches Training on (Settings > App and
+features, under Personal files; a part of People, as wave 2's parts are, with the same plans). Metalira support can
+take it away from a company.
+
+- **Courses** (name, description, one https web page, optionally a certificate type and how many months it lasts).
+  At most 200 in use. A course is stopped, never deleted.
+- **Giving it:** to chosen people, everyone or a saved group, with an optional due date. Nobody has the same course
+  twice while it is open. The person gets an inbox message in the worker app.
+- **Finishing:** the worker taps "I've done this" (Me > My training; My training for a linked manager), a manager
+  confirms, sends it back with a reason, or cancels. Someone without the app can be confirmed straight away.
+- **Certificates:** confirming a course with a certificate type adds a certificate dated that day, with the expiry.
+  A current certificate that lasts as long or longer is kept.
+- **Screens:** People > Training (list, waiting to be confirmed, one course), Me > My training, help page.
+- **Lira:** nothing. The database refuses its writes (MLTN0). Nothing reaches pay.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Owner, super admin and HR keep courses and see everyone. A line manager gives courses to their own team and sees
+   only them. Admins, Finance and operations managers see courses but nobody's progress unless they line-manage.
+2. Only an owner or HR confirms a course that adds a certificate, because a certificate is a record the company
+   relies on. Only certificate types that need no number and no file can be chosen.
+3. Nobody confirms or cancels their own, for any writer.
+4. A finished course is struck out, with a reason, by an owner or HR only.
+5. Notes and reasons refuse phone, account and ID numbers.
+6. No email, no reminder, no row on Home and nothing on a person's page yet. A due date is changed by cancelling and
+   giving the course again.
+7. A line manager can't give a course to "everyone" or a saved group.
+8. Striking out a finished course removes the certificate it added, if still current, with the same reason. An
+   older certificate it replaced stays replaced, because a certificate only moves forward.
+9. "Your own" means the record your login is linked to, as everywhere in the app (security review, Low 2): a
+   manager not linked to their own record can confirm it.
+
+### Not checked
+
+The screens were not looked at in a browser at 390px and 1440px, and there is no end-to-end test.
+
+## What 5.5 built
+
+Surveys, migration `20270118110000_surveys.sql`. A switch of its own on Settings > App and features (**Surveys**, under Personal files), off for every company, on Workforce, Operations and Complete, not Services; Metalira support can lock it.
+
+- **Run:** owner, super admin, HR (area People). Draft, open, close at `/app/surveys`; up to 10 questions (scale 1 to 5, yes or no, pick one, written).
+- **Answer:** `/app/surveys` for managers, Me > Surveys (`/m/me/surveys`) for workers, who see "1 survey to answer" on the worker app's Home (no inbox notice is stored). Branch-limited managers are not asked and see nothing.
+- **Anonymity:** no row per answer or respondent. Each open survey is one private row holding who answered (sorted) and running totals; it is deleted at closing. Results only after closing, only from 5 answers, per question too; a saved group needs 10 people asked; only logins that have signed in count, and emails are never used to merge two logins; the runner sees the open count in steps of 5; switched off, open surveys are closed overnight; no breakdowns; no reopening. Answering writes nothing else. `docs/legal/dpia.md` 1.3e says what it does not protect against.
+- **Elsewhere:** turning surveys on and writing, opening or closing one are in the activity log; answers never are. Lira has nothing. The person's data copy holds nothing from surveys, because nothing is kept about their answers. The company export holds surveys, questions and results.
+- Codes MLQS0 to MLQS9. Tests: `tests/rls/surveys.test.ts`, `tests/unit/surveys/surveys.test.ts`.
+
+Defaults taken (the safer choice each time), for the owner to change:
+
+1. Who is asked is fixed when the survey opens: the people who can sign in that day. Later joiners aren't added.
+2. Branch-limited managers aren't asked.
+3. Every question is optional; at least one must be answered. An answer can't be changed.
+4. There is no closing date: somebody closes it. Closing is final.
+5. With fewer than 5 answers, closing deletes them unread.
+6. Results go to owner, super admin and HR only; they aren't shared with staff from the app.
+7. 10 questions, 2 to 8 choices, 500 characters a written answer, 50 drafts.
+8. Long numbers (phone, account, ID) are refused in questions and answers.
+9. No inbox notices, emails or reminders: workers see a row on Home, managers the menu item.
+10. There is no help page for the worker app; the notice on the survey says what matters.
+
 ## What 5.3a built
 
 Migration `20270118120000_headcount_plan.sql`; page People > Headcount plan (`/app/people/headcount`), help page "Headcount plan".
@@ -160,6 +221,125 @@ Claude defaults under the owner's delegation (decision 13), for the owner to cha
 8. At most 2,000 entries a company.
 9. A deleted department's lines stop showing; its entries stay in the change history.
 
+## What 5.1a built
+
+Migration `20270118130000_goals.sql`. Off until an owner or an admin switches Goals on (Settings > App and
+features, under Personal files; a part of People, like Training, with the same plans). Metalira support can take
+it away from a company.
+
+- **Set by a manager:** a goal with a due date, for one person or up to 500. The person gets an inbox message.
+- **Proposed by the person:** Me > My goals (My goals for a linked manager). It waits until a manager approves it
+  or turns it down with a reason. The person can take it back before that.
+- **Progress:** 0 to 100% with a note, recorded by the person, or by a manager for someone without the app.
+  History is insert-only.
+- **Closing:** a manager marks it done, or drops it with a reason. Closed goals never change.
+- **Who:** owner, super admin and HR see everyone's; a line manager their own team's; the person their own.
+  Admins, Finance, operations managers (unless they line-manage), branch-limited managers, support and Lira: none.
+  Nobody sets, approves or closes their own, refused by the database for every writer.
+- **Left out:** pay, scores, emails, reminders, a row on Home or on a person's page, and review rounds (5.1b).
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Goals is its own switch, apart from Training. 5.1b decides whether reviews share it.
+2. A due date is required, from today to 3 years ahead. A late goal can be edited without moving its date.
+3. At most 20 open goals a person, 10 proposals a day, 20 progress updates a goal a day.
+4. 100% doesn't close a goal; a manager does.
+5. A manager can change a proposal's words before approving; approving a goal that changed since the screen was
+   read is refused.
+6. A closed goal can't be reopened. Set a new one.
+7. Titles, notes and reasons refuse phone, account and ID numbers.
+8. A line manager picks people from their own team; nobody sets a goal for a saved group or "everyone" by one
+   button (owners and HR can tick up to 100 shown at a time, narrowing by name).
+9. "Your own" means the record your login is linked to, as for Training.
+
+### Security review fix (5.1a)
+
+A goal's notice carries its words and what was decided. The notice and its change-history row are now read only
+by the person, the owner and HR whose role shows People, never by admins.
+
+### Not checked (5.1a)
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was
+run. The full database suite was left to CI.
+
+## What 5.4a built
+
+Migration `20270118140000_hiring.sql`. Off until an owner or an admin switches Hiring on (Settings > App and
+features, under Personal files; a part of People, as wave 2's parts are, with the same plans). Metalira support can
+take it away from a company.
+
+- **Openings:** title, description, department, place, how many people; open or closed. Nothing is posted anywhere.
+- **Applicants:** name, email or phone, a short "why they may suit" text and a CV (PDF, 5 MB, checked by its first
+  bytes, private bucket `applicant-cvs`, never scanned for viruses). Stages New, Shortlisted, Interview, Offer,
+  Hired, Not successful, Withdrawn. Notes. One address once an opening.
+- **Job offers:** at Offer, "Send a job offer" opens the offer form the app already has with the name, address and
+  job filled in. Nothing about offers changed. Hired people are added under People as anyone is.
+- **Deleting:** Not successful and Withdrawn applications are deleted 6 months from the decision by the daily
+  documents job, with notes and CV (the owner's lawyer: 6 months, automatic, longer only for a live dispute).
+- **Ready for 5.4b:** `source` ('company' or 'public'), `notice_version` and a `created_by` that may be empty are
+  there for the public page. No public page, link or anonymous access exists yet.
+- **Screens:** People > Hiring, one opening, one application, help page. **Lira:** nothing (MLHG0).
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Owner, super admin and HR only. Line managers, admins, operations managers and Finance see nothing.
+2. Fields: name, email, phone, summary, CV. No Word files. No date of birth, address, photo, ID, bank, pension,
+   health, religion or state of origin box. Numbers of 10 or more digits are refused in free text; the app can't
+   stop words, or what a CV holds, so the screens say to keep them out.
+3. Closing an opening marks New, Shortlisted and Interview as not successful. An application at Offer is left.
+4. An application nobody has moved for 12 months, and not hired, is marked not successful; 6 months later deleted.
+5. A hired applicant's application is kept until somebody deletes it (**ask the lawyer how long**).
+6. Moving a not successful application back clears its 6 months.
+7. "Keep it for a dispute" stops deletion, with a reason, until released. It can't be deleted by hand meanwhile.
+8. Anyone who may see Hiring can delete an application by hand.
+9. Nobody sees or changes an application made with their own email address.
+10. The activity log holds ids and stages, never an applicant's name, address, notes or file name.
+11. The 6-month deletion runs even while Hiring is off.
+12. The company's data export includes applications and CVs. Applicants aren't staff, so there is no per-person
+    copy; the application's page shows everything held about them.
+13. No talent pool.
+
+### Not checked
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and the CV upload was
+not tried through the browser. A job offer already sent keeps the person's name and address under offers' own rules
+after the application is deleted (**ask the lawyer**).
+
+## What 5.1b built
+
+Migration `20270118150000_reviews.sql`. **Its own switch** (Settings > App and features, under Personal files; a
+part of People, same plans; support can take it away), not the Goals one: what a manager writes about somebody is
+more sensitive than a goal, a company may want one without the other, and turning Goals on must not turn reviews on.
+
+- **Forms:** up to 20 questions; an optional scale of 2 to 7 steps the company names, with a tick per question.
+- **Rounds:** a copy of the form, a self-review date and a final date, for chosen people (up to 2,000),
+  everyone or a saved group. More people can be added later. A list of who is late, by what is missing.
+- **A review:** self-review (draft, then sent), manager's review (draft, then shared for sign-off), the person
+  signs with an optional comment. Owner or HR can close one unsigned or cancel one, with a reason. A signed one
+  never changes; a correction is a note with a reason.
+- **Who:** the person, their line manager, HR, owner and super admin. Admins and Finance: none (unless the person
+  is in their own team). The person sees the manager's part only once shared; the company sees the self-review
+  only once sent. Nobody writes, shares, closes, cancels or corrects their own, refused by the database.
+- **Change log:** says who saved, shared and signed, never what was written.
+- **Person's data copy:** a manager's draft, or one cancelled before it was shared, is left out.
+- **Left out:** feedback from colleagues, rankings, automatic scores, reminders and emails, a row on Home.
+  Lira: nothing. Nothing reaches pay.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. The manager may write before the self-review is sent, and may share without one (people without the app).
+2. A shared review can't be taken back or edited; put a mistake right with a note after it is signed, or cancel it.
+3. A cancelled review can be replaced by adding the person to the round again.
+4. A line manager writes and adds correction notes; only owner and HR close or cancel.
+5. Every question needs words or a score before sending; a score is never required.
+6. A line manager is whoever manages the person today, so a new manager reads earlier reviews.
+7. Reasons and notes can be read by the person. All text refuses phone, account and ID numbers.
+8. 50 forms, 20 rounds a day, 20 notes a review.
+
+### Not checked (5.1b)
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was
+run. The full database suite was left to CI. A round of 1,500 people was not timed.
 
 ## What 5.3b built
 

@@ -572,6 +572,32 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Metalira never holds or moves your money. It works out the pay and makes a bank file; you upload the file to your own bank.\n\n## Before you start\n\nHome shows a **Get ready for payroll** checklist for owners, super admins and HR until the first run is released. It ticks from your real records: the pay day, a pay rate, bank details and an RSA PIN for everyone (it names who is missing), enough people to approve and release it, and the first run. Each person it names opens at the part to fill in. Choose **Hide this checklist** on it if you don't want it.\n\n- **Pay day and pay cycle** are set in [Settings > Company details](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).\n- **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).\n- **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before you make the bank file, counting from the last working day when pay day is a weekend or a holiday; the checklist and [Approvals](/app/people/approvals) show the last safe day.\n- **Enough people to finish.** The person who prepares the run can't approve or release it, and the person who makes the bank file can't release it. Two owners, or an owner and a Finance user, are enough when one prepares and makes the file and the other approves and releases. An owner and HR aren't: add a Finance user or a second owner. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).\n\nA run has four parts: **Check**, **Approve**, **Pay** and **Payslips**. A tick means a part is finished. The top of the run says whose turn it is, what they do next and by when, and the run opens there.\n\n## 1. Check (owner, super admin or HR)\n\n1. Open [Payroll run](/app/payroll) and choose **Prepare a payroll run**.\n2. Pick the **Pay period** (it starts on the one with the next pay day; if you already paid that one outside Metalira, choose the next) and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.\n3. Open **Problems**. Everything under **Must fix** is put right first, for example someone with no pay rate: the link opens that person at the part to fill in. Then **Recalculate**. Look at each one under **Please check**, tick it and choose **Mark selected as checked**, with a note if it helps.\n4. Open **Approve** and choose **Submit to Finance**.\n\n**Leave on days with no shift?** Nobody can be put on a shift during approved leave, so leave approved before the rota is planned shows nothing on those days. Metalira counts the days they would have worked: from their rotation, their steady week, or their usual working days. So 5 days of unpaid leave come off as 5 days, whichever you did first. If their week changes and no rotation is recorded, the run asks instead of guessing. Open **Leave days with no shift** on the run, tick the working days, give a reason, and check the pay before you confirm. Tick a public holiday too if they were due to work it: it is never taken as leave. Whoever answers can't approve that run. You can also acknowledge the warning and leave the pay as it is. This starts from your first pay cycle after the update; until then the run asks about every such day that could change pay. If leave is approved after its cycle was paid, for someone who joined or left in that cycle, the run names the days and you settle them by hand. If the run says too much was taken back for leave, add an earning adjustment of the amount it shows, then acknowledge. First check it isn't already in their adjustments on this run: a reversed run's adjustments are copied across. Tick **Counts toward pension** if it came off basic, housing or transport.\n\n**Someone paid elsewhere?** On their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example \"2 people not paid here\", so whoever approves sees who was left out. If they have approved days or leave in that cycle, the run says so and you pay those yourself. Days still owed from earlier cycles you paid here wait, and are paid here when they come back: don't pay those outside. A cycle whose run is already submitted or approved can't be stopped.\n\n**Coming back?** Choose **Pay them here again** and the cycle. The next run names them, and their loan repayments go on from where they stopped. If you go back to a cycle whose run is already approved, pay that cycle with a missed-worker run. If it's too late for one, use a one-off payment in a cycle they're paid here in. Every run reminds you until it's paid or settled. If they were paid elsewhere in the middle of the tax year, ask your accountant about PAYE.\n\n**Paid it yourself?** On their page, in **Pay and bank**, choose **Mark a pay cycle settled outside** or **Mark owed days settled outside** and say how. Runs here don't pay it after that, and the reminders stop. If the run for that cycle is made again, it asks you to leave them out of it or undo the record. Made a mistake? **Undo this** is next to the record.\n\nNobody does this on their own record.\n\n## 2. Approve (a different person: owner, super admin or Finance)\n\nOpen the run. It shows the totals, what changed since the last released run (who joined, who is no longer on it, whose pay changed), who is left out, and everything HR checked. Then **Approve the run**. If something is wrong, choose **Return to HR** with a reason. The first run, and off-cycle runs, have no earlier run to compare with.\n\nWhoever switched someone's clocking in on or off, or changed a rotation that decides someone's leave days or days off on the run, can't approve it either. Setting it back clears them.\n\nHR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see \"An owner needs to confirm your Finance access\" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.\n\n## 3. Pay\n\n1. An owner or Finance user chooses **Make the bank file** and downloads it. Its security code is under **File details**.\n2. Upload it to your company's bank as you normally would.\n3. Back in the run, choose **I uploaded it to the bank** and give the date. This releases the run. It can't be done by whoever prepared the run or made the file.\n\nOnce released, payslips go out to workers. See [Payslips](/app/help/payslips)."
   },
   {
+    "slug": "goals",
+    "title": "Goals",
+    "summary": "Set goals with due dates, approve the ones people propose and see how far along they are.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 13,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/goals",
+      "/app/people/goals/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Goals is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Set a goal\n\nOwners, HR and line managers open [People > Goals](/app/people/goals). Say what the goal is and when it is due, choose who, and select **Set the goal**. Line managers set goals for their own team. Each person gets a message in the worker app.\n\n## Approve a proposed goal\n\nPeople can propose their own under Me > My goals. A proposal waits until an owner, HR or their line manager selects **Approve**, or **Turn down** with a reason.\n\n## Progress and finishing\n\nThe person records how far along they are, from 0 to 100%, with a note. A manager can record it for someone who doesn't use the app. Reaching 100% doesn't finish a goal: a manager selects **Mark done**, or **Drop** with a reason.\n\nNobody sets, approves or closes their own goal. Goals never change anyone's pay.\n\nAdmins and Finance can't read goals, unless the people are in their own team."
+  },
+  {
     "slug": "google-sign-in",
     "title": "Sign in with Google",
     "summary": "Managers can sign in with their Google account. Some steps still ask for your password.",
@@ -638,6 +664,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-25",
     "body": "The register is off until an owner, a super admin or HR switches it on in [Settings > Health plans](/app/settings/health-plans). Only those three see it.\n\nIt is a list only. You still enrol people with the health plan provider. Record the plan's name, the person's member number and the dates. Don't write anything about anyone's health.\n\n## Add your plans\n\nIn [Settings > Health plans](/app/settings/health-plans), add each provider and plan name you use. Retire a plan nobody new should join: people already on it stay listed.\n\n## Add people\n\n1. Open the [register](/app/people/health-plans).\n2. Under **Add someone**, choose the person and the plan, and enter the start date. The member number can wait until the provider sends it.\n3. Select **Add**.\n\nWhen someone leaves a plan, open their line and set the end date. Use **Remove** only for a line added by mistake.\n\n**Download CSV** gives the whole register, with member numbers in full. The download is recorded in the change history. Keep the file safe."
+  },
+  {
+    "slug": "hiring",
+    "title": "Hiring",
+    "summary": "Add the jobs you're filling, keep track of who applied and see where each one stands.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 13,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/hiring",
+      "/app/people/hiring/[id]",
+      "/app/people/hiring/applicants/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Hiring is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. Only owners, super admins and HR see it.\n\n## Add an opening\n\nOpen [People > Hiring](/app/people/hiring) and add the job: its title and, if you like, the department, the place and how many people you need. The app doesn't post it to job websites.\n\n## Add applicants\n\nOpen the opening and add each person with their name and an email address or phone number. Then attach their CV, as a PDF of 5 MB or less. The app doesn't check files for viruses.\n\nKeep only what you need to choose. Keep out health, religion, age, state of origin, photos and ID, bank or pension numbers. Tell applicants you keep their details to fill this job.\n\n## Stages\n\nMove each person along: New, Shortlisted, Interview, Offer, Hired, Not successful or Withdrawn. At **Offer**, if Letters is on, you can send them a job offer. Their name and email address are filled in for you.\n\nWhen someone is hired, add them under People as you would anyone.\n\n## How long applications are kept\n\nAn application marked **Not successful** or **Withdrawn** is deleted by itself 6 months from that day, with its notes and CV. Closing an opening marks everyone still at New, Shortlisted or Interview as not successful. An application nobody has moved for 12 months is marked not successful too.\n\nIf there is a live dispute about an application, use **Keep it for a dispute** and say why. It is kept until you release it.\n\n**Delete this application** removes one at once, for example when the person asks you to. Copies you downloaded are yours to delete.\n\nNobody works on their own application."
   },
   {
     "slug": "id-cards",
@@ -1179,6 +1228,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "An owner, a super admin or an admin switches reminders on in [Settings > App and features](/app/settings/app), under **Reminders**. Each switch saves as you click it.\n\n## The reminders\n\n- **Next week's rota isn't published.** From Thursday, for each place with shifts in the last four weeks.\n- **Hours still need approval before pay day.** In the 7 days before pay day.\n- **Leave has waited over 2 days.**\n- **A client contract ends in 30 days.**\n- **No pay rate or bank details before payroll.** In the 7 days before pay day.\n- **A person's own document expires soon.** Sent to that person in the app, once for each document. It needs Documents switched on, and uses the warning days of the document's type.\n\n## Who sees them\n\nManagers see the first five on Home, under Also needs you in the inbox, and in the morning email, and only for screens they can already open. For the rota, owners, admins and operations managers are told about every place, HR about offices only.\n\nNothing is sent once the company account has been closed."
   },
   {
+    "slug": "reviews",
+    "title": "Review rounds",
+    "summary": "Build a review form, start a round, write the manager's review and see who is late.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 14,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/reviews",
+      "/app/people/reviews/[id]",
+      "/app/people/reviews/review/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Review rounds is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. It has its own switch, apart from Goals.\n\n## Build a form\n\nOwners and HR open [People > Reviews](/app/people/reviews), name a form and write up to 20 questions. A scale is optional: give its steps and what you call it, then tick which questions ask for a score. Scores never change anyone's pay.\n\n## Start a round\n\nChoose the form, the date self-reviews are due, the date everything is due, and who: people you choose, everyone or a saved group. Each person gets a message. Changing a form later doesn't change a round already started.\n\n## Write and share\n\nThe person writes their self-review under Me > My reviews. It stays a draft until they send it. Their line manager, an owner or HR writes the manager's review. A saved draft is hidden from the person. **Share for sign-off** shows it to them, and it can't be changed after that.\n\n## Sign-off\n\nThe person reads it, adds a comment if they want, and selects **Sign**. Signing says they have read it, not that they agree. If they can't sign, an owner or HR can close it without their signature, with a reason.\n\nA signed review is never changed. A correction is a new note with a reason.\n\n## See who is late\n\nOpen a round and select **Late**.\n\nOnly the person, their line manager, HR, owners and super admins can read a review. Admins and Finance can't, unless the person is in their own team. Nobody writes the manager's review of themselves."
+  },
+  {
     "slug": "search",
     "title": "Search",
     "summary": "Find people, clients, sites, invoices and projects from the top bar.",
@@ -1475,6 +1551,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
   },
   {
+    "slug": "surveys",
+    "title": "Surveys",
+    "summary": "Ask your staff short questions and see the totals, without names.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/surveys",
+      "/app/surveys/new",
+      "/app/surveys/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Surveys are off until an owner or an admin turns them on in [Settings > App and features](/app/settings/app), under **Personal files**. They come with the Workforce, Operations and Complete plans.\n\n## Run one\n\nAn owner, a super admin or HR runs surveys.\n\n1. Open [Surveys](/app/surveys) and select **New survey**.\n2. Write up to 10 questions: a scale of 1 to 5, yes or no, a pick from your list, or a written answer.\n3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10).\n4. **Save draft**, then **Open the survey**. Who is asked is fixed at that moment.\n5. **Close the survey** when you're ready. Closing is final, and the results appear then.\n\nPeople answer under **Me > Surveys** on their phone, or under **Surveys** in the manager app. A row on the phone's Home says one is waiting; no email or inbox notice is sent. Before answering they see how many were asked, and the group's name.\n\nTurning Surveys off stops answers at once. Open surveys are then closed overnight.\n\n## How answers are kept anonymous\n\n- Only totals are kept, never one person's set of answers.\n- Nothing is shown until the survey closes and 5 or more people have answered. A question fewer than 5 answered stays hidden.\n- There are no breakdowns by place, department or person.\n- While open you see how many answered in steps of 5, never who. The app doesn't record when each person answered.\n\nSomeone who knows or controls the other answers could work a person's answer out. Ask only what people can safely say on those terms.\n- Written answers appear in random order, exactly as typed, so a person's wording can give them away. They're deleted 12 months after closing; the totals stay."
+  },
+  {
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use",
     "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
@@ -1519,6 +1622,32 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Chat is in the menu once an owner turns it on in [Settings > App and features](/app/settings/app), under **Team chat**. It can be on for managers only, or for everyone.\n\n## Start a chat\n\n1. Open [Chat](/app/chat) and press **New**.\n2. Choose a person. You always get the same chat with that person.\n3. For several people, press **New group**, name it and choose them. Only managers make groups.\n\nYou can also type a name in the search box on the chat list.\n\n## Groups the app makes\n\nAn owner can turn these on in [Settings > App and features](/app/settings/app), under **Team chat**. They fill themselves from your records:\n\n- **Teams:** a supervisor and everyone who reports to them.\n- **Places of work:** everyone who works there today.\n- **Departments:** everyone in the department and those under it.\n- **Projects:** the project's manager, its members and everyone working on it.\n\nThe people they report to are in them too. When someone moves or leaves, they stop reading the old group at once. In the new one they read what is sent from then on.\n\nYou can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.\n\nNobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.\n\n## Write a message\n\n- On a computer, Enter sends and Shift with Enter starts a new line.\n- With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.\n- If a message says **Not sent**, press **Try again** or **Delete**.\n- The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.\n\n## Photos, files and voice notes\n\n1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.\n2. Look at what you chose, write some words if you want, and send.\n3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.\n\n- A file can be up to 10 MB. You can open 300 MB of files a day. Photos are made smaller by themselves and lose where they were taken.\n- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.\n- Files aren't scanned for viruses. Download only what you expected.\n- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.\n- Each company has a limit for chat files. The space used is in [Settings > App and features](/app/settings/app), under **Team chat**. When it is full, messages still work.\n\n## Answer, name and react\n\nPress the three dots beside a message:\n\n- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.\n- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.\n\nIn a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.\n\n## Phone alerts\n\nPress **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- You get 1 alert for a chat until you read it.\n- Choose the hours and days alerts may come. What comes in outside them waits in Chat.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Urgent messages\n\nPress the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.\n\nUrgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.\n\n## Change or remove a message\n\nPress the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days, unless someone reported it.\n\n## Report a message, or block someone\n\n- Press the three dots beside someone's message, then **Report**. Owners, super admins and HR see its words and file, and your name. The person isn't told.\n- You choose whether to send the messages around it too. They can be other people's.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. We don't tell them, but they'll see that they can't write. Neither of you can put the other in a group you make or run. Groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.\n\n## Look at reports\n\nOwners, super admins and HR find them in [Chat reports](/app/chat/reports), and on Home when one waits. A report about you is never shown to you.\n\n1. Press **Open**. Each opening is recorded.\n2. Write a note, or remove the message for everyone.\n3. Close it with a note. The person who reported it is told only that someone looked.\n\n## Who sees what\n\n- Only the people in a chat can read it. Owners, super admins and HR can't open a chat they aren't in. They read a message only when someone reports it.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months, or later if your company closes its account or is on hold. To keep what you wrote, press **Download the messages you wrote** under your chats.\n- People in a chat can see when you have read a message.\n- Someone you add to a group reads what is sent from then on.\n- A group needs a manager. If you are its only one, add another before you leave it.\n- Someone who leaves or is taken out can't read any of it any more."
+  },
+  {
+    "slug": "training",
+    "title": "Training",
+    "summary": "Keep your own courses, give them to people with due dates and see who finished.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/training",
+      "/app/people/training/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Training is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add a course\n\nOwners and HR open [People > Training](/app/people/training) and add a course with a name. You can add a secure web page address. The app holds no videos, quizzes or course material.\n\nA course can add a certificate when it is finished, with how many months it lasts. Only certificate types that need no number and no file can be chosen.\n\n## Give it to people\n\nOpen the course, choose who and, if you like, a due date. Owners and HR can give it to everyone or to a saved group. Line managers give it to their own team. Each person gets a message in the worker app.\n\n## Who finished\n\nThe person taps **I've done this** under Me > My training. It then waits for a manager: tick it and select **Confirm finished**, or **Send back** with a reason. Someone who doesn't use the app can be confirmed straight from the list.\n\nAn owner or HR can **Strike out** a finished course, with a reason. A certificate it added is removed too. An older certificate it replaced is not put back, so add it again under the person if it still counts.\n\nNobody confirms their own. A course that adds a certificate is confirmed by an owner or HR."
   },
   {
     "slug": "two-step-sign-in",

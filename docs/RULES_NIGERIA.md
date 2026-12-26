@@ -1055,3 +1055,38 @@ Claude defaults and gaps. The answer doesn't give these; confirm with the accoun
    records that the tax was sent.
 10. A payment the bank didn't pay is recorded as such and leaves the tax list and certificate. If its tax was
     already sent to the authority, getting it back is between the company and the authority.
+
+## Employment lawyer's answers: staff development, surveys and job applications (26 Dec 2026)
+
+The owner's employment lawyer answered the wave 5 privacy questions (the owner confirmed the source on 26 Dec 2026). The frame is the NDPA 2023 and GAID 2025.
+
+**Roles and lawful basis**
+- The employer is the controller and the app is the processor, under a written data processing agreement.
+- The lawful basis for staff records is the contract and legitimate interest, not consent.
+
+**Worker notice** must cover:
+- the controller and a privacy contact;
+- the data and the purposes, and the basis;
+- how anonymous surveys work, and the 5-answer threshold;
+- who sees each record;
+- transfers outside Nigeria;
+- retention;
+- the person's rights, and the grievance route (GAID's Standard Notice to Address Grievance, to the NDPC).
+
+**Data protection impact assessment (DPIA)** must cover:
+- data flows, necessity and a legitimate interest assessment;
+- risks: survey re-identification, unfair scoring or automatic pay or discipline effects, cross-team access, and transfers;
+- safeguards;
+- breach notice within 72 hours;
+- a review every 6 to 12 months.
+
+A DPIA that finds a high residual risk needs the NDPC consulted before processing, with the data protection officer's written sign-off.
+
+**Public job application page**
+- A just-in-time notice above the Submit button, linking to the employer's full notice.
+- Only the fields needed to shortlist. No health, religion, NIN or bank details.
+- A talent pool needs a separate, unticked box. No talent pool is being built.
+- Unsuccessful applications are kept 6 months from the decision (6 to 12 months is usual), longer only for a live dispute, and are deleted automatically.
+- **The applicant notice wording itself is not yet approved, so the public application page stays locked.**
+
+**Retention of staff records:** general employment records are typically kept while the person is employed plus up to 6 years after.

@@ -3,10 +3,14 @@ import {
   FileSpreadsheet,
   FileText,
   IdCard,
+  GraduationCap,
+  ClipboardList,
+  Target,
+  UserSearch,
   KeyRound,
   ListChecks,
   Mail,
-  Target,
+  Flag,
   Network,
   Users,
 } from "lucide-react";
@@ -48,6 +52,10 @@ export function PeopleActions({
   canLetters,
   canHeadcount,
   canEquipment,
+  canTraining,
+  canGoals,
+  canHiring,
+  canReviews,
   canChecklists,
   canExpenses,
   canGroups,
@@ -74,6 +82,14 @@ export function PeopleActions({
   canHeadcount: boolean;
   /** Slice 2.4: once the company has Equipment on. */
   canEquipment: boolean;
+  /** Slice 5.2: once the company has Training on. */
+  canTraining: boolean;
+  /** Slice 5.1a: once the company has Goals on. */
+  canGoals: boolean;
+  /** Slice 5.4a: once the company has Hiring on; owner, super admin and HR. */
+  canHiring: boolean;
+  /** Slice 5.1b: once the company has Review rounds on. */
+  canReviews: boolean;
   /** Slice 2.3: once the company has Checklists on. */
   canChecklists: boolean;
   /** Slice 3.2: once the company takes expense claims. */
@@ -127,6 +143,38 @@ export function PeopleActions({
           <Link href="/app/people/equipment">
             <KeyRound strokeWidth={1.75} aria-hidden />
             Equipment
+          </Link>
+        </Button>
+      ) : null}
+      {canHiring ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/hiring">
+            <UserSearch strokeWidth={1.75} aria-hidden />
+            Hiring
+          </Link>
+        </Button>
+      ) : null}
+      {canTraining ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/training">
+            <GraduationCap strokeWidth={1.75} aria-hidden />
+            Training
+          </Link>
+        </Button>
+      ) : null}
+      {canGoals ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/goals">
+            <Flag strokeWidth={1.75} aria-hidden />
+            Goals
+          </Link>
+        </Button>
+      ) : null}
+      {canReviews ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/reviews">
+            <ClipboardList strokeWidth={1.75} aria-hidden />
+            Reviews
           </Link>
         </Button>
       ) : null}

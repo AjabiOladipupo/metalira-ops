@@ -184,7 +184,26 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLRW1: "a review, a form, a round or a saved group not found (slice 5.1b)",
+  MLRW4: "doing the company's part of one's own review, or writing the person's part (slice 5.1b)",
+  MLRW2: "something entered in a review or its form that can't be used (slice 5.1b)",
+  MLRW3: "a step on a review that doesn't follow, or changing a signed one (slice 5.1b)",
+  MLRW5: "too many review forms, rounds, people or notes (slice 5.1b)",
+  MLGL2: "a goal's details, progress or step that can't be used (slice 5.1a)",
+  MLGL3: "a step on a goal that doesn't follow, or changing its history (slice 5.1a)",
+  MLGL5: "too many open goals, proposals, updates or people in one go (slice 5.1a)",
+  MLTN1: "a course, a person's course or a certificate type not found or not in use (slice 5.2)",
+  MLTN2: "a course's or an assignment's details that can't be used (slice 5.2)",
+  MLTN3: "a step on a person's course that doesn't follow, or deleting one (slice 5.2)",
+  MLTN5: "too many courses in use or people in one go (slice 5.2)",
+  MLQS1: "a survey's questions, choices, audience or saved group not usable (slice 5.5)",
+  MLQS2: "a survey not found, closed, or not asked of the person (slice 5.5)",
+  MLQS3: "a survey not a draft or not open for that step (slice 5.5)",
   MLNH1: "a headcount place, month, number or job title that can't be used (slice 5.3a)",
+  MLHG1: "an opening or application not found or not open for that (slice 5.4a)",
+  MLHG2: "an application's details or CV that can't be used (slice 5.4a)",
+  MLHG3: "a hiring step that doesn't follow, or changing what is kept (slice 5.4a)",
+  MLHG5: "too many openings, applicants, notes or CVs (slice 5.4a)",
   MLXA6:
     "approval settings edited in place, or a request's own approval steps changed (slice 4.2a)",
   MLPY4: "a contractor account, payment or bank file that was already decided or used (slice 3.10)",

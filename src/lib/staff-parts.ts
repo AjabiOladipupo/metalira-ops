@@ -31,9 +31,39 @@ export const STAFF_PARTS = [
     ready: true,
   },
   {
+    id: "training",
+    name: "Training",
+    body: "Your own courses: who is given each, when it is due and who has finished.",
+    ready: true,
+  },
+  {
+    id: "surveys",
+    name: "Surveys",
+    body: "Short questions, answered without names.",
+    ready: true,
+  },
+  {
     id: "headcount",
     name: "Headcount plan",
     body: "How many people each branch or department should have, against how many it has.",
+    ready: true,
+  },
+  {
+    id: "goals",
+    name: "Goals",
+    body: "Goals with a due date and progress, set by a manager or proposed by the person.",
+    ready: true,
+  },
+  {
+    id: "hiring",
+    name: "Hiring",
+    body: "Your job openings, who applied, their CVs and where each one stands. For owners and HR.",
+    ready: true,
+  },
+  {
+    id: "reviews",
+    name: "Review rounds",
+    body: "A self-review, the manager's review and a sign-off, on a form you build. Never tied to pay.",
     ready: true,
   },
   {
@@ -57,7 +87,12 @@ export const NO_STAFF_PARTS: StaffParts = {
   letters: false,
   checklists: false,
   equipment: false,
+  training: false,
+  surveys: false,
   headcount: false,
+  goals: false,
+  hiring: false,
+  reviews: false,
   pay_reviews: false,
 };
 

@@ -28,6 +28,7 @@ import {
   navInWords,
   withChat,
   withMyTime,
+  withSurveys,
   type NavGroup,
 } from "@/lib/nav";
 import { WordsProvider } from "@/components/words";
@@ -77,7 +78,8 @@ async function roleGroups(): Promise<NavGroup[] | null> {
   // The company's module switches (slice 3.0) hide the parts it has turned off.
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
   // Slice 12.5: its labels in the company's own words.
-  const mine = linked ? await getStaffParts(session.active.organisationId) : null;
+  const parts = await getStaffParts(session.active.organisationId);
+  const mine = linked ? parts : null;
   // Slice 3.2: My expenses while claims are on, or the person has some.
   const claims = linked
     ? await loadExpenseState(await createServerSupabase(), session.active.organisationId)
@@ -94,9 +96,15 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     // Slice 2.3: only while there is something to do.
     mine?.checklists === true && (await hasOwnChecklist(session.active.organisationId)),
     claims?.enabled === true || claims?.hasOwnClaims === true,
+    mine?.training,
+    mine?.goals,
+    mine?.reviews,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
-  return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));
+  return navInWords(
+    withSurveys(withChat(groups, chat?.state.canRead ?? false), parts.surveys),
+    sayWith(words),
+  );
 }
 
 async function RoleNavInner() {

@@ -263,6 +263,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Run payroll for the first time"
   },
   {
+    "screen": "/app/people/goals",
+    "slug": "goals",
+    "title": "Goals"
+  },
+  {
+    "screen": "/app/people/goals/[id]",
+    "slug": "goals",
+    "title": "Goals"
+  },
+  {
     "screen": "/app/settings/account",
     "slug": "google-sign-in",
     "title": "Sign in with Google"
@@ -281,6 +291,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/health-plans",
     "slug": "health-plans",
     "title": "Health plan register"
+  },
+  {
+    "screen": "/app/people/hiring",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
+    "screen": "/app/people/hiring/[id]",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
+    "screen": "/app/people/hiring/applicants/[id]",
+    "slug": "hiring",
+    "title": "Hiring"
   },
   {
     "screen": "/app/people/id-cards",
@@ -483,6 +508,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Switch on reminders"
   },
   {
+    "screen": "/app/people/reviews",
+    "slug": "reviews",
+    "title": "Review rounds"
+  },
+  {
+    "screen": "/app/people/reviews/[id]",
+    "slug": "reviews",
+    "title": "Review rounds"
+  },
+  {
+    "screen": "/app/people/reviews/review/[id]",
+    "slug": "reviews",
+    "title": "Review rounds"
+  },
+  {
     "screen": "/app/search",
     "slug": "search",
     "title": "Search"
@@ -518,6 +558,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Your subscription"
   },
   {
+    "screen": "/app/surveys",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/new",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/[id]",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
     "screen": "/app/switched-off",
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use"
@@ -526,6 +581,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/chat",
     "slug": "team-chat",
     "title": "Team chat"
+  },
+  {
+    "screen": "/app/people/training",
+    "slug": "training",
+    "title": "Training"
+  },
+  {
+    "screen": "/app/people/training/[id]",
+    "slug": "training",
+    "title": "Training"
   },
   {
     "screen": "/app/settings/account",
