@@ -1244,9 +1244,20 @@ describe("signals", () => {
   it("realtime.messages has one policy, to receive on one's own channel; nobody can send", async () => {
     const { rows } = await db.query(
       `select policyname, cmd, roles::text, qual from pg_policies
-       where schemaname = 'realtime' and tablename = 'messages'`,
+       where schemaname = 'realtime' and tablename = 'messages' and permissive = 'PERMISSIVE'`,
     );
     expect(rows).toHaveLength(1);
+    // The only other one can't open anything: it shuts limited branch managers out (4.3c).
+    const { rows: narrowing } = await db.query(
+      `select policyname, cmd, qual, with_check from pg_policies
+       where schemaname = 'realtime' and tablename = 'messages' and permissive = 'RESTRICTIVE'`,
+    );
+    expect(narrowing).toHaveLength(1);
+    expect(narrowing[0]).toMatchObject({ policyname: "branch_limit_closed", cmd: "ALL" });
+    for (const rule of [narrowing[0].qual, narrowing[0].with_check]) {
+      expect(rule).toContain("branch_limited_login");
+      expect(rule).toContain("NOT");
+    }
     expect(rows[0]).toMatchObject({
       policyname: "chat_receive_own_signals",
       cmd: "SELECT",
