@@ -350,6 +350,12 @@ create policy training_assignments_select on public.training_assignments for sel
     or worker_id in (select private.my_self_worker_ids())
   );
 -- A course is company information every member may read: its name is on each person's own list.
+create policy training_courses_area on public.training_courses as restrictive for select to authenticated
+  using (
+    organisation_id not in (select private.hidden_area_org_ids(array['people']))
+    or id in (select a.course_id from public.training_assignments a
+      where a.worker_id in (select private.my_self_worker_ids()))
+  );
 create policy training_courses_select on public.training_courses for select to authenticated
   using (organisation_id in (select private.user_org_ids()));
 
@@ -695,29 +701,44 @@ begin
 end;
 $$;
 
--- Counts for the course list, under the reader's own row-level security; people who left are not counted.
+-- Counts for the course list: the rows the reader's policy shows; people who left are not counted.
+-- A definer because a line manager reads their team's records only through functions.
+create function private.training_counts(p_organisation_id uuid)
+returns table (course_id uuid, open integer, waiting integer, late integer, done integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with me as materialized (
+    select p_organisation_id in (select private.role_org_ids(array['owner', 'hr'])) as everyone,
+      array(select private.my_reportee_ids()) as team,
+      (select (now() at time zone o.timezone)::date from public.organisations o where o.id = p_organisation_id) as today
+    where not private.section_off(p_organisation_id, 'training')
+      and p_organisation_id not in (select private.hidden_area_org_ids(array['people']))
+  )
+  select a.course_id,
+    (count(*) filter (where a.status = 'assigned'))::integer,
+    (count(*) filter (where a.status = 'waiting'))::integer,
+    (count(*) filter (where a.status = 'assigned' and a.due_on < me.today))::integer,
+    (count(*) filter (where a.status = 'completed'))::integer
+  from me
+  join public.training_assignments a on a.organisation_id = p_organisation_id
+    and (me.everyone or a.worker_id = any (me.team))
+  join public.workers w on w.id = a.worker_id and w.status <> 'ended'
+  group by a.course_id
+$$;
+
 create function public.training_counts(p_organisation_id uuid)
 returns table (course_id uuid, open integer, waiting integer, late integer, done integer)
 language sql
 stable
-security invoker
 set search_path = ''
-as $$
-  select a.course_id,
-    (count(*) filter (where a.status = 'assigned'))::integer,
-    (count(*) filter (where a.status = 'waiting'))::integer,
-    (count(*) filter (where a.status = 'assigned' and a.due_on < (now() at time zone o.timezone)::date))::integer,
-    (count(*) filter (where a.status = 'completed'))::integer
-  from public.training_assignments a
-  join public.workers w on w.id = a.worker_id and w.status <> 'ended'
-  join public.organisations o on o.id = a.organisation_id
-  where a.organisation_id = p_organisation_id
-  group by a.course_id
-$$;
+as $$ select * from private.training_counts(p_organisation_id) $$;
 
 create function public.save_training_course(
-  p_organisation_id uuid, p_course_id uuid, p_name text, p_description text, p_link text,
-  p_certificate_type_id uuid, p_valid_months integer
+  p_organisation_id uuid, p_name text, p_course_id uuid default null, p_description text default null,
+  p_link text default null, p_certificate_type_id uuid default null, p_valid_months integer default null
 )
 returns uuid language sql set search_path = ''
 as $$ select private.save_training_course(p_organisation_id, p_course_id, p_name, p_description, p_link, p_certificate_type_id, p_valid_months) $$;
@@ -726,15 +747,19 @@ create function public.set_training_course_status(p_organisation_id uuid, p_cour
 returns void language sql set search_path = ''
 as $$ select private.set_training_course_status(p_organisation_id, p_course_id, p_active) $$;
 
-create function public.assign_training(p_organisation_id uuid, p_course_id uuid, p_worker_ids uuid[], p_due_on date)
+create function public.assign_training(
+  p_organisation_id uuid, p_course_id uuid, p_worker_ids uuid[], p_due_on date default null
+)
 returns jsonb language sql set search_path = ''
 as $$ select private.assign_training(p_organisation_id, p_course_id, p_worker_ids, p_due_on) $$;
 
-create function public.training_said_done(p_organisation_id uuid, p_assignment_id uuid, p_note text)
+create function public.training_said_done(p_organisation_id uuid, p_assignment_id uuid, p_note text default null)
 returns void language sql set search_path = ''
 as $$ select private.training_said_done(p_organisation_id, p_assignment_id, p_note) $$;
 
-create function public.confirm_training(p_organisation_id uuid, p_assignment_ids uuid[], p_completed_on date)
+create function public.confirm_training(
+  p_organisation_id uuid, p_assignment_ids uuid[], p_completed_on date default null
+)
 returns jsonb language sql set search_path = ''
 as $$ select private.confirm_training(p_organisation_id, p_assignment_ids, p_completed_on) $$;
 
@@ -746,19 +771,19 @@ do $grants$
 declare
   v_fn regprocedure;
   v_open constant text[] := array['save_training_course', 'set_training_course_status', 'assign_training',
-    'training_said_done', 'confirm_training', 'refuse_training'];
+    'training_said_done', 'confirm_training', 'refuse_training', 'training_counts'];
 begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('private', 'public')
-      and (p.proname = any (v_open) or p.proname in ('training_counts', 'training_scope', 'training_not_lira',
+      and (p.proname = any (v_open) or p.proname in ('training_scope', 'training_not_lira',
         'training_courses_guard', 'training_assignments_guard'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', v_fn);
   end loop;
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('private', 'public') and (p.proname = any (v_open) or (n.nspname = 'public' and p.proname = 'training_counts'))
+    where n.nspname in ('private', 'public') and p.proname = any (v_open)
   loop
     execute format('grant execute on function %s to authenticated', v_fn);
   end loop;

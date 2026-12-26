@@ -30,6 +30,12 @@ export const STAFF_PARTS = [
     body: "Who has which laptop, radio, key or uniform, and who had it before.",
     ready: true,
   },
+  {
+    id: "training",
+    name: "Training",
+    body: "Your own courses: who is given each, when it is due and who has finished.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -45,6 +51,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   letters: false,
   checklists: false,
   equipment: false,
+  training: false,
 };
 
 export const STAFF_PART_SETTERS = [

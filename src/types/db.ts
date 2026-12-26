@@ -8851,7 +8851,7 @@ isOneToOne: false
 { Args: { "p_from": string,"p_grade_id": string,"p_organisation_id": string,"p_step": number,"p_worker_id": string }; Returns: undefined
                            },
 "assign_training":
-{ Args: { "p_course_id": string,"p_due_on": string,"p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
+{ Args: { "p_course_id": string,"p_due_on"?: string,"p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
 "assign_worker_to_shift":
 { Args: { "p_organisation_id": string,"p_post_id": string,"p_shift_date": string,"p_worker_id": string }; Returns: Json
@@ -9511,7 +9511,7 @@ isOneToOne: false
 { Args: { "p_note": string,"p_organisation_id": string,"p_rule_set_id": string }; Returns: undefined
                            },
 "confirm_training":
-{ Args: { "p_assignment_ids": (string)[],"p_completed_on": string,"p_organisation_id": string }; Returns: Json
+{ Args: { "p_assignment_ids": (string)[],"p_completed_on"?: string,"p_organisation_id": string }; Returns: Json
                            },
 "confirm_worker_certificate":
 { Args: { "p_certificate_id": string,"p_organisation_id": string }; Returns: undefined
@@ -11583,7 +11583,7 @@ isOneToOne: false
 { Args: { "p_archived"?: boolean,"p_clear_keeper"?: boolean,"p_keeper_membership_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_site_id"?: string,"p_store_id"?: string }; Returns: Json
                            },
 "save_training_course":
-{ Args: { "p_certificate_type_id": string,"p_course_id": string,"p_description": string,"p_link": string,"p_name": string,"p_organisation_id": string,"p_valid_months": number }; Returns: string
+{ Args: { "p_certificate_type_id"?: string,"p_course_id"?: string,"p_description"?: string,"p_link"?: string,"p_name": string,"p_organisation_id": string,"p_valid_months"?: number }; Returns: string
                            },
 "save_worker_mapping":
 { Args: { "p_department_id"?: string,"p_line_manager_membership_id"?: string,"p_line_manager_worker_id"?: string,"p_organisation_id": string,"p_project_ids"?: (string)[],"p_site_id"?: string,"p_worker_id": string }; Returns: Json
@@ -12099,7 +12099,7 @@ isOneToOne: false
             }[]
                            },
 "training_said_done":
-{ Args: { "p_assignment_id": string,"p_note": string,"p_organisation_id": string }; Returns: undefined
+{ Args: { "p_assignment_id": string,"p_note"?: string,"p_organisation_id": string }; Returns: undefined
                            },
 "two_step_apply_my_reset":
 { Args: Record<PropertyKey, never>; Returns: boolean
