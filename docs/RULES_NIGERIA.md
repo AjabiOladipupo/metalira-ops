@@ -1105,3 +1105,32 @@ A DPIA that finds a high residual risk needs the NDPC consulted before processin
 - **The applicant notice wording itself is not yet approved, so the public application page stays locked.**
 
 **Retention of staff records:** general employment records are typically kept while the person is employed plus up to 6 years after.
+
+## Supplier bills: the accountant's answers (26 Dec 2026)
+
+As the owner passed them on. Used by wave 6 (docs/PHASE_12_WAVE_6.md section 4).
+
+1. Goods and services differ. Services (consultancy, technical, management, professional): 5% resident, 10%
+   non-resident, doubled without a valid tax number up to 20%. Supply of goods is often exempt when sold by the
+   manufacturer or supplier in the ordinary course of business; supply with installation or construction is generally
+   5%, or 2% for construction of roads, bridges and buildings in certain cases.
+2. Rent (land and buildings) 10%; dividends, interest, royalties, directors' fees 10%; commission and brokerage 5%
+   resident, 10% non-resident. No withholding on goods bought over the counter, utilities and telecom, insurance
+   premiums, and a small company's payments of 2,000,000 naira or less per supplier per month where the supplier has a
+   valid tax number.
+3. Deducted when payment is made (related parties: at payment or recognition, whichever is earlier), in proportion on
+   each part payment.
+4. VAT is withheld only by government bodies, oil and gas companies, appointed collection agents, and on
+   unappointed non-resident suppliers (self-account); remitted by the 21st of the next month. Other companies pay
+   VAT to the supplier.
+5. Record supplier VAT. The accountant said only VAT on goods for resale or stock-in-trade can be set off.
+6. The 2,000,000 naira threshold is before VAT; once passed, tax applies to the whole month's payments to that
+   supplier, earlier ones included. Professional services firms generally do not automatically qualify as small.
+
+**To confirm before anything relies on it**
+
+- **Answer 5 looks out of date.** Published summaries of the Nigeria Tax Act 2025 (s.155(4), from 1 January 2026) say
+  VAT on services and fixed assets can now be set off too, where it relates to taxable supplies. The app records VAT
+  and sets nothing off.
+- **Goods and construction rates** differ from the contractor answer of 25 Dec 2026 (construction, goods not by the
+  manufacturer and other services: 2% resident, 5% non-resident), which contractor payments use today. Which is right?

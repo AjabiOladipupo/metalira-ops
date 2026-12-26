@@ -21,6 +21,8 @@ import {
   loadExtraWaiting,
   loadLeaveWaitingFor,
 } from "@/server/people/extra-approvals";
+import { formatNaira } from "@/lib/money";
+import { loadPurchases } from "@/server/business/purchases";
 import { loadExpenseClaims, loadExpenseTagOptions } from "@/server/people/expenses";
 import {
   loadLeaveRequests,
@@ -64,7 +66,7 @@ export type InboxItem = { key: string; since: string; name: string } & (
       lines: string[];
     }
   | {
-      kind: "pay_runs" | "bank_changes" | "company_bank" | "timesheets";
+      kind: "purchases" | "pay_runs" | "bank_changes" | "company_bank" | "timesheets";
       detail: string;
       href: string;
       action: string;
@@ -268,6 +270,22 @@ async function payRunItems({ supabase, organisationId, userId, say }: InboxInput
   );
 }
 
+async function purchaseItems({ supabase, organisationId }: InboxInput): Promise<Kind> {
+  const waiting = await loadPurchases(supabase, organisationId, { list: "to_decide" });
+  return kindOf(
+    waiting.map((r) => ({
+      kind: "purchases",
+      key: `purchase:${r.id}`,
+      since: r.sentAt,
+      name: r.requestedByName,
+      detail: `${r.title} · ${formatNaira(r.amountKobo)} · needed by ${formatDate(r.neededBy)}`,
+      href: "/app/purchases?list=to_decide",
+      action: "Open the request",
+    })),
+    "/app/purchases?list=to_decide",
+  );
+}
+
 async function bankItems({ supabase, organisationId, userId }: InboxInput): Promise<Kind> {
   const [changes, own] = await Promise.all([
     loadBankChanges(supabase, organisationId, { statuses: ["pending"] }),
@@ -458,6 +476,7 @@ export async function loadInbox(input: InboxInput): Promise<Inbox> {
     read("company_bank", companyBankItems),
     read("timesheets", hoursItems),
     read("extra_approvals", extraItems),
+    read("purchases", purchaseItems),
   ]);
   const keys = [
     "leave",
@@ -467,6 +486,7 @@ export async function loadInbox(input: InboxInput): Promise<Inbox> {
     "company_bank",
     "timesheets",
     "extra_approvals",
+    "purchases",
   ] as const;
   const kinds: { kind: InboxKey; read: Kind | null }[] = [
     { kind: "expense_claims", read: claims },

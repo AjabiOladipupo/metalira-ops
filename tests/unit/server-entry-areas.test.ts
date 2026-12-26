@@ -78,6 +78,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/expense-actions.ts sendExpenseAction": "worker app",
   "src/app/m/(app)/expenses/receipt/[id]/route.ts GET": "the database checks the area",
   "src/app/app/expenses/receipt/[id]/route.ts GET": "the database checks the area",
+  // Slice 6.2: a purchase request's quote (the database says who reads the request).
+  "src/app/app/purchases/quote/[id]/route.ts GET": "the database checks the area",
   // Slice 4.2b: a claim's receipt for a stand-in; private.stand_in_may checks the area and the record.
   "src/app/app/stand-ins/receipt/[id]/route.ts GET": "the database checks the area",
   "src/server/people/stand-in-receipt-route.ts openStandInReceipt": "the database checks the area",

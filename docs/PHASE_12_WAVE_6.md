@@ -1,0 +1,146 @@
+# Wave 6: buying and paying suppliers
+
+Plan, 26 December 2026. **Approved by the owner the same day** ("Yes to your recommendations. Build wave 6, and merge
+each slice when its tests and reviews pass. Each merge may update the live database."). All eight recommended
+answers in section 6 apply.
+
+The owner chose 6.2 Purchase requests and 6.3 Supplier bills. 6.1 (accounting export), 6.4 (Google and Microsoft
+staff accounts) and 6.5 (connection for other software) wait until the owner asks. The supplier file a company
+uploads lists **suppliers still to be paid**.
+
+## 1. What your customers get
+
+| They can | Example |
+|---|---|
+| Ask to buy something and get a yes or no | A supervisor asks for 20 pairs of boots, about ₦300,000 |
+| Keep a list of suppliers and their bills | Ade Uniforms, invoice 0142, ₦322,500, due 15 January |
+| Upload the list of suppliers to be paid | The Excel sheet Finance already keeps |
+| Have a second person check before money goes | A changed account number is stopped and shown |
+| Get a payment file for their own bank | Upload it to the bank; Metalira never moves money |
+| See what was spent | A paid bill appears in Costs once |
+
+## 2. Rules for all of it
+
+- Off until the company switches it on.
+- Metalira never holds or moves money. The company uploads the file to its own bank.
+- Nobody approves their own request, bill, supplier account or payment file.
+- Account numbers are encrypted and shown as their last four digits.
+- Money is kept in kobo. Approved and paid records are never edited, only reversed.
+- Lira gets nothing new. No paid services. Branch-limited managers see none of it.
+
+## 3. The slices, in build order
+
+S, M and L mean small, medium and large.
+
+### 6.2 Purchase requests (M)
+
+- A manager says what, why, about how much, by when, and may attach a quote (PDF or photo, 10 MB).
+- **First approval:** the person the owner picks (an operations manager, Finance, admin or owner).
+- **Final approval:** the owner, on every request whatever the amount.
+- The owner's own request is decided by the first approver alone.
+- Changing an approved request sends it back to the start. A no needs a reason.
+- No money moves and nothing is paid from a request.
+- Review: security.
+
+### 6.3a Suppliers and bills (M)
+
+- A supplier list and their bills, entered by hand, with the invoice attached. A bill may point to an approved
+  purchase request.
+- **Built on contractor payments (3.10)**, which already has payees, second-person approval of bank accounts with a
+  72-hour wait, withholding tax, and a bank file. One list of people you pay who are not staff, so an account is
+  checked once.
+- Possible repeats (same supplier and invoice number, or same amount and date) are warned.
+- Review: security and money.
+
+### 6.3b Approving and paying bills (M)
+
+- A second person approves each bill for payment, then a bank file is made from approved bills, downloaded, and
+  marked paid or voided. Part payments are recorded.
+- A paid bill becomes a cost once.
+- Review: security and money.
+
+### 6.3c Uploading the list of suppliers to be paid (L)
+
+- Excel or CSV. No PDFs or photos.
+- The company matches its columns once (supplier, amount, invoice number, due date, bank, account number, tax);
+  the choice is remembered.
+- A preview shows every row as ready, needs a fix, or a possible repeat. Nothing is created until confirmed.
+- An account number that differs from the one on record is never applied by an upload: it goes to a second person
+  like any bank change.
+- A new supplier's account needs the same approval, so their first payment waits.
+- The uploaded file is read and not kept. At most 500 rows.
+- Review: security and money.
+
+### 6.6 Final check
+
+A security and money review of the wave together, and a comparison of the live database with the code.
+
+## 4. Tax
+
+The accountant's answers (26 Dec 2026) are in RULES_NIGERIA.md "Supplier bills: the accountant's answers". The app
+offers a rate only where it is certain:
+
+| Bill | What the app does |
+|---|---|
+| Consultancy, professional, technical, management, commission, brokerage | 5% resident, 10% non-resident, doubled without a tax number (at most 20%) |
+| Rent of land or buildings | 10%, doubled without a tax number (at most 20%) |
+| Goods bought over the counter, utilities and telecom, insurance premiums | No tax taken |
+| Goods supplied, construction, installation, other services | The preparer types the tax or chooses none with a reason; the approver sees it (rates to be confirmed) |
+
+Tax is taken when the bill is paid, in proportion on a part payment. VAT is typed from the bill and paid to the
+supplier; companies appointed to withhold VAT are not handled. VAT is recorded on every bill and nothing is netted
+against VAT charged. The small-company exemption is not built.
+
+## 5. For the lawyer
+
+A supplier who is a person has personal data here (name, account number, tax number). The privacy texts should name
+suppliers and contractors (docs/legal/README.md item 14 already lists contractors).
+
+## 6. Decisions for you
+
+Each has my recommendation first.
+
+1. **First approver: one named person, or a role?** A named person. The owner can change it at any time, and
+   requests already waiting move to the new person.
+2. **Only one owner, who is also the first approver, raises a request:** it is recorded as the owner's own, marked
+   "no second approver". No money moves on a request. (The other choice: it waits for a second owner.)
+3. **Who can raise a request?** People with a manager login. (The other choice: workers too, in the phone app.)
+4. **Who approves a bill for payment and the bank file?** The owner or Finance, never the person who prepared it, as
+   for contractor payments. The request's two approvals are about buying; this one is about money leaving.
+5. **Must every bill have an approved request?** No, but the company can switch that on. Rent and utilities
+   usually have none.
+6. **What a paid bill counts as in Costs:** the whole amount including VAT, until the accountant answers question 5.
+7. **Who sees it:** owner, super admin and Finance see everything. An operations manager sees requests and bills,
+   never account numbers. Others see only their own requests and any they approve.
+8. **Which plans?** All plans, at no extra charge.
+
+## 7. What I need from you
+
+- Your answers to section 6 ("yes to your recommendations" is enough), and whether to merge each slice when its
+  tests and reviews pass.
+- A sample of the supplier list you expect companies to upload, with made-up names and account numbers. It can be
+  sent before 6.3c.
+
+## What 6.2 built
+
+Migration `20270119100000_purchase_requests.sql`. Purchases (`/app/purchases`), Settings > Buying, a Home row and the Inbox, help page `purchase-requests`.
+
+- **The switch for the whole wave:** `organisations.buying_enabled`, off until an owner, super admin or admin turns it on (`set_buying`). Area Costs. All plans, Services included; no plan guard and no read-only subscription guard (a request is a record, no money moves). Later slices call `private.assert_buying_on`, and `private.purchase_request_is_approved` for a linked request.
+- **First approver:** one person an owner picks from operations managers, Finance, admins and owners who can see Costs. Requests can't be sent until one is chosen. Waiting requests follow a change of person; if that person leaves, they wait until an owner picks another.
+- **Then an owner.** The owner's own request is decided by the first approver alone. A sole owner who is also the first approver: recorded as approved and marked "no second approver".
+- A change makes the next version and starts again. The history is insert-only. A no needs a reason.
+- **Who sees:** owner, super admin, Finance, operations manager and the first approver see all; others their own and ones they decided. Change history rows are for owners and super admins only. No inbox notices or emails: managers see a waiting request on Home and in the Inbox.
+- Nothing is offered to Lira or to a branch-limited manager. Quotes are in the private `purchase-quotes` bucket, checked from their bytes, opened by a 60-second link, and included in the company export. Uploads no request carries are deleted after a day.
+
+Defaults taken (the owner may change any):
+
+1. Only an owner (not a super admin) picks the first approver.
+2. An operations manager or HR request is like any other; when the first approver raises, it goes straight to an owner.
+3. When an owner is the first approver and there is a second owner, a manager's request needs both owners; with one owner, that one approval is enough.
+4. When an owner who is also the first approver raises and there is another owner, the other owner decides.
+5. The requester may take a request back while it waits or after approval.
+6. Limits: ₦1,000,000,000 a request; needed by up to 2 years ahead; 30 sends and 30 quote uploads a person a day.
+7. Not in a person's own data copy: a request belongs to a manager login, not an employee record.
+
+
+Security review fixes (same migration): no turn once the requester has left the manager team, or while Buying is off; a request sent by an owner who no longer is one goes the ordinary way; `private.purchase_request_is_approved` follows the same rule (such a request may still read "Approved" on screen); a first approver who is removed or no longer qualifies is forgotten; a reason for a no is one line of at least 3 characters.

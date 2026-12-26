@@ -292,3 +292,15 @@ is sent to Lira or outside the app.
   can carry a report address); special categories in a CV or message (notice asks to leave them out; long numbers
   are refused in typed boxes, not in the CV); malicious files (PDF only by first bytes, download only, not virus
   scanned); someone applying in another person's name (nothing is emailed; the person can ask for deletion).
+
+### Purchase requests (slice 6.2), for the lawyer
+
+- **Built, off** until a company switches Buying on.
+- **Data:** what a manager asks to buy, why, the estimate, the date, an optional quote (PDF or photo), and who
+  approved or refused it, with any reason. About managers' work, not workers. Typed text refuses long numbers.
+- **Who sees:** the requester, whoever decided it, the first approver, owners, super admins, Finance and operations
+  managers. Branch-limited managers, workers and Lira see none. Change history rows: owners and super admins.
+- **Quotes:** a private bucket, a 60-second link after the same check. A quote may carry a supplier's contact
+  person; camera data is taken off photos (JPEG). Not virus scanned.
+- **Kept** while the company uses the app, in the company export, deleted with everything else after it leaves.
+  Not in a person's data copy (requests belong to a manager login, not an employee record).
