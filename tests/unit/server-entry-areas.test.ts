@@ -60,6 +60,7 @@ const AREA_FREE: Record<string, string> = {
   // Slice 2.2b: the signed-out page behind a job offer's emailed link, where the database checks the link and
   // the address; and an offer's PDF for a manager, whose area the database checks (open_offer_file).
   "src/app/(auth)/letter/[token]/file/route.ts POST": "signed out",
+  "src/app/(auth)/apply/[code]/send/route.ts POST": "signed out",
   "src/server/people/offer-public-actions.ts openOfferAction": "signed out",
   "src/server/people/offer-public-actions.ts answerOfferAction": "signed out",
   "src/app/app/people/letters/offers/[id]/file/route.ts GET": "the database checks the area",

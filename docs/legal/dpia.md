@@ -212,3 +212,15 @@ left untouched for 12 months is marked unsuccessful first. No talent pool. Appli
 notice from the app: the screen tells the user to tell the applicant (the public page of slice 5.4b will carry a
 notice above Submit). To confirm: how long a hired person's application is kept; what happens to a job offer's copy
 of the name and address; whether the company's own notice needs wording for CVs it was sent.
+
+### Public application page (slice 5.4b), for the lawyer
+
+- **Built but locked** until the applicant notice (`applicant-notice.md`, draft) is approved.
+- **Data flow:** an applicant types their name, email or phone, a message and optionally a CV on a public page; our
+  server stores it as an application of that employer (controller), Metalira as processor, hosted in Ireland.
+  The same who-sees, 6-month and 12-month deletion rules as applications HR adds (5.4a).
+- **Also kept:** a one-way code of the network address, one day, to limit repeated sending; the notice version shown.
+- **Risks:** a false job page collecting details (the employer's name is free text; the page says never to pay and
+  can carry a report address); special categories in a CV or message (notice asks to leave them out; long numbers
+  are refused in typed boxes, not in the CV); malicious files (PDF only by first bytes, download only, not virus
+  scanned); someone applying in another person's name (nothing is emailed; the person can ask for deletion).

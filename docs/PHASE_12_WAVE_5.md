@@ -218,3 +218,37 @@ take it away from a company.
 The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and the CV upload was
 not tried through the browser. A job offer already sent keeps the person's name and address under offers' own rules
 after the application is deleted (**ask the lawyer**).
+
+## What 5.4b built
+
+Migration `20270118170000_public_applications.sql`. **Locked**: nothing of it works until the owner's lawyer
+approves the applicant notice (decision 11; draft in `docs/legal/applicant-notice.md`, steps to unlock at its end).
+The lock is in the database (`private.applicant_notice_version()` is null, so no link can be made, opened or
+sent to) and on the server (`LEGAL_DOCS_APPROVED` and a version that isn't 0.x). No company setting reaches it.
+
+- **The link:** on an open opening, owner, super admin or HR give a privacy email (and optionally their own
+  notice's https address) and make `/apply/<code>`. Turning it off or closing the opening ends that code for good.
+- **The page:** company name, job title and description; first and last name, email or phone, a message and a CV
+  (PDF, 4 MB, checked by its first bytes, same private bucket); the notice above Send; "never pay". Not indexed.
+  No site or department is shown (a site's name can name a client).
+- **Taking it:** a route, secret key only on the server. No session needed, nothing callable signed out in the
+  database, no file address given to the browser. One sentence for locked, closed, unknown, switched off, held,
+  read-only, closing and too many tries. Nothing is emailed to anyone.
+- **Limits:** 5 an hour and 15 a day from one network address; 100 a day for a company; 1,000 a day in all;
+  2,000 on an opening; public CVs stop at 100 MB a company and 300 MB in all. A hidden box catches simple bots.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. The privacy email is required; the link to the employer's notice is optional (**ask the lawyer**).
+2. CV optional if there is a message. 4 MB, not HR's 5 MB, so it fits the host's request limit.
+3. A second application with the same address (or phone, without an address) keeps the first and says the same
+   "sent" to everyone, so nobody learns who applied.
+4. No email to the applicant (it would let anyone send mail to any address) and none to HR.
+5. The limits above. Somebody sending many made-up applications can fill a company's day or CV space; turning
+   the link off stops it.
+6. No captcha and no paid service.
+
+### Not checked
+
+No end-to-end test and nothing looked at in a browser: the page can't be opened while locked. CV files are not
+scanned for viruses. There is no platform off-switch for this page alone (suspending a company closes it).

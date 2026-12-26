@@ -2825,14 +2825,14 @@ isOneToOne: false
                   ]
                 },"job_openings": {
                   Row: {
-                    "closed_at": string | null,"created_at": string,"created_by": string,"department_id": string | null,"description": string | null,"id": string,"organisation_id": string,"positions": number,"site_id": string | null,"status": string,"title": string,"updated_at": string
+                    "closed_at": string | null,"created_at": string,"created_by": string,"department_id": string | null,"description": string | null,"id": string,"organisation_id": string,"positions": number,"privacy_email": string | null,"privacy_url": string | null,"public_code": string | null,"site_id": string | null,"status": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "closed_at"?: string | null,"created_at"?: string,"created_by": string,"department_id"?: string | null,"description"?: string | null,"id"?: string,"organisation_id": string,"positions"?: number,"site_id"?: string | null,"status"?: string,"title": string,"updated_at"?: string
+                    "closed_at"?: string | null,"created_at"?: string,"created_by": string,"department_id"?: string | null,"description"?: string | null,"id"?: string,"organisation_id": string,"positions"?: number,"privacy_email"?: string | null,"privacy_url"?: string | null,"public_code"?: string | null,"site_id"?: string | null,"status"?: string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "closed_at"?: string | null,"created_at"?: string,"created_by"?: string,"department_id"?: string | null,"description"?: string | null,"id"?: string,"organisation_id"?: string,"positions"?: number,"site_id"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
+                    "closed_at"?: string | null,"created_at"?: string,"created_by"?: string,"department_id"?: string | null,"description"?: string | null,"id"?: string,"organisation_id"?: string,"positions"?: number,"privacy_email"?: string | null,"privacy_url"?: string | null,"public_code"?: string | null,"site_id"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -8864,6 +8864,9 @@ isOneToOne: false
 "answer_shift_swap":
 { Args: { "p_accept": boolean,"p_claim_id": string,"p_organisation_id": string }; Returns: undefined
                            },
+"applicant_page_notice":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "apply_client_credit":
 { Args: { "p_amount_kobo": string,"p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
@@ -9453,6 +9456,9 @@ isOneToOne: false
 { Args: { "p_assignees": number }; Returns: {
               "assignee_membership_id": string,"assignee_user_id": string,"assignee_worker_id": string,"due_date": string,"organisation_id": string,"project_name": string,"reminder_id": string,"task_id": string,"title": string
             }[]
+                           },
+"claim_public_application":
+{ Args: { "p_address": string,"p_code": string }; Returns: string
                            },
 "claim_receipt_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_receipt_id": string }; Returns: Json
@@ -11197,6 +11203,9 @@ isOneToOne: false
 "prune_cost_evidence_uploads":
 { Args: { "p_older_than_minutes"?: number }; Returns: number
                            },
+"public_job_opening":
+{ Args: { "p_code": string }; Returns: Json
+                           },
 "publish_roster":
 { Args: { "p_dry_run"?: boolean,"p_organisation_id": string,"p_site_id": string,"p_week_start": string }; Returns: Json
                            },
@@ -11317,6 +11326,9 @@ isOneToOne: false
                            },
 "record_project_kpi_measurement":
 { Args: { "p_corrects_id"?: string,"p_kpi_id": string,"p_measured_on": string,"p_note"?: string,"p_organisation_id": string,"p_value": string }; Returns: Json
+                           },
+"record_public_application":
+{ Args: { "p_code": string,"p_email"?: string,"p_file_id"?: string,"p_file_name"?: string,"p_first_name": string,"p_last_name": string,"p_notice_version": string,"p_phone"?: string,"p_sha256"?: string,"p_size_bytes"?: number,"p_summary"?: string }; Returns: string
                            },
 "record_punch":
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_has_selfie": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_outside_note": string,"p_outside_reason": string,"p_sent_device_time": string,"p_site_id": string }; Returns: Json
@@ -11836,6 +11848,9 @@ isOneToOne: false
                            },
 "set_office_pay_rule":
 { Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_follows": string,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_site_id": string }; Returns: Json
+                           },
+"set_opening_public":
+{ Args: { "p_on": boolean,"p_opening_id": string,"p_organisation_id": string,"p_privacy_email"?: string,"p_privacy_url"?: string }; Returns: string
                            },
 "set_overhead_rule":
 { Args: { "p_basis": string,"p_category_id"?: string,"p_effective_from": string,"p_organisation_id": string }; Returns: Json

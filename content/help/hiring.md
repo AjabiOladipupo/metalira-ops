@@ -21,6 +21,12 @@ Open the opening and add each person with their name and an email address or pho
 
 Keep only what you need to choose. Keep out health, religion, age, state of origin, photos and ID, bank or pension numbers. Tell applicants you keep their details to fill this job.
 
+## The application page
+
+A link anyone can open to apply for one opening. It is locked until a lawyer approves the notice applicants see; until then, add applicants yourself.
+
+Once it is open to you: on the opening, give an email address applicants can write to about their details, then make the link and share it. The page shows your company's name, the job's title and description. Turning the link off, or closing the opening, ends it for good.
+
 ## Stages
 
 Move each person along: New, Shortlisted, Interview, Offer, Hired, Not successful or Withdrawn. At **Offer**, if Letters is on, you can send them a job offer. Their name and email address are filled in for you.

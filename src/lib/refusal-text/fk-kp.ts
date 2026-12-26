@@ -20,6 +20,11 @@ export const FK_KP: RefusalEntries = {
     "They can do it.",
   ],
   MLHG5: ["That is more than the limit.", "Close or delete old ones.", "Then try again."],
+  MLHG6: [
+    "The public application page is locked until the applicant notice is approved.",
+    "Add applicants yourself for now.",
+    "Open the opening and use Add an applicant.",
+  ],
   MLKI0: ["Lira can't set up clock-in tablets.", "", "Do it on screen."],
   MLKI1: [
     "This tablet is switched off.",

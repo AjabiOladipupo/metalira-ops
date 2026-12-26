@@ -97,6 +97,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Slice 5.4b: the public application page. Not for search engines, and nothing kept.
+        source: "/apply/:path*",
+        headers: [
+          { key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
         // Slice 14.4a: no voice notes in the admin portal, so no microphone.
         source: "/admin/:path*",
         headers: [{ key: "Permissions-Policy", value: PERMISSIONS_NO_MICROPHONE }],
