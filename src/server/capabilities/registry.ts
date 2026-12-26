@@ -1050,6 +1050,7 @@ import {
 
 import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
+import { setHeadcountSpec } from "@/server/people/headcount";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
@@ -1077,11 +1078,7 @@ import {
   withdrawExpenseSchema,
 } from "@/server/people/expenses";
 import { decideExtraSpec, extraStepSpec } from "@/server/people/extra-approvals";
-import {
-  decideStandInSpec,
-  endStandInSpec,
-  setStandInSpec,
-} from "@/server/people/stand-ins";
+import { decideStandInSpec, endStandInSpec, setStandInSpec } from "@/server/people/stand-ins";
 import { branchLimitSpec } from "@/server/identity/branch-limit";
 import {
   assignBranchSchema,
@@ -1315,6 +1312,7 @@ const STAFF_DOCUMENTS =
 const EQUIPMENT =
   "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
+const HEADCOUNT_NOTE = "The headcount plan is kept on screen. Lira never reads or changes it.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
 const RATES = "Changes what clients are billed (kind money): kept to people.";
@@ -6650,6 +6648,17 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/offer-actions", "joinOfferAction"),
     agent: false,
     agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "people.set_headcount",
+    description: "Set how many people a branch or department should have from a month.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setHeadcountSpec),
+    changes: "one",
+    action: at("people/headcount-actions", "setHeadcountAction"),
+    agent: false,
+    agentNote: HEADCOUNT_NOTE,
   },
   {
     name: "people.save_group",

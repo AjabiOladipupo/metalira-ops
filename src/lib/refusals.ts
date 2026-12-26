@@ -182,6 +182,7 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLNH1: "a headcount place, month, number or job title that can't be used (slice 5.3a)",
   MLXA6:
     "approval settings edited in place, or a request's own approval steps changed (slice 4.2a)",
   MLPY4: "a contractor account, payment or bank file that was already decided or used (slice 3.10)",

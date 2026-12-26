@@ -206,7 +206,12 @@ describe("forms", () => {
       "supabase/migrations/20270112100000_staff_documents.sql",
       "utf8",
     );
-    expect(staffFile).toContain(`select array[${STAFF_PART_IDS.map((p) => `'${p}'`).join(", ")}]`);
+    expect(staffFile).toContain(`select array['documents', 'letters', 'checklists', 'equipment']`);
+    // Slice 5.3a adds the headcount plan to that list.
+    expect(readFileSync("supabase/migrations/20270118120000_headcount_plan.sql", "utf8")).toContain(
+      `'headcount', 'documents', `,
+    );
+    expect(STAFF_PART_IDS).toContain("headcount");
     expect(staffFile).toContain("or p_module = any (private.staff_parts()))");
     // The company turns those on itself, so a new company never starts with them.
     expect(PROVISION_MODULE_IDS.filter((m) => (STAFF_PART_IDS as string[]).includes(m))).toEqual(

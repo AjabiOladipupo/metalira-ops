@@ -1243,6 +1243,13 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "admin", "hr"],
     areas: ["people"],
   },
+  // Slice 5.3a: planned people against actual. Owner and HR only.
+  {
+    href: "/app/people/headcount",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "headcount",
+  },
   // Slice 2.2a: letters sent, who has answered, and sending one.
   {
     href: "/app/people/letters",
