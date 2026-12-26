@@ -6,6 +6,7 @@ import type { Access } from "@/lib/access";
 import { addDays, formatDate } from "@/lib/dates";
 import { INBOX_PER_KIND, oldestFirst, type InboxKey } from "@/lib/manager-inbox";
 import type { ExpenseTagOptions, ReviewClaim } from "@/lib/expenses";
+import type { ExtraWaiting } from "@/lib/extra-approvals";
 import type { Modules } from "@/lib/modules";
 import { runTitle } from "@/lib/payroll/run-format";
 import { claimStatusLine, extraLines, shiftLine } from "@/lib/shift-swaps";
@@ -15,6 +16,7 @@ import { describeHrDecision } from "@/server/capabilities/leave-previews";
 import { organisationToday } from "@/server/business/contracts-data";
 import { listPayRunsWaiting, notInFilter } from "@/server/lira/reads/data";
 import { loadBankChanges } from "@/server/people/bank-changes";
+import { loadExtraWaiting, loadLeaveWaitingFor } from "@/server/people/extra-approvals";
 import { loadExpenseClaims, loadExpenseTagOptions } from "@/server/people/expenses";
 import {
   loadLeaveRequests,
@@ -48,6 +50,7 @@ export type InboxItem = { key: string; since: string; name: string } & (
       preview: CapabilityPreview | null;
     }
   | { kind: "expense_claims"; claim: ReviewClaim; options: ExpenseTagOptions }
+  | { kind: "extra_approvals"; request: ExtraWaiting }
   | {
       kind: "shift_swaps";
       claim: { id: string; worker_name: string; problem: string | null };
@@ -95,11 +98,18 @@ function kindOf(all: InboxItem[], href: string): Kind {
 }
 
 async function leaveItems({ supabase, organisationId }: InboxInput): Promise<Kind> {
-  const rows = (
+  const mine = (
     await loadLeaveRequests(supabase, organisationId, {
       statuses: ["pending_line_manager", "pending_hr"],
     })
   ).filter((r) => r.canDecideStep1 || r.canDecideStep2);
+  // Slice 4.2a: HR's approval waits for the extra one; it isn't listed until that is given.
+  const held = await loadLeaveWaitingFor(
+    supabase,
+    organisationId,
+    mine.filter((r) => r.canDecideStep2).map((r) => r.id),
+  );
+  const rows = mine.filter((r) => !held.has(r.id));
   const oldest = rows
     .map((r) => ({ r, since: r.createdAt }))
     .sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
@@ -156,7 +166,7 @@ async function claimItems({ supabase, organisationId }: InboxInput): Promise<
     if (read.rows.length < CHUNK) break;
   }
   const yours = rows
-    .filter((c) => c.can)
+    .filter((c) => c.can && !(c.extraWaiting && (c.can === "finance" || !c.needsFinance)))
     .sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt));
   const items = await Promise.all(
     yours.slice(0, INBOX_PER_KIND).map(async (claim): Promise<InboxItem> => ({
@@ -169,6 +179,20 @@ async function claimItems({ supabase, organisationId }: InboxInput): Promise<
     })),
   );
   return { items, total: yours.length, href, ...flags };
+}
+
+async function extraItems({ supabase, organisationId }: InboxInput): Promise<Kind> {
+  const waiting = await loadExtraWaiting(supabase, organisationId);
+  return kindOf(
+    waiting.map((request) => ({
+      kind: "extra_approvals",
+      key: `extra:${request.id}`,
+      since: request.since,
+      name: request.worker_name,
+      request,
+    })),
+    "/app/inbox",
+  );
 }
 
 async function shiftItems({ supabase, organisationId, access }: InboxInput): Promise<Kind> {
@@ -420,6 +444,7 @@ export async function loadInbox(input: InboxInput): Promise<Inbox> {
     read("bank_changes", bankItems),
     read("company_bank", companyBankItems),
     read("timesheets", hoursItems),
+    read("extra_approvals", extraItems),
   ]);
   const keys = [
     "leave",
@@ -428,6 +453,7 @@ export async function loadInbox(input: InboxInput): Promise<Inbox> {
     "bank_changes",
     "company_bank",
     "timesheets",
+    "extra_approvals",
   ] as const;
   const kinds: { kind: InboxKey; read: Kind | null }[] = [
     { kind: "expense_claims", read: claims },

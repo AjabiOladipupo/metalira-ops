@@ -122,6 +122,8 @@ export interface ExpenseClaim {
   note: string;
   siteName: string | null;
   needsFinance: boolean;
+  /** Slice 4.2a: who the company's extra approval waits for, else null. */
+  extraWaiting: string | null;
   sentAt: string;
   status: ExpenseStatus;
   reason: string | null;

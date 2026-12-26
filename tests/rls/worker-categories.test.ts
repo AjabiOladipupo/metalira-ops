@@ -220,6 +220,7 @@ describe("who reads and changes a category", () => {
       "private.branch_staff", // shows it on a limited manager's staff records (4.3b)
       "private.cost_entry_write", // a cost's category
       "private.end_employment_with_notice", // the reason someone leaves
+      "private.extra_approvals_waiting", // an expense claim's own category, never workers.category (4.2a)
       "private.group_worker_ids", // who is in a saved group, for lists and letters only (4.3a)
       "private.letter_audience", // who a letter goes to (2.2a)
       "private.my_reportees", // shows it to the line manager

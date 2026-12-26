@@ -335,3 +335,37 @@ For 4.3c to restore or decide:
 - Refuse to limit a platform admin's login.
 - An end-to-end test of a limited login signing in (two-step, Google and the password flows).
 - The public setter: owner or super admin only, never Lira, never oneself, and the owners are told.
+
+## What 4.2a built
+
+One extra approval step for leave and for expense claims. Off until an owner or super admin sets it in Settings, Approval steps (not through Lira); every owner is emailed. Migration `20270117120000_extra_approval_step.sql`.
+
+**How it works.** No new statuses. The step is a gate on the last approval there already is, recorded as step `extra` in `leave_decisions` or `expense_claim_decisions`:
+
+| Request | Order with the step on |
+|---|---|
+| Leave | line manager, extra, HR |
+| Claim above the Finance limit | line manager, extra, Finance |
+| Claim at or under it | extra, line manager |
+
+The rule is fixed on the request when it is made (`extra_step_id`), so waiting requests keep their steps. Triggers hold it on every route: the screens' functions, bulk approve, a direct update or insert, and the secret key. Because "approved" still only happens after every step, rota, timesheets, payroll, final pay, reports and exports read as before.
+
+**Who can give it.** The chosen role or person, never for their own request, never twice on one request. If none of them can, an owner or super admin. It needs at least three approvers to switch on. The extra approval is refused (MLXA7) while nobody else could give the last one after it. A role that hides People (or Leave, for leave) can't give it, and neither can a manager limited to branches (4.3b); an owner stands in.
+
+**Where it shows.** Inbox and Home ("Extra approvals"); the leave page says who HR is waiting for and keeps Approve off; a claim's last Approve stays off.
+
+**Claude defaults under the owner's delegation:**
+1. Days over the size: the days asked, or the days as counted now if higher.
+2. Money over the size: more than the amount, not equal to it.
+3. A leave decline at the extra step ends the request; a claim rejection does too.
+4. No plan gate: both need the People module, as leave and claims already do.
+
+**Known limits:**
+- The extra approver gets no email; Home and the Inbox show it.
+- HR is emailed when the line manager approves, not again after the extra approval (one email a request and step).
+- HR's emails and the morning email still count a request that is waiting for the extra approval.
+- The leave list and the worker app say "With HR" meanwhile.
+- Splitting one claim or leave into smaller ones avoids a size limit.
+- If the company later loses approvers, a waiting request may only be declined or cancelled.
+
+**Tests:** `tests/rls/extra-approval.test.ts`, the isolation registry, `tests/e2e/approval-steps.spec.ts` (390px and 1440px).

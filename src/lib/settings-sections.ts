@@ -207,6 +207,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Switch claims on, and set the amount above which Finance approves too.",
   },
   {
+    href: "/app/settings/approvals",
+    title: "Approval steps",
+    body: "Add one more approval to leave or expense claims. Off until you set it.",
+  },
+  {
     href: "/app/settings/health-plans",
     title: "Health plans",
     body: "Keep the list of who is on which HMO plan. Off until you switch it on.",

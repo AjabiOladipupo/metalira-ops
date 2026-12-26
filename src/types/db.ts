@@ -5,7 +5,27 @@ export type Database = {
   
   "public": {
           Tables: {
-            "attendance_settings": {
+            "approval_extra_steps": {
+                  Row: {
+                    "approver_membership_id": string | null,"approver_role": string | null,"created_at": string,"currency": string,"enabled": boolean,"id": string,"kind": string,"notified_at": string | null,"organisation_id": string,"over_days": number | null,"over_kobo": number | null,"seq": number,"set_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approver_membership_id"?: string | null,"approver_role"?: string | null,"created_at"?: string,"currency"?: string,"enabled": boolean,"id"?: string,"kind": string,"notified_at"?: string | null,"organisation_id": string,"over_days"?: number | null,"over_kobo"?: number | null,"seq": number,"set_by": string
+                  }
+                  Update: {
+                    "approver_membership_id"?: string | null,"approver_role"?: string | null,"created_at"?: string,"currency"?: string,"enabled"?: boolean,"id"?: string,"kind"?: string,"notified_at"?: string | null,"organisation_id"?: string,"over_days"?: number | null,"over_kobo"?: number | null,"seq"?: number,"set_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "approval_extra_steps_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"attendance_settings": {
                   Row: {
                     "attendance": string,"category": Database["public"]['Enums']["worker_category"] | null,"created_at": string,"created_by": string,"department_id": string | null,"department_name": string | null,"effective_from": string,"id": string,"keeps_own": boolean,"organisation_id": string,"scope": string,"site_id": string | null,"version": number,"worker_id": string | null
                   }
@@ -1855,14 +1875,14 @@ isOneToOne: false
                   ]
                 },"expense_claims": {
                   Row: {
-                    "amount_kobo": number,"category": string,"created_at": string,"currency": string,"id": string,"needs_finance": boolean,"note": string,"organisation_id": string,"receipt_id": string,"replaces_id": string | null,"site_id": string | null,"spent_on": string,"submitted_by": string,"worker_id": string
+                    "amount_kobo": number,"category": string,"created_at": string,"currency": string,"extra_step_id": string | null,"id": string,"needs_finance": boolean,"note": string,"organisation_id": string,"receipt_id": string,"replaces_id": string | null,"site_id": string | null,"spent_on": string,"submitted_by": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_kobo": number,"category": string,"created_at"?: string,"currency"?: string,"id"?: string,"needs_finance": boolean,"note": string,"organisation_id": string,"receipt_id": string,"replaces_id"?: string | null,"site_id"?: string | null,"spent_on": string,"submitted_by": string,"worker_id": string
+                    "amount_kobo": number,"category": string,"created_at"?: string,"currency"?: string,"extra_step_id"?: string | null,"id"?: string,"needs_finance": boolean,"note": string,"organisation_id": string,"receipt_id": string,"replaces_id"?: string | null,"site_id"?: string | null,"spent_on": string,"submitted_by": string,"worker_id": string
                   }
                   Update: {
-                    "amount_kobo"?: number,"category"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"needs_finance"?: boolean,"note"?: string,"organisation_id"?: string,"receipt_id"?: string,"replaces_id"?: string | null,"site_id"?: string | null,"spent_on"?: string,"submitted_by"?: string,"worker_id"?: string
+                    "amount_kobo"?: number,"category"?: string,"created_at"?: string,"currency"?: string,"extra_step_id"?: string | null,"id"?: string,"needs_finance"?: boolean,"note"?: string,"organisation_id"?: string,"receipt_id"?: string,"replaces_id"?: string | null,"site_id"?: string | null,"spent_on"?: string,"submitted_by"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -2913,14 +2933,14 @@ isOneToOne: false
                   ]
                 },"leave_requests": {
                   Row: {
-                    "cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"certificate_seen": boolean,"created_at": string,"created_by": string | null,"days": number,"decided_at": string | null,"end_date": string,"half": string | null,"id": string,"leave_type_id": string,"leave_year": number,"organisation_id": string,"reason": string | null,"start_date": string,"status": string,"updated_at": string,"worker_id": string
+                    "cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"certificate_seen": boolean,"created_at": string,"created_by": string | null,"days": number,"decided_at": string | null,"end_date": string,"extra_needed": boolean,"extra_step_id": string | null,"half": string | null,"id": string,"leave_type_id": string,"leave_year": number,"organisation_id": string,"reason": string | null,"start_date": string,"status": string,"updated_at": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"certificate_seen"?: boolean,"created_at"?: string,"created_by"?: string | null,"days": number,"decided_at"?: string | null,"end_date": string,"half"?: string | null,"id"?: string,"leave_type_id": string,"leave_year": number,"organisation_id": string,"reason"?: string | null,"start_date": string,"status"?: string,"updated_at"?: string,"worker_id": string
+                    "cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"certificate_seen"?: boolean,"created_at"?: string,"created_by"?: string | null,"days": number,"decided_at"?: string | null,"end_date": string,"extra_needed"?: boolean,"extra_step_id"?: string | null,"half"?: string | null,"id"?: string,"leave_type_id": string,"leave_year": number,"organisation_id": string,"reason"?: string | null,"start_date": string,"status"?: string,"updated_at"?: string,"worker_id": string
                   }
                   Update: {
-                    "cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"certificate_seen"?: boolean,"created_at"?: string,"created_by"?: string | null,"days"?: number,"decided_at"?: string | null,"end_date"?: string,"half"?: string | null,"id"?: string,"leave_type_id"?: string,"leave_year"?: number,"organisation_id"?: string,"reason"?: string | null,"start_date"?: string,"status"?: string,"updated_at"?: string,"worker_id"?: string
+                    "cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"certificate_seen"?: boolean,"created_at"?: string,"created_by"?: string | null,"days"?: number,"decided_at"?: string | null,"end_date"?: string,"extra_needed"?: boolean,"extra_step_id"?: string | null,"half"?: string | null,"id"?: string,"leave_type_id"?: string,"leave_year"?: number,"organisation_id"?: string,"reason"?: string | null,"start_date"?: string,"status"?: string,"updated_at"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -8667,6 +8687,9 @@ isOneToOne: false
               "applied_worker_id": string,"bank_pending": boolean
             }[]
                            },
+"approval_extra_setup":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "approve_clean_timesheet_lines":
 { Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_run_id"?: string,"p_strict"?: boolean }; Returns: Json
                            },
@@ -9522,6 +9545,9 @@ isOneToOne: false
 "decide_expense_claim":
 { Args: { "p_approve": boolean,"p_business"?: boolean,"p_claim_id": string,"p_organisation_id": string,"p_project_id"?: string,"p_reason"?: string,"p_rebillable"?: boolean,"p_step": string,"p_tag_id"?: string,"p_tag_kind"?: string }; Returns: Json
                            },
+"decide_extra_approval":
+{ Args: { "p_approve": boolean,"p_business"?: boolean,"p_id": string,"p_kind": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
+                           },
 "decide_leave_hr":
 { Args: { "p_certificate_seen"?: boolean,"p_decision": string,"p_dry_run"?: boolean,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
                            },
@@ -9660,6 +9686,14 @@ isOneToOne: false
                            },
 "extend_subscription_trial":
 { Args: { "p_organisation_id": string }; Returns: string
+                           },
+"extra_approvals_waiting":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"extra_waiting_for":
+{ Args: { "p_ids": (string)[],"p_kind": string,"p_organisation_id": string }; Returns: {
+              "id": string,"waiting_for": string
+            }[]
                            },
 "feature_paused_for":
 { Args: { "p_feature": string,"p_organisation_id": string }; Returns: boolean
@@ -9848,6 +9882,11 @@ isOneToOne: false
 "leave_day_count":
 { Args: { "p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_to": string,"p_worker_id": string }; Returns: {
               "days": number,"shifts": number,"site_names": (string)[]
+            }[]
+                           },
+"leave_extra_decisions":
+{ Args: { "p_ids": (string)[],"p_organisation_id": string }; Returns: {
+              "actor_name": string,"decided_at": string,"decision": string,"id": string,"note": string
             }[]
                            },
 "leave_request_list":
@@ -11419,6 +11458,9 @@ isOneToOne: false
                            },
 "set_app_mode":
 { Args: { "p_mode": string,"p_organisation_id": string }; Returns: Json
+                           },
+"set_approval_extra_step":
+{ Args: { "p_enabled": boolean,"p_kind": string,"p_membership_id"?: string,"p_organisation_id": string,"p_over_days"?: number,"p_over_kobo"?: number,"p_role"?: string }; Returns: Json
                            },
 "set_attendance":
 { Args: { "p_attendance": string,"p_dry_run"?: boolean,"p_effective_from": string,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_scope": string,"p_target": string }; Returns: Json

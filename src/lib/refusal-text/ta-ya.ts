@@ -427,6 +427,38 @@ export const TA_YA: RefusalEntries = {
     "Choose a later pay cycle, or discard the open weekly run.",
   ],
   MLWK9: ["A weekly run takes one-off items only.", "", "Add each week's amount on its own run."],
+  MLXA0: [
+    "Approval steps are set and given on screen, not through Lira.",
+    "",
+    "Open Inbox or Settings, Approval steps.",
+  ],
+  MLXA1: [
+    "This request needs the extra approval your company set before it can be approved.",
+    "The person or role chosen for it.",
+    "Wait for their answer, then approve.",
+  ],
+  MLXA2: [
+    "You approved another step of this request.",
+    "A different person gives this one.",
+    "Ask someone else who may approve it.",
+  ],
+  MLXA3: [
+    "Each step is a different person, so you need at least three approvers.",
+    "An owner or admin.",
+    "Add another manager in Settings, Team first.",
+  ],
+  MLXA4: ["This request has moved on.", "", "Refresh the page to see where it is now."],
+  MLXA5: ["Nobody can give that approval yet.", "", "Choose a role someone holds, or one person."],
+  MLXA6: [
+    "Approval settings and a request's own steps are kept as written.",
+    "",
+    "Save the setting again for new requests.",
+  ],
+  MLXA7: [
+    "Nobody else could give the last approval after yours.",
+    "An owner or admin.",
+    "Add another HR person, Finance person or owner to finish this.",
+  ],
   MLYA1: [
     "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",
     "",

@@ -91,6 +91,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   number: ["Number", "text"],
   reference: ["Reference", "text"],
   version: ["Version", "number"],
+  approver_role: ["Who approves", "choice"],
+  over_days: ["Only for more than, in days", "number"],
+  over_kobo: ["Only for more than", "naira"],
   status: ["Status", "choice"],
   kind: ["Kind", "choice"],
   type: ["Type", "choice"],
@@ -840,6 +843,10 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   expense_claim_decisions: part("an answer to an expense claim", "step decision", {
     added: "answered an expense claim",
   }),
+  approval_extra_steps: part(
+    "an extra approval step",
+    "kind enabled approver_role over_days over_kobo",
+  ),
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),

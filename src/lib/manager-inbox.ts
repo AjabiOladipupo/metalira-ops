@@ -11,6 +11,7 @@ export const INBOX_KEYS = [
   "leave",
   "shift_swaps",
   "expense_claims",
+  "extra_approvals",
 ] as const satisfies readonly TodayKey[];
 export type InboxKey = (typeof INBOX_KEYS)[number];
 
@@ -26,6 +27,7 @@ export const INBOX_KIND_LABEL: Record<InboxKey, string> = {
   leave: "Leave",
   shift_swaps: "Shift request",
   expense_claims: "Expense claim",
+  extra_approvals: "Extra approval",
 };
 
 /** At most this many of one kind, the oldest; the rest are counted, with a link to their page. */

@@ -17,6 +17,7 @@ import {
   previewHrDecision,
   type StepDecision,
 } from "@/server/people/leave-data";
+import { loadLeaveExtraDecisions, loadLeaveWaitingFor } from "@/server/people/extra-approvals";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -106,6 +107,13 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
     ["pending_line_manager", "pending_hr", "approved"].includes(request.status);
   const balance = balances.find((b) => b.leaveTypeId === request.leaveTypeId);
   const yours = request.canDecideStep1 || request.canDecideStep2;
+  // Slice 4.2a: who the company's extra approval waits for.
+  const extraWaiting = (
+    await loadLeaveWaitingFor(ctx.supabase, ctx.organisationId, [request.id])
+  ).get(request.id);
+  const extraStep = (
+    await loadLeaveExtraDecisions(ctx.supabase, ctx.organisationId, [request.id])
+  ).get(request.id);
   // Slice 3.3: a half day counts half of each date.
   const counted = (count?.days ?? 0) * (request.half ? 0.5 : 1);
 
@@ -211,11 +219,18 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
                   : "Not decided"
               }
             />
+            {extraStep ? (
+              <StepLine label="Extra approval" decision={extraStep} waiting="Not decided" />
+            ) : null}
             <StepLine
               label="HR"
               decision={request.hrStep}
               waiting={
-                request.status === "pending_hr" ? "Waiting for HR" : "After the line manager"
+                extraStep?.decision === "declined"
+                  ? "Not decided"
+                  : request.status === "pending_hr"
+                    ? "Waiting for HR"
+                    : "After the line manager"
               }
             />
           </div>
@@ -241,6 +256,14 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               />
             </section>
           ) : null}
+          {extraWaiting ? (
+            <p
+              data-testid="extra-waiting"
+              className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm font-medium"
+            >
+              HR can approve after {extraWaiting} has approved.
+            </p>
+          ) : null}
           {request.canDecideStep2 ? (
             <section
               aria-labelledby="decide2"
@@ -265,6 +288,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               ) : null}
               <DecideLeaveForm
                 step="hr"
+                approveWaits={extraWaiting !== undefined}
                 requestId={request.id}
                 needsCertificate={request.needsCertificate}
                 certificateSeen={request.certificateSeen}

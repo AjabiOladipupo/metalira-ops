@@ -1316,6 +1316,11 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin"],
     areas: ["settings"],
   },
+  {
+    href: "/app/settings/approvals",
+    roles: ["owner", "super_admin"],
+    areas: ["settings"],
+  },
   // Slice 2.3: what is left to do for people joining and leaving. A manager without the whole company sees
   // their team's lists, or the tasks given to them.
   {

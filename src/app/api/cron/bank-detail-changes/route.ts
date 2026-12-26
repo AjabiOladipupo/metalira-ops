@@ -1,7 +1,7 @@
 import { sendVerificationSoloNotices } from "@/server/billing/bank-verification-notices";
 import { runCompanyBankJob } from "@/server/billing/company-bank-notices";
 import { sendGoogleLinkNotices } from "@/server/identity/google-notices";
-import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
+import { sendApprovalStepNotices, sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import {
   sendTwoStepDeviceNotices,
   sendTwoStepLockNotices,
@@ -41,6 +41,7 @@ async function handle(request: Request): Promise<Response> {
     twoStepResets,
     twoStepLocks,
     twoStepDevices,
+    approvalStepNotices,
   ] = await Promise.all([
     runBankChangeJob(),
     runCompanyBankJob(),
@@ -51,6 +52,7 @@ async function handle(request: Request): Promise<Response> {
     applyDueResets(),
     sendTwoStepLockNotices(),
     sendTwoStepDeviceNotices(),
+    sendApprovalStepNotices(),
   ]);
   return Response.json({
     ...workers,
@@ -62,6 +64,7 @@ async function handle(request: Request): Promise<Response> {
     twoStepResets,
     twoStepLocks,
     twoStepDevices,
+    approvalStepNotices,
   });
 }
 
