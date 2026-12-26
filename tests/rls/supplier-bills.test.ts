@@ -91,11 +91,12 @@ afterAll(async () => {
 describe("supplier bills", () => {
   it("are refused until buying is on", async () => {
     const { error } = await supplier(owner.client, "Too Early Ltd");
-    expect(error?.code).toBe("MLBI1");
-    // TEMPORARY until 6.2's switch is merged.
-    await db.query("update public.organisations set buying_enabled = true where id = $1", [
-      owner.orgId,
-    ]);
+    expect(error?.code).toBe("MLBY2");
+    const on = await owner.client.rpc("set_buying", {
+      p_organisation_id: owner.orgId,
+      p_enabled: true,
+    });
+    expect(on.error).toBeNull();
   });
 
   it("let an operations manager add suppliers and bills, and nobody outside the four roles", async () => {
@@ -321,6 +322,53 @@ describe("supplier bills", () => {
     ).rejects.toMatchObject({ code: "MLBI4" });
     expect((await cancel()).error).toBeNull();
     expect((await cancel()).error?.code).toBe("MLBI4");
+  });
+
+  it("may point to an approved purchase request, and must when the company says so", async () => {
+    const chosen = await owner.client.rpc("set_purchase_first_approver", {
+      p_organisation_id: owner.orgId,
+      p_user_id: owner.id,
+    });
+    expect(chosen.error).toBeNull();
+    const sent = await staff.ops.client.rpc("save_purchase_request", {
+      p_organisation_id: owner.orgId,
+      p_title: "New generator",
+      p_reason: "The old one failed",
+      p_amount_kobo: 500_000_00,
+      p_needed_by: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
+    });
+    expect(sent.error).toBeNull();
+    const list = await owner.client.rpc("purchase_list", {
+      p_organisation_id: owner.orgId,
+      p_filter: "all",
+      p_limit: 1,
+      p_offset: 0,
+      p_request_id: null as unknown as string,
+    });
+    const requestId = (list.data as { id: string }[])[0]!.id;
+    const link = { p_purchase_request_id: requestId };
+    expect((await bill(owner.client, ids.company, link)).error?.code).toBe("MLBI1");
+    const decided = await owner.client.rpc("decide_purchase_request", {
+      p_organisation_id: owner.orgId,
+      p_request_id: requestId,
+      p_version: 1,
+      p_approve: true,
+    });
+    expect(decided.error).toBeNull();
+    // With one owner who is also the first approver, one approval is enough.
+    const approved = await staff.ops.client.rpc("bill_purchase_requests", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(approved.data).toEqual([expect.objectContaining({ id: requestId })]);
+    const linked = await bill(owner.client, ids.company, link);
+    expect((await read(owner.client, linked.id))!.purchase_request_id).toBe(requestId);
+    const need = (who: Client, on: boolean) =>
+      who.rpc("set_bills_need_request", { p_organisation_id: owner.orgId, p_on: on });
+    expect((await need(staff.finance.client, true)).error?.code).toBe("42501");
+    expect((await need(staff.admin.client, true)).error).toBeNull();
+    expect((await bill(owner.client, ids.company)).error?.code).toBe("MLBI1");
+    expect((await bill(owner.client, ids.company, link)).error).toBeNull();
+    expect((await need(owner.client, false)).error).toBeNull();
   });
 
   it("keep amounts and suppliers out of an admin's change log", async () => {

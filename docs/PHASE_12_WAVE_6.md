@@ -128,6 +128,30 @@ Each has my recommendation first.
 - A sample of the supplier list you expect companies to upload, with made-up names and account numbers. It can be
   sent before 6.3c.
 
+## What 6.2 built
+
+Migration `20270119100000_purchase_requests.sql`. Purchases (`/app/purchases`), Settings > Buying, a Home row and the Inbox, help page `purchase-requests`.
+
+- **The switch for the whole wave:** `organisations.buying_enabled`, off until an owner, super admin or admin turns it on (`set_buying`). Area Costs. All plans, Services included; no plan guard and no read-only subscription guard (a request is a record, no money moves). Later slices call `private.assert_buying_on`, and `private.purchase_request_is_approved` for a linked request.
+- **First approver:** one person an owner picks from operations managers, Finance, admins and owners who can see Costs. Requests can't be sent until one is chosen. Waiting requests follow a change of person; if that person leaves, they wait until an owner picks another.
+- **Then an owner.** The owner's own request is decided by the first approver alone. A sole owner who is also the first approver: recorded as approved and marked "no second approver".
+- A change makes the next version and starts again. The history is insert-only. A no needs a reason.
+- **Who sees:** owner, super admin, Finance, operations manager and the first approver see all; others their own and ones they decided. Change history rows are for owners and super admins only. No inbox notices or emails: managers see a waiting request on Home and in the Inbox.
+- Nothing is offered to Lira or to a branch-limited manager. Quotes are in the private `purchase-quotes` bucket, checked from their bytes, opened by a 60-second link, and included in the company export. Uploads no request carries are deleted after a day.
+
+Defaults taken (the owner may change any):
+
+1. Only an owner (not a super admin) picks the first approver.
+2. An operations manager or HR request is like any other; when the first approver raises, it goes straight to an owner.
+3. When an owner is the first approver and there is a second owner, a manager's request needs both owners; with one owner, that one approval is enough.
+4. When an owner who is also the first approver raises and there is another owner, the other owner decides.
+5. The requester may take a request back while it waits or after approval.
+6. Limits: ₦1,000,000,000 a request; needed by up to 2 years ahead; 30 sends and 30 quote uploads a person a day.
+7. Not in a person's own data copy: a request belongs to a manager login, not an employee record.
+
+
+Security review fixes (same migration): no turn once the requester has left the manager team, or while Buying is off; a request sent by an owner who no longer is one goes the ordinary way; `private.purchase_request_is_approved` follows the same rule (such a request may still read "Approved" on screen); a first approver who is removed or no longer qualifies is forgotten; a reason for a no is one line of at least 3 characters.
+
 ## What 6.3a built
 
 Migration `20270119110000_supplier_bills.sql`. Screens: Costs, Supplier bills (`/app/costs/bills`) and Suppliers
@@ -145,8 +169,9 @@ Migration `20270119110000_supplier_bills.sql`. Screens: Costs, Supplier bills (`
   net of tax, VAT claim mark.
 - **Invoice file:** private bucket `supplier-invoices`, optional (the 6.3c list has none), 50 uploads a person a
   day, unused uploads swept daily, in the company's data export.
-- **Temporary until 6.2 is merged:** `organisations.buying_enabled` (set only in SQL), `private.buying_on` and
-  `loadBuyingOn` (`src/server/revenue/buying.ts`). The link from a bill to its purchase request is not built yet.
+- **Switch and purchase requests:** 6.2's Buying switch. A bill may point to an approved purchase request
+  (`private.purchase_request_is_approved`, several bills may share one). Settings > Buying: "Every supplier bill
+  needs an approved purchase request" (owner, super admin, admin; off by default).
 
 Defaults chosen here, for the owner to change:
 
@@ -164,6 +189,7 @@ Defaults chosen here, for the owner to change:
 - Refuse approval and the bank file when the supplier's name, tax number, residency or tax authority differ from
   what the bill recorded.
 - Check the tax rate again when the bill is paid.
+- Check a linked purchase request is still approved (it can be taken back after the bill is recorded).
 - Warn when the same invoice, or the same supplier, also has a contractor payment.
 - A non-resident's VAT is never in the bank file (`net_kobo` leaves it out); list it (`vat_to_remit_kobo`) with
   its date, the 21st of the month after payment.

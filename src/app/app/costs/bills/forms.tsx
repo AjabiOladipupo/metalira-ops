@@ -110,7 +110,11 @@ export interface SupplierChoice {
 export function BillForm({
   suppliers,
   vat,
+  requests,
+  requestRequired,
 }: {
+  requests: readonly { id: string; label: string }[];
+  requestRequired: boolean;
   suppliers: readonly SupplierChoice[];
   vat: { vatRegistered: boolean; vatRegisteredFrom: string | null };
 }) {
@@ -180,6 +184,7 @@ export function BillForm({
       description: value("description"),
       fileId: upload?.fileId ?? "",
       fileName: upload?.fileName ?? "",
+      purchaseRequestId: value("purchaseRequestId"),
     });
     setBusy(false);
     if (!saved?.ok) {
@@ -214,6 +219,27 @@ export function BillForm({
           ))}
         </select>
       </label>
+      {requests.length > 0 || requestRequired ? (
+        <label className={LABEL}>
+          Purchase request{requestRequired ? "" : " (optional)"}
+          <select
+            name="purchaseRequestId"
+            required={requestRequired}
+            defaultValue=""
+            className={INPUT}
+          >
+            <option value="">{requestRequired ? "Choose one" : "None"}</option>
+            {requests.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          {requests.length === 0 ? (
+            <span className={HINT}>No approved request yet. One is needed before this bill.</span>
+          ) : null}
+        </label>
+      ) : null}
       <label className={LABEL}>
         Invoice number
         <input name="invoiceNumber" required maxLength={60} className={INPUT} />

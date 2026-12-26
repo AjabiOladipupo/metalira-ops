@@ -1,11 +1,12 @@
 /** Slice 3.10, contractor payments. Pure words and dates; the database works out the tax. */
 
-export const CONTRACTOR_SERVICES = ["professional", "other"] as const;
+export const CONTRACTOR_SERVICES = ["professional", "goods", "other"] as const;
 export type ContractorService = (typeof CONTRACTOR_SERVICES)[number];
 
 export const SERVICE_LABELS: Record<ContractorService, string> = {
   professional: "Consultancy, professional, technical, management, commission, agency or brokerage",
-  other: "Construction, supply of goods (not as the manufacturer) or other services",
+  goods: "Supply of goods or materials, not by the manufacturer",
+  other: "Construction or other services",
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
@@ -16,6 +17,10 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   in_file: "In a bank file",
   paid: "Paid",
 };
+
+/** Shown under the kind of work (the accountant, 26 Dec 2026). */
+export const GOODS_HINT =
+  "Goods: if a foreign supplier has a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate payment under a service choice. Goods bought from the manufacturer have no withholding tax, and no choice here takes none: don't enter them here; pay them outside contractor payments.";
 
 /** "5%", "2.5%". */
 export function rateText(bps: number): string {

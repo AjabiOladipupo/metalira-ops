@@ -28,6 +28,7 @@ import {
   navInWords,
   withChat,
   withMyTime,
+  withPurchases,
   withSurveys,
   type NavGroup,
 } from "@/lib/nav";
@@ -42,6 +43,7 @@ import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { getStaffParts } from "@/server/identity/staff-parts";
 import { loadExpenseState } from "@/server/people/expenses";
+import { loadPurchaseState } from "@/server/business/purchases";
 import { GoToCode } from "@/app/_two-step/go-to-code";
 import { codeOwed, getTwoStep } from "@/server/identity/two-step";
 import { STAFF_PART_SETTERS } from "@/lib/staff-parts";
@@ -101,8 +103,16 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     mine?.reviews,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
+  // Slice 6.2: Purchases while Buying is on.
+  const buying = await loadPurchaseState(
+    await createServerSupabase(),
+    session.active.organisationId,
+  );
   return navInWords(
-    withSurveys(withChat(groups, chat?.state.canRead ?? false), parts.surveys),
+    withPurchases(
+      withSurveys(withChat(groups, chat?.state.canRead ?? false), parts.surveys),
+      buying?.canRaise === true,
+    ),
     sayWith(words),
   );
 }

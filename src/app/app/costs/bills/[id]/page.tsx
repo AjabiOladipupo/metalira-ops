@@ -48,6 +48,18 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
       bill.invoiceDate,
     );
   const repeats = repeatsOf(bill, bills);
+  // Under the person's own access: everyone who keeps bills reads every request.
+  const request = bill.purchaseRequestId
+    ? await supabase
+        .from("purchase_request_versions")
+        .select("title")
+        .eq("organisation_id", organisationId)
+        .eq("request_id", bill.purchaseRequestId)
+        .order("version", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    : null;
+  if (request?.error) throw new Error(`Could not read the request (${request.error.code})`);
   const tax =
     bill.taxBasis === "exempt"
       ? "No tax on this kind of bill"
@@ -72,6 +84,7 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
         ][])
       : []),
     ["VAT can be claimed", bill.vatClaimable ? "Yes" : "No"],
+    ...(request?.data ? ([["Purchase request", request.data.title]] as [string, string][]) : []),
     ...(bill.taxReason ? ([["Reason given", bill.taxReason]] as [string, string][]) : []),
     ...(bill.description ? ([["Note", bill.description]] as [string, string][]) : []),
     ...(bill.cancelReason

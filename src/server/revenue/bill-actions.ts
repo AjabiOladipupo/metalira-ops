@@ -14,6 +14,7 @@ import {
   addSupplierSpec,
   billFileLinkSpec,
   billVatSpec,
+  billsNeedRequestSpec,
   cancelBillSpec,
   signBillFile,
   startBillFileSpec,
@@ -93,6 +94,14 @@ export async function billVatAction(
   form: FormData,
 ): Promise<BillActionState> {
   const saved = await save(billVatSpec, formFields(form), "Saved.");
+  return { ok: saved!.ok, message: saved!.message };
+}
+
+export async function billsNeedRequestAction(
+  _state: BillActionState,
+  form: FormData,
+): Promise<BillActionState> {
+  const saved = await save(billsNeedRequestSpec, formFields(form), "Saved.");
   return { ok: saved!.ok, message: saved!.message };
 }
 

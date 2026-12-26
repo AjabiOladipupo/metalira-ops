@@ -5,7 +5,12 @@ import { useActionState, useState } from "react";
 import { BankPicker } from "@/components/bank-account-fields";
 import { FormAlert, SubmitButton } from "@/components/form";
 import { NIGERIAN_STATES } from "@/lib/company";
-import { CONTRACTOR_KIND_LABELS, CONTRACTOR_SERVICES, SERVICE_LABELS } from "@/lib/contractors";
+import {
+  CONTRACTOR_KIND_LABELS,
+  CONTRACTOR_SERVICES,
+  GOODS_HINT,
+  SERVICE_LABELS,
+} from "@/lib/contractors";
 import { keepForm } from "@/lib/keep-form";
 import {
   contractorAccountAction,
@@ -191,7 +196,13 @@ export function PaymentForm({
       </label>
       <label className={LABEL}>
         Kind of work (sets the tax rate)
-        <select name="service" required defaultValue="" className={INPUT}>
+        <select
+          name="service"
+          required
+          defaultValue=""
+          aria-describedby="goods-hint"
+          className={INPUT}
+        >
           <option value="" disabled>
             Choose
           </option>
@@ -202,6 +213,9 @@ export function PaymentForm({
           ))}
         </select>
       </label>
+      <p id="goods-hint" className="m-0 text-xs text-fg-muted">
+        {GOODS_HINT}
+      </p>
       <label className={LABEL}>
         Amount before VAT, after any discount (₦)
         <input name="gross" required inputMode="decimal" className={INPUT} />

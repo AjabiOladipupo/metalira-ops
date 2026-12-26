@@ -100,6 +100,8 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLEX8",
   "MLEX7",
   "MLEX0",
+  "MLBY0",
+  "MLBY4",
   "MLXA0",
   "MLXA2",
   "MLSN0",
@@ -184,6 +186,8 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLBI1:
+    "a bill with no approved purchase request where one is needed, or one that isn't approved (slice 6.3a)",
   MLBI2: "something entered for a supplier or bill that can't be used (slice 6.3a)",
   MLBI4: "changing or removing a bill or its file, or a bill that has moved on (slice 6.3a)",
   MLBI5: "an invoice file of the wrong type, not arrived or already used (slice 6.3a)",
@@ -267,6 +271,10 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLEQ4: "an item, or the register behind a checked file, that changed meanwhile (slice 2.4)",
   MLEQ8: "the limits on things a person holds, items, kinds and rows of a file (slice 2.4)",
   MLEQ9: "a tag or a name that is taken (slice 2.4)",
+  MLBY3: "something entered, a date or a quote that can't be used (slice 6.2)",
+  MLBY5: "a request that changed, was decided or isn't at your step (slice 6.2)",
+  MLBY6: "no first approver yet, or a person who can't be chosen (slice 6.2)",
+  MLBY7: "a daily limit on requests or on quotes (slice 6.2)",
   MLEX5: "an amount, a date or a receipt photo that can't be used (slice 3.2)",
   MLEX6: "a claim that isn't where the step or the change needs it to be (slice 3.2)",
   MLEXA: "a site, client, project or billing tick the cost can't take (slice 3.2)",

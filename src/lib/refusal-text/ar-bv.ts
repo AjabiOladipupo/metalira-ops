@@ -288,7 +288,11 @@ export const AR_BV: RefusalEntries = {
   MLBR7: ["You've already answered for this shift.", "", "Ask your manager to change it."],
   MLBR8: ["That is too many breaks for one shift.", "", "Ask your manager to record it."],
   MLBI0: ["Bills aren't kept through Lira.", "", "Use the Supplier bills page."],
-  MLBI1: ["Buying is switched off.", "An owner or admin.", "Switch buying on in Settings."],
+  MLBI1: [
+    "This bill needs an approved purchase request.",
+    "",
+    "Choose an approved request, or send one in Purchases first.",
+  ],
   MLBI2: ["Something entered can't be used.", "", "Check the details and save again."],
   MLBI3: ["The tax doesn't fit this kind of bill.", "", "Check what the bill is for and the tax."],
   MLBI4: [
@@ -504,5 +508,38 @@ export const AR_BV: RefusalEntries = {
     "The documents aren't right.",
     "",
     "Upload 1 to 5 documents as PDF, PNG or JPEG, or choose them again.",
+  ],
+  MLBY0: [
+    "Purchase requests are sent and approved on screen, not through Lira.",
+    "",
+    "Open Purchases in the app.",
+  ],
+  MLBY1: ["That request wasn't found.", "", "Refresh the page."],
+  MLBY2: [
+    "Buying isn't switched on for your company.",
+    "An owner or admin.",
+    "They switch it on in Settings, Buying.",
+  ],
+  MLBY3: [
+    "Something entered can't be used.",
+    "",
+    "Say what, why, about how much and by when, then check the quote and the reason.",
+  ],
+  MLBY4: ["This is your own request.", "Someone else.", "They decide it."],
+  MLBY5: [
+    "This request has moved on, or it isn't your turn.",
+    "",
+    "Refresh the page to see where it is now.",
+  ],
+  MLBY6: [
+    "Nobody has been chosen who can approve first, or that person can't be.",
+    "An owner.",
+    "They choose the person in Settings, Buying.",
+  ],
+  MLBY7: ["That's the most for one day.", "", "Try again tomorrow."],
+  MLBY8: [
+    "A purchase request's history is kept as written.",
+    "",
+    "Change the request or take it back instead.",
   ],
 };

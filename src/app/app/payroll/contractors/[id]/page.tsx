@@ -9,9 +9,8 @@ import {
   loadContractorData,
   loadContractorsEnabled,
 } from "@/server/payroll/contractors";
+import { loadPurchaseState } from "@/server/business/purchases";
 import { peoplePageContext } from "@/server/people/page-context";
-
-import { loadBuyingOn } from "@/server/revenue/buying";
 
 import { RouteGate } from "../../../_shell/slots";
 import { ContractorAccountSection } from "../account-section";
@@ -30,7 +29,8 @@ async function Contractor({
   const { supabase, organisationId, userId, access } = await peoplePageContext();
   if (!(await loadContractorsEnabled(supabase, organisationId))) {
     // A supplier's account notice can land here while only buying is on (6.3a).
-    if (await loadBuyingOn(supabase, organisationId)) redirect(`/app/costs/suppliers/${id}`);
+    if ((await loadPurchaseState(supabase, organisationId))?.enabled)
+      redirect(`/app/costs/suppliers/${id}`);
     notFound();
   }
   const { contractors, accounts } = await loadContractorData(supabase, organisationId);

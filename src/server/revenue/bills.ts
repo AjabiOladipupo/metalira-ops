@@ -213,6 +213,7 @@ export const addBillSchema = z
     description: text(200).default(""),
     fileId: z.preprocess(blankToNull, z.uuid(reload).nullable().default(null)),
     fileName: z.preprocess(blankToNull, z.string().max(255).nullable().default(null)),
+    purchaseRequestId: z.preprocess(blankToNull, z.uuid(reload).nullable().default(null)),
   })
   .refine((v) => v.dueDate >= v.invoiceDate, {
     path: ["dueDate"],
@@ -248,6 +249,7 @@ export const addBillSpec: MutationSpec<typeof addBillSchema, { id: string }> = {
       p_vat_claimable: data.vatClaimable === "" ? undefined : data.vatClaimable === "yes",
       p_description: data.description || undefined,
       p_file_id: data.fileId ?? undefined,
+      p_purchase_request_id: data.purchaseRequestId ?? undefined,
     });
     if (error) fromDbError(error);
     return { id: billId };
@@ -268,6 +270,24 @@ export const billVatSpec: MutationSpec<typeof billVatSchema, null> = {
       p_organisation_id: organisationId,
       p_bill_id: data.billId,
       p_claimable: data.claimable,
+    });
+    if (error) fromDbError(error);
+    return null;
+  },
+};
+
+export const billsNeedRequestSchema = z.object({
+  required: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+});
+
+export const billsNeedRequestSpec: MutationSpec<typeof billsNeedRequestSchema, null> = {
+  area: "settings",
+  schema: billsNeedRequestSchema,
+  roles: ["owner", "super_admin", "admin"],
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("set_bills_need_request", {
+      p_organisation_id: organisationId,
+      p_on: data.required,
     });
     if (error) fromDbError(error);
     return null;
@@ -380,6 +400,21 @@ export async function loadSuppliers(
   }
 }
 
+/** The approved purchase requests a bill may point to. */
+export async function loadBillRequests(supabase: Client, organisationId: string) {
+  const rows: { id: string; title: string; amountKobo: ReturnType<typeof toKobo> }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .rpc("bill_purchase_requests", { p_organisation_id: organisationId })
+      .range(from, from + 999);
+    if (error) throw new Error(`Could not read purchase requests (${error.code})`);
+    for (const r of data) {
+      rows.push({ id: r.id, title: r.title, amountKobo: toKobo(r.amount_kobo) });
+    }
+    if (data.length < 1000) return rows;
+  }
+}
+
 type BillRow = Database["public"]["Tables"]["supplier_bills"]["Row"];
 
 export async function loadBills(supabase: Client, organisationId: string) {
@@ -421,6 +456,7 @@ export async function loadBills(supabase: Client, organisationId: string) {
       vatToRemitKobo: toKobo(r.vat_to_remit_kobo ?? 0),
       payeeResident: r.payee_resident,
       hasFile: r.file_id !== null,
+      purchaseRequestId: r.purchase_request_id,
       status: r.status,
       createdAt: r.created_at,
       cancelReason: r.cancel_reason,

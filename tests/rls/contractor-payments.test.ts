@@ -179,6 +179,28 @@ describe("contractor payments", () => {
     expect(await taxOf(d.id)).toMatchObject({ wht_rate_bps: 500, wht_kobo: 5_000_000 });
   });
 
+  it("gives goods their own rate: 2% for a resident, none for a non-resident", async () => {
+    const goods = async (id: string) =>
+      taxOf((await pay(staff.hr.client, id, 100_000, "goods")).id);
+    // ids.person has no TIN (doubled); ids.business is a non-resident (0 stays 0).
+    expect(await goods(ids.person)).toMatchObject({ wht_rate_bps: 400, wht_kobo: 4_000 });
+    expect(await goods(ids.business)).toMatchObject({
+      wht_rate_bps: 0,
+      wht_kobo: 0,
+      net_kobo: 100_000,
+    });
+    const rows = await db.query(
+      `select k, r, t.rate_bps from (values ('individual'), ('company')) a (k),
+        (values (true), (false)) b (r),
+        lateral private.contractor_tax(k, r, null, 'goods', '2024-07-01', 100) t`,
+    );
+    expect(rows.rows.map((x) => x.rate_bps).sort()).toEqual([0, 0, 400, 400]);
+    const tin = await db.query(
+      "select rate_bps from private.contractor_tax('company', true, '12345678', 'goods', '2026-12-01', 100)",
+    );
+    expect(tin.rows[0]).toMatchObject({ rate_bps: 200 });
+  });
+
   it("needs a second person for the account, then waits 72 hours", async () => {
     const change = await account(owner.client, ids.person);
     expect(change.error).toBeNull();
@@ -297,6 +319,60 @@ describe("contractor payments", () => {
     expect((await bounce(owner.client)).error?.code).toBe("MLPY4");
     // It can be entered again.
     expect((await pay(staff.hr.client, ids.person, 200_000)).error).toBeNull();
+  });
+
+  it("pays a payment with no tax: approval, bank file, paid, and nothing on the tax list", async () => {
+    const changeId = randomUUID();
+    const asked = await staff.hr.client.rpc("request_contractor_bank_change", {
+      p_organisation_id: owner.orgId,
+      p_new_id: changeId,
+      p_contractor_id: ids.business,
+      p_bank_code: "044",
+      p_bank_name: "Access Bank",
+      p_account_name: "Build Co",
+      p_number_enc: enc,
+      p_number_last4: "6789",
+      p_reason: "",
+    });
+    expect(asked.error).toBeNull();
+    const ok = await staff.finance.client.rpc("decide_contractor_bank_change", {
+      p_organisation_id: owner.orgId,
+      p_change_id: changeId,
+      p_decision: "approve",
+      p_note: "",
+    });
+    expect(ok.error).toBeNull();
+    await db.query(
+      "update public.contractor_bank_changes set applies_after = now() - interval '1 minute' where id = $1",
+      [changeId],
+    );
+    const zero = await pay(staff.hr.client, ids.business, 300_000, "goods");
+    expect((await decide(staff.finance.client, zero.id)).error).toBeNull();
+    const batch = randomUUID();
+    await admin.storage
+      .from("payroll-files")
+      .upload(`${owner.orgId}/contractors/${batch}.csv`, new TextEncoder().encode("x,y\n"), {
+        contentType: "text/csv",
+      });
+    const made = await staff.finance.client.rpc("make_contractor_batch", {
+      p_organisation_id: owner.orgId,
+      p_batch_id: batch,
+      p_bank_format: "generic-csv",
+      p_file_sha256: "b".repeat(64),
+      p_file_bytes: 4,
+      p_items: [{ payment_id: zero.id, net_kobo: "300000", bank_change_id: changeId }],
+    });
+    expect(made.error).toBeNull();
+    const args = { p_organisation_id: owner.orgId, p_batch_id: batch };
+    expect((await staff.finance.client.rpc("contractor_batch_download", args)).error).toBeNull();
+    const paid = await staff.finance.client.rpc("mark_contractor_batch_paid", {
+      ...args,
+      p_paid_on: lagosToday(),
+    });
+    expect(paid.error).toBeNull();
+    expect((await taxOf(zero.id)).status).toBe("paid");
+    const listed = await loadWhtMonth(owner.client, owner.orgId, lagosToday().slice(0, 7));
+    expect(listed.map((r) => r.id)).not.toContain(zero.id);
   });
 
   it("refuses numbers in text, unknown States, a wrong bank code and a date with no rate", async () => {

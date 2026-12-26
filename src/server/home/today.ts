@@ -111,6 +111,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   letters: "/app/people/letters",
   equipment: "/app/people/equipment/new",
   expense_claims: "/app/expenses",
+  purchases: "/app/purchases",
   extra_approvals: "/app/inbox",
   checklists: "/app/people/checklists",
   payroll_due: "/app/payroll",
@@ -172,6 +173,10 @@ export function todayPlan(
       case "overdue":
         // Collections' ageing, as the tile read it before: the readers who also show Collections.
         if (!hasAnyPack(access, AGEING_READERS) || !canSeeArea(access, "collections")) continue;
+        break;
+      case "purchases":
+        // Slice 6.2: only those who can ever decide one (first approver or owner).
+        if (!hasAnyPack(access, ["owner", "admin", "finance", "ops_manager"])) continue;
         break;
       case "extra_approvals":
         // Slice 4.2a: any manager may be the chosen approver, but a role hiding People gives none.
@@ -755,6 +760,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     letters,
     equipment,
     expenseClaims,
+    purchases,
     extraApprovals,
     checklists,
     payrollDue,
@@ -815,6 +821,14 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       if (error) throw new Error(`Could not count the claims (${error.code})`);
       return data;
     }),
+    // Slice 6.2: 0 while Buying is off.
+    read("purchases", async () => {
+      const { data, error } = await supabase.rpc("purchases_to_decide", {
+        p_organisation_id: org,
+      });
+      if (error) throw new Error(`Could not count the requests (${error.code})`);
+      return data;
+    }),
     // Slice 4.2a: no row unless a request waits for this person's extra approval.
     read("extra_approvals", async () => (await loadExtraWaiting(supabase, org)).length),
     // Slice 2.3: likewise while Checklists is off.
@@ -870,6 +884,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       letters,
       equipment,
       expenseClaims,
+      purchases,
       extraApprovals,
       checklists,
       payrollDue,

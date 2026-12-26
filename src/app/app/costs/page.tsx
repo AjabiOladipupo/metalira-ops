@@ -35,6 +35,7 @@ import {
 import { trendMonths } from "@/lib/revenue/margins";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { Say } from "@/lib/words";
+import { loadPurchaseState } from "@/server/business/purchases";
 import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { loadTaggableProjects } from "@/server/projects/projects";
@@ -43,7 +44,6 @@ import {
   loadWaitingToRebill,
   type CostNames,
 } from "@/server/revenue/cost-dashboard";
-import { loadBuyingOn } from "@/server/revenue/buying";
 import { loadCostCategories, loadCostEntries } from "@/server/revenue/costs";
 import { TOO_MANY_ROWS_MESSAGE, TooManyRowsError } from "@/server/supabase/read-all";
 
@@ -126,7 +126,8 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
 
   const canSeeProjects = canAccessHref(access, "/app/projects");
   const billsLink =
-    canAccessHref(access, "/app/costs/bills") && (await loadBuyingOn(supabase, organisationId));
+    canAccessHref(access, "/app/costs/bills") &&
+    (await loadPurchaseState(supabase, organisationId))?.enabled === true;
   // Slice 12.0: with Clients and billing off a cost is for a site or a person, never rebilled.
   const billing = !billingOff(access);
   const tagKinds = COST_TAG_KINDS.filter((k) => billing || (k !== "client" && k !== "contract"));

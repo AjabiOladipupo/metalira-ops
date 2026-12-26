@@ -10,7 +10,7 @@
 --
 -- Tax: the accountant's answers of 26 Dec 2026 (docs/RULES_NIGERIA.md "Supplier bills").
 --
--- Codes: MLBI0 never through Lira; MLBI1 buying is off; MLBI2 something entered can't be used;
+-- Codes: MLBI0 never through Lira; MLBI1 the purchase request is needed or isn't approved; MLBI2 something entered can't be used;
 -- MLBI3 the tax doesn't fit the kind of bill; MLBI4 a bill is history; MLBI5 the file can't be used;
 -- MLBI6 too many files in a day; MLBI7 this VAT can't be claimed.
 
@@ -32,21 +32,11 @@ end;
 $$;
 
 -- =============================================================================================
--- TEMPORARY until slice 6.2 is merged: 6.2 creates the "buying" switch. At the merge, delete this
--- block's column and make private.buying_on read 6.2's switch; nothing else in the database asks.
+-- 0. The company setting (plan decision 5). The "Buying" switch is slice 6.2's.
 -- =============================================================================================
-alter table public.organisations add column if not exists buying_enabled boolean not null default false;
-
-create function private.buying_on(p_organisation_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((select o.buying_enabled from public.organisations o where o.id = p_organisation_id), false)
-$$;
--- ============================================================ end of the temporary block ======
+alter table public.organisations add column bills_need_request boolean not null default false;
+comment on column public.organisations.bills_need_request is
+  'Slice 6.3a: every supplier bill must point to an approved purchase request (set_bills_need_request). Off by default.';
 
 -- =============================================================================================
 -- 1. The one payee list also works while buying is on
@@ -204,6 +194,8 @@ create table public.supplier_bills (
     amount_kobo + case when payee_resident then vat_kobo else 0 end - wht_kobo) stored,
   vat_to_remit_kobo bigint generated always as (
     case when payee_resident then 0 else vat_kobo end) stored,
+  -- The approved purchase request this bill is for, if any.
+  purchase_request_id uuid,
   -- The supplier as they were when the bill was recorded.
   payee_resident boolean not null,
   payee_name text not null,
@@ -227,8 +219,12 @@ create table public.supplier_bills (
     and (tax_basis <> 'none' or (wht_kobo = 0 and tax_reason is not null))),
   constraint supplier_bills_due check (due_date >= invoice_date and due_date <= invoice_date + 1100),
   foreign key (organisation_id, supplier_id) references public.contractors (organisation_id, id),
-  foreign key (organisation_id, file_id) references public.supplier_bill_files (organisation_id, id)
+  foreign key (organisation_id, file_id) references public.supplier_bill_files (organisation_id, id),
+  foreign key (organisation_id, purchase_request_id)
+    references public.purchase_requests (organisation_id, id)
 );
+create index supplier_bills_request on public.supplier_bills (purchase_request_id)
+  where purchase_request_id is not null;
 create index supplier_bills_org on public.supplier_bills (organisation_id, status, due_date);
 create index supplier_bills_supplier on public.supplier_bills (organisation_id, supplier_id, invoice_date);
 
@@ -366,9 +362,7 @@ begin
       using errcode = '42501';
   end if;
   perform private.assert_area_visible(p_organisation_id, 'costs');
-  if not private.buying_on(p_organisation_id) then
-    raise exception 'Buying is switched off.' using errcode = 'MLBI1';
-  end if;
+  perform private.assert_buying_on(p_organisation_id);
   return v_uid;
 end;
 $$;
@@ -500,7 +494,8 @@ $$;
 create function private.add_supplier_bill(
   p_organisation_id uuid, p_new_id uuid, p_supplier_id uuid, p_invoice_number text,
   p_invoice_date date, p_due_date date, p_amount_kobo bigint, p_vat_kobo bigint, p_category text,
-  p_wht_kobo bigint, p_tax_reason text, p_vat_claimable boolean, p_description text, p_file_id uuid
+  p_wht_kobo bigint, p_tax_reason text, p_vat_claimable boolean, p_description text, p_file_id uuid,
+  p_purchase_request_id uuid
 )
 returns jsonb
 language plpgsql
@@ -579,6 +574,15 @@ begin
     v_wht := 0;
   end if;
 
+  if p_purchase_request_id is not null then
+    if not private.purchase_request_is_approved(p_organisation_id, p_purchase_request_id) then
+      raise exception 'That purchase request isn''t approved. Choose an approved one.' using errcode = 'MLBI1';
+    end if;
+  elsif (select o.bills_need_request from public.organisations o where o.id = p_organisation_id) then
+    raise exception 'Your company asks for an approved purchase request on every bill. Choose one.'
+      using errcode = 'MLBI1';
+  end if;
+
   if p_file_id is not null then
     perform 1 from public.supplier_bill_files f
     where f.organisation_id = p_organisation_id and f.id = p_file_id and f.uploaded_by = v_uid
@@ -601,12 +605,53 @@ begin
   insert into public.supplier_bills (id, organisation_id, supplier_id, invoice_number, invoice_date,
     due_date, description, amount_kobo, vat_kobo, vat_claimable, category, tax_basis, wht_rate_bps,
     wht_kobo, tax_reason, payee_name, payee_tin, payee_resident, authority, file_id, created_by,
-    touched_by)
+    touched_by, purchase_request_id)
   values (p_new_id, p_organisation_id, v_c.id, v_number, p_invoice_date, p_due_date, v_description,
     p_amount_kobo, p_vat_kobo, v_claim, p_category, v_basis, v_rate, v_wht, v_reason, v_c.name, v_c.tin,
     v_c.resident, private.contractor_authority(v_c.kind, v_c.resident, v_c.residence_state), p_file_id, v_uid,
-    array[v_uid]);
+    array[v_uid], p_purchase_request_id);
   return jsonb_build_object('id', p_new_id);
+end;
+$$;
+
+-- The approved purchase requests a bill may point to.
+create function private.bill_purchase_requests(p_organisation_id uuid)
+returns table (id uuid, title text, amount_kobo bigint)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.bills_require_user(p_organisation_id);
+  return query
+    select r.id, v.title, v.amount_kobo
+    from public.purchase_requests r
+    join public.purchase_request_versions v on v.request_id = r.id and v.version = r.version
+    where r.organisation_id = p_organisation_id and r.status = 'approved'
+      and private.purchase_request_is_approved(p_organisation_id, r.id)
+    order by r.created_at desc, r.id;
+end;
+$$;
+
+create function private.set_bills_need_request(p_organisation_id uuid, p_on boolean)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.purchase_not_lira();
+  if private.session_uid() is null or p_organisation_id is null or p_on is null
+    or not private.has_role(p_organisation_id, array['owner', 'super_admin', 'admin']) then
+    raise exception 'Only an owner or admin changes this.' using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'settings');
+  perform private.assert_buying_on(p_organisation_id);
+  update public.organisations o set bills_need_request = p_on
+  where o.id = p_organisation_id and o.bills_need_request is distinct from p_on;
 end;
 $$;
 
@@ -756,12 +801,21 @@ create function public.add_supplier_bill(
   p_organisation_id uuid, p_new_id uuid, p_supplier_id uuid, p_invoice_number text,
   p_invoice_date date, p_due_date date, p_amount_kobo bigint, p_vat_kobo bigint, p_category text,
   p_wht_kobo bigint default null, p_tax_reason text default null, p_vat_claimable boolean default null,
-  p_description text default null, p_file_id uuid default null
+  p_description text default null, p_file_id uuid default null, p_purchase_request_id uuid default null
 )
 returns jsonb language sql volatile set search_path = ''
 as $$ select private.add_supplier_bill(p_organisation_id, p_new_id, p_supplier_id, p_invoice_number,
   p_invoice_date, p_due_date, p_amount_kobo, p_vat_kobo, p_category, p_wht_kobo, p_tax_reason,
-  p_vat_claimable, p_description, p_file_id) $$;
+  p_vat_claimable, p_description, p_file_id, p_purchase_request_id) $$;
+
+create function public.bill_purchase_requests(p_organisation_id uuid)
+returns table (id uuid, title text, amount_kobo bigint)
+language sql stable set search_path = ''
+as $$ select * from private.bill_purchase_requests(p_organisation_id) $$;
+
+create function public.set_bills_need_request(p_organisation_id uuid, p_on boolean)
+returns void language sql volatile set search_path = ''
+as $$ select private.set_bills_need_request(p_organisation_id, p_on) $$;
 
 create function public.set_supplier_bill_vat(p_organisation_id uuid, p_bill_id uuid, p_claimable boolean)
 returns void language sql volatile set search_path = ''
@@ -784,14 +838,15 @@ declare
   v_fn regprocedure;
   v_name text;
   v_user constant text[] := array['add_supplier', 'supplier_list', 'start_supplier_bill_file',
-    'add_supplier_bill', 'set_supplier_bill_vat', 'cancel_supplier_bill'];
+    'add_supplier_bill', 'set_supplier_bill_vat', 'cancel_supplier_bill', 'bill_purchase_requests',
+    'set_bills_need_request'];
   v_server constant text[] := array['seal_supplier_bill_file', 'unused_supplier_bill_files',
     'forget_supplier_bill_files'];
 begin
   for v_fn, v_name in
     select p.oid::regprocedure, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('private', 'public')
-      and (p.proname = any (v_user) or p.proname = any (v_server) or p.proname in ('patch_line', 'buying_on',
+      and (p.proname = any (v_user) or p.proname = any (v_server) or p.proname in ('patch_line',
         'payees_require_on', 'payees_require_preparer', 'bills_require_user', 'bill_vat_allowed',
         'bill_waiting', 'supplier_bills_guard', 'supplier_bill_files_guard'))
   loop

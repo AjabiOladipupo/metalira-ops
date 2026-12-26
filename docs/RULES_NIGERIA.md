@@ -1031,6 +1031,21 @@ The accountant's answer (25 Dec 2026, confirmed by the owner):
 - It is due by the 21st of the following month.
 - Rates are kept as dated versions.
 
+**Goods have their own rate (accountant, 26 Dec 2026; owner: "Yes, give goods its own rate choice and put it live").**
+This replaces the goods part of the second column above, which now covers construction and other services only.
+
+| Payee | Supply of goods or materials, other than by the manufacturer |
+|---|---|
+| Resident | 2% |
+| Non-resident | None (0%) |
+
+- Companies and individuals alike, from 1 July 2024 like the other rates. Without a TIN it doubles, so none stays none.
+- If the foreign supplier has a taxable presence in Nigeria, or the contract includes installation or support, the
+  service part is entered separately at its own rate.
+- Payments already entered keep the rate they were given.
+- Claude default, confirm with the accountant: a payment with no tax gets no withholding tax certificate and is left
+  off the list of tax to send.
+
 Claude defaults and gaps. The answer doesn't give these; confirm with the accountant:
 
 1. Answered (follow-up, 25 Dec 2026): the rates apply from 1 July 2024 (gaming sector rules, not offered here, from

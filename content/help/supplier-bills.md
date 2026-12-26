@@ -20,9 +20,10 @@ Supplier bills show when buying is switched on for your company. Nothing is appr
 
 1. Open [Supplier bills](/app/costs/bills) and select **Record a bill**.
 2. Choose the supplier and enter the invoice number, dates, the amount before VAT and the VAT on the invoice. Choose what the bill is for, and attach the invoice.
-3. Metalira Ops works out the withholding tax. It is taken when the bill is paid. Without a tax number (TIN) it is doubled, up to 20%.
-4. If one invoice covers design or consultancy and construction, enter two bills with the same invoice number, one for each part.
-5. No tax is taken on goods from a supplier who doesn't live in Nigeria. If they have a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate bill.
+3. If the bill is for an approved [purchase request](/app/purchases), choose it. An owner or admin can make this required for every bill in Settings > Buying.
+4. Metalira Ops works out the withholding tax. It is taken when the bill is paid. Without a tax number (TIN) it is doubled, up to 20%.
+5. If one invoice covers design or consultancy and construction, enter two bills with the same invoice number, one for each part.
+6. No tax is taken on goods from a supplier who doesn't live in Nigeria. If they have a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate bill.
 
 A bill is never edited. If it is wrong, open it, select **Entered wrongly?**, say why and cancel it. "May be entered twice" means the same supplier has a bill with the same invoice number, or the same total on the same date.
 

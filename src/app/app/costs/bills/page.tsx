@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { formatNaira, toKobo } from "@/lib/money";
-import { loadBills, loadSuppliers } from "@/server/revenue/bills";
+import { loadBillRequests, loadBills, loadSuppliers } from "@/server/revenue/bills";
 
 import { RouteGate } from "../../_shell/slots";
 import { billsContext } from "./context";
@@ -15,12 +15,13 @@ export const metadata: Metadata = { title: "Supplier bills" };
 
 async function Bills() {
   const { supabase, organisationId } = await billsContext();
-  const [bills, suppliers, company] = await Promise.all([
+  const [bills, suppliers, requests, company] = await Promise.all([
     loadBills(supabase, organisationId),
     loadSuppliers(supabase, organisationId),
+    loadBillRequests(supabase, organisationId),
     supabase
       .from("organisations")
-      .select("vat_registered, vat_registered_from")
+      .select("vat_registered, vat_registered_from, bills_need_request")
       .eq("id", organisationId)
       .single(),
   ]);
@@ -58,6 +59,11 @@ async function Bills() {
           ) : (
             <BillForm
               suppliers={choices}
+              requests={requests.map((r) => ({
+                id: r.id,
+                label: `${r.title}, about ${formatNaira(r.amountKobo)}`,
+              }))}
+              requestRequired={company.data.bills_need_request}
               vat={{
                 vatRegistered: company.data.vat_registered,
                 vatRegisteredFrom: company.data.vat_registered_from,

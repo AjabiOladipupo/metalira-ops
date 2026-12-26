@@ -627,6 +627,8 @@ export async function loadWhtMonth(supabase: Client, organisationId: string, mon
         .select(PAYMENT_COLUMNS)
         .eq("organisation_id", organisationId)
         .eq("status", "paid")
+        // Goods from a non-resident carry no tax, so there is nothing to send.
+        .gt("wht_kobo", 0)
         .gte("paid_on", `${month}-01`)
         .lt("paid_on", end.toISOString().slice(0, 10)),
     ),
@@ -713,6 +715,9 @@ export const certificateSpec: MutationSpec<
       throw new MutationError("invalid", "A certificate is made once a payment is paid.");
     if ((await loadBounces(supabase, organisationId)).has(payment.id)) {
       throw new MutationError("invalid", "The bank didn't pay this, so there is no certificate.");
+    }
+    if (payment.wht_kobo === 0) {
+      throw new MutationError("invalid", "No tax was withheld, so there is no certificate.");
     }
     const { renderWhtCertificate } = await import("./contractor-certificate-pdf");
     const bytes = await renderWhtCertificate(supabase, organisationId, payment);

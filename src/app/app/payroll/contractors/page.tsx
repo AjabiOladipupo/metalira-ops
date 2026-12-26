@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { hasAnyPack } from "@/lib/access";
-import { PAYMENT_STATUS_LABELS, rateText } from "@/lib/contractors";
+import { PAYMENT_STATUS_LABELS, SERVICE_LABELS, rateText } from "@/lib/contractors";
 import { MASK } from "@/lib/mask";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, toKobo } from "@/lib/money";
@@ -83,7 +83,8 @@ async function Contractors() {
         {naira(p.net_kobo)} to {p.payee_name}
       </p>
       <p className="m-0 text-sm">
-        {p.description} · {naira(p.gross_kobo)} before VAT
+        {p.description} · {SERVICE_LABELS[p.service as keyof typeof SERVICE_LABELS]} ·{" "}
+        {naira(p.gross_kobo)} before VAT
         {p.vat_kobo > 0 ? `, VAT ${naira(p.vat_kobo)}` : ""} · tax {naira(p.wht_kobo)} (
         {rateText(p.wht_rate_bps)}) · {formatDate(p.paid_on ?? p.pay_on)}
       </p>
@@ -117,12 +118,14 @@ async function Contractors() {
       ) : null}
       {p.status === "paid" && !bounces.has(p.id) ? (
         <>
-          <a
-            className="inline-flex min-h-11 items-center text-sm underline"
-            href={`${PATH}/certificate/${p.id}`}
-          >
-            Tax certificate (PDF)
-          </a>
+          {p.wht_kobo > 0 ? (
+            <a
+              className="inline-flex min-h-11 items-center text-sm underline"
+              href={`${PATH}/certificate/${p.id}`}
+            >
+              Tax certificate (PDF)
+            </a>
+          ) : null}
           {canApprove ? <BounceForm paymentId={p.id} /> : null}
         </>
       ) : null}
