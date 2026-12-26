@@ -511,6 +511,19 @@ export const LB_OW: RefusalEntries = {
     "",
     "It changes only while no rate is agreed and none of the work was invoiced. Put back days marked for one post before choosing a monthly amount.",
   ],
+  MLNH0: [
+    "The headcount plan is not changed through Lira.",
+    "Use the Headcount plan page.",
+    "Open People > Headcount plan.",
+  ],
+  MLNH1: ["Something in the details isn't allowed.", "Check each box.", "Then save again."],
+  MLNH2: ["The headcount plan is full.", "", "Tell Metalira support."],
+  MLNH3: [
+    "Headcount plan isn't part of your plan.",
+    "It comes with Workforce, Operations and Complete.",
+    "Change your plan in Settings.",
+  ],
+  MLNH4: ["A plan number is never changed.", "", "Save the new number instead."],
   MLNP0: [
     "Who is paid outside Metalira is set on their page, not through Lira.",
     "An owner, a super admin or HR changes it.",

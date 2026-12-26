@@ -104,6 +104,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   private: ["Private", "yes"],
   pensionable: ["In pensionable pay", "yes"],
   audience: ["Sent to", "choice"],
+  people_asked: ["People asked", "number"],
+  answers: ["Answers", "number"],
   new_joiners: ["People who join too", "yes"],
   copy: ["Copy", "choice"],
   task: ["Task", "text"],
@@ -416,6 +418,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   checklists_enabled: ["Checklists", "yes"],
   equipment_enabled: ["Equipment", "yes"],
   training_enabled: ["Training", "yes"],
+  surveys_enabled: ["Surveys", "yes"],
+  headcount_enabled: ["Headcount plan", "yes"],
   goals_enabled: ["Goals", "yes"],
   health_plans_enabled: ["Health plan register", "yes"],
   contractors_enabled: ["Contractor payments", "yes"],
@@ -497,6 +501,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   completed_on: ["Finished on", "date"],
   sent_back_reason: ["Sent back because", "text"],
   cancel_reason: ["Cancelled because", "text"],
+  // Headcount plan
+  from_month: ["From month", "date"],
+  planned: ["People planned", "number"],
   // Goals
   progress: ["Progress (%)", "number"],
   proposed: ["Proposed by the person", "yes"],
@@ -589,10 +596,16 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   }),
   person_field_values: part("the company's own fields"),
   equipment_kinds: part("a kind of equipment", "name counted status", { named: "name" }),
+  surveys: part("a survey", "title status audience people_asked answers", { named: "title" }),
   equipment_items: part("an item of equipment", "tag name stopped", { named: "tag" }),
   equipment_values: part("what an item of equipment cost", "value_kobo"),
   equipment_movements: part("a line of the equipment register"),
   equipment_confirmations: part("an answer about equipment"),
+  headcount_plan_entries: part(
+    "a headcount plan number",
+    "site_id department_id job_title from_month planned",
+    { added: "planned headcount" },
+  ),
   worker_consents: part("a notice in the worker app", "kind notice_version", {
     added: "read a notice in the worker app",
   }),
@@ -946,7 +959,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled goals_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled surveys_enabled headcount_enabled goals_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
