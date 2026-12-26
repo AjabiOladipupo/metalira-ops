@@ -17,6 +17,7 @@ import {
 } from "@/server/revenue/bill-payments";
 import { loadBillRequests, loadBills } from "@/server/revenue/bills";
 
+import { pageSay } from "@/server/identity/company-words";
 import { RouteGate } from "../../../_shell/slots";
 import { billsContext } from "../context";
 import { BillBatchForms, BillDownloadForm, BillFileForm } from "../pay-forms";
@@ -24,6 +25,7 @@ import { BillBatchForms, BillDownloadForm, BillFileForm } from "../pay-forms";
 export const metadata: Metadata = { title: "Pay suppliers" };
 
 async function Pay() {
+  const say = await pageSay();
   const { supabase, organisationId, userId, access } = await billsContext();
   if (!hasAnyPack(access, BILL_PAYERS)) notFound();
   // Supplier accounts sit with pay accounts (3.10), so the file needs the Payroll part of a role.
@@ -99,6 +101,11 @@ async function Pay() {
       ) : null}
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-base font-semibold">Approved bills</h2>
+        <p className="m-0 max-w-md text-sm text-fg-muted">
+          {say(
+            "Paying a bill adds it to Costs, so don't log it there as well. If you also receive what you bought into Stores and issue it to {a site}, it is counted a second time.",
+          )}
+        </p>
         {rows.length === 0 ? (
           <p className="m-0 text-sm">No approved bills to pay.</p>
         ) : (

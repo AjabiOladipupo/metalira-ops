@@ -275,3 +275,26 @@ Defaults chosen here, for the owner to change:
 7. Entering a supplier's account doesn't stop someone approving or paying its bills (the open decision above); the
    account still has its own second approver.
 8. No emails or inbox notices.
+
+## What 6.6 built
+
+Final-check fixes. Migration `20270119140000_wave6_signoff.sql`.
+
+- **Counted twice (warnings only, no accounting change):** paying a supplier bill adds it to Costs. Both help pages
+  (supplier bills, costs), Log a cost (only while Buying is on) and Pay approved bills say not to log it on Costs
+  too, and that receiving it into Stores and issuing it to a site counts it a second time.
+- **Upload preview:** a row is marked a possible repeat, so left unticked, when the supplier has a contractor payment
+  (waiting, approved, in a file or paid, not bounced) with the same amount before VAT, or with that invoice number in
+  its description. Only for people who may read contractor payments.
+- **HR:** reads a payee and its account changes only while contractor payments are on, or when the payee has
+  contractor payments. Others read as before.
+- **A purchase request whose requester is no longer a manager:** an owner can turn it down with a reason. Nobody can
+  approve it.
+
+Accepted as they are: an open supplier bank file can't be closed while Metalira support has Costs switched off.
+
+Open for the owner:
+
+1. Should a bill say where its cost counts (a site, a client, or stores)? Today it is an untagged overhead.
+2. May the person who entered a supplier's bank account also approve that supplier's bill and pay it? Today they may,
+   and the screen says who entered it.

@@ -23,6 +23,8 @@ An owner's own request is decided by the first approver alone. Nobody approves t
 
 Changing a request, also an approved one, starts the approvals again. A request that is not approved says why.
 
+If the person who asked is no longer a manager, their waiting request can't be approved. An owner can turn it down, with a reason.
+
 ## Who sees what
 
 Owners, super admins, Finance, operations managers and the first approver see every request. Everyone else sees their own, and any they decided. No money moves: approving only records the yes.

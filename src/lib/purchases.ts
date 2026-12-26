@@ -40,7 +40,8 @@ export interface PurchaseRequest {
   mine: boolean;
   sentAt: string;
   /** The step the viewer may decide now, or null. */
-  turn: PurchaseStep | null;
+  /** "reject_only": the requester has left, so an owner can only turn it down. */
+  turn: PurchaseStep | "reject_only" | null;
   waitingStep: PurchaseStep | null;
   history: PurchaseDecision[];
 }
