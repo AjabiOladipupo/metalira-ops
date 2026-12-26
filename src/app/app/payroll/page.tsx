@@ -40,6 +40,7 @@ import { peoplePageContext, type PeoplePageContext } from "@/server/people/page-
 import { loadPayrollTeam } from "@/server/setup/readiness";
 
 import { canOpenPages } from "../_shell/can-open";
+import { payReviewsOn } from "@/server/payroll/pay-reviews";
 import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { PayOverview, runWords } from "./_components/pay-overview";
@@ -230,7 +231,7 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
 
   const thisMonth: Month = `${ctx.today.slice(0, 7)}-01`;
   const open = runs.filter(isOpenRun);
-  const [opens, team, turns, board, expenses, contractors] = await Promise.all([
+  const [opens, team, turns, board, expenses, contractors, payReviews] = await Promise.all([
     canOpenPages("/app/timesheets", "/app/settings/team", "/app/revenue"),
     loadPayrollTeam(ctx.supabase, ctx.organisationId),
     loadOpenTurns(ctx.supabase, ctx.organisationId, open, ctx.userId, ctx.today),
@@ -249,6 +250,8 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
     loadExpenseState(ctx.supabase, ctx.organisationId),
     // Slice 3.10: the way to contractor payments, once the company switches them on.
     loadContractorsEnabled(ctx.supabase, ctx.organisationId),
+    // Slice 5.3b: the way to pay reviews, once the company switches them on.
+    payReviewsOn(ctx.supabase, ctx.organisationId),
   ]);
   const shown = board === "unavailable" ? null : board;
   const all = first(query.runs) === "all";
@@ -270,11 +273,16 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
         title={say("Pay {staff}")}
         description={shown ? paySentence(shown.dashboard, shown.department, thisMonth) : cycle}
         actions={
-          remittances || prepare || expenses?.enabled || contractors ? (
+          remittances || prepare || expenses?.enabled || contractors || payReviews ? (
             <>
               {expenses?.enabled ? (
                 <Button asChild variant="outline">
                   <Link href="/app/expenses">Expense claims</Link>
+                </Button>
+              ) : null}
+              {payReviews ? (
+                <Button asChild variant="outline">
+                  <Link href="/app/payroll/reviews">Pay reviews</Link>
                 </Button>
               ) : null}
               {contractors ? (

@@ -1058,6 +1058,16 @@ import {
   saidDoneSchema,
   saveCourseSpec,
 } from "@/server/people/training";
+import { setHeadcountSpec } from "@/server/people/headcount";
+import {
+  decideGoalSpec,
+  editGoalSpec,
+  goalProgressSpec,
+  progressSchema,
+  proposeGoalSchema,
+  setGoalSpec,
+  withdrawGoalSchema,
+} from "@/server/people/goals";
 import {
   addApplicantSpec,
   attachCvSpec,
@@ -1071,6 +1081,21 @@ import {
   startCvSpec,
   updateApplicantSpec,
 } from "@/server/people/hiring";
+import {
+  addReviewPeopleSpec,
+  archiveReviewFormSpec,
+  managerReviewSpec,
+  reviewNoteSpec,
+  saveReviewFormSpec,
+  selfReviewSchema,
+  signReviewSchema,
+  startRoundSpec,
+} from "@/server/people/reviews";
+import {
+  decidePayReviewSpec,
+  previewPayReviewSpec,
+  proposePayReviewSpec,
+} from "@/server/payroll/pay-reviews";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
@@ -1087,6 +1112,8 @@ import {
   stopEquipmentItemSpec,
   undoEquipmentSpec,
 } from "@/server/people/equipment";
+import { submitSurveySchema } from "@/lib/surveys";
+import { closeSpec, deleteSpec, openSpec, saveSpec } from "@/server/surveys/specs";
 import {
   cancelExpenseSpec,
   costExpenseSpec,
@@ -1262,6 +1289,7 @@ const at = (module: string, name: string): ActionRef => ({
 
 const CONTRACTORS_NOTE =
   "Contractor payments are kept on screen; Lira doesn't read or change them (slice 3.10).";
+const SURVEYS_NOTE = "Surveys are run and answered on screen; Lira doesn't read them (slice 5.5).";
 const HEALTH_REGISTER_NOTE =
   "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
 const ALLOWANCES_NOTE = "Allowances change what people are paid, so they are set on screen.";
@@ -1334,7 +1362,13 @@ const EQUIPMENT =
 const HIRING = "Hiring holds job applicants' own details, so it is done on screen.";
 const TRAINING =
   "Training is given and confirmed on screen by a person. Lira never adds, assigns, confirms or cancels a course.";
+const GOALS =
+  "Goals are set, approved and updated on screen by a person. Lira never adds, approves or changes one.";
+const REVIEWS =
+  "Reviews are written, shared and signed on screen by a person. Lira never reads or writes one.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
+const PAY_REVIEW_NOTE = "Pay reviews are done on screen. Lira never reads or changes them.";
+const HEADCOUNT_NOTE = "The headcount plan is kept on screen. Lira never reads or changes it.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
 const RATES = "Changes what clients are billed (kind money): kept to people.";
@@ -6672,6 +6706,50 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: OFFERS_NOTE,
   },
   {
+    name: "payroll.preview_pay_review",
+    description: "Work out what a pay review would change and cost.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewPayReviewSpec),
+    changes: "none",
+    action: at("payroll/pay-review-actions", "previewPayReviewAction"),
+    agent: false,
+    agentNote: PAY_REVIEW_NOTE,
+  },
+  {
+    name: "payroll.propose_pay_review",
+    description: "Propose a raise for chosen people and send it for approval.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(proposePayReviewSpec),
+    changes: "many",
+    action: at("payroll/pay-review-actions", "proposePayReviewAction"),
+    agent: false,
+    agentNote: PAY_REVIEW_NOTE,
+  },
+  {
+    name: "payroll.decide_pay_review",
+    description: "Approve, reject or withdraw a pay review.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(decidePayReviewSpec),
+    changes: "many",
+    action: at("payroll/pay-review-actions", "decidePayReviewAction"),
+    agent: false,
+    agentNote: PAY_REVIEW_NOTE,
+  },
+  {
+    name: "people.set_headcount",
+    description: "Set how many people a branch or department should have from a month.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setHeadcountSpec),
+    changes: "one",
+    action: at("people/headcount-actions", "setHeadcountAction"),
+    agent: false,
+    agentNote: HEADCOUNT_NOTE,
+  },
+  {
     name: "people.save_group",
     description: "Make or change a saved group of people.",
     kind: "write",
@@ -7454,6 +7532,63 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote: EQUIPMENT,
   },
+  // Slice 5.5, surveys: on screen only. Lira neither runs nor answers them.
+  {
+    name: "surveys.save",
+    description: "Write or change a draft survey.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveSpec),
+    changes: "one",
+    action: at("surveys/actions", "saveSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.open",
+    description: "Open a survey to the people it asks.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(openSpec),
+    changes: "one",
+    action: at("surveys/actions", "openSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.close",
+    description: "Close a survey for good and work out its results.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeSpec),
+    changes: "one",
+    action: at("surveys/actions", "closeSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.delete_draft",
+    description: "Delete a draft survey.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(deleteSpec),
+    changes: "one",
+    action: at("surveys/actions", "deleteSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "me.answer_survey",
+    description: "Answer a survey one was asked, without one's name.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: submitSurveySchema,
+    changes: "one",
+    action: at("surveys/actions", "submitSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
   {
     name: "hiring.save_opening",
     description: "Add or change a job opening.",
@@ -7641,6 +7776,176 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-training-actions", "saidDoneAction"),
     agent: false,
     agentNote: TRAINING,
+  },
+  {
+    name: "goals.set",
+    description: "Set a goal for people.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setGoalSpec),
+    changes: "many",
+    action: at("people/goal-actions", "setGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "goals.edit",
+    description: "Change a goal.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(editGoalSpec),
+    changes: "one",
+    action: at("people/goal-actions", "editGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "goals.decide",
+    description: "Approve, turn down, finish or drop a goal.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideGoalSpec),
+    changes: "one",
+    action: at("people/goal-actions", "decideGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "goals.progress",
+    description: "Record progress on somebody's goal.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(goalProgressSpec),
+    changes: "one",
+    action: at("people/goal-actions", "goalProgressAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "me.goal_propose",
+    description: "Propose a goal for oneself.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: proposeGoalSchema,
+    changes: "one",
+    action: at("people/own-goal-actions", "proposeGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "me.goal_withdraw",
+    description: "Take back a goal proposal.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: withdrawGoalSchema,
+    changes: "one",
+    action: at("people/own-goal-actions", "withdrawGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "me.goal_progress",
+    description: "Record progress on one's own goal.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: progressSchema,
+    changes: "one",
+    action: at("people/own-goal-actions", "ownGoalProgressAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "reviews.save_form",
+    description: "Build or change a review form.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveReviewFormSpec),
+    changes: "one",
+    action: at("people/review-actions", "saveReviewFormAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.archive_form",
+    description: "Archive a review form.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveReviewFormSpec),
+    changes: "one",
+    action: at("people/review-actions", "archiveReviewFormAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.start_round",
+    description: "Start a review round.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startRoundSpec),
+    changes: "many",
+    action: at("people/review-actions", "startRoundAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.add_people",
+    description: "Add people to a review round.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addReviewPeopleSpec),
+    changes: "many",
+    action: at("people/review-actions", "addReviewPeopleAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.manager_review",
+    description: "Write or share the manager's review.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(managerReviewSpec),
+    changes: "one",
+    action: at("people/review-actions", "managerReviewAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.note",
+    description: "Close, cancel or add a note to a review.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(reviewNoteSpec),
+    changes: "one",
+    action: at("people/review-actions", "reviewNoteAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "me.review_self",
+    description: "Write one's own self-review.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: selfReviewSchema,
+    changes: "one",
+    action: at("people/own-review-actions", "selfReviewAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "me.review_sign",
+    description: "Sign one's own review.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: signReviewSchema,
+    changes: "one",
+    action: at("people/own-review-actions", "signReviewAction"),
+    agent: false,
+    agentNote: REVIEWS,
   },
   {
     name: "credentials.remind",
