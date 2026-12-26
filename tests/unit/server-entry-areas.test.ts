@@ -26,6 +26,13 @@ const AREA_FREE: Record<string, string> = {
   "src/app/app/switch-company/route.ts POST": "auth",
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
+  // Slice 4.3c: a manager limited to branches. They hold no areas; the database checks the limit,
+  // the branch, the person and the company's part on every call.
+  "src/server/people/branch-actions.ts assignBranchShiftAction": "limited manager",
+  "src/server/people/branch-actions.ts removeBranchShiftAction": "limited manager",
+  "src/server/people/branch-actions.ts publishBranchRotaAction": "limited manager",
+  "src/server/people/branch-actions.ts decideBranchHoursAction": "limited manager",
+  "src/server/people/branch-actions.ts decideBranchLeaveAction": "limited manager",
   // Slice ML.1: the person's own morning brief, in either app; the database takes only their own.
   "src/server/brief/actions.ts setWorkerBriefAction": "worker app",
   "src/server/brief/actions.ts markBriefSeenAction": "the person's own mark",

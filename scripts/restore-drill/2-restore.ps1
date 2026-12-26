@@ -80,6 +80,7 @@ Invoke-Pg 'RESTORE' 'psql' @(
   '-f', (Join-Path $dir 'data.sql'),
   '-c', 'set session_replication_role = origin',
   '-f', (Join-Path $sql 'always-triggers-on.sql'),
+  '-f', (Join-Path $sql 'request-gate.sql'),
   '-f', (Join-Path $sql 'marker.sql'),
   '-f', (Join-Path $dir 'cron-restore.sql'),
   '-f', $disable

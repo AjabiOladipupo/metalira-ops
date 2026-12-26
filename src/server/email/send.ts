@@ -56,7 +56,13 @@ export const sendEmailSchema = z.object({
   testInbox: z.boolean().optional(),
 });
 
-export type SendEmailInput = z.input<typeof sendEmailSchema>;
+export type SendEmailInput = z.input<typeof sendEmailSchema> & {
+  /**
+   * Slice 4.3c: the one message about a company that a manager limited to branches gets. Set only
+   * for an address public.branch_leave_deciders answered (the worker is at their branches).
+   */
+  branchDecider?: boolean;
+};
 
 export type SendEmailResult =
   | { status: "sent"; id: string }
@@ -96,7 +102,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   const apiKey = process.env.RESEND_API_KEY?.trim();
 
   // Slice 4.3b: nothing about the company reaches a manager limited to branches.
-  if (!isAccountEmail(email.tags?.find((tag) => tag.name === "type")?.value)) {
+  const type = email.tags?.find((tag) => tag.name === "type")?.value;
+  if (!isAccountEmail(type) && !(input.branchDecider && type === "leave_line_manager")) {
     if (await emailClosedTo(email.to)) return { status: "skipped", reason: "branch_limit" };
   }
 
@@ -118,8 +125,9 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       throw new EmailConfigError("RESEND_API_KEY is not set");
     }
     // Log the template tag, never the subject: the subject can carry user-chosen text.
-    const type = email.tags?.find((tag) => tag.name === "type")?.value ?? "untagged";
-    console.warn(`[email] RESEND_API_KEY not set, skipped: type=${type} to ${maskEmail(email.to)}`);
+    console.warn(
+      `[email] RESEND_API_KEY not set, skipped: type=${type ?? "untagged"} to ${maskEmail(email.to)}`,
+    );
     return { status: "skipped", reason: "no_api_key" };
   }
 
@@ -254,6 +262,8 @@ export const clientEmailSchema = z.object({
   to: z.array(z.email()).min(1).max(10),
   cc: z.array(z.email()).max(1).optional(),
   replyTo: z.email().optional(),
+  /** The company sending, so only its own limited managers are refused. */
+  organisationId: z.uuid().optional(),
   /** The company sending, shown as "<name> via Metalira Ops". */
   companyName: z.string().max(300).nullable(),
   subject: sendEmailSchema.shape.subject,
@@ -332,6 +342,18 @@ async function sendToSink(
  */
 export async function sendClientEmail(input: ClientEmailInput): Promise<ClientEmailResult> {
   const email = clientEmailSchema.parse(input);
+  // Slice 4.3c: client documents (money) never reach a manager of this company who is limited to
+  // branches. The billing senders leave them out before claiming the send (loadRecipients), so
+  // this only refuses whole what slipped through: nobody dropped is ever recorded as sent.
+  for (const address of [...email.to, ...(email.cc ?? [])]) {
+    if (await emailClosedTo(address, email.organisationId)) {
+      throw new EmailSendError(
+        "A recipient is a manager limited to branches",
+        "branch_limit",
+        null,
+      );
+    }
+  }
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const fromRaw = process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
   const from = { name: clientSenderName(email.companyName), address: senderAddress(fromRaw) };

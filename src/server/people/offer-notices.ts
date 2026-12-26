@@ -94,6 +94,7 @@ export async function emailOfferLink(
       const company = shownName(o.company_name, "A company");
       const sent = await sendClientEmail({
         to: [o.email],
+        organisationId: o.organisation_id,
         companyName: namesMetalira(o.company_name) ? null : o.company_name,
         subject: offerLinkSubject(company),
         react: createElement(OfferLinkEmail, {

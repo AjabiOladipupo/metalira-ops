@@ -16,6 +16,15 @@ describe("emailClosedTo", () => {
     await expect(emailClosedTo("a@example.test")).resolves.toBe(false);
   });
 
+  it("asks about the sending company only, when there is one", async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    await emailClosedTo("a@example.test", "org-1");
+    expect(rpc).toHaveBeenLastCalledWith("email_closed_to", {
+      p_email: "a@example.test",
+      p_organisation_id: "org-1",
+    });
+  });
+
   it("treats a missing function as not closed: the app can deploy before the migration", async () => {
     rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "not found" } });
     await expect(emailClosedTo("a@example.test")).resolves.toBe(false);

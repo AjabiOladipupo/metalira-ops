@@ -177,6 +177,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.\n\n## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits in [Ready to bill](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\nWork that started before a price was agreed is listed apart as **No rate agreed yet**, in days and never as an amount. Choose **Agree rates** there. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## New invoice\n\n**New invoice** on [Invoices](/app/invoices) lists each way to make one and when to use it: from approved work, a finished job, a cost to pass on and, for services companies, a deposit. You see the ones your role and company can use.\n\n## Draft, post, send\n\n1. In [Ready to bill](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## Find an invoice\n\n[Invoices](/app/invoices) can be narrowed by month (the issue date), client and status. The figures above the list follow the month and the client; the status changes the list only. See [Record money in](/app/help/money-in) for what each figure counts.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes)."
   },
   {
+    "slug": "branch-managers",
+    "title": "Branch managers",
+    "summary": "Limit an operations manager to the places they look after.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/team"
+    ],
+    "updated": "2026-12-25",
+    "body": "An owner or a super admin can limit an operations manager to one place or several. It is not available through Lira.\n\n## Limit a manager\n\n1. Open [Settings > Team](/app/settings/team) and find the manager's name under Branch managers.\n2. Tick their places.\n3. Select the limit button. Every owner is emailed.\n\nTo give them the whole company again, select **Remove the limit**.\n\n## What they see\n\nAt their own places only: the people mapped there, who has clocked in today, the rota, hours waiting for a decision and leave.\n\n- They can add people to shifts, take them off and publish a week.\n- They approve or reject a day of hours. A disputed day, or one whose times need a closer look, is left for an owner or another manager on Timesheets.\n- They can add someone only for a day that person is at their places, and can't take anyone off a shift that has started.\n- They give the first leave approval for people with no line manager.\n\n## What stays closed\n\nPay, invoices, bank details, company settings, reports, chat, Lira and every file. Their own pages, such as their own leave and pay, are closed too. Nobody can limit themselves, and the manager can never decide their own hours or leave."
+  },
+  {
     "slug": "breaks-and-overtime",
     "title": "Breaks and overtime",
     "summary": "Record breaks, warn about rest and long shifts, and set your own overtime rates.",

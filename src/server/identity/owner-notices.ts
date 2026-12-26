@@ -412,3 +412,89 @@ export async function sendApprovalStepNotices(deps?: Partial<OwnerNoticeDeps>): 
   }
   return sent;
 }
+
+/**
+ * Slice 4.3c: emails every owner about each change to a manager's branches not yet told. The
+ * database marks the membership when the limit is changed, by the screen or directly. The action
+ * sends straight after saving; the daily job retries for 7 days. Never throws.
+ */
+export async function sendBranchLimitNotices(deps?: Partial<OwnerNoticeDeps>): Promise<number> {
+  let sent = 0;
+  try {
+    const all: OwnerNoticeDeps = {
+      admin: deps?.admin ?? createAdminSupabase(),
+      send: deps?.send ?? sendOwnerChangeEmail,
+    };
+    const { data: due, error } = await all.admin
+      .from("memberships")
+      .select("id, organisation_id, user_id, branch_limited, branch_notice_at, branch_notice_by")
+      .gt("branch_notice_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+      .order("branch_notice_at")
+      .limit(100);
+    if (error) throw new Error(`Could not read branch limit changes: ${error.code}`);
+    for (const row of due ?? []) {
+      const failures = { count: 0 };
+      const changedAt = row.branch_notice_at;
+      if (!changedAt) continue;
+      try {
+        const [org, branches] = await Promise.all([
+          all.admin.from("organisations").select("name").eq("id", row.organisation_id).single(),
+          all.admin.from("manager_branches").select("site_id").eq("membership_id", row.id),
+        ]);
+        if (org.error) throw new Error(`Could not read the company: ${org.error.code}`);
+        if (branches.error) throw new Error(`Could not read branches: ${branches.error.code}`);
+        const sites = await all.admin
+          .from("sites")
+          .select("name")
+          .eq("organisation_id", row.organisation_id)
+          .in(
+            "id",
+            (branches.data ?? []).map((b) => b.site_id),
+          )
+          .order("name");
+        if (sites.error) throw new Error(`Could not read branches: ${sites.error.code}`);
+        const [person, actorName] = await Promise.all([
+          nameOf(all.admin, row.user_id),
+          nameOf(all.admin, row.branch_notice_by),
+        ]);
+        const who = person ?? "A manager";
+        const places = (sites.data ?? [])
+          .map((s) => emailDisplayName(s.name) ?? "a branch")
+          .join(", ");
+        const summary = (
+          row.branch_limited
+            ? `${who} now sees only: ${places || "no branch"}.`
+            : `${who} now sees the whole company again.`
+        ).slice(0, 400);
+        sent += await sendAll(
+          all,
+          await ownerIds(all.admin, row.organisation_id),
+          (to, recipientId) => ({
+            to,
+            idempotencyKey: `branch-limit/${row.id}/${Date.parse(changedAt)}/${recipientId}`,
+            organisationName: org.data.name,
+            event: "branch_limit",
+            summary,
+            actorName,
+            singleOwner: false,
+          }),
+          failures,
+        );
+      } catch (error) {
+        logFailure("branch_limit_notice_failed", error);
+        continue;
+      }
+      if (failures.count > 0) continue;
+      // A later change keeps its own mark.
+      const { error: markError } = await all.admin
+        .from("memberships")
+        .update({ branch_notice_at: null })
+        .eq("id", row.id)
+        .eq("branch_notice_at", changedAt);
+      if (markError) logFailure("branch_limit_mark_failed", markError);
+    }
+  } catch (error) {
+    logFailure("branch_limit_notices_failed", error);
+  }
+  return sent;
+}

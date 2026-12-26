@@ -27,7 +27,17 @@ const TABLES = await loadRegistry();
 /** Everything a limited login may ask the Data API for. Adding to it is a security decision. */
 const OPEN_READS = ["/memberships", "/profiles"];
 const OPEN_FUNCTIONS = [
+  "branch_assign_shift",
+  "branch_decide_hours",
+  "branch_decide_leave",
+  "branch_hours",
+  "branch_leave",
+  "branch_places",
+  "branch_publish_rota",
+  "branch_remove_shift",
+  "branch_rota",
   "branch_staff",
+  "branch_today",
   "end_other_sessions",
   "my_branch_companies",
   "my_login_blocked",
@@ -280,7 +290,7 @@ describe("the limit itself", () => {
       )
     ).rows[0]!.id;
 
-  it("can't be called by a signed-in person yet", async () => {
+  it("can't be called by a limited login", async () => {
     await expect(
       behindTheWall("select private.set_branch_limit($1, $2, false, '{}')", [
         owner.orgId,
