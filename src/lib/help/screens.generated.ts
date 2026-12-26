@@ -503,6 +503,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Publish a rota"
   },
   {
+    "screen": "/app/purchases",
+    "slug": "purchase-requests",
+    "title": "Purchase requests"
+  },
+  {
+    "screen": "/app/settings/purchases",
+    "slug": "purchase-requests",
+    "title": "Purchase requests"
+  },
+  {
     "screen": "/app/inbox",
     "slug": "reminders",
     "title": "Switch on reminders"

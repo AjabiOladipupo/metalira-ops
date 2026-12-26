@@ -404,6 +404,20 @@ export function withSurveys(groups: NavGroup[], on: boolean): NavGroup[] {
   return on ? [...groups, { label: null, items: [SURVEYS_NAV_ITEM] }] : groups;
 }
 
+/** Slice 6.2: Purchases, while Buying is on and the viewer may send a request. */
+export const PURCHASES_NAV_ITEM: NavItem = {
+  label: "Purchases",
+  href: "/app/purchases",
+  icon: "costs",
+  roles: MANAGERS,
+  description: "Ask to buy something, and approve what others ask for.",
+  empty: "No purchase requests yet.",
+};
+
+export function withPurchases(groups: NavGroup[], on: boolean): NavGroup[] {
+  return on ? [...groups, { label: null, items: [PURCHASES_NAV_ITEM] }] : groups;
+}
+
 /** The sidebar with Chat straight after Home. */
 export function withChat(groups: NavGroup[], on: boolean): NavGroup[] {
   if (!on) return groups;
@@ -1405,6 +1419,13 @@ export const EXTRA_PAGES: readonly {
   // Slice 3.2: expense claims to approve. The page shows each viewer only the claims the database
   // lets them read (their team's, or every one for owner, super admin, Finance and HR).
   { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },
+  // Slice 6.2: purchase requests; the database says whose each person reads.
+  { href: "/app/purchases", roles: MANAGERS, areas: ["costs"] },
+  {
+    href: "/app/settings/purchases",
+    roles: ["owner", "super_admin", "admin"],
+    areas: ["settings"],
+  },
   // Slice 3.8: the health plan register and its plans (owner, super admin, HR; names and numbers only).
   {
     href: "/app/people/health-plans",

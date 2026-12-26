@@ -1239,6 +1239,15 @@ import {
   supportLoginSchema,
   supportWorkerSchema,
 } from "@/server/admin/support-schemas";
+import {
+  buyingSwitchSpec,
+  decidePurchaseSpec,
+  firstApproverSpec,
+  savePurchaseSpec,
+  startQuoteSpec,
+  withdrawPurchaseSpec,
+} from "@/server/business/purchases";
+
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -1297,6 +1306,8 @@ const GRADES_NOTE =
   "Pay grades change what people are paid, so they are set and approved on screen.";
 const EXPENSES_NOTE =
   "Expense claims are sent and approved on screen; Lira never approves or pays (slice 3.2).";
+const BUYING_NOTE =
+  "Purchase requests are sent and approved on screen; Lira never takes part (slice 6.2).";
 const AUTH = "Sign-in and account flows are never run by the agent.";
 const ADMIN_PORTAL = "Metalira's own admin portal: Lira is never involved (docs/ADMIN_PORTAL.md).";
 const CHAT =
@@ -6985,6 +6996,72 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/expense-actions", "costExpenseAction"),
     agent: false,
     agentNote: EXPENSES_NOTE,
+  },
+  {
+    name: "purchases.quote_start",
+    description: "Start uploading a quote for a purchase request.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startQuoteSpec),
+    changes: "one",
+    action: at("business/purchase-actions", "startPurchaseQuoteAction"),
+    agent: false,
+    agentNote: BUYING_NOTE,
+  },
+  {
+    name: "purchases.save",
+    description: "Send a purchase request, or change one's own and start the approvals again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(savePurchaseSpec),
+    changes: "one",
+    action: at("business/purchase-actions", "savePurchaseAction"),
+    agent: false,
+    agentNote: BUYING_NOTE,
+  },
+  {
+    name: "purchases.decide",
+    description: "Approve a purchase request, or not, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decidePurchaseSpec),
+    changes: "one",
+    action: at("business/purchase-actions", "decidePurchaseAction"),
+    agent: false,
+    agentNote: BUYING_NOTE,
+  },
+  {
+    name: "purchases.withdraw",
+    description: "Take back one's own purchase request.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(withdrawPurchaseSpec),
+    changes: "one",
+    action: at("business/purchase-actions", "withdrawPurchaseAction"),
+    agent: false,
+    agentNote: BUYING_NOTE,
+  },
+  {
+    name: "purchases.switch",
+    description: "Switch Buying on or off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(buyingSwitchSpec),
+    changes: "one",
+    action: at("business/purchase-actions", "buyingSwitchAction"),
+    agent: false,
+    agentNote: BUYING_NOTE,
+  },
+  {
+    name: "purchases.first_approver",
+    description: "Choose who approves purchase requests first.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(firstApproverSpec),
+    changes: "one",
+    action: at("business/purchase-actions", "firstApproverAction"),
+    agent: false,
+    agentNote: BUYING_NOTE,
   },
   {
     name: "expenses.settings",

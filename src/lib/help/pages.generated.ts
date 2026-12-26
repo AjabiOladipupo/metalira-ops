@@ -1207,6 +1207,32 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, add them on an office's page in [Your offices](/app/settings/offices), or for clients see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Start a client's rota before rates are agreed\n\nYou don't need a price to start. On [Rota](/app/roster), choose **Start a client's rota** and enter the site, who is needed, the shift times, how many people and the first day. Owners, super admins, admins and operations managers can. The site needs its circle on the map, because clocking in uses it.\n\nSay how the client will pay: a fixed amount a month, per shift, per hour or per visit. If you choose **I don't know yet**, we treat it as a fixed monthly amount until you change it. You can change it on the contract until a price is agreed.\n\nPeople clock in and are paid as usual. The days wait as **No rate agreed yet** and are never invoiced. When you have a price, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Rota](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\n**Your own shifts at a client's site** are someone else's to change, also when you're sick: an admin, another operations manager or your line manager adds, moves or removes them. Copying a week and applying rotations leave yours out and say so. You can still publish a week you're on.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish rota**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in)."
   },
   {
+    "slug": "purchase-requests",
+    "title": "Purchase requests",
+    "summary": "Ask before you buy, and approve what others ask.",
+    "audience": "manager",
+    "group": "Clients and billing",
+    "order": 40,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/purchases",
+      "/app/settings/purchases"
+    ],
+    "updated": "2026-12-26",
+    "body": "Buying is off until an owner or admin switches it on in [Settings > Buying](/app/settings/purchases). An owner then chooses who approves first: an operations manager, Finance, an admin or an owner.\n\n## Ask to buy something\n\n1. Open [Purchases](/app/purchases) and choose \"Ask to buy something\".\n2. Say what, why, about how much and by when. You can attach a quote (PDF or photo, up to 10 MB).\n3. Send it. The first approver decides, then an owner.\n\nAn owner's own request is decided by the first approver alone. Nobody approves their own. If the only owner is also the first approver, the request is recorded as approved and marked \"no second approver\".\n\n## Change or take back\n\nChanging a request, also an approved one, starts the approvals again. A request that is not approved says why.\n\n## Who sees what\n\nOwners, super admins, Finance, operations managers and the first approver see every request. Everyone else sees their own, and any they decided. No money moves: approving only records the yes."
+  },
+  {
     "slug": "reminders",
     "title": "Switch on reminders",
     "summary": "Six ready-made reminders, such as next week's rota not being published. All are off until you switch them on.",

@@ -1,4 +1,5 @@
 import { runContractDocumentSweep } from "@/server/business/contract-document-sweep";
+import { runPurchaseQuoteSweep } from "@/server/business/purchase-quote-sweep";
 import { runStatementUploadSweep } from "@/server/business/collections/statement-sweep";
 import { runPayrollFileSweep } from "@/server/payroll/payout-sweep";
 import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
@@ -113,6 +114,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 6.2: purchase quotes that no request carries.
+  let purchaseQuotesDeleted: number | null = null;
+  try {
+    purchaseQuotesDeleted = (await runPurchaseQuoteSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "purchases.quote_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Slice 9.5: bank verification uploads that never became a document.
   let verificationUploadsDeleted: number | null = null;
   try {
@@ -175,6 +186,7 @@ async function handle(request: Request): Promise<Response> {
     setOffUploadsDeleted,
     costUploadsDeleted,
     receiptPhotosDeleted,
+    purchaseQuotesDeleted,
     verificationUploadsDeleted,
     profilePhotosDeleted,
     idCardPhotosDeleted,
