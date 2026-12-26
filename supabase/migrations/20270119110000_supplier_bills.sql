@@ -85,6 +85,12 @@ begin
   end if;
   perform private.assert_area_visible(p_organisation_id, 'payroll');
   perform private.payees_require_on(p_organisation_id);
+  -- HR keeps payees for contractor payments only, never because buying is on.
+  if not private.has_role(p_organisation_id, array['owner', 'super_admin', 'finance'])
+    and not exists (select 1 from public.organisations o
+      where o.id = p_organisation_id and o.contractors_enabled) then
+    raise exception 'Only an owner or Finance keeps suppliers'' accounts.' using errcode = '42501';
+  end if;
   return v_uid;
 end;
 $$;
@@ -131,6 +137,7 @@ select v.category, v.resident, date '2024-07-01', v.rate_bps
 from (values
   ('professional', true, 500), ('professional', false, 1000),
   ('rent', true, 1000), ('rent', false, 1000),
+  ('royalty_interest_fees', true, 1000), ('royalty_interest_fees', false, 1000),
   -- Goods or materials from someone other than the maker: none from a non-resident.
   ('goods_supplied', true, 200), ('goods_supplied', false, 0),
   ('construction', true, 200), ('construction', false, 500),
@@ -179,8 +186,9 @@ create table public.supplier_bills (
   total_kobo bigint generated always as (amount_kobo + vat_kobo) stored,
   -- Input VAT the company can set off (NTA 2025). 6.3b's cost leaves it out.
   vat_claimable boolean not null default false,
-  category text not null check (category in ('professional', 'rent', 'goods_supplied', 'goods_maker',
-    'construction', 'other_service', 'counter_goods', 'utility', 'insurance', 'not_listed')),
+  category text not null check (category in ('professional', 'royalty_interest_fees', 'rent',
+    'goods_supplied', 'goods_maker', 'construction', 'other_service', 'counter_goods', 'utility',
+    'insurance', 'not_listed')),
   -- rate: the app's rate. exempt: no tax on this kind. typed: the preparer's figure.
   -- none: the preparer chose none, with a reason.
   tax_basis text not null check (tax_basis in ('rate', 'exempt', 'typed', 'none')),
@@ -190,8 +198,14 @@ create table public.supplier_bills (
   tax_reason text check (
     tax_reason = btrim(tax_reason) and char_length(tax_reason) between 1 and 500
     and tax_reason !~ '[\x01-\x1f\x7f-\x9f<>]'),
-  net_kobo bigint generated always as (amount_kobo + vat_kobo - wht_kobo) stored,
+  -- A non-resident supplier isn't paid the VAT: the company pays it to the tax authority itself
+  -- (self-account), by the 21st of the month after payment.
+  net_kobo bigint generated always as (
+    amount_kobo + case when payee_resident then vat_kobo else 0 end - wht_kobo) stored,
+  vat_to_remit_kobo bigint generated always as (
+    case when payee_resident then 0 else vat_kobo end) stored,
   -- The supplier as they were when the bill was recorded.
+  payee_resident boolean not null,
   payee_name text not null,
   payee_tin text,
   authority text not null,
@@ -239,7 +253,7 @@ set search_path = ''
 as $$
 declare
   v_free constant text[] := array['status', 'vat_claimable', 'cancelled_by', 'cancelled_at',
-    'cancel_reason', 'touched_by', 'updated_at', 'total_kobo', 'net_kobo'];
+    'cancel_reason', 'touched_by', 'updated_at', 'total_kobo', 'net_kobo', 'vat_to_remit_kobo'];
 begin
   if tg_op = 'DELETE' then
     raise exception 'Bills are kept as history. Cancel it with a reason instead.' using errcode = 'MLBI4';
@@ -293,7 +307,7 @@ create trigger supplier_bill_files_kept before delete on public.supplier_bill_fi
   execute function private.supplier_bill_files_guard();
 create trigger supplier_bills_audit after insert or update on public.supplier_bills
   for each row execute function private.audit_row_change();
-create trigger supplier_bill_files_audit after insert on public.supplier_bill_files
+create trigger supplier_bill_files_audit after insert or update on public.supplier_bill_files
   for each row execute function private.audit_row_change();
 alter table public.supplier_bills enable always trigger supplier_bills_guard;
 alter table public.supplier_bill_files enable always trigger supplier_bill_files_guard;
@@ -530,8 +544,9 @@ begin
     or private.has_personal_number(coalesce(v_reason, '')) then
     raise exception 'Leave account, identity and pension numbers out of this text.' using errcode = 'MLBI2';
   end if;
-  if p_category is null or p_category not in ('professional', 'rent', 'goods_supplied', 'goods_maker',
-    'construction', 'other_service', 'counter_goods', 'utility', 'insurance', 'not_listed') then
+  if p_category is null or p_category not in ('professional', 'royalty_interest_fees', 'rent',
+    'goods_supplied', 'goods_maker', 'construction', 'other_service', 'counter_goods', 'utility',
+    'insurance', 'not_listed') then
     raise exception 'Choose what the bill is for.' using errcode = 'MLBI2';
   end if;
 
@@ -585,10 +600,11 @@ begin
 
   insert into public.supplier_bills (id, organisation_id, supplier_id, invoice_number, invoice_date,
     due_date, description, amount_kobo, vat_kobo, vat_claimable, category, tax_basis, wht_rate_bps,
-    wht_kobo, tax_reason, payee_name, payee_tin, authority, file_id, created_by, touched_by)
+    wht_kobo, tax_reason, payee_name, payee_tin, payee_resident, authority, file_id, created_by,
+    touched_by)
   values (p_new_id, p_organisation_id, v_c.id, v_number, p_invoice_date, p_due_date, v_description,
     p_amount_kobo, p_vat_kobo, v_claim, p_category, v_basis, v_rate, v_wht, v_reason, v_c.name, v_c.tin,
-    private.contractor_authority(v_c.kind, v_c.resident, v_c.residence_state), p_file_id, v_uid,
+    v_c.resident, private.contractor_authority(v_c.kind, v_c.resident, v_c.residence_state), p_file_id, v_uid,
     array[v_uid]);
   return jsonb_build_object('id', p_new_id);
 end;

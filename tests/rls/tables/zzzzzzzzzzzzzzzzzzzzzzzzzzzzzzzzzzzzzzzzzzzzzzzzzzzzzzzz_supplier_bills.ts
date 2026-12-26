@@ -69,10 +69,10 @@ export const tables: TableSpec[] = [
            values ($1, 'Supplier ' || gen_random_uuid(), 'company') returning id
          )
          insert into public.supplier_bills (id, organisation_id, supplier_id, invoice_number,
-           invoice_date, due_date, amount_kobo, category, tax_basis, wht_kobo, payee_name,
+           invoice_date, due_date, amount_kobo, category, tax_basis, wht_kobo, payee_name, payee_resident,
            authority, created_by, touched_by)
          select gen_random_uuid(), $1, s.id, 'INV-1', '2026-12-01', '2026-12-31', 100000,
-           'utility', 'exempt', 0, 'Supplier', 'Nigeria Revenue Service', gen_random_uuid(), '{}'
+           'utility', 'exempt', 0, 'Supplier', true, 'Nigeria Revenue Service', gen_random_uuid(), '{}'
          from s`,
         [side.orgId],
       ),

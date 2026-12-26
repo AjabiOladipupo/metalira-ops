@@ -82,7 +82,8 @@ the accountant's answers".
 
 | Bill | Resident | Non-resident |
 |---|---|---|
-| Consultancy, professional, technical, management, commission | 5% | 10% |
+| Consultancy, professional, technical, management, commission, brokerage | 5% | 10% |
+| Royalties, interest, directors' fees | 10% | 10% |
 | Construction (roads, bridges, buildings, power plants) | 2% | 5% |
 | Installation, support and other services | 2% | 5% |
 | Goods or materials from someone other than the maker | 2% | none |
@@ -91,8 +92,9 @@ the accountant's answers".
 | Something else | the preparer types the tax, or none with a reason | the same |
 
 Doubled without a tax number, at most 20%. A mixed design and construction invoice is two bills. Tax is taken when
-the bill is paid, in proportion on a part payment. VAT is typed from the bill and paid to the supplier; companies
-appointed to withhold VAT are not handled. Each bill records whether its VAT can be claimed (VAT registered,
+the bill is paid, in proportion on a part payment. VAT is typed from the bill and paid to the supplier, except a
+non-resident supplier's, which the company pays to the tax authority by the 21st of the month after payment
+(self-account). Companies appointed to withhold VAT are not handled. Each bill records whether its VAT can be claimed (VAT registered,
 invoice from 2026); a paid bill's cost leaves that VAT out, and nothing is netted against VAT charged. 6.3b adds a
 monthly download of VAT paid to suppliers with that mark. The small-company exemption is not built.
 
@@ -156,3 +158,13 @@ Defaults chosen here, for the owner to change:
 5. An operations manager adds a supplier but can't change one (a new name asks for the account again).
 6. All plans. Bank accounts sit in the Payroll area (3.10), so where Pay staff is off or a role hides Payroll, bills
    can be recorded but accounts can't be entered. 6.3b has to settle this before anything is paid.
+
+## For 6.3b (from the 6.3a reviews)
+
+- Refuse approval and the bank file when the supplier's name, tax number, residency or tax authority differ from
+  what the bill recorded.
+- Check the tax rate again when the bill is paid.
+- Warn when the same invoice, or the same supplier, also has a contractor payment.
+- A non-resident's VAT is never in the bank file (`net_kobo` leaves it out); list it (`vat_to_remit_kobo`) with
+  its date, the 21st of the month after payment.
+- The small-company exemption is not built.

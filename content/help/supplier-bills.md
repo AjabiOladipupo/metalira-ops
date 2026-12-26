@@ -26,6 +26,10 @@ Supplier bills show when buying is switched on for your company. Nothing is appr
 
 A bill is never edited. If it is wrong, open it, select **Entered wrongly?**, say why and cancel it. "May be entered twice" means the same supplier has a bill with the same invoice number, or the same total on the same date.
 
+## A supplier who isn't resident in Nigeria
+
+Don't pay them the VAT. The bill shows it as VAT to pay to the tax authority, by the 21st of the month after you pay the supplier. If their invoice shows no VAT, your company may still need to work it out and pay it. Ask your accountant.
+
 ## VAT you can claim
 
 If your company is VAT registered and the invoice is dated 2026 or later, each bill records whether its VAT can be claimed. It starts as yes when the invoice is attached. Untick it for purchases used for VAT-exempt sales or not allowed by law. Metalira Ops doesn't share VAT between taxable and exempt work, and takes nothing off your VAT report. Confirm with your accountant.

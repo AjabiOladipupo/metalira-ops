@@ -2,8 +2,7 @@ import Link from "next/link";
 
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { sameName } from "@/lib/contractors";
-import { BILL_STATUS_LABELS, possibleRepeats } from "@/lib/suppliers/bills";
+import { BILL_STATUS_LABELS, possibleRepeats, sameSupplierName } from "@/lib/suppliers/bills";
 import type { BillView } from "@/server/revenue/bills";
 
 /** The repeats of one bill, matched by supplier or by a supplier with the same name. */
@@ -12,7 +11,7 @@ export function repeatsOf(bill: BillView, all: readonly BillView[]) {
   return possibleRepeats(
     bill,
     all,
-    (a, b) => a === b || sameName(names.get(a) ?? "", names.get(b) ?? ""),
+    (a, b) => a === b || sameSupplierName(names.get(a) ?? "", names.get(b) ?? ""),
   );
 }
 
@@ -31,6 +30,11 @@ export function BillList({ bills, all }: { bills: readonly BillView[]; all: read
                 Invoice {bill.invoiceNumber} · due {formatDate(bill.dueDate)} ·{" "}
                 {BILL_STATUS_LABELS[bill.status]}
               </span>
+              {bill.vatToRemitKobo > 0n ? (
+                <span className="text-sm">
+                  VAT to pay to the tax authority: {formatNaira(bill.vatToRemitKobo)}
+                </span>
+              ) : null}
               {repeatsOf(bill, all).length > 0 ? (
                 <span className="text-sm font-semibold">May be entered twice</span>
               ) : null}

@@ -168,6 +168,54 @@ describe("supplier bills", () => {
     expect(payment.error?.code).toBe("MLPY1");
   });
 
+  it("let HR keep payees only while contractor payments are on", async () => {
+    const save = () =>
+      staff.hr.client.rpc("save_contractor", {
+        p_organisation_id: owner.orgId,
+        p_contractor_id: null as unknown as string,
+        p_name: "HR Payee Ltd",
+        p_kind: "company",
+        p_resident: true,
+        p_residence_state: null as unknown as string,
+        p_tin: null as unknown as string,
+        p_archived: false,
+      });
+    const change = () =>
+      staff.hr.client.rpc("request_contractor_bank_change", {
+        p_organisation_id: owner.orgId,
+        p_new_id: randomUUID(),
+        p_contractor_id: ids.company,
+        p_bank_code: "044",
+        p_bank_name: "Access Bank",
+        p_account_name: "Acme Supplies Ltd",
+        p_number_enc: enc,
+        p_number_last4: "1111",
+        p_reason: "New account",
+      });
+    expect((await save()).error?.code).toBe("42501");
+    expect((await change()).error?.code).toBe("42501");
+    await db.query("update public.organisations set contractors_enabled = true where id = $1", [
+      owner.orgId,
+    ]);
+    expect((await save()).error).toBeNull();
+    await db.query("update public.organisations set contractors_enabled = false where id = $1", [
+      owner.orgId,
+    ]);
+  });
+
+  it("keep a non-resident's VAT apart, for the company to pay to the tax authority", async () => {
+    const abroad = (await supplier(owner.client, "Faraway Ltd", { p_resident: false })).id;
+    const made = await bill(owner.client, abroad, { p_amount_kobo: 100_000, p_vat_kobo: 7_500 });
+    const row = await read(owner.client, made.id);
+    expect([row!.wht_kobo, row!.net_kobo, row!.vat_to_remit_kobo]).toEqual([10_000, 90_000, 7_500]);
+    const home = await bill(owner.client, ids.company, {
+      p_amount_kobo: 100_000,
+      p_vat_kobo: 7_500,
+    });
+    const local = await read(owner.client, home.id);
+    expect([local!.net_kobo, local!.vat_to_remit_kobo]).toEqual([102_500, 0]);
+  });
+
   it("take the accountant's tax, the same figures the screen shows", async () => {
     ids.foreign = (await supplier(owner.client, "Overseas Ltd", { p_resident: false })).id;
     ids.noTin = (await supplier(owner.client, "No Number Ltd", { p_tin: undefined })).id;

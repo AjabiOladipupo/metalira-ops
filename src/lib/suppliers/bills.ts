@@ -5,6 +5,7 @@
  * tax out from its own dated table (`private.supplier_wht_rates`), and
  * tests/rls/supplier-bills.test.ts holds the two equal.
  */
+import { sameName } from "@/lib/contractors";
 
 export const BILL_INVOICE_BUCKET = "supplier-invoices";
 
@@ -13,6 +14,7 @@ export const BILL_CATEGORIES = [
   "goods_maker",
   "counter_goods",
   "professional",
+  "royalty_interest_fees",
   "other_service",
   "construction",
   "rent",
@@ -26,7 +28,8 @@ export const BILL_CATEGORY_LABELS: Record<BillCategory, string> = {
   goods_supplied: "Goods or materials, from a seller who didn't make them",
   goods_maker: "Goods from the maker (manufacturer or producer)",
   counter_goods: "Goods bought over the counter",
-  professional: "Consultancy, professional, technical, management or commission",
+  professional: "Consultancy, professional, technical, management, commission or brokerage",
+  royalty_interest_fees: "Royalties, interest or directors' fees",
   other_service: "Installation, support or another service",
   construction: "Construction of roads, bridges, buildings or power plants",
   rent: "Rent of land or buildings",
@@ -41,6 +44,7 @@ export const BILL_WHT_BPS: Record<BillCategory, readonly [number, number] | null
   goods_maker: [0, 0],
   counter_goods: [0, 0],
   professional: [500, 1000],
+  royalty_interest_fees: [1000, 1000],
   other_service: [200, 500],
   construction: [200, 500],
   rent: [1000, 1000],
@@ -65,6 +69,12 @@ export function billRateBps(
 
 export const FOREIGN_GOODS_NOTE =
   "No tax is taken on goods from a supplier who doesn't live in Nigeria. If they have a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate bill at its own rate.";
+
+/** A non-resident supplier isn't paid the VAT: the company pays it to the tax authority itself. */
+export const SELF_ACCOUNT_DUE = "by the 21st of the month after you pay the supplier";
+
+export const NO_VAT_FOREIGN_HINT =
+  "The invoice shows no VAT. Your company may need to work out the VAT itself and pay it to the tax authority (self-account). Check with your accountant.";
 
 export const MIXED_WORK_NOTE =
   "If one invoice covers design or consultancy and construction, enter two bills with the same invoice number, one for each part.";
@@ -106,6 +116,18 @@ export interface BillLike {
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const nameWords = (s: string) =>
+  s
+    .toLocaleLowerCase("en-NG")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(" ");
+
+/** For the repeat warning: `sameName`, or the same words, so one-word names match too. */
+export function sameSupplierName(a: string, b: string): boolean {
+  return sameName(a, b) || (nameWords(a) !== "" && nameWords(a) === nameWords(b));
+}
 
 /**
  * Bills that may be the same one entered twice: the same supplier (or one with the same name) with

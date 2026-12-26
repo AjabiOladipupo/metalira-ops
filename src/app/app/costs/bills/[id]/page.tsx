@@ -10,6 +10,8 @@ import {
   BILL_CATEGORY_LABELS,
   BILL_STATUS_LABELS,
   FOREIGN_GOODS_NOTE,
+  NO_VAT_FOREIGN_HINT,
+  SELF_ACCOUNT_DUE,
   vatCanBeClaimed,
   type BillCategory,
 } from "@/lib/suppliers/bills";
@@ -63,6 +65,12 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
     ["Invoice total", formatNaira(bill.totalKobo)],
     ["Tax to take when paid", tax],
     ["To the supplier", formatNaira(bill.netKobo)],
+    ...(bill.vatToRemitKobo > 0n
+      ? ([["VAT to pay to the tax authority", formatNaira(bill.vatToRemitKobo)]] as [
+          string,
+          string,
+        ][])
+      : []),
     ["VAT can be claimed", bill.vatClaimable ? "Yes" : "No"],
     ...(bill.taxReason ? ([["Reason given", bill.taxReason]] as [string, string][]) : []),
     ...(bill.description ? ([["Note", bill.description]] as [string, string][]) : []),
@@ -99,6 +107,15 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
       </dl>
       {bill.billFor === "goods_supplied" && bill.taxBasis === "exempt" ? (
         <p className="m-0 max-w-md text-sm">{FOREIGN_GOODS_NOTE}</p>
+      ) : null}
+      {bill.vatToRemitKobo > 0n ? (
+        <p className="m-0 max-w-md text-sm">
+          This supplier is not resident in Nigeria, so don&apos;t pay them the VAT. Pay it to the
+          tax authority {SELF_ACCOUNT_DUE}.
+        </p>
+      ) : null}
+      {!bill.payeeResident && bill.vatKobo === 0n ? (
+        <p className="m-0 max-w-md text-sm">{NO_VAT_FOREIGN_HINT}</p>
       ) : null}
       {bill.hasFile ? (
         <BillFileButton billId={bill.id} />

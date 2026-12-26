@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   billRateBps,
   possibleRepeats,
+  sameSupplierName,
   vatCanBeClaimed,
   type BillLike,
 } from "@/lib/suppliers/bills";
@@ -22,6 +23,11 @@ describe("supplier bill tax", () => {
     expect(billRateBps("professional", false, false)).toBe(2000);
     expect(billRateBps("rent", true, false)).toBe(2000);
     expect(billRateBps("goods_supplied", true, false)).toBe(400);
+  });
+  it("takes 10% on royalties, interest and directors' fees, resident or not", () => {
+    expect(billRateBps("royalty_interest_fees", true, true)).toBe(1000);
+    expect(billRateBps("royalty_interest_fees", false, true)).toBe(1000);
+    expect(billRateBps("royalty_interest_fees", false, false)).toBe(2000);
   });
   it("takes nothing on a foreign supplier's goods, with or without a number", () => {
     expect(billRateBps("goods_supplied", false, true)).toBe(0);
@@ -45,6 +51,11 @@ describe("claiming VAT", () => {
 });
 
 describe("possible repeats", () => {
+  it("matches one-word names that are the same once normalised", () => {
+    expect(sameSupplierName("Dangote", " DANGOTE. ")).toBe(true);
+    expect(sameSupplierName("Dangote", "Dangote Cement")).toBe(false);
+    expect(sameSupplierName("...", "!!!")).toBe(false);
+  });
   it("finds the same number however it is written, or the same total and date", () => {
     const found = possibleRepeats(bill("a"), [
       bill("a"),

@@ -16,6 +16,8 @@ import {
   BILL_INVOICE_BUCKET,
   FOREIGN_GOODS_NOTE,
   MIXED_WORK_NOTE,
+  NO_VAT_FOREIGN_HINT,
+  SELF_ACCOUNT_DUE,
   billRateBps,
   vatCanBeClaimed,
   type BillCategory,
@@ -129,8 +131,9 @@ export function BillForm({
     supplier && category ? billRateBps(category, supplier.resident, supplier.hasTin) : null;
   const typed = category === "not_listed";
   const before = kobo(amount);
-  const mayClaim =
-    (kobo(vatText) ?? 0n) > 0n && invoiceDate !== "" && vatCanBeClaimed(vat, invoiceDate);
+  const vatKobo = vatText.trim() === "" ? 0n : kobo(vatText);
+  const foreign = supplier !== undefined && !supplier.resident;
+  const mayClaim = (vatKobo ?? 0n) > 0n && invoiceDate !== "" && vatCanBeClaimed(vat, invoiceDate);
   const claimed = mayClaim && (claim ?? hasFile);
 
   async function submit(form: HTMLFormElement) {
@@ -282,6 +285,15 @@ export function BillForm({
               : `Tax ${rate / 100}% of the amount before VAT.`
             : `Tax ${rate / 100}%: ${formatNaira(toKobo((before * BigInt(rate) + 5000n) / 10000n))}, taken when it is paid.`}
         </p>
+      ) : null}
+      {foreign && vatKobo !== null && vatKobo > 0n ? (
+        <p role="status" className="m-0 text-sm font-medium">
+          VAT to pay to the tax authority: {formatNaira(toKobo(vatKobo))}, {SELF_ACCOUNT_DUE}. It is
+          not paid to this supplier.
+        </p>
+      ) : null}
+      {foreign && vatKobo === 0n && before !== null ? (
+        <p className={HINT}>{NO_VAT_FOREIGN_HINT}</p>
       ) : null}
       {typed ? (
         <>

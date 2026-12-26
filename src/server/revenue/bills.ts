@@ -418,6 +418,8 @@ export async function loadBills(supabase: Client, organisationId: string) {
       whtKobo: toKobo(r.wht_kobo),
       taxReason: r.tax_reason,
       netKobo: toKobo(r.net_kobo ?? 0),
+      vatToRemitKobo: toKobo(r.vat_to_remit_kobo ?? 0),
+      payeeResident: r.payee_resident,
       hasFile: r.file_id !== null,
       status: r.status,
       createdAt: r.created_at,

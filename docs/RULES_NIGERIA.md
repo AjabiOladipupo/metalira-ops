@@ -1138,6 +1138,15 @@ As the owner passed them on. These settle the two points above that looked out o
   support, tax applies to the service part (entered as its own bill).
 - **Gap, not built:** 5% on professional fees of a labelled non-resident startup (NTAA s.51(8)); the app takes 10%.
 
+- Royalties, interest and directors' fees are 10% and brokerage is with commission at 5% / 10% (answer 2), doubled
+  without a tax number up to 20%. Dividends aren't a supplier bill, so there is no kind for them.
+
+**VAT on a non-resident's bill** (answer 4: self-account). Built: the VAT is not added to what the supplier is
+paid. It is kept apart as VAT to pay to the tax authority, due by the 21st of the month after payment. A
+non-resident's bill with no VAT typed shows a hint that the company may need to self-account.
+**Gap:** the app treats every non-resident as not appointed to collect VAT, and doesn't work the VAT out when the
+invoice shows none. Confirm with the accountant.
+
 **Input VAT** (the accountant says the earlier answer quoted the repealed VAT Act; cites Nigeria Tax Act 2025
 s.156, from 1 January 2026): VAT on goods, services and fixed assets can be recovered to the extent used for
 taxable (standard-rated or zero-rated) supplies, with a valid VAT invoice; not for exempt supplies or blocked
