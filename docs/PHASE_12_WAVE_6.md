@@ -120,3 +120,25 @@ Each has my recommendation first.
   tests and reviews pass.
 - A sample of the supplier list you expect companies to upload, with made-up names and account numbers. It can be
   sent before 6.3c.
+
+## What 6.2 built
+
+Migration `20270119100000_purchase_requests.sql`. Purchases (`/app/purchases`), Settings > Buying, a Home row and the Inbox, help page `purchase-requests`.
+
+- **The switch for the whole wave:** `organisations.buying_enabled`, off until an owner, super admin or admin turns it on (`set_buying`). Area Costs. All plans, Services included; no plan guard and no read-only subscription guard (a request is a record, no money moves). Later slices call `private.assert_buying_on`, and `private.purchase_request_is_approved` for a linked request.
+- **First approver:** one person an owner picks from operations managers, Finance, admins and owners who can see Costs. Requests can't be sent until one is chosen. Waiting requests follow a change of person; if that person leaves, they wait until an owner picks another.
+- **Then an owner.** The owner's own request is decided by the first approver alone. A sole owner who is also the first approver: recorded as approved and marked "no second approver".
+- A change makes the next version and starts again. The history is insert-only. A no needs a reason.
+- **Who sees:** owner, super admin, Finance, operations manager and the first approver see all; others their own and ones they decided. Change history rows are for owners and super admins only. No inbox notices or emails: managers see a waiting request on Home and in the Inbox.
+- Nothing is offered to Lira or to a branch-limited manager. Quotes are in the private `purchase-quotes` bucket, checked from their bytes, opened by a 60-second link, and included in the company export. Uploads no request carries are deleted after a day.
+
+Defaults taken (the owner may change any):
+
+1. Only an owner (not a super admin) picks the first approver.
+2. An operations manager or HR request is like any other; when the first approver raises, it goes straight to an owner.
+3. When an owner is the first approver and there is a second owner, a manager's request needs both owners; with one owner, that one approval is enough.
+4. When an owner who is also the first approver raises and there is another owner, the other owner decides.
+5. The requester may take a request back while it waits or after approval.
+6. Limits: ₦1,000,000,000 a request; needed by up to 2 years ahead; 30 sends and 30 quote uploads a person a day.
+7. Not in a person's own data copy: a request belongs to a manager login, not an employee record.
+

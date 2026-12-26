@@ -716,7 +716,7 @@ begin
     raise exception 'Your role can''t send purchase requests.' using errcode = '42501';
   end if;
   perform private.assert_buying_on(p_organisation_id);
-  select (now() at time zone o.time_zone)::date into v_today
+  select (now() at time zone o.timezone)::date into v_today
   from public.organisations o where o.id = p_organisation_id;
   v_first := private.purchase_first_approver(p_organisation_id);
   if v_first is null then
