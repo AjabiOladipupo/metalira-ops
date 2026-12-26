@@ -18,6 +18,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembership,
+  pgClient,
   type Client,
   type TenantUser,
   type TestUser,
@@ -242,6 +243,94 @@ describe("approval", () => {
     expect((await decide(owner, m.id)).data).toMatchObject({ status: "waiting" });
     expect((await decide(owner, m.id)).error?.code).toBe("MLBY5");
     expect((await decide(staff.owner2, m.id)).data).toMatchObject({ status: "approved" });
+    await pick(owner, owner.orgId, staff.finance.id);
+  });
+});
+
+describe("people who change role, and Buying off", () => {
+  const approved = async (id: string) => {
+    const db = await pgClient();
+    try {
+      const { rows } = await db.query<{ ok: boolean }>(
+        "select private.purchase_request_is_approved($1, $2) as ok",
+        [owner.orgId, id],
+      );
+      return rows[0]!.ok;
+    } finally {
+      await db.end();
+    }
+  };
+  const setRole = async (userId: string, role: string) => {
+    const { error } = await admin
+      .from("memberships")
+      .update({ role: role as never })
+      .eq("organisation_id", owner.orgId)
+      .eq("user_id", userId);
+    expect(error).toBeNull();
+  };
+  const remove = async (userId: string) => {
+    const { error } = await admin
+      .from("memberships")
+      .delete()
+      .eq("organisation_id", owner.orgId)
+      .eq("user_id", userId);
+    expect(error).toBeNull();
+  };
+
+  it("gives no turn once the requester has left, and nothing while off", async () => {
+    const leaver = await member(owner.orgId, "line_manager");
+    const done = await raise({ client: leaver.client });
+    await decide(staff.finance, done.id);
+    await decide(owner, done.id);
+    expect(await approved(done.id)).toBe(true);
+    const r = await raise({ client: leaver.client });
+    await switchOn(owner, owner.orgId);
+    const off = await owner.client.rpc("set_buying", {
+      p_organisation_id: owner.orgId,
+      p_enabled: false,
+    });
+    expect(off.error).toBeNull();
+    expect(await list(staff.finance, owner.orgId, "to_decide")).toEqual([]);
+    await switchOn(owner, owner.orgId);
+    await remove(leaver.id);
+    expect((await decide(staff.finance, r.id)).error?.code).toBe("MLBY5");
+    expect(await approved(done.id)).toBe(false);
+  });
+
+  it("treats a former owner's request as ordinary", async () => {
+    const former = await member(owner.orgId, "owner");
+    const done = await raise({ client: former.client });
+    await decide(staff.finance, done.id);
+    expect(await approved(done.id)).toBe(true);
+    const r = await raise({ client: former.client });
+    // An owner is changed only by owners; the database owner stands in for that here.
+    const db = await pgClient();
+    await db.query(
+      "update public.memberships set role = 'line_manager' where organisation_id = $1 and user_id = $2",
+      [owner.orgId, former.id],
+    );
+    await db.end();
+    expect(await approved(done.id)).toBe(false);
+    expect((await decide(staff.finance, r.id)).data).toMatchObject({ status: "waiting" });
+    expect((await decide(owner, r.id)).data).toMatchObject({ status: "approved" });
+  });
+
+  it("forgets a first approver whose role no longer qualifies", async () => {
+    const chosen = await member(owner.orgId, "finance");
+    const current = async () =>
+      (
+        await admin
+          .from("organisations")
+          .select("purchase_first_approver_id" as "id")
+          .eq("id", owner.orgId)
+          .single()
+      ).data;
+    for (const change of [() => setRole(chosen.id, "line_manager"), () => remove(chosen.id)]) {
+      await setRole(chosen.id, "finance");
+      expect((await pick(owner, owner.orgId, chosen.id)).error).toBeNull();
+      await change();
+      expect(await current()).toEqual({ purchase_first_approver_id: null });
+    }
     await pick(owner, owner.orgId, staff.finance.id);
   });
 });

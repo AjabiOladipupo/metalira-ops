@@ -345,6 +345,21 @@ as $$
   and not private.member_area_hidden(p_organisation_id, p_user_id, 'costs')
 $$;
 
+-- Is this login still a manager of the company (a requester who has left is not).
+create function private.purchase_still_manager(p_organisation_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = p_user_id
+      and m.packs && private.purchase_packs()
+  )
+$$;
+
 -- The first approver while they can still act, else null.
 create function private.purchase_first_approver(p_organisation_id uuid)
 returns uuid
@@ -419,13 +434,18 @@ declare
   v_by_owner boolean;
   v_first_by uuid;
 begin
-  if v_me is null or p_request.status <> 'waiting' or not private.purchase_is_member(v_org) then
+  -- Nothing to decide while Buying is off, or once the requester has left.
+  if v_me is null or p_request.status <> 'waiting' or not private.purchase_is_member(v_org)
+    or not private.buying_on(v_org)
+    or not private.purchase_still_manager(v_org, p_request.requested_by) then
     return;
   end if;
   v_owner := private.purchase_is_owner(v_org, v_me);
   v_owners := private.purchase_owner_count(v_org);
   select v.by_owner into v_by_owner from public.purchase_request_versions v
   where v.request_id = p_request.id and v.version = p_request.version;
+  -- Sent as an owner who no longer is one: an ordinary request.
+  v_by_owner := v_by_owner and private.purchase_is_owner(v_org, p_request.requested_by);
 
   if v_by_owner then
     -- The owner's own request: the first approver alone.
@@ -463,6 +483,30 @@ begin
   end if;
 end;
 $$;
+
+-- A first approver who is removed, or whose role no longer qualifies, is forgotten, so that
+-- coming back later doesn't make them the approver again unasked. Deferred: a role swapped inside
+-- one transaction keeps them.
+create function private.purchase_first_approver_left()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  update public.organisations o set purchase_first_approver_id = null
+  where o.id = old.organisation_id and o.purchase_first_approver_id = old.user_id
+    and not private.purchase_can_be_first(o.id, old.user_id);
+  return null;
+end;
+$$;
+
+create constraint trigger memberships_purchase_approver
+  after update or delete on public.memberships
+  deferrable initially deferred
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.purchase_first_approver_left();
 
 do $policies$
 declare
@@ -885,7 +929,8 @@ begin
 end;
 $$;
 
--- For 6.3: an approved request of this company.
+-- For 6.3: an approved request of this company, by the same rule as private.purchase_turn: the
+-- requester is still a manager, and one sent as an owner counts only while they still are one.
 create function private.purchase_request_is_approved(p_organisation_id uuid, p_request_id uuid)
 returns boolean
 language sql
@@ -895,7 +940,10 @@ set search_path = ''
 as $$
   select exists (
     select 1 from public.purchase_requests r
+    join public.purchase_request_versions v on v.request_id = r.id and v.version = r.version
     where r.organisation_id = p_organisation_id and r.id = p_request_id and r.status = 'approved'
+      and private.purchase_still_manager(r.organisation_id, r.requested_by)
+      and (not v.by_owner or private.purchase_is_owner(r.organisation_id, r.requested_by))
   )
 $$;
 
@@ -937,7 +985,7 @@ begin
       'sent_at', v.created_at,
       'turn', r.turn,
       'waiting_step', case when r.status <> 'waiting' then null
-        when v.by_owner or exists (
+        when (v.by_owner and private.purchase_is_owner(p_organisation_id, r.requested_by)) or exists (
           select 1 from public.purchase_request_decisions d
           where d.request_id = r.id and d.version = r.version and d.step = 'first'
         ) or r.requested_by = private.purchase_first_approver(p_organisation_id)
@@ -1107,7 +1155,8 @@ declare
     'purchase_not_lira', 'buying_on', 'assert_buying_on', 'purchase_history', 'purchase_requests_guard',
     'purchase_quotes_guard', 'purchase_packs', 'purchase_is_member', 'purchase_is_owner',
     'purchase_owner_count', 'purchase_can_be_first', 'purchase_first_approver', 'purchase_may_read',
-    'purchase_turn', 'purchase_person_name', 'purchase_request_is_approved'
+    'purchase_turn', 'purchase_person_name', 'purchase_request_is_approved', 'purchase_still_manager',
+    'purchase_first_approver_left'
   ];
 begin
   for v_fn in

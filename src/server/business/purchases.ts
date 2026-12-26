@@ -203,12 +203,22 @@ export const savePurchaseSpec: MutationSpec<
   },
 };
 
-export const decidePurchaseSchema = z.object({
-  requestId: z.uuid(),
-  version: z.coerce.number().int().positive(),
-  decision: z.enum(["approve", "reject"]),
-  why: z.preprocess(blankToUndefined, z.string().trim().max(300).optional()),
-});
+export const decidePurchaseSchema = z
+  .object({
+    requestId: z.uuid(),
+    version: z.coerce.number().int().positive(),
+    decision: z.enum(["approve", "reject"]),
+    // The history keeps a reason on one line.
+    why: z.preprocess(
+      (v) => blankToUndefined(typeof v === "string" ? v.replace(/\s+/g, " ") : v),
+      z.string().trim().max(300, "Keep the reason to 300 characters.").optional(),
+    ),
+  })
+  .superRefine((d, ctx) => {
+    if (d.decision === "reject" && (d.why?.length ?? 0) < 3) {
+      ctx.addIssue({ code: "custom", path: ["why"], message: "Say why not." });
+    }
+  });
 
 export const decidePurchaseSpec: MutationSpec<typeof decidePurchaseSchema, { status: string }> = {
   area: "costs",

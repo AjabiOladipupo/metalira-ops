@@ -142,3 +142,5 @@ Defaults taken (the owner may change any):
 6. Limits: ₦1,000,000,000 a request; needed by up to 2 years ahead; 30 sends and 30 quote uploads a person a day.
 7. Not in a person's own data copy: a request belongs to a manager login, not an employee record.
 
+
+Security review fixes (same migration): no turn once the requester has left the manager team, or while Buying is off; a request sent by an owner who no longer is one goes the ordinary way; `private.purchase_request_is_approved` follows the same rule (such a request may still read "Approved" on screen); a first approver who is removed or no longer qualifies is forgotten; a reason for a no is one line of at least 3 characters.
