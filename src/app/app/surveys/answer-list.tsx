@@ -64,7 +64,7 @@ function SurveyAnswerForm({ survey, from }: { survey: MySurvey; from: "worker" |
         <form noValidate onSubmit={send} className="flex flex-col gap-4">
           {survey.intro ? <p className="m-0 text-sm break-words">{survey.intro}</p> : null}
           <ul
-            className="m-0 flex flex-col gap-1 rounded-lg bg-surface py-3 pr-3 pl-7 text-sm"
+            className="m-0 flex list-disc flex-col gap-1 rounded-lg bg-surface py-3 pr-3 pl-7 text-sm"
             data-testid="survey-anonymity"
           >
             <li>{askedLine(survey.asked, survey.group)}</li>

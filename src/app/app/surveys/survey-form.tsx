@@ -96,7 +96,7 @@ export function SurveyForm({
         value={form.groupId}
         onChange={(e) => change({ groupId: e.target.value })}
         options={[
-          { value: "", label: "Everyone who can sign in" },
+          { value: "", label: "Everyone who has signed in" },
           ...groups.map((g) => ({ value: g.id, label: `Group: ${g.name}` })),
         ]}
         hint={`Everyone: at least ${MIN_ANSWERS} people who have signed in. A group: at least ${MIN_GROUP}. Results need ${MIN_ANSWERS} answers.`}
