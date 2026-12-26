@@ -26,7 +26,12 @@ import { readAllPages } from "@/server/supabase/read-all";
 import type { Database, Json } from "@/types/db";
 
 import { BILL_ROLES, loadBillRequests, loadBills, loadSuppliers } from "./bills";
-import { planUpload, type AccountState, type FileAccount } from "./upload-rows";
+import {
+  planUpload,
+  type AccountState,
+  type ContractorPaid,
+  type FileAccount,
+} from "./upload-rows";
 
 /**
  * Slice 6.3c: the uploaded list of suppliers still to be paid. The file is read in memory and kept
@@ -217,6 +222,42 @@ async function accountComparer(
   };
 }
 
+/**
+ * Contractor payments the person may read: the database gives an operations manager, or a role that
+ * hides Payroll, none.
+ */
+async function contractorPaid(supabase: Client, organisationId: string): Promise<ContractorPaid[]> {
+  const read = (table: "contractor_payments" | "contractor_payment_bounces", columns: string) =>
+    readAllPages<Record<string, string>>(
+      async (after, limit) => {
+        let q = supabase
+          .from(table)
+          .select(columns)
+          .eq("organisation_id", organisationId)
+          .order("id")
+          .limit(limit);
+        if (after) q = q.gt("id", after);
+        const { data, error } = await q;
+        return { data: data as unknown as Record<string, string>[] | null, error };
+      },
+      (row) => row.id!,
+    );
+  const [payments, bounces] = await Promise.all([
+    read("contractor_payments", "id, contractor_id, gross_kobo, description, status"),
+    read("contractor_payment_bounces", "id, payment_id"),
+  ]);
+  const failed = payments.error ?? bounces.error;
+  if (failed) throw new Error(`Could not read contractor payments (${failed.code})`);
+  const bounced = new Set(bounces.data.map((b) => b.payment_id));
+  return payments.data
+    .filter((p) => !["rejected", "cancelled"].includes(p.status!) && !bounced.has(p.id!))
+    .map((p) => ({
+      supplierId: p.contractor_id!,
+      grossKobo: BigInt(p.gross_kobo!),
+      description: p.description!,
+    }));
+}
+
 async function plan(
   context: MutationContext,
   data: z.output<typeof previewSupplierFileSchema>,
@@ -226,15 +267,17 @@ async function plan(
   const { supabase, organisationId, role, access } = context;
   const canSetAccounts =
     hasAnyPack(access ?? role, ACCOUNT_ROLES) && (!access || canSeeArea(access, "payroll"));
-  const [suppliers, bills, requests, company, compareAccount] = await Promise.all([
-    loadSuppliers(supabase, organisationId),
-    loadBills(supabase, organisationId),
-    loadBillRequests(supabase, organisationId),
-    supabase.from("organisations").select("bills_need_request").eq("id", organisationId).single(),
-    canSetAccounts
-      ? accountComparer(supabase, organisationId)
-      : Promise.resolve((): AccountState => "new"),
-  ]);
+  const [suppliers, bills, requests, company, compareAccount, contractorPayments] =
+    await Promise.all([
+      loadSuppliers(supabase, organisationId),
+      loadBills(supabase, organisationId),
+      loadBillRequests(supabase, organisationId),
+      supabase.from("organisations").select("bills_need_request").eq("id", organisationId).single(),
+      canSetAccounts
+        ? accountComparer(supabase, organisationId)
+        : Promise.resolve((): AccountState => "new"),
+      contractorPaid(supabase, organisationId),
+    ]);
   if (company.error) throw new Error(`Could not read the company (${company.error.code})`);
   return planUpload(data.rows, data.columns, data.dates, data.choices, {
     headers: data.headers,
@@ -245,6 +288,7 @@ async function plan(
     requestIds: new Set(requests.map((r) => r.id)),
     canSetAccounts,
     compareAccount,
+    contractorPayments,
   });
 }
 

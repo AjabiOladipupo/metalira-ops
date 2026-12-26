@@ -36,6 +36,7 @@ const context = (over: Partial<UploadContext> = {}): UploadContext => ({
   requestIds: new Set(),
   canSetAccounts: true,
   compareAccount: () => "changed",
+  contractorPayments: [],
   ...over,
 });
 
@@ -214,5 +215,29 @@ describe("supplier list rows", () => {
       context(),
     );
     expect(both.map((p) => p.plan?.newSupplier?.tin)).toEqual(["12345678-0001", "12345678-0001"]);
+  });
+});
+
+describe("a contractor payment to the same supplier", () => {
+  const paid = (grossKobo: bigint, description: string, supplierId = "s1") => ({
+    contractorPayments: [{ supplierId, grossKobo, description }],
+  });
+
+  it("marks the row on the same amount before VAT or the invoice number", () => {
+    for (const over of [paid(10_000_005n, "Cleaning"), paid(1n, "Invoice a-2, December")]) {
+      const [p] = plan([row(2)], over);
+      expect(p!.view.status).toBe("repeat");
+      expect(p!.view.notes[0]).toMatch(/contractor payment/);
+    }
+  });
+
+  it("leaves other suppliers, amounts and longer numbers alone", () => {
+    for (const over of [
+      paid(10_000_005n, "Cleaning", "s2"),
+      paid(1n, "Invoice A-20"),
+      paid(10_750_005n, "Cleaning"),
+    ]) {
+      expect(plan([row(2)], over)[0]!.view.status).toBe("ready");
+    }
   });
 });

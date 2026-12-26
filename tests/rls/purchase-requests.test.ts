@@ -297,6 +297,20 @@ describe("people who change role, and Buying off", () => {
     expect(await approved(done.id)).toBe(false);
   });
 
+  it("lets an owner only turn down a request whose requester has left", async () => {
+    const leaver = await member(owner.orgId, "line_manager");
+    const r = await raise({ client: leaver.client });
+    await remove(leaver.id);
+    expect((await list(staff.finance)).find((x) => x.id === r.id)?.turn).toBeNull();
+    expect((await list(owner, owner.orgId, "to_decide")).find((x) => x.id === r.id)?.turn).toBe(
+      "reject_only",
+    );
+    expect((await decide(owner, r.id)).error?.code).toBe("MLBY5");
+    expect((await decide(owner, r.id, false)).error?.code).toBe("MLBY3");
+    expect((await decide(owner, r.id, false, 1, "They have left")).error).toBeNull();
+    expect((await list(owner)).find((x) => x.id === r.id)?.status).toBe("rejected");
+  });
+
   it("treats a former owner's request as ordinary", async () => {
     const former = await member(owner.orgId, "owner");
     const done = await raise({ client: former.client });

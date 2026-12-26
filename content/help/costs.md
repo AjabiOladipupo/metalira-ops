@@ -31,6 +31,8 @@ A figure your role can't see says **Not shown**.
 4. Choose one-off, every month, or spread over months.
 5. Tick **Rebill to the client** if a client will pay for it, and add the receipt if you have it.
 
+While buying is switched on, paying a supplier bill adds it to Costs by itself, so don't log the same bill here. If you also receive what you bought into Stores and issue it to a site, it is counted a second time.
+
 ## Fix a mistake
 
 A cost is never edited. Open **Reverse** under it, say why, then log it again correctly. Both stay on the list and cancel out.

@@ -31,7 +31,7 @@ A bill is never edited. If it is wrong, open it, select **Entered wrongly?**, sa
 
 1. Open [Supplier bills](/app/costs/bills) and select **Upload a list of suppliers to be paid**. Choose an Excel (.xlsx) or CSV file with column titles, up to 500 rows. The file is read and not kept.
 2. Match your columns: supplier, amount before VAT and invoice number are needed. The choice is remembered.
-3. Select **Check the rows**. Each row shows as ready, needs fixing or a possible repeat. Where the file doesn't say what a bill is for, or about a new supplier, choose it there. Metalira Ops never guesses a tax rate.
+3. Select **Check the rows**. Each row shows as ready, needs fixing or a possible repeat, which also covers a contractor payment to the supplier with the same amount before VAT or invoice number, if your role can see contractor payments. Where the file doesn't say what a bill is for, or about a new supplier, choose it there. Metalira Ops never guesses a tax rate.
 4. Tick the rows you want and save. Nothing is saved before this.
 
 An account number in the file is never applied by the upload. A new or different account goes to a second person to approve, then waits 72 hours. Only an owner or Finance's upload saves accounts.
@@ -51,6 +51,8 @@ An owner, or a Finance person an owner has confirmed, whose role shows Payroll, 
 If part of a bill is paid and it can't be paid as it stands, stop it and record only the unpaid part. Never enter the whole invoice again.
 
 Each payment shows in Costs as "Supplier bill paid" on the day you paid it, including any VAT you can't claim. It can only be undone from the bill.
+
+Don't log the bill on [Costs](/app/costs) as well. If you also receive what you bought into Stores and issue it to a site, it is counted a second time.
 
 ## Tax to send
 

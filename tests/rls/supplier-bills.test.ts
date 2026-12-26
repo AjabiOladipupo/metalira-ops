@@ -204,6 +204,55 @@ describe("supplier bills", () => {
     ]);
   });
 
+  it("show HR only contractors while contractor payments are off", async () => {
+    const readPayee = async (who: Client, id: string) => {
+      const { data, error } = await who.from("contractors").select("id").eq("id", id);
+      expect(error).toBeNull();
+      const changes = await who
+        .from("contractor_bank_changes")
+        .select("id")
+        .eq("contractor_id", id);
+      expect(changes.error).toBeNull();
+      return [data!.length, changes.data!.length];
+    };
+    const made = await supplier(owner.client, "Scope Test Ltd");
+    expect(made.error).toBeNull();
+    const asked = await owner.client.rpc("request_contractor_bank_change", {
+      p_organisation_id: owner.orgId,
+      p_new_id: randomUUID(),
+      p_contractor_id: made.id,
+      p_bank_code: "044",
+      p_bank_name: "Access Bank",
+      p_account_name: "Scope Test Ltd",
+      p_number_enc: enc,
+      p_number_last4: "2222",
+      p_reason: "First account",
+    });
+    expect(asked.error).toBeNull();
+    expect(await readPayee(staff.hr.client, made.id)).toEqual([0, 0]);
+    expect(await readPayee(staff.finance.client, made.id)).toEqual([1, 1]);
+    await db.query("update public.organisations set contractors_enabled = true where id = $1", [
+      owner.orgId,
+    ]);
+    expect(await readPayee(staff.hr.client, made.id)).toEqual([1, 1]);
+    const payment = await owner.client.rpc("add_contractor_payment", {
+      p_organisation_id: owner.orgId,
+      p_new_id: randomUUID(),
+      p_contractor_id: made.id,
+      p_description: "One visit",
+      p_service: "other",
+      p_pay_on: "2026-12-01",
+      p_gross_kobo: 1000,
+      p_vat_kobo: 0,
+    });
+    expect(payment.error).toBeNull();
+    await db.query("update public.organisations set contractors_enabled = false where id = $1", [
+      owner.orgId,
+    ]);
+    // Paid as a contractor once: HR still reads them.
+    expect(await readPayee(staff.hr.client, made.id)).toEqual([1, 1]);
+  });
+
   it("keep a non-resident's VAT apart, for the company to pay to the tax authority", async () => {
     const abroad = (await supplier(owner.client, "Faraway Ltd", { p_resident: false })).id;
     const made = await bill(owner.client, abroad, { p_amount_kobo: 100_000, p_vat_kobo: 7_500 });

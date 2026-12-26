@@ -46,6 +46,7 @@ export function LogCostForm({
   tags,
   projects = [],
   billing = true,
+  buying = false,
   today,
 }: {
   categories: readonly Option[];
@@ -56,6 +57,8 @@ export function LogCostForm({
   projects?: readonly Option[];
   /** Slice 12.0: false while Clients and billing is off: no client or contract, nothing rebilled. */
   billing?: boolean;
+  /** Slice 6.6: while Buying is on, paid supplier bills are added to Costs by themselves. */
+  buying?: boolean;
   today: string;
 }) {
   const say = useSay();
@@ -155,6 +158,13 @@ export function LogCostForm({
           "Stock issued from Stores is already counted as materials, so don't log the same materials here. A cost tagged to {an office} counts as overhead.",
         )}
       </p>
+      {buying ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="log-cost-bills-note">
+          {say(
+            "Paying a supplier bill adds it to Costs, so don't log it here as well. If you also receive what you bought into Stores and issue it to {a site}, it is counted a second time.",
+          )}
+        </p>
+      ) : null}
       <div className={GRID}>
         <SelectField
           label="Category"

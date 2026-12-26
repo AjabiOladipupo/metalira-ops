@@ -58,6 +58,15 @@ export interface UploadContext {
   /** Owners and Finance with Payroll shown. Anyone else's upload saves no account. */
   canSetAccounts: boolean;
   compareAccount: (supplierId: string, account: FileAccount) => AccountState;
+  /** Contractor payments not rejected, cancelled or bounced, as the person may read them. */
+  contractorPayments: readonly ContractorPaid[];
+}
+
+export interface ContractorPaid {
+  supplierId: string;
+  /** Before VAT. */
+  grossKobo: bigint;
+  description: string;
 }
 
 export interface PlannedRow {
@@ -119,6 +128,12 @@ function numberCellMoney(raw: string): { kobo: bigint | null; changed: boolean }
 const PAID_TITLE = /\bpaid\b/;
 const BALANCE_TITLE = /\b(balance|outstanding)\b/;
 const NOT_PAID = /^(|-|no|nil|(₦|ngn)?\s*0+(\.0+)?)$/i;
+
+/** The invoice number standing on its own in the text, not inside a longer word or number. */
+function mentions(description: string, invoiceNumber: string): boolean {
+  const number = invoiceNumber.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${number}(?![\\p{L}\\p{N}])`, "iu").test(description);
+}
 
 const addDays = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -443,6 +458,17 @@ export function planUpload(
       view.status = "repeat";
       const other = inFile.find((b) => b.bill.id === inThis[0]!.bill.id)!;
       view.notes.unshift(`Looks like row ${other.line} of this file.`);
+    }
+    const paidAsContractor = context.contractorPayments.some(
+      (p) =>
+        p.supplierId === existing?.id &&
+        (p.grossKobo === amount || mentions(p.description, invoiceNumber)),
+    );
+    if (paidAsContractor) {
+      view.status = "repeat";
+      view.notes.unshift(
+        "This supplier has a contractor payment with the same amount before VAT or this invoice number. Check it isn't the same bill.",
+      );
     }
     inFile.push({ line: row.line, name: supplierName, bill });
 

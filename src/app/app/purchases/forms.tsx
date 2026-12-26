@@ -150,21 +150,28 @@ export function DecideForm({
 }: {
   requestId: string;
   version: number;
-  step: PurchaseStep;
+  step: PurchaseStep | "reject_only";
 }) {
   const [state, action] = useActionState(decidePurchaseAction, null);
   return (
     <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="version" value={version} />
+      {step === "reject_only" ? (
+        <p className="m-0 text-sm">
+          The person who asked is no longer a manager here, so this can only be turned down.
+        </p>
+      ) : null}
       <label className="flex flex-col gap-1.5 text-[13px] font-medium">
         Why not (needed for a no)
         <textarea name="why" maxLength={300} rows={2} className={AREA} />
       </label>
       <div className="flex gap-2">
-        <Button type="submit" name="decision" value="approve" className="h-11 flex-1">
-          {step === "first" ? "Approve, send to the owner" : "Approve"}
-        </Button>
+        {step === "reject_only" ? null : (
+          <Button type="submit" name="decision" value="approve" className="h-11 flex-1">
+            {step === "first" ? "Approve, send to the owner" : "Approve"}
+          </Button>
+        )}
         <Button type="submit" name="decision" value="reject" variant="outline" className="h-11">
           Don&apos;t approve
         </Button>

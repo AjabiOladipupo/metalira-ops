@@ -125,9 +125,8 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const tab = canWrite && (asked === "setup" || asked === "log") ? asked : "month";
 
   const canSeeProjects = canAccessHref(access, "/app/projects");
-  const billsLink =
-    canAccessHref(access, "/app/costs/bills") &&
-    (await loadPurchaseState(supabase, organisationId))?.enabled === true;
+  const buying = (await loadPurchaseState(supabase, organisationId))?.enabled === true;
+  const billsLink = buying && canAccessHref(access, "/app/costs/bills");
   // Slice 12.0: with Clients and billing off a cost is for a site or a person, never rebilled.
   const billing = !billingOff(access);
   const tagKinds = COST_TAG_KINDS.filter((k) => billing || (k !== "client" && k !== "contract"));
@@ -373,6 +372,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                 .map((c) => c.id)}
               tags={tagOptions(names, sites)}
               billing={billing}
+              buying={buying}
               projects={projects}
               today={today}
             />

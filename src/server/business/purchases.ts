@@ -337,7 +337,7 @@ const requestSchema = z.object({
   requested_by_name: z.string(),
   mine: z.boolean(),
   sent_at: z.string(),
-  turn: step.nullable(),
+  turn: z.enum(["first", "final", "reject_only"]).nullable(),
   waiting_step: step.nullable(),
   history: z.array(
     z.object({
