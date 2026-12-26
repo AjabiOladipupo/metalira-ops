@@ -377,7 +377,9 @@ begin
   insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
   values (
     case when tg_op = 'DELETE' then old.organisation_id else new.organisation_id end,
-    auth.uid(), v_action, 'job_applicants',
+    -- The CV is recorded by the server for a person it names (metalira.audit_actor, as punches do).
+    coalesce(auth.uid(), nullif(current_setting('metalira.audit_actor', true), '')::uuid),
+    v_action, 'job_applicants',
     case when tg_op = 'DELETE' then old.id else new.id end,
     case when tg_op <> 'INSERT' then jsonb_build_object('stage', old.stage) end,
     case when tg_op <> 'DELETE' then jsonb_build_object('stage', new.stage, 'opening_id', new.opening_id) end
@@ -483,6 +485,14 @@ create policy job_applicants_not_own on public.job_applicants as restrictive for
   using (id not in (select private.my_own_applicant_ids()));
 create policy job_applicant_notes_not_own on public.job_applicant_notes as restrictive for select to authenticated
   using (applicant_id not in (select private.my_own_applicant_ids()));
+-- Nor what the change history says happened to it.
+create policy audit_log_job_applications_own on public.audit_log as restrictive for select to authenticated using (
+  case entity
+    when 'job_applicants' then entity_id not in (select private.my_own_applicant_ids())
+    when 'job_applicant_notes' then (after ->> 'applicant_id')::uuid not in (select private.my_own_applicant_ids())
+    else true
+  end
+);
 
 -- =============================================================================================
 -- 4. Writing, as the person (definers behind invoker wrappers)
@@ -709,7 +719,12 @@ begin
     raise exception 'This opening is closed. Open it again first.' using errcode = 'MLHG3';
   end if;
   update public.job_applicants a
-  set stage = p_stage, stage_changed_at = now(), decided_at = case when v_decided then now() end
+  set stage = p_stage, stage_changed_at = now(),
+      -- Between Not successful and Withdrawn the decision, and its 6 months, stand.
+      decided_at = case
+        when a.stage in ('not_successful', 'withdrawn') and p_stage in ('not_successful', 'withdrawn') then a.decided_at
+        when v_decided then now()
+      end
   where a.id = v_row.id;
 end;
 $$;
@@ -866,10 +881,12 @@ begin
     raise exception 'That is 200 CVs today. Try again tomorrow.' using errcode = 'MLHG5';
   end if;
   perform set_config('metalira.audit_channel', 'web', true);
+  perform set_config('metalira.audit_actor', p_actor::text, true);
   update public.job_applicants a
   set cv_path = v_path, cv_file_name = p_file_name, cv_size_bytes = p_size_bytes, cv_sha256 = p_sha256,
       cv_added_at = now()
   where a.id = v_row.id;
+  perform set_config('metalira.audit_actor', '', true);
 end;
 $$;
 
@@ -1052,6 +1069,32 @@ begin
     $l$    when 'certificates' then 'people'$l$,
     $l$    when 'certificates' then 'people'
     when 'applicant-cvs' then 'people'$l$);
+  -- Nobody's copy carries their own application, nor a CV no application names.
+  perform private.patch_once('private.data_export_object_shown(uuid, text, text)'::regprocedure,
+    $l$    and (
+      p_bucket <> 'incident-photos'$l$,
+    $l$    and (p_bucket <> 'applicant-cvs' or exists ( -- 5.4a
+      select 1 from public.job_applicants a
+      where a.organisation_id = p_organisation_id and a.cv_path = p_name
+        and a.id not in (select private.my_own_applicant_ids())))
+    and (
+      p_bucket <> 'incident-photos'$l$);
+  perform private.patch_once('private.data_export_shown_objects(uuid)'::regprocedure,
+    $l$      when 'staff-documents' then o.name in (select f.storage_path from staff_files f)$l$,
+    $l$      when 'staff-documents' then o.name in (select f.storage_path from staff_files f)
+      when 'applicant-cvs' then o.name in (select a.cv_path from public.job_applicants a -- 5.4a
+        where a.organisation_id = p_organisation_id and a.cv_path is not null
+          and a.id not in (select private.my_own_applicant_ids()))$l$);
+  -- While Hiring is off the company's copy reads the tables past their policies.
+  perform private.patch_once(
+    'private.data_export_rows(uuid, text, text, text, uuid, integer, integer)'::regprocedure,
+    $l$      when p_table in ('worker_documents', 'worker_document_files')
+        and not private.has_role$l$,
+    $l$      -- 5.4a
+      when p_table = 'job_applicants' then 'and t.id not in (select private.my_own_applicant_ids())'
+      when p_table = 'job_applicant_notes' then 'and t.applicant_id not in (select private.my_own_applicant_ids())'
+      when p_table in ('worker_documents', 'worker_document_files')
+        and not private.has_role$l$);
   -- The log's rows about hiring are written only by the change itself.
   perform private.patch_once('public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure,
     $l$  or p_action = 'payroll.run_left_out'$l$,

@@ -204,11 +204,24 @@ export const deleteApplicantSpec: MutationSpec<typeof deleteApplicantSchema, nul
   schema: deleteApplicantSchema,
   roles: HIRING_ROLES,
   run: async ({ supabase, organisationId, data }) => {
+    // Read first: once the application is gone nothing says which file was its CV.
+    const found = await supabase
+      .from("job_applicants")
+      .select("cv_path")
+      .eq("organisation_id", organisationId)
+      .eq("id", data.applicantId)
+      .maybeSingle();
     const { error } = await supabase.rpc("delete_job_applicant", {
       p_organisation_id: organisationId,
       p_applicant_id: data.applicantId,
     });
     if (error) fromHiringDbError(error);
+    const path = found.data?.cv_path;
+    if (path) {
+      // The daily job removes it if this doesn't.
+      const removed = await createAdminSupabase().storage.from(CV_BUCKET).remove([path]);
+      if (removed.error) console.error("hiring.cv_remove_failed:", removed.error.name);
+    }
     return null;
   },
 };
