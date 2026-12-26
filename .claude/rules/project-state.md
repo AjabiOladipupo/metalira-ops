@@ -579,6 +579,14 @@ reviews pass. Don't wait for me to try it first. Each merge may update the live 
 4.2b, 4.6): "Yes, build Stage 2 after Stage 1, merge and go live". No paid AI checks. Wave 3 (3.1 to 3.11) is all live
 (25 Dec 2026). Before a customer switches on branch managers, the owner tries it with two test logins.
 
+## Wave 5: growing your people (owner, 26 Dec 2026)
+
+Plan in docs/PHASE_12_WAVE_5.md. The owner, 26 Dec 2026: "Yes to your recommendations, but build all of wave 5. Merge each
+slice when its tests and reviews pass. Don't wait for me to try it first. Each merge may update the live database." That
+takes all 13 recommended answers. Every part is off until a company switches it on. The public application page (5.4b)
+stays locked until the owner's lawyer approves the applicant notice. No paid services, no paid AI checks.
+Wave 4 (all of it) went live on 26 Dec 2026.
+
 ## Simulation pilot
 
 Closed simulated pilot company, 30 Nov–13 Dec 2026, payroll run prepared 14 Dec and paid 17 Dec.
