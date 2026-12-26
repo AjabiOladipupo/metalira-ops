@@ -484,6 +484,23 @@ begin
 end;
 $$;
 
+-- Asked by the trigger's WHEN, so that only the chosen person's membership queues the deferred
+-- check (a queued check blocks a later ALTER TABLE in the same transaction).
+create function private.is_purchase_first_approver(p_organisation_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.organisations o
+    where o.id = p_organisation_id and o.purchase_first_approver_id = p_user_id
+  );
+$$;
+revoke all on function private.is_purchase_first_approver(uuid, uuid) from public, anon;
+grant execute on function private.is_purchase_first_approver(uuid, uuid) to authenticated, service_role;
+
 -- A first approver who is removed, or whose role no longer qualifies, is forgotten, so that
 -- coming back later doesn't make them the approver again unasked. Deferred: a role swapped inside
 -- one transaction keeps them.
@@ -505,7 +522,10 @@ $$;
 create constraint trigger memberships_purchase_approver
   after update or delete on public.memberships
   deferrable initially deferred
-  for each row when (not private.deleting_company_row(old.organisation_id))
+  for each row when (
+    not private.deleting_company_row(old.organisation_id)
+    and private.is_purchase_first_approver(old.organisation_id, old.user_id)
+  )
   execute function private.purchase_first_approver_left();
 
 do $policies$
