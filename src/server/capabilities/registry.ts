@@ -1051,6 +1051,11 @@ import {
 import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
 import { setHeadcountSpec } from "@/server/people/headcount";
+import {
+  decidePayReviewSpec,
+  previewPayReviewSpec,
+  proposePayReviewSpec,
+} from "@/server/payroll/pay-reviews";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
@@ -1312,6 +1317,7 @@ const STAFF_DOCUMENTS =
 const EQUIPMENT =
   "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
+const PAY_REVIEW_NOTE = "Pay reviews are done on screen. Lira never reads or changes them.";
 const HEADCOUNT_NOTE = "The headcount plan is kept on screen. Lira never reads or changes it.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -6648,6 +6654,39 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/offer-actions", "joinOfferAction"),
     agent: false,
     agentNote: OFFERS_NOTE,
+  },
+  {
+    name: "payroll.preview_pay_review",
+    description: "Work out what a pay review would change and cost.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewPayReviewSpec),
+    changes: "none",
+    action: at("payroll/pay-review-actions", "previewPayReviewAction"),
+    agent: false,
+    agentNote: PAY_REVIEW_NOTE,
+  },
+  {
+    name: "payroll.propose_pay_review",
+    description: "Propose a raise for chosen people and send it for approval.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(proposePayReviewSpec),
+    changes: "many",
+    action: at("payroll/pay-review-actions", "proposePayReviewAction"),
+    agent: false,
+    agentNote: PAY_REVIEW_NOTE,
+  },
+  {
+    name: "payroll.decide_pay_review",
+    description: "Approve, reject or withdraw a pay review.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(decidePayReviewSpec),
+    changes: "many",
+    action: at("payroll/pay-review-actions", "decidePayReviewAction"),
+    agent: false,
+    agentNote: PAY_REVIEW_NOTE,
   },
   {
     name: "people.set_headcount",

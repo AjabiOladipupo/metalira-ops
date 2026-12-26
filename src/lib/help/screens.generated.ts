@@ -413,6 +413,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Pay grades"
   },
   {
+    "screen": "/app/payroll/reviews",
+    "slug": "pay-reviews",
+    "title": "Pay reviews"
+  },
+  {
     "screen": "/app/payroll/[id]/payslips",
     "slug": "payslips",
     "title": "Payslips"

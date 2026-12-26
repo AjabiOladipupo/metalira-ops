@@ -36,6 +36,12 @@ export const STAFF_PARTS = [
     body: "How many people each branch or department should have, against how many it has.",
     ready: true,
   },
+  {
+    id: "pay_reviews",
+    name: "Pay reviews",
+    body: "Raise pay for a group, see the monthly cost, and have a second person approve it. Only people who see pay see it.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -52,6 +58,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   checklists: false,
   equipment: false,
   headcount: false,
+  pay_reviews: false,
 };
 
 export const STAFF_PART_SETTERS = [

@@ -1090,6 +1090,21 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "hr", "finance"],
     module: "payroll",
   },
+  // Slice 5.3b: pay reviews. Only people who see pay.
+  {
+    href: "/app/payroll/reviews",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    areas: ["payroll"],
+    module: "payroll",
+    part: "pay_reviews",
+  },
+  {
+    href: "/app/payroll/reviews/[id]",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    areas: ["payroll"],
+    module: "payroll",
+    part: "pay_reviews",
+  },
   // Slice 5.2: a payroll run's page (owner, hr, finance; hr and owner prepare, finance decides).
   {
     href: "/app/payroll/[id]",
