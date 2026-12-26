@@ -404,12 +404,19 @@ export async function writeWorkerExport(
     .eq("organisation_id", organisationId);
   if (grades.error) unreadable = true;
   for (const g of grades.data ?? []) payItems.set(g.id, g.name);
+  // Slice 5.2: the course they were given, by name.
+  const courses = await ctx.admin
+    .from("training_courses")
+    .select("id, name")
+    .eq("organisation_id", organisationId);
+  if (courses.error) unreadable = true;
+  for (const c of courses.data ?? []) payItems.set(c.id, c.name);
   const withDocumentType =
     (cell: (row: Record<string, unknown>, column: string) => unknown) =>
     (row: Record<string, unknown>, column: string): unknown =>
       column === "document_type_id"
         ? (documentTypes.get(String(row[column])) ?? row[column])
-        : column === "pay_item_id" || column === "grade_id"
+        : column === "pay_item_id" || column === "grade_id" || column === "course_id"
           ? (payItems.get(String(row[column])) ?? row[column])
           : cell(row, column);
 
@@ -478,7 +485,9 @@ export async function writeWorkerExport(
               ? "allowance"
               : c.name === "grade_id"
                 ? "pay_grade"
-                : workerLabel(c.name),
+                : c.name === "course_id"
+                  ? "course"
+                  : workerLabel(c.name),
       ),
       cell:
         table.name === "person_field_values"

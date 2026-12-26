@@ -138,6 +138,67 @@ About **1 to 2 days** of my building, review and fixes for all 8 slices, two at 
 
 **My advice: hold wave 5 until companies are using what's live.** It adds little to a small company's first month. If one you're selling to asks for reviews or hiring, build that part.
 
+## What 5.2 built
+
+Migration `20270118100000_training.sql`. Off until an owner or an admin switches Training on (Settings > App and
+features, under Personal files; a part of People, as wave 2's parts are, with the same plans). Metalira support can
+take it away from a company.
+
+- **Courses** (name, description, one https web page, optionally a certificate type and how many months it lasts).
+  At most 200 in use. A course is stopped, never deleted.
+- **Giving it:** to chosen people, everyone or a saved group, with an optional due date. Nobody has the same course
+  twice while it is open. The person gets an inbox message in the worker app.
+- **Finishing:** the worker taps "I've done this" (Me > My training; My training for a linked manager), a manager
+  confirms, sends it back with a reason, or cancels. Someone without the app can be confirmed straight away.
+- **Certificates:** confirming a course with a certificate type adds a certificate dated that day, with the expiry.
+  A current certificate that lasts as long or longer is kept.
+- **Screens:** People > Training (list, waiting to be confirmed, one course), Me > My training, help page.
+- **Lira:** nothing. The database refuses its writes (MLTN0). Nothing reaches pay.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Owner, super admin and HR keep courses and see everyone. A line manager gives courses to their own team and sees
+   only them. Admins, Finance and operations managers see courses but nobody's progress unless they line-manage.
+2. Only an owner or HR confirms a course that adds a certificate, because a certificate is a record the company
+   relies on. Only certificate types that need no number and no file can be chosen.
+3. Nobody confirms or cancels their own, for any writer.
+4. A finished course is struck out, with a reason, by an owner or HR only.
+5. Notes and reasons refuse phone, account and ID numbers.
+6. No email, no reminder, no row on Home and nothing on a person's page yet. A due date is changed by cancelling and
+   giving the course again.
+7. A line manager can't give a course to "everyone" or a saved group.
+8. Striking out a finished course removes the certificate it added, if still current, with the same reason. An
+   older certificate it replaced stays replaced, because a certificate only moves forward.
+9. "Your own" means the record your login is linked to, as everywhere in the app (security review, Low 2): a
+   manager not linked to their own record can confirm it.
+
+### Not checked
+
+The screens were not looked at in a browser at 390px and 1440px, and there is no end-to-end test.
+
+## What 5.5 built
+
+Surveys, migration `20270118110000_surveys.sql`. A switch of its own on Settings > App and features (**Surveys**, under Personal files), off for every company, on Workforce, Operations and Complete, not Services; Metalira support can lock it.
+
+- **Run:** owner, super admin, HR (area People). Draft, open, close at `/app/surveys`; up to 10 questions (scale 1 to 5, yes or no, pick one, written).
+- **Answer:** `/app/surveys` for managers, Me > Surveys (`/m/me/surveys`) for workers, who see "1 survey to answer" on the worker app's Home (no inbox notice is stored). Branch-limited managers are not asked and see nothing.
+- **Anonymity:** no row per answer or respondent. Each open survey is one private row holding who answered (sorted) and running totals; it is deleted at closing. Results only after closing, only from 5 answers, per question too; a saved group needs 10 people asked; only logins that have signed in count, and emails are never used to merge two logins; the runner sees the open count in steps of 5; switched off, open surveys are closed overnight; no breakdowns; no reopening. Answering writes nothing else. `docs/legal/dpia.md` 1.3e says what it does not protect against.
+- **Elsewhere:** turning surveys on and writing, opening or closing one are in the activity log; answers never are. Lira has nothing. The person's data copy holds nothing from surveys, because nothing is kept about their answers. The company export holds surveys, questions and results.
+- Codes MLQS0 to MLQS9. Tests: `tests/rls/surveys.test.ts`, `tests/unit/surveys/surveys.test.ts`.
+
+Defaults taken (the safer choice each time), for the owner to change:
+
+1. Who is asked is fixed when the survey opens: the people who can sign in that day. Later joiners aren't added.
+2. Branch-limited managers aren't asked.
+3. Every question is optional; at least one must be answered. An answer can't be changed.
+4. There is no closing date: somebody closes it. Closing is final.
+5. With fewer than 5 answers, closing deletes them unread.
+6. Results go to owner, super admin and HR only; they aren't shared with staff from the app.
+7. 10 questions, 2 to 8 choices, 500 characters a written answer, 50 drafts.
+8. Long numbers (phone, account, ID) are refused in questions and answers.
+9. No inbox notices, emails or reminders: workers see a row on Home, managers the menu item.
+10. There is no help page for the worker app; the notice on the survey says what matters.
+
 ## What 5.3a built
 
 Migration `20270118120000_headcount_plan.sql`; page People > Headcount plan (`/app/people/headcount`), help page "Headcount plan".

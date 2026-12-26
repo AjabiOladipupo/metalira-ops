@@ -1453,6 +1453,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
   },
   {
+    "slug": "surveys",
+    "title": "Surveys",
+    "summary": "Ask your staff short questions and see the totals, without names.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/surveys",
+      "/app/surveys/new",
+      "/app/surveys/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Surveys are off until an owner or an admin turns them on in [Settings > App and features](/app/settings/app), under **Personal files**. They come with the Workforce, Operations and Complete plans.\n\n## Run one\n\nAn owner, a super admin or HR runs surveys.\n\n1. Open [Surveys](/app/surveys) and select **New survey**.\n2. Write up to 10 questions: a scale of 1 to 5, yes or no, a pick from your list, or a written answer.\n3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10).\n4. **Save draft**, then **Open the survey**. Who is asked is fixed at that moment.\n5. **Close the survey** when you're ready. Closing is final, and the results appear then.\n\nPeople answer under **Me > Surveys** on their phone, or under **Surveys** in the manager app. A row on the phone's Home says one is waiting; no email or inbox notice is sent. Before answering they see how many were asked, and the group's name.\n\nTurning Surveys off stops answers at once. Open surveys are then closed overnight.\n\n## How answers are kept anonymous\n\n- Only totals are kept, never one person's set of answers.\n- Nothing is shown until the survey closes and 5 or more people have answered. A question fewer than 5 answered stays hidden.\n- There are no breakdowns by place, department or person.\n- While open you see how many answered in steps of 5, never who. The app doesn't record when each person answered.\n\nSomeone who knows or controls the other answers could work a person's answer out. Ask only what people can safely say on those terms.\n- Written answers appear in random order, exactly as typed, so a person's wording can give them away. They're deleted 12 months after closing; the totals stay."
+  },
+  {
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use",
     "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
@@ -1497,6 +1524,32 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Chat is in the menu once an owner turns it on in [Settings > App and features](/app/settings/app), under **Team chat**. It can be on for managers only, or for everyone.\n\n## Start a chat\n\n1. Open [Chat](/app/chat) and press **New**.\n2. Choose a person. You always get the same chat with that person.\n3. For several people, press **New group**, name it and choose them. Only managers make groups.\n\nYou can also type a name in the search box on the chat list.\n\n## Groups the app makes\n\nAn owner can turn these on in [Settings > App and features](/app/settings/app), under **Team chat**. They fill themselves from your records:\n\n- **Teams:** a supervisor and everyone who reports to them.\n- **Places of work:** everyone who works there today.\n- **Departments:** everyone in the department and those under it.\n- **Projects:** the project's manager, its members and everyone working on it.\n\nThe people they report to are in them too. When someone moves or leaves, they stop reading the old group at once. In the new one they read what is sent from then on.\n\nYou can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.\n\nNobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.\n\n## Write a message\n\n- On a computer, Enter sends and Shift with Enter starts a new line.\n- With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.\n- If a message says **Not sent**, press **Try again** or **Delete**.\n- The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.\n\n## Photos, files and voice notes\n\n1. Press the paper clip, then **Photo** or **Document**. You can choose up to 5 photos at a time.\n2. Look at what you chose, write some words if you want, and send.\n3. For a voice note, press the microphone. Press **Stop**, listen, then **Send**. It can be up to 5 minutes long.\n\n- A file can be up to 10 MB. You can open 300 MB of files a day. Photos are made smaller by themselves and lose where they were taken.\n- You can send PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files. A file with a macro, a script or a password can't be sent: print it to PDF first.\n- Files aren't scanned for viruses. Download only what you expected.\n- A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.\n- Each company has a limit for chat files. The space used is in [Settings > App and features](/app/settings/app), under **Team chat**. When it is full, messages still work.\n\n## Answer, name and react\n\nPress the three dots beside a message:\n\n- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.\n- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.\n\nIn a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.\n\n## Phone alerts\n\nPress **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.\n\n- An alert says who wrote, never what they wrote. You can hide the name too.\n- You get 1 alert for a chat until you read it.\n- Choose the hours and days alerts may come. What comes in outside them waits in Chat.\n- On an iPhone, add the app to your home screen first: in Safari press Share, then Add to Home Screen.\n\n## Urgent messages\n\nPress the bell beside the message box before you send. It can ring phones outside working hours, but may not ring for everyone: some people have alerts off, and each person is rung at most 3 times a day outside their hours. You can send 3 an hour and 10 a day. Everyone sees that you marked it urgent.\n\nUrgent is not an emergency alarm: a phone may be off, silent or without network. If someone's safety depends on it, phone them.\n\n## Change or remove a message\n\nPress the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days, unless someone reported it.\n\n## Report a message, or block someone\n\n- Press the three dots beside someone's message, then **Report**. Owners, super admins and HR see its words and file, and your name. The person isn't told.\n- You choose whether to send the messages around it too. They can be other people's.\n- To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. We don't tell them, but they'll see that they can't write. Neither of you can put the other in a group you make or run. Groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.\n\n## Look at reports\n\nOwners, super admins and HR find them in [Chat reports](/app/chat/reports), and on Home when one waits. A report about you is never shown to you.\n\n1. Press **Open**. Each opening is recorded.\n2. Write a note, or remove the message for everyone.\n3. Close it with a note. The person who reported it is told only that someone looked.\n\n## Who sees what\n\n- Only the people in a chat can read it. Owners, super admins and HR can't open a chat they aren't in. They read a message only when someone reports it.\n- Messages are encrypted on their way and where they are stored, but not end to end.\n- Messages are deleted after 12 months, or later if your company closes its account or is on hold. To keep what you wrote, press **Download the messages you wrote** under your chats.\n- People in a chat can see when you have read a message.\n- Someone you add to a group reads what is sent from then on.\n- A group needs a manager. If you are its only one, add another before you leave it.\n- Someone who leaves or is taken out can't read any of it any more."
+  },
+  {
+    "slug": "training",
+    "title": "Training",
+    "summary": "Keep your own courses, give them to people with due dates and see who finished.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/training",
+      "/app/people/training/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Training is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Add a course\n\nOwners and HR open [People > Training](/app/people/training) and add a course with a name. You can add a secure web page address. The app holds no videos, quizzes or course material.\n\nA course can add a certificate when it is finished, with how many months it lasts. Only certificate types that need no number and no file can be chosen.\n\n## Give it to people\n\nOpen the course, choose who and, if you like, a due date. Owners and HR can give it to everyone or to a saved group. Line managers give it to their own team. Each person gets a message in the worker app.\n\n## Who finished\n\nThe person taps **I've done this** under Me > My training. It then waits for a manager: tick it and select **Confirm finished**, or **Send back** with a reason. Someone who doesn't use the app can be confirmed straight from the list.\n\nAn owner or HR can **Strike out** a finished course, with a reason. A certificate it added is removed too. An older certificate it replaced is not put back, so add it again under the person if it still counts.\n\nNobody confirms their own. A course that adds a certificate is confirmed by an owner or HR."
   },
   {
     "slug": "two-step-sign-in",

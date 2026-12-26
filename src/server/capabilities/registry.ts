@@ -1050,6 +1050,14 @@ import {
 
 import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
+import {
+  assignTrainingSpec,
+  confirmTrainingSpec,
+  courseStatusSpec,
+  refuseTrainingSpec,
+  saidDoneSchema,
+  saveCourseSpec,
+} from "@/server/people/training";
 import { setHeadcountSpec } from "@/server/people/headcount";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
@@ -1067,6 +1075,8 @@ import {
   stopEquipmentItemSpec,
   undoEquipmentSpec,
 } from "@/server/people/equipment";
+import { submitSurveySchema } from "@/lib/surveys";
+import { closeSpec, deleteSpec, openSpec, saveSpec } from "@/server/surveys/specs";
 import {
   cancelExpenseSpec,
   costExpenseSpec,
@@ -1242,6 +1252,7 @@ const at = (module: string, name: string): ActionRef => ({
 
 const CONTRACTORS_NOTE =
   "Contractor payments are kept on screen; Lira doesn't read or change them (slice 3.10).";
+const SURVEYS_NOTE = "Surveys are run and answered on screen; Lira doesn't read them (slice 5.5).";
 const HEALTH_REGISTER_NOTE =
   "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
 const ALLOWANCES_NOTE = "Allowances change what people are paid, so they are set on screen.";
@@ -1311,6 +1322,8 @@ const STAFF_DOCUMENTS =
   "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
 const EQUIPMENT =
   "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
+const TRAINING =
+  "Training is given and confirmed on screen by a person. Lira never adds, assigns, confirms or cancels a course.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const HEADCOUNT_NOTE = "The headcount plan is kept on screen. Lira never reads or changes it.";
 const LOOKUP =
@@ -7442,6 +7455,130 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-equipment-actions", "answerEquipmentAction"),
     agent: false,
     agentNote: EQUIPMENT,
+  },
+  // Slice 5.5, surveys: on screen only. Lira neither runs nor answers them.
+  {
+    name: "surveys.save",
+    description: "Write or change a draft survey.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveSpec),
+    changes: "one",
+    action: at("surveys/actions", "saveSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.open",
+    description: "Open a survey to the people it asks.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(openSpec),
+    changes: "one",
+    action: at("surveys/actions", "openSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.close",
+    description: "Close a survey for good and work out its results.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeSpec),
+    changes: "one",
+    action: at("surveys/actions", "closeSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.delete_draft",
+    description: "Delete a draft survey.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(deleteSpec),
+    changes: "one",
+    action: at("surveys/actions", "deleteSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "me.answer_survey",
+    description: "Answer a survey one was asked, without one's name.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: submitSurveySchema,
+    changes: "one",
+    action: at("surveys/actions", "submitSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "training.save_course",
+    description: "Add or change a course.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveCourseSpec),
+    changes: "one",
+    action: at("people/training-actions", "saveCourseAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.course_status",
+    description: "Stop using a course, or use it again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(courseStatusSpec),
+    changes: "one",
+    action: at("people/training-actions", "courseStatusAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.assign",
+    description: "Give a course to people.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(assignTrainingSpec),
+    changes: "many",
+    action: at("people/training-actions", "assignTrainingAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.confirm",
+    description: "Confirm that people finished a course.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmTrainingSpec),
+    changes: "many",
+    action: at("people/training-actions", "confirmTrainingAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.refuse",
+    description: "Send a finished course back, or cancel one.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(refuseTrainingSpec),
+    changes: "one",
+    action: at("people/training-actions", "refuseTrainingAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "me.training_done",
+    description: "Say one finished a course.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: saidDoneSchema,
+    changes: "one",
+    action: at("people/own-training-actions", "saidDoneAction"),
+    agent: false,
+    agentNote: TRAINING,
   },
   {
     name: "credentials.remind",

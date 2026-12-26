@@ -316,6 +316,8 @@ const customerSchema = z.object({
     letters: z.boolean().default(false),
     checklists: z.boolean().default(false),
     equipment: z.boolean().default(false),
+    training: z.boolean().default(false),
+    surveys: z.boolean().default(false),
     headcount: z.boolean().default(false),
   }),
   subscription: z

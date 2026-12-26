@@ -513,6 +513,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Your subscription"
   },
   {
+    "screen": "/app/surveys",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/new",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/[id]",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
     "screen": "/app/switched-off",
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use"
@@ -521,6 +536,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/chat",
     "slug": "team-chat",
     "title": "Team chat"
+  },
+  {
+    "screen": "/app/people/training",
+    "slug": "training",
+    "title": "Training"
+  },
+  {
+    "screen": "/app/people/training/[id]",
+    "slug": "training",
+    "title": "Training"
   },
   {
     "screen": "/app/settings/account",

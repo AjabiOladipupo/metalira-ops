@@ -207,6 +207,15 @@ describe("forms", () => {
       "utf8",
     );
     expect(staffFile).toContain(`select array['documents', 'letters', 'checklists', 'equipment']`);
+    // Slice 5.2 adds Training to that list.
+    expect(readFileSync("supabase/migrations/20270118100000_training.sql", "utf8")).toContain(
+      `'equipment', 'training']`,
+    );
+    expect(STAFF_PART_IDS).toContain("training");
+    // Slice 5.5 adds Surveys after Training.
+    expect(readFileSync("supabase/migrations/20270118110000_surveys.sql", "utf8")).toContain(
+      "$l$'training', 'surveys']$l$",
+    );
     // Slice 5.3a adds the headcount plan to that list.
     expect(readFileSync("supabase/migrations/20270118120000_headcount_plan.sql", "utf8")).toContain(
       `'headcount', 'documents', `,
