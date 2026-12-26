@@ -67,6 +67,10 @@ export interface Opening {
   siteId: string | null;
   positions: number;
   status: "open" | "closed";
+  /** Slice 5.4b: the public link's code, null while there is none. */
+  publicCode: string | null;
+  privacyEmail: string | null;
+  privacyUrl: string | null;
 }
 
 export type StageCounts = Record<Stage, number>;
@@ -92,5 +96,7 @@ export interface Applicant {
   decidedAt: string | null;
   holdReason: string | null;
   cvFileName: string | null;
+  /** Sent in by the person through the public page (slice 5.4b). */
+  fromPage: boolean;
   createdAt: string;
 }

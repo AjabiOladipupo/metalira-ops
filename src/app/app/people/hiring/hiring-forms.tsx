@@ -27,6 +27,7 @@ import {
   attachCvAction,
   deleteApplicantAction,
   openingStatusAction,
+  publicPageAction,
   saveOpeningAction,
   startCvAction,
   updateApplicantAction,
@@ -498,5 +499,107 @@ export function DeleteApplicant({ applicant }: { applicant: Applicant }) {
         {sure ? "Yes, delete for good" : "Delete this application"}
       </Button>
     </div>
+  );
+}
+
+/** Slice 5.4b: the link anyone can apply through. Locked until the applicant notice is approved. */
+export function PublicPage({
+  opening,
+  unlocked,
+  link,
+  cvRoom,
+}: {
+  opening: Opening;
+  unlocked: boolean;
+  link: string | null;
+  /** False when the public page can take no more CVs for this opening just now. */
+  cvRoom: boolean;
+}) {
+  const { save, error, saved, pending } = useSave();
+  if (!unlocked && !link) {
+    return (
+      <p className="m-0 max-w-2xl text-sm text-fg-muted">
+        A link people can apply through is locked until a lawyer approves the notice applicants see.
+        Until then, add applicants yourself.
+      </p>
+    );
+  }
+  const send = (input: Record<string, unknown>, done: string) =>
+    save(
+      () => publicPageAction({ openingId: opening.id, ...input }),
+      () => done,
+    );
+  return (
+    <form
+      noValidate
+      onReset={(e) => e.preventDefault()}
+      className="flex max-w-2xl flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        send(
+          {
+            on: true,
+            privacyEmail: form.get("privacyEmail"),
+            privacyUrl: form.get("privacyUrl"),
+          },
+          "Saved.",
+        );
+      }}
+    >
+      {link ? (
+        <p className="m-0 text-sm break-all">
+          Anyone with this link can apply: <a href={link}>{link}</a>
+        </p>
+      ) : (
+        <p className="m-0 text-sm">
+          Make a link to share. What people send arrives in this opening as New.
+        </p>
+      )}
+      {link && !cvRoom ? (
+        <p role="status" className="m-0 text-sm font-medium">
+          The page isn&apos;t taking CVs just now: the space or today&apos;s limit for them is used
+          up. People can still apply without one. Deleting old applications makes room.
+        </p>
+      ) : null}
+      {unlocked ? (
+        <>
+          <Field
+            label="Email applicants write to about their details"
+            name="privacyEmail"
+            type="email"
+            maxLength={254}
+            defaultValue={opening.privacyEmail ?? ""}
+          />
+          <Field
+            label="Your full notice for applicants (https://)"
+            name="privacyUrl"
+            type="url"
+            maxLength={300}
+            defaultValue={opening.privacyUrl ?? ""}
+          />
+        </>
+      ) : null}
+      <FormAlert message={error} />
+      <Saved message={saved} />
+      <div className="flex flex-wrap gap-2">
+        {unlocked ? (
+          <Button type="submit" disabled={pending} className="h-11 rounded-lg px-5">
+            {link ? "Save" : "Make the link"}
+          </Button>
+        ) : null}
+        {link ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            className="h-11 rounded-lg px-5"
+            onClick={() => send({ on: false }, "The link is off.")}
+          >
+            Turn off the link
+          </Button>
+        ) : null}
+      </div>
+    </form>
   );
 }

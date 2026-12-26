@@ -16,6 +16,7 @@ import {
   holdSpec,
   noteSpec,
   openingStatusSpec,
+  publicPageSpec,
   saveOpeningSpec,
   stageSpec,
   startCvSpec,
@@ -58,6 +59,10 @@ export async function saveOpeningAction(input: unknown) {
 
 export async function openingStatusAction(input: unknown) {
   return run(openingStatusSpec, input);
+}
+
+export async function publicPageAction(input: unknown) {
+  return run(publicPageSpec, input);
 }
 
 export async function addApplicantAction(input: unknown) {

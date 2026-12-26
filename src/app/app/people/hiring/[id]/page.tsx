@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
+import { APPLICANT_NOTICE, APPLY_PATH } from "@/lib/applications";
 import {
   applicantPath,
   HIRING_PATH,
@@ -22,8 +23,11 @@ import {
 } from "@/server/people/hiring-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
+import { emailAppUrl } from "@/server/email/config";
+import { applicationPageUnlocked } from "@/server/people/application-public";
+
 import { RouteGate } from "../../../_shell/slots";
-import { AddApplicantForm, OpeningForm, OpeningStatus } from "../hiring-forms";
+import { AddApplicantForm, OpeningForm, OpeningStatus, PublicPage } from "../hiring-forms";
 
 export const metadata: Metadata = { title: "Opening" };
 
@@ -46,6 +50,10 @@ async function OpeningView({ params, searchParams }: Props) {
     loadOpeningChoices(ctx.supabase, ctx.organisationId),
   ]);
   if (!opening) notFound();
+  // Both halves of the lock: the server's switch and a version the database knows.
+  const unlocked =
+    applicationPageUnlocked() &&
+    (await ctx.supabase.rpc("applicant_page_notice")).data === APPLICANT_NOTICE.version;
   const own = counts.get(id) ?? noCounts();
   const total = STAGES.reduce((n, s) => n + own[s], 0);
   const href = (s: Stage | null, p = 1) => {
@@ -65,6 +73,14 @@ async function OpeningView({ params, searchParams }: Props) {
       {label} {n}
     </Link>
   );
+  const cvRoom = opening.publicCode
+    ? (
+        await ctx.supabase.rpc("opening_cv_room", {
+          p_organisation_id: ctx.organisationId,
+          p_opening_id: opening.id,
+        })
+      ).data !== false
+    : true;
   return (
     <>
       <PageHeader
@@ -116,6 +132,19 @@ async function OpeningView({ params, searchParams }: Props) {
             Add an applicant
           </h2>
           <AddApplicantForm openingId={opening.id} />
+        </section>
+      ) : null}
+      {opening.status === "open" ? (
+        <section aria-labelledby="public" className="flex flex-col gap-3">
+          <h2 id="public" className="m-0 text-lg font-bold">
+            Application page
+          </h2>
+          <PublicPage
+            opening={opening}
+            unlocked={unlocked}
+            cvRoom={cvRoom}
+            link={opening.publicCode ? `${emailAppUrl()}${APPLY_PATH}/${opening.publicCode}` : null}
+          />
         </section>
       ) : null}
       <section aria-labelledby="opening" className="flex flex-col gap-3">

@@ -12,9 +12,10 @@ type Client = SupabaseClient<Database>;
 
 export const APPLICANT_PAGE_SIZE = 50;
 
-const OPENING = "id, title, description, department_id, site_id, positions, status" as const;
+const OPENING =
+  "id, title, description, department_id, site_id, positions, status, public_code, privacy_email, privacy_url" as const;
 const APPLICANT =
-  "id, opening_id, first_name, last_name, email, phone, summary, stage, decided_at, hold_reason, cv_file_name, created_at" as const;
+  "id, opening_id, first_name, last_name, email, phone, summary, stage, decided_at, hold_reason, cv_file_name, source, created_at" as const;
 
 function fail(error: { code: string } | null): void {
   if (error) throw new Error(`Could not read hiring (${error.code})`);
@@ -28,6 +29,9 @@ function opening(row: {
   site_id: string | null;
   positions: number;
   status: string;
+  public_code: string | null;
+  privacy_email: string | null;
+  privacy_url: string | null;
 }): Opening {
   return {
     id: row.id,
@@ -37,6 +41,9 @@ function opening(row: {
     siteId: row.site_id,
     positions: row.positions,
     status: row.status as Opening["status"],
+    publicCode: row.public_code,
+    privacyEmail: row.privacy_email,
+    privacyUrl: row.privacy_url,
   };
 }
 
@@ -52,6 +59,7 @@ function applicant(row: {
   decided_at: string | null;
   hold_reason: string | null;
   cv_file_name: string | null;
+  source: string;
   created_at: string;
 }): Applicant {
   return {
@@ -66,6 +74,7 @@ function applicant(row: {
     decidedAt: row.decided_at,
     holdReason: row.hold_reason,
     cvFileName: row.cv_file_name,
+    fromPage: row.source === "public",
     createdAt: row.created_at,
   };
 }

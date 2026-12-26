@@ -11,6 +11,8 @@ import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
+import { applicationPageUnlocked } from "./application-public";
+
 /**
  * Openings and applicants (slice 5.4a; docs/PHASE_12_WAVE_5.md). Each change is one call to a database
  * function, which checks who, the switch and the step. Nothing here reaches pay, and nothing reaches Lira.
@@ -31,7 +33,7 @@ export function fromHiringDbError(error: PostgrestError): never {
       "Check the details: a long number or something else there isn't allowed.",
     );
   }
-  if (/^(MLHG[1235]|22023)$/.test(error.code)) {
+  if (/^(MLHG[12356]|22023)$/.test(error.code)) {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "23505") {
@@ -99,6 +101,50 @@ const details = {
     text(20).regex(/^\+?[0-9][0-9 ()-]{5,18}[0-9]$/, "Type a phone number, 7 digits or more."),
   ),
   summary: optional(text(2000)),
+};
+
+/** Slice 5.4b: an opening's public link, on or off. The database refuses "on" while it is locked. */
+export const publicPageSchema = z.object({
+  openingId: z.uuid(),
+  on: z.boolean(),
+  privacyEmail: optional(z.email("Check the email address.").max(254)),
+  privacyUrl: optional(
+    z
+      .string()
+      .trim()
+      .max(300)
+      .regex(
+        /^https:\/\/[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(\/[^\s<>"'\\]*)?$/,
+        "Type a web address starting with https://.",
+      ),
+  ),
+});
+export const publicPageSpec: MutationSpec<typeof publicPageSchema, null> = {
+  area: "people",
+  module: "people",
+  schema: publicPageSchema,
+  roles: HIRING_ROLES,
+  run: async ({ supabase, organisationId, data }) => {
+    // The server's half of the lock; turning a link off always works.
+    if (data.on && !data.privacyUrl) {
+      throw new MutationError("invalid", "Add the web address of your full notice for applicants.");
+    }
+    if (data.on && !applicationPageUnlocked()) {
+      throw new MutationError(
+        "invalid",
+        "The public application page is locked until the applicant notice is approved.",
+      );
+    }
+    const { error } = await supabase.rpc("set_opening_public", {
+      p_organisation_id: organisationId,
+      p_opening_id: data.openingId,
+      p_on: data.on,
+      p_privacy_email: data.privacyEmail ?? undefined,
+      p_privacy_url: data.privacyUrl ?? undefined,
+    });
+    if (error) fromHiringDbError(error);
+    return null;
+  },
 };
 
 export const addApplicantSchema = z.object({ openingId: z.uuid(), ...details });

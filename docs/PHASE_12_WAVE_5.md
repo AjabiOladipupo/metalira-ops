@@ -362,3 +362,56 @@ Claude defaults under the owner's delegation, for the owner to change:
 6. No editing a waiting review: reject or withdraw and propose again. 20 waiting at once, one per person, 2,000 people each.
 7. The cost shown is added gross pay a month, without employer pension or other costs. Day and hour paid people are counted apart.
 8. No notices or emails, because the inbox is read by admins.
+
+## What 5.4b built
+
+Migration `20270118170000_public_applications.sql`. **Locked**: nothing of it works until the owner's lawyer
+approves the applicant notice (decision 11; draft in `docs/legal/applicant-notice.md`, steps to unlock at its end).
+The lock is in the database (`private.applicant_notice_version()` is null, so no link can be made, opened or
+sent to) and on the server (`LEGAL_DOCS_APPROVED` and a version that isn't 0.x). No company setting reaches it.
+
+- **The link:** on an open opening, owner, super admin or HR give a privacy email and the https address of their
+  full notice for applicants (both required) and make `/apply/<code>`. Turning it off (which works even while
+  Hiring is off), closing the opening, or switching Hiring or People off (by the company or Metalira support) ends
+  that code for good.
+- **The page:** company name, job title and description; first and last name, email or phone, a message and a CV
+  (PDF, 2 MB, checked by its first bytes, same private bucket, named `p-<id>.pdf`); the notice above Send; "never pay". Not indexed.
+  No site or department is shown (a site's name can name a client).
+- **Taking it:** a route, secret key only on the server. No session needed, nothing callable signed out in the
+  database, no file address given to the browser. One sentence for locked, closed, unknown, switched off, held,
+  read-only, closing and too many tries. Nothing is emailed to anyone.
+- **Limits:** 5 an hour and 15 a day from one network address (an IPv6 /64 counts as one; only a keyed hash is
+  kept, a day); 100 a day for a company; 1,000 a day in all, past which a company still gets its first 10;
+  2,000 on an opening. An IPv6 /56 has 30 tries a day. CVs: 3 a day from one address, 30 a day an opening, 30 MB of public files a company (10 MB in its trial) and 300 MB in all, reserved
+  before the upload. When that room is full the application is still taken without a CV if there is a message
+  (with neither, nothing is recorded); the page says so and HR
+  sees it on the opening. HR's own uploads count neither way. A hidden box catches simple bots.
+- **Saying nothing:** every field is checked in the database before looking for an earlier application, and an
+  unused file is removed after the answer.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. The privacy email and the link to the employer's full notice are both required (the lawyer asked for the link).
+2. CV optional if there is a message. 2 MB, not HR's 5 MB, because strangers share the storage.
+3. A second application with the same address (or phone, without an address) keeps the first and says the same
+   "sent" to everyone, so nobody learns who applied.
+4. No email to the applicant (it would let anyone send mail to any address) and none to HR.
+5. The limits above. **Remaining risk:** somebody with many addresses can still fill one company's day (100
+   applications, its CV share) or, with ten or more companies' links and many networks, the 300 MB all share, after which
+   applications arrive without CVs. HR sees it, deletes the false ones or turns the link off.
+6. No captcha and no paid service.
+
+### Not checked
+
+No end-to-end test and nothing looked at in a browser: the page can't be opened while locked. CV files are not
+scanned for viruses. There is no platform off-switch for this page alone (suspending a company closes it).
+
+## 5.6 What the final check found (26 Dec 2026)
+
+Money: no problem. No slice other than pay reviews reads or changes pay, and the shared pay functions keep
+every earlier line. Security: no High. Two gaps that only showed with the slices together, both fixed in
+`20270118180000_wave5_signoff.sql` (it ships with 5.4b): admins could read course notices on the worker's inbox
+and in the activity log; a person's data copy left out their goal progress notes.
+
+Screens of this wave have mostly not been looked at in a browser at 390px and 1440px, and it has no
+end-to-end tests.

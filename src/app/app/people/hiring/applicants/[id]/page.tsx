@@ -67,7 +67,7 @@ async function ApplicantView({ params }: Props) {
         back={{ href: openingPath(found.openingId), label: opening?.title ?? "Opening" }}
         eyebrow="Applicant"
         title={`${found.firstName} ${found.lastName}`}
-        description={`${STAGE_WORDS[found.stage]}. Added ${formatDate(found.createdAt.slice(0, 10))}.`}
+        description={`${STAGE_WORDS[found.stage]}. ${found.fromPage ? "Applied through the public page" : "Added"} ${formatDate(found.createdAt.slice(0, 10))}.`}
       />
       {isUnsuccessful(found.stage) && found.decidedAt && !found.holdReason ? (
         <p className="m-0 text-sm">

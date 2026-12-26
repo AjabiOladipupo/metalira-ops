@@ -275,3 +275,20 @@ ranking or pay effect; the person can comment), free text holding health or othe
 refuses phone, account and ID numbers but cannot recognise the rest; the company's policy must say what not to
 write), cross-team access (enforced in the database). Retention: with the staff file, deleted with it. Nothing
 is sent to Lira or outside the app.
+
+### Public application page (slice 5.4b), for the lawyer
+
+- **Built but locked** until the applicant notice (`applicant-notice.md`, draft) is approved.
+- **Data flow:** an applicant types their name, email or phone, a message and optionally a CV on a public page; our
+  server stores it as an application of that employer (controller), Metalira as processor, hosted in Ireland.
+  The same who-sees, 6-month and 12-month deletion rules as applications HR adds (5.4a).
+- **Also kept:** a keyed one-way code of the network address (an IPv6 /64), one day, to limit repeated sending;
+  the notice version shown.
+- **Residual risk (abuse):** with no captcha, somebody with many network addresses can send false applications up to
+  the daily limits and fill a company's share of the space for CVs (30 MB, 10 MB in its trial), or with links from ten or
+  more companies the 300 MB all share, so that real applicants send without one. Limits, the notice to HR,
+  deletion and turning the link off are the controls; the risk is accepted until it happens.
+- **Risks:** a false job page collecting details (the employer's name is free text; the page says never to pay and
+  can carry a report address); special categories in a CV or message (notice asks to leave them out; long numbers
+  are refused in typed boxes, not in the CV); malicious files (PDF only by first bytes, download only, not virus
+  scanned); someone applying in another person's name (nothing is emailed; the person can ask for deletion).

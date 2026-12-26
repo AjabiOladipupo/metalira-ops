@@ -32,5 +32,8 @@ export async function runApplicantRetention(): Promise<{ deleted: number; files:
     files += names.length;
     if (names.length < PASS) break;
   }
+  // The public page's counts of tries (slice 5.4b) are kept a day.
+  const pruned = await admin.rpc("prune_applicant_tries");
+  if (pruned.error) throw new Error(`Could not clear old tries (${pruned.error.code})`);
   return { deleted, files };
 }
