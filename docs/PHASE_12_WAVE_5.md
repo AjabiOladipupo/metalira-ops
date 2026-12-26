@@ -405,3 +405,13 @@ sent to) and on the server (`LEGAL_DOCS_APPROVED` and a version that isn't 0.x).
 
 No end-to-end test and nothing looked at in a browser: the page can't be opened while locked. CV files are not
 scanned for viruses. There is no platform off-switch for this page alone (suspending a company closes it).
+
+## 5.6 What the final check found (26 Dec 2026)
+
+Money: no problem. No slice other than pay reviews reads or changes pay, and the shared pay functions keep
+every earlier line. Security: no High. Two gaps that only showed with the slices together, both fixed in
+`20270118180000_wave5_signoff.sql` (it ships with 5.4b): admins could read course notices on the worker's inbox
+and in the activity log; a person's data copy left out their goal progress notes.
+
+Screens of this wave have mostly not been looked at in a browser at 390px and 1440px, and it has no
+end-to-end tests.

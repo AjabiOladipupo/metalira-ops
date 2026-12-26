@@ -187,6 +187,13 @@ describe("goals", () => {
     expect(rows.data).toEqual([{ progress: 100 }]);
   });
 
+  it("counts progress notes as the person's own records for their data copy", async () => {
+    const found = await db.query<{ columns: string[] }>(
+      "select worker_columns as columns from private.data_export_tables() where table_name = 'goal_updates'",
+    );
+    expect(found.rows[0]?.columns).toContain("worker_id");
+  });
+
   it("lets the person take back only a proposal nobody has decided", async () => {
     const goal = (await propose(logins.chidi, "Fewer returns")).data!;
     const take = (as: Client) =>

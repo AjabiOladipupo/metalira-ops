@@ -237,6 +237,21 @@ describe("assigning, saying done and confirming", () => {
     expect(counts.data).toEqual([{ course_id: course, open: 1, waiting: 0, late: 0, done: 0 }]);
   });
 
+  it("keeps course notices from admins, on the worker's inbox and in the log", async () => {
+    const inbox = (as: Client) => as.from("inbox_items").select("id").eq("kind", "training");
+    const log = (as: Client) =>
+      as
+        .from("audit_log")
+        .select("id")
+        .eq("entity", "inbox_items")
+        .filter("after->>kind", "eq", "training");
+    expect((await inbox(staff.hr.client)).data?.length).toBeGreaterThan(0);
+    expect((await inbox(logins.musa)).data?.length).toBeGreaterThan(0);
+    expect((await log(owner.client)).data?.length).toBeGreaterThan(0);
+    expect((await inbox(staff.admin.client)).data).toEqual([]);
+    expect((await log(staff.admin.client)).data).toEqual([]);
+  });
+
   it("the worker says done, the manager sends it back, then confirms", async () => {
     const id = await open(course, people.musa);
     const say = (as: Client) =>
