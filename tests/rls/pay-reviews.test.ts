@@ -429,8 +429,8 @@ describe("pay reviews against runs already worked out", () => {
     await submit(f, run);
     for (let i = 0; i < 2; i += 1) {
       const refused = await decideIt(f.fin.client);
-      expect(refused.error?.code).toBe("MLPV5");
-      expect(refused.error?.message).toContain("Worker1");
+      expect(refused.error?.code).toBe(i === 0 ? "MLPV7" : "MLPV5");
+      if (i === 1) expect(refused.error?.message).toContain("Worker1");
       if (i === 0) await approve(f, run);
     }
     const { data } = await admin.from("pay_rates").select("id").eq("worker_id", f.people[0]!);

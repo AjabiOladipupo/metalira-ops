@@ -669,6 +669,14 @@ begin
     perform private.assert_not_own_pay(v_ids);
     -- One at a time with every payroll run made for the company.
     perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
+    if exists (
+      select 1 from public.payroll_runs r
+      where r.organisation_id = p_organisation_id and r.status = 'review' and r.discarded_at is null
+        and r.period_end >= v.effective_from
+    ) then
+      raise exception 'A pay run these dates reach is waiting for approval. Approve this once that run is approved or returned.'
+        using errcode = 'MLPV7';
+    end if;
     -- No standing run may have paid, or be paying, any of them for days the new pay covers. A one-off or
     -- correction pays no days unless it holds a day of work from then.
     v_paid := array(
@@ -685,7 +693,7 @@ begin
               or exists (
                 select 1 from public.payslip_sources x
                 where x.organisation_id = p_organisation_id and x.payslip_id = s.id and x.stands
-                  and x.source_kind <> 'adjustment' and x.to_date >= v.effective_from))
+                  and x.source_kind not in ('adjustment', 'expense_claim') and x.to_date >= v.effective_from))
         )
       order by w.last_name, w.first_name, w.id
     );
@@ -703,14 +711,6 @@ begin
     -- Lock the people (in id order) so a pay change in flight finishes before the comparison.
     perform 1 from public.workers w
     where w.organisation_id = p_organisation_id and w.id = any (v_ids) order by w.id for update;
-    if exists (
-      select 1 from public.payroll_runs r
-      where r.organisation_id = p_organisation_id and r.status = 'review' and r.discarded_at is null
-        and r.period_end >= v.effective_from
-    ) then
-      raise exception 'A pay run these dates reach is waiting for approval. Approve this once that run is approved or returned.'
-        using errcode = 'MLPV7';
-    end if;
     if exists (
       select 1 from public.pay_review_people x
       left join private.pay_review_calc(p_organisation_id, v.effective_from, v.method, v.percent_bps,
@@ -802,6 +802,11 @@ as $$
         and a.period_end >= v.effective_from
         and (p_approved_at is null or a.approved_at < p_approved_at)
         and a.calculated_at > v.decided_at
+        -- A week uses the new rate only where it pays a day of work from the start date.
+        and (a.off_cycle_reason is distinct from 'weekly' or exists (
+          select 1 from public.payslip_sources d
+          where d.organisation_id = p_organisation_id and d.payslip_id = s.id and d.stands
+            and d.source_kind = 'timesheet_line' and d.to_date >= v.effective_from))
     )
 $$;
 revoke all on function private.pay_review_authors(uuid, uuid, text, date, date, timestamptz)
