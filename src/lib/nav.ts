@@ -1448,6 +1448,9 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "finance", "ops_manager"],
     areas: ["costs"],
   },
+  // Slice 6.3b: paying supplier bills, and the month's tax and VAT.
+  { href: "/app/costs/bills/pay", roles: ["owner", "finance"], areas: ["costs"] },
+  { href: "/app/costs/bills/tax", roles: ["owner", "finance"], areas: ["costs"] },
   // Slice 3.10: contractor payments (off until switched on) and their switch.
   {
     href: "/app/payroll/contractors",

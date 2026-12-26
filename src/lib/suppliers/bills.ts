@@ -152,3 +152,35 @@ export function possibleRepeats(
   }
   return found;
 }
+
+// ---------------------------------------------------------------------------
+// Slice 6.3b: approving and paying
+// ---------------------------------------------------------------------------
+
+/** What stops a bill being approved or paid (`supplier_bill_checks`). */
+export const BILL_PROBLEM_LABELS: Record<string, string> = {
+  supplier:
+    "The supplier's name, tax number, residency or tax authority changed since this bill was recorded. Cancel the bill and enter it again.",
+  request: "The purchase request on this bill is no longer approved.",
+  rate: "The tax rate changed since this bill was recorded. Cancel the bill and enter it again.",
+  account:
+    "No approved bank account is ready. An approved account can be paid 72 hours after approval.",
+};
+
+/**
+ * The bills on one purchase request (not cancelled or rejected) against its approved estimate: both
+ * figures when the bills come to more, else null. A warning, never a refusal.
+ */
+export function overEstimate(
+  requestId: string,
+  estimateKobo: bigint,
+  bills: readonly { purchaseRequestId: string | null; totalKobo: bigint; status: string }[],
+): { billedKobo: bigint; estimateKobo: bigint } | null {
+  const billedKobo = bills
+    .filter(
+      (b) =>
+        b.purchaseRequestId === requestId && b.status !== "cancelled" && b.status !== "rejected",
+    )
+    .reduce((sum, b) => sum + b.totalKobo, 0n);
+  return billedKobo > estimateKobo ? { billedKobo, estimateKobo } : null;
+}

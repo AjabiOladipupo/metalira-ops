@@ -307,6 +307,26 @@ export const AR_BV: RefusalEntries = {
     "",
     "The company must be VAT registered and the invoice dated 2026 or later.",
   ],
+  MLBI8: [
+    "This cost belongs to a supplier bill.",
+    "",
+    "If the bank didn't pay it, say so on the bill.",
+  ],
+  MLBI9: [
+    "Someone who recorded or changed a bill can't approve it or make its bank file.",
+    "",
+    "Ask another owner or Finance person.",
+  ],
+  MLBIA: [
+    "The supplier, their account, the purchase request or the tax rate no longer fits the bill.",
+    "",
+    "Open the bill to see which.",
+  ],
+  MLBIB: [
+    "The bill or bank file isn't ready for that, or the amount can't be paid.",
+    "",
+    "Reload the page and try again.",
+  ],
   MLBK1: [
     "You raised this request, so you can't approve or reject it.",
     "An owner, a super admin, HR or someone in Finance other than you.",

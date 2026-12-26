@@ -271,6 +271,56 @@ async function removeFile(path: string): Promise<void> {
   if (error) console.error("contractors.file_remove_failed:", error.name);
 }
 
+/** A plan row with its sealed number, as `contractor_file_plan` and `supplier_file_plan` give it. */
+export interface SealedPayeeRow {
+  account_number_enc: string;
+  account_last4: string;
+  bank_change_id: string;
+  account_name: string;
+  bank_code: string;
+  bank_name: string;
+}
+
+/**
+ * The bank file's lines: each account number decrypted in memory (rule 9) and checked against its
+ * last four digits. Also used by supplier bill files (slice 6.3b).
+ */
+export function bankItems<T extends SealedPayeeRow & { net_kobo: string | number }>(
+  organisationId: string,
+  rows: readonly (T & { contractor_name: string })[],
+  narration: (row: T) => string,
+): BankFileItem[] {
+  return rows.map((r) => {
+    let number: string;
+    try {
+      number = decryptPii(r.account_number_enc, {
+        organisationId,
+        rowId: r.bank_change_id,
+        ...ACCOUNT_COLUMN,
+      });
+    } catch {
+      throw new MutationError(
+        "invalid",
+        `The account on file for ${r.contractor_name} can't be read. Enter it again.`,
+      );
+    }
+    if (!/^\d{10}$/.test(number) || number.slice(-4) !== r.account_last4) {
+      throw new MutationError(
+        "invalid",
+        `The account on file for ${r.contractor_name} doesn't match its last 4 digits. Enter it again.`,
+      );
+    }
+    return {
+      beneficiaryName: r.account_name,
+      accountNumber: number,
+      bankCode: r.bank_code,
+      bankName: r.bank_name,
+      amountKobo: toKobo(r.net_kobo),
+      narration: narration(r),
+    };
+  });
+}
+
 export const contractorFileSchema = z.object({
   paymentIds: z.array(id).min(1, "Tick the payments to put in the file.").max(500),
 });
@@ -303,35 +353,11 @@ export const contractorFileSpec: MutationSpec<typeof contractorFileSchema, null>
     if (sealed.error) throw new Error(`Could not read the accounts (${sealed.error.code})`);
 
     const month = formatDate(lagosToday()).slice(-8);
-    const items: BankFileItem[] = sealed.data.map((r) => {
-      let number: string;
-      try {
-        number = decryptPii(r.account_number_enc, {
-          organisationId,
-          rowId: r.bank_change_id,
-          ...ACCOUNT_COLUMN,
-        });
-      } catch {
-        throw new MutationError(
-          "invalid",
-          `The account on file for ${r.contractor_name} can't be read. Enter it again.`,
-        );
-      }
-      if (!/^\d{10}$/.test(number) || number.slice(-4) !== r.account_last4) {
-        throw new MutationError(
-          "invalid",
-          `The account on file for ${r.contractor_name} doesn't match its last 4 digits. Enter it again.`,
-        );
-      }
-      return {
-        beneficiaryName: r.account_name,
-        accountNumber: number,
-        bankCode: r.bank_code,
-        bankName: r.bank_name,
-        amountKobo: toKobo(r.net_kobo),
-        narration: `Contractor ${month} ${r.payment_id.slice(0, 8).toUpperCase()}`,
-      };
-    });
+    const items = bankItems(
+      organisationId,
+      sealed.data,
+      (r) => `Contractor ${month} ${r.payment_id.slice(0, 8).toUpperCase()}`,
+    );
     const format = bankFormat("generic-csv")!;
     const bytes = format.render(items);
     items.length = 0;
