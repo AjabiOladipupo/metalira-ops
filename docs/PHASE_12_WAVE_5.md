@@ -206,3 +206,8 @@ it away from a company.
 8. A line manager picks people from their own team; nobody sets a goal for a saved group or "everyone" by one
    button (owners and HR can tick up to 100 shown at a time, narrowing by name).
 9. "Your own" means the record your login is linked to, as for Training.
+
+### Not checked (5.1a)
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was
+run. The full database suite was left to CI.

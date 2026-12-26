@@ -11,9 +11,10 @@ import { GOAL_PAGE_SIZE, GOAL_STATUS_WORDS, GOAL_STATUSES } from "@/lib/goals";
 import { pageWindow, parsePage } from "@/lib/pagination";
 import { loadGoals } from "@/server/people/goals-data";
 import { peoplePageContext } from "@/server/people/page-context";
-import { loadPeople, ownRecordToLeaveOut } from "@/server/people/training-data";
+import { loadPeople } from "@/server/people/training-data";
 
 import { RouteGate } from "../../_shell/slots";
+import { ownRecordToLeaveOut } from "../training/own-record";
 import { GoalRow } from "./goal-row";
 import { SetGoalForm } from "./goal-forms";
 
