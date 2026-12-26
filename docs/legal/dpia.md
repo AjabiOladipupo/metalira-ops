@@ -258,3 +258,16 @@ left untouched for 12 months is marked unsuccessful first. No talent pool. Appli
 notice from the app: the screen tells the user to tell the applicant (the public page of slice 5.4b will carry a
 notice above Submit). To confirm: how long a hired person's application is kept; what happens to a job offer's copy
 of the name and address; whether the company's own notice needs wording for CVs it was sent.
+
+### Review rounds (slice 5.1b), for the lawyer
+
+A company may keep a self-review, a manager's review and the person's sign-off comment on a form it builds, with
+optional scores on a scale it names. Personal data: what is written about a person's work, their own account of
+it, scores and dates. Lawful basis: the employment contract and the employer's legitimate interest, not consent
+(the lawyer's answer of 26 December 2026). Read by the person, their line manager, HR, owner and super admin only;
+the person sees the manager's review when it is shared for sign-off, so a subject access request before then does
+not include the draft through the app (**confirm with the lawyer**). Risks: unfair scoring (no automatic score,
+ranking or pay effect; the person can comment), free text holding health or other sensitive details (the app
+refuses phone, account and ID numbers but cannot recognise the rest; the company's policy must say what not to
+write), cross-team access (enforced in the database). Retention: with the staff file, deleted with it. Nothing
+is sent to Lira or outside the app.

@@ -319,6 +319,7 @@ async function PeopleList({
         canTraining={parts.training && canAccessHref(ctx.access, "/app/people/training")}
         canGoals={parts.goals && canAccessHref(ctx.access, "/app/people/goals")}
         canHiring={parts.hiring && canAccessHref(ctx.access, "/app/people/hiring")}
+        canReviews={parts.reviews && canAccessHref(ctx.access, "/app/people/reviews")}
         canChecklists={parts.checklists && canAccessHref(ctx.access, "/app/people/checklists")}
         canExpenses={expenses?.enabled === true}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}

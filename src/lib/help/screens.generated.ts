@@ -503,6 +503,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Switch on reminders"
   },
   {
+    "screen": "/app/people/reviews",
+    "slug": "reviews",
+    "title": "Review rounds"
+  },
+  {
+    "screen": "/app/people/reviews/[id]",
+    "slug": "reviews",
+    "title": "Review rounds"
+  },
+  {
+    "screen": "/app/people/reviews/review/[id]",
+    "slug": "reviews",
+    "title": "Review rounds"
+  },
+  {
     "screen": "/app/search",
     "slug": "search",
     "title": "Search"

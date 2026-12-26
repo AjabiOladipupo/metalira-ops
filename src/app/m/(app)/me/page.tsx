@@ -308,6 +308,7 @@ async function ProfilePanel() {
       <MeTrainingLink organisationId={session.organisationId} />
       <MeSurveysLink organisationId={session.organisationId} />
       <MeGoalsLink organisationId={session.organisationId} />
+      <MeReviewsLink organisationId={session.organisationId} />
       <ExpensesLink organisationId={session.organisationId} />
       <Link
         href="/m/me/certificates"
@@ -555,6 +556,24 @@ async function MeGoalsLink({ organisationId }: { organisationId: string }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">My goals</span>
         <span className="text-sm text-fg-muted">What you are working towards</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> My reviews (slice 5.1b), while the company has Review rounds on. */
+async function MeReviewsLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).reviews) return null;
+  return (
+    <Link
+      href="/m/me/reviews"
+      data-testid="me-reviews-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">My reviews</span>
+        <span className="text-sm text-fg-muted">Your self-review and sign-off</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

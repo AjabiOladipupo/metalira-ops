@@ -60,6 +60,12 @@ export const STAFF_PARTS = [
     body: "Your job openings, who applied, their CVs and where each one stands. For owners and HR.",
     ready: true,
   },
+  {
+    id: "reviews",
+    name: "Review rounds",
+    body: "A self-review, the manager's review and a sign-off, on a form you build. Never tied to pay.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -80,6 +86,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   headcount: false,
   goals: false,
   hiring: false,
+  reviews: false,
 };
 
 export const STAFF_PART_SETTERS = [

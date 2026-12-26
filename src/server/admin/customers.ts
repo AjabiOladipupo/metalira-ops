@@ -321,6 +321,7 @@ const customerSchema = z.object({
     headcount: z.boolean().default(false),
     goals: z.boolean().default(false),
     hiring: z.boolean().default(false),
+    reviews: z.boolean().default(false),
   }),
   subscription: z
     .object({

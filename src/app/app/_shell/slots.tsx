@@ -98,6 +98,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     claims?.enabled === true || claims?.hasOwnClaims === true,
     mine?.training,
     mine?.goals,
+    mine?.reviews,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(

@@ -1080,6 +1080,16 @@ import {
   startCvSpec,
   updateApplicantSpec,
 } from "@/server/people/hiring";
+import {
+  addReviewPeopleSpec,
+  archiveReviewFormSpec,
+  managerReviewSpec,
+  reviewNoteSpec,
+  saveReviewFormSpec,
+  selfReviewSchema,
+  signReviewSchema,
+  startRoundSpec,
+} from "@/server/people/reviews";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
@@ -1348,6 +1358,8 @@ const TRAINING =
   "Training is given and confirmed on screen by a person. Lira never adds, assigns, confirms or cancels a course.";
 const GOALS =
   "Goals are set, approved and updated on screen by a person. Lira never adds, approves or changes one.";
+const REVIEWS =
+  "Reviews are written, shared and signed on screen by a person. Lira never reads or writes one.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const HEADCOUNT_NOTE = "The headcount plan is kept on screen. Lira never reads or changes it.";
 const LOOKUP =
@@ -7793,6 +7805,96 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-goal-actions", "ownGoalProgressAction"),
     agent: false,
     agentNote: GOALS,
+  },
+  {
+    name: "reviews.save_form",
+    description: "Build or change a review form.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveReviewFormSpec),
+    changes: "one",
+    action: at("people/review-actions", "saveReviewFormAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.archive_form",
+    description: "Archive a review form.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveReviewFormSpec),
+    changes: "one",
+    action: at("people/review-actions", "archiveReviewFormAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.start_round",
+    description: "Start a review round.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startRoundSpec),
+    changes: "many",
+    action: at("people/review-actions", "startRoundAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.add_people",
+    description: "Add people to a review round.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addReviewPeopleSpec),
+    changes: "many",
+    action: at("people/review-actions", "addReviewPeopleAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.manager_review",
+    description: "Write or share the manager's review.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(managerReviewSpec),
+    changes: "one",
+    action: at("people/review-actions", "managerReviewAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "reviews.note",
+    description: "Close, cancel or add a note to a review.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(reviewNoteSpec),
+    changes: "one",
+    action: at("people/review-actions", "reviewNoteAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "me.review_self",
+    description: "Write one's own self-review.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: selfReviewSchema,
+    changes: "one",
+    action: at("people/own-review-actions", "selfReviewAction"),
+    agent: false,
+    agentNote: REVIEWS,
+  },
+  {
+    name: "me.review_sign",
+    description: "Sign one's own review.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: signReviewSchema,
+    changes: "one",
+    action: at("people/own-review-actions", "signReviewAction"),
+    agent: false,
+    agentNote: REVIEWS,
   },
   {
     name: "credentials.remind",

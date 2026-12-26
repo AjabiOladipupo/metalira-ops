@@ -269,6 +269,28 @@ export const QY_SX: RefusalEntries = {
     "",
     "Remove that correction to change it, or confirm this is a further correction.",
   ],
+  MLRW0: [
+    "Reviews are not written through Lira.",
+    "Use the Reviews page.",
+    "Open People > Reviews.",
+  ],
+  MLRW1: ["That wasn't found.", "Reload the page.", "Then try again."],
+  MLRW2: [
+    "Something in the review or its form isn't allowed.",
+    "Check each box.",
+    "Then save again.",
+  ],
+  MLRW3: [
+    "That step doesn't follow from where this review stands now.",
+    "Someone may have dealt with it.",
+    "Reload the page.",
+  ],
+  MLRW4: [
+    "That part of your own review is somebody else's to do.",
+    "Ask another owner or HR.",
+    "Or your line manager.",
+  ],
+  MLRW5: ["That is more than the limit.", "Remove some first.", "Or try again tomorrow."],
   MLSB1: [
     "Your company is VAT registered, so its invoices charge VAT. The small-business declaration is only for a company that isn't.",
     "",
