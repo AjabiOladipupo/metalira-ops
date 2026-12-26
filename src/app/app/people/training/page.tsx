@@ -14,6 +14,7 @@ import {
   loadCounts,
   loadCourses,
   loadPeople,
+  ownRecordToLeaveOut,
 } from "@/server/people/training-data";
 
 import { RouteGate } from "../../_shell/slots";
@@ -26,6 +27,7 @@ export const metadata: Metadata = { title: "Training" };
 async function Training() {
   const ctx = await peoplePageContext();
   const keeps = keepsCourses(ctx.access);
+  const except = await ownRecordToLeaveOut(keeps);
   const [courses, counts, waiting, types] = await Promise.all([
     loadCourses(ctx.supabase, ctx.organisationId),
     loadCounts(ctx.supabase, ctx.organisationId),
@@ -33,6 +35,7 @@ async function Training() {
       courseId: null,
       status: "waiting",
       page: 1,
+      except,
     }),
     keeps
       ? ctx.supabase

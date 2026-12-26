@@ -11,6 +11,7 @@ import {
   type Course,
   type CourseCounts,
 } from "@/lib/training";
+import { getPageSession } from "@/server/identity/session";
 import { readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -118,6 +119,10 @@ export const countsOf = (counts: Map<string, CourseCounts>, id: string) =>
 export const keepsCourses = (access: Parameters<typeof hasAnyPack>[0]) =>
   hasAnyPack(access, ["owner", "hr"]);
 
+/** The record a line manager is linked to, to leave out of their team's lists. */
+export const ownRecordToLeaveOut = async (keeps: boolean) =>
+  keeps ? null : ((await getPageSession())?.active?.linkedWorkerId ?? null);
+
 /** The people one may give a course to: everyone for a keeper, else one's own team. */
 export async function loadPeople(
   supabase: Client,
@@ -151,7 +156,13 @@ export async function loadPeople(
 export async function loadAssignments(
   supabase: Client,
   organisationId: string,
-  filter: { courseId: string | null; status: AssignmentStatus | null; page: number },
+  filter: {
+    courseId: string | null;
+    status: AssignmentStatus | null;
+    page: number;
+    /** A line manager's own record, which is on My training and not in their team's list. */
+    except?: string | null;
+  },
 ): Promise<{ rows: Assignment[]; total: number }> {
   let query = supabase
     .from("training_assignments")
@@ -159,6 +170,7 @@ export async function loadAssignments(
     .eq("organisation_id", organisationId);
   if (filter.courseId) query = query.eq("course_id", filter.courseId);
   if (filter.status) query = query.eq("status", filter.status);
+  if (filter.except) query = query.neq("worker_id", filter.except);
   const from = (filter.page - 1) * TRAINING_PAGE_SIZE;
   const { data, error, count } = await query
     .order("assigned_at", { ascending: false })

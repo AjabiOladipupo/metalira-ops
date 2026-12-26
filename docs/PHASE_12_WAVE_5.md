@@ -137,3 +137,37 @@ Your accountant has nothing to answer: pay reviews only set new pay from a date,
 About **1 to 2 days** of my building, review and fixes for all 8 slices, two at a time. Longer if reviews find something serious. Stage 1 is about half.
 
 **My advice: hold wave 5 until companies are using what's live.** It adds little to a small company's first month. If one you're selling to asks for reviews or hiring, build that part.
+
+## What 5.2 built
+
+Migration `20270118100000_training.sql`. Off until an owner or an admin switches Training on (Settings > App and
+features, under Personal files; a part of People, as wave 2's parts are, with the same plans). Metalira support can
+take it away from a company.
+
+- **Courses** (name, description, one https web page, optionally a certificate type and how many months it lasts).
+  At most 200 in use. A course is stopped, never deleted.
+- **Giving it:** to chosen people, everyone or a saved group, with an optional due date. Nobody has the same course
+  twice while it is open. The person gets an inbox message in the worker app.
+- **Finishing:** the worker taps "I've done this" (Me > My training; My training for a linked manager), a manager
+  confirms, sends it back with a reason, or cancels. Someone without the app can be confirmed straight away.
+- **Certificates:** confirming a course with a certificate type adds a certificate dated that day, with the expiry.
+  A current certificate that lasts as long or longer is kept.
+- **Screens:** People > Training (list, waiting to be confirmed, one course), Me > My training, help page.
+- **Lira:** nothing. The database refuses its writes (MLTN0). Nothing reaches pay.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Owner, super admin and HR keep courses and see everyone. A line manager gives courses to their own team and sees
+   only them. Admins, Finance and operations managers see courses but nobody's progress unless they line-manage.
+2. Only an owner or HR confirms a course that adds a certificate, because a certificate is a record the company
+   relies on. Only certificate types that need no number and no file can be chosen.
+3. Nobody confirms or cancels their own, for any writer.
+4. A finished course is struck out, with a reason, by an owner or HR only.
+5. Notes and reasons refuse phone, account and ID numbers.
+6. No email, no reminder, no row on Home and nothing on a person's page yet. A due date is changed by cancelling and
+   giving the course again.
+7. A line manager can't give a course to "everyone" or a saved group.
+
+### Not checked
+
+The screens were not looked at in a browser at 390px and 1440px, and there is no end-to-end test.

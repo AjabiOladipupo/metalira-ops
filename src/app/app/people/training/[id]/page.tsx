@@ -15,6 +15,7 @@ import {
   loadCounts,
   loadCourse,
   loadPeople,
+  ownRecordToLeaveOut,
 } from "@/server/people/training-data";
 
 import { RouteGate } from "../../../_shell/slots";
@@ -34,9 +35,15 @@ async function CoursePage({ params, searchParams }: PageProps<"/app/people/train
   const keeps = keepsCourses(ctx.access);
   const status = ASSIGNMENT_STATUSES.find((s) => s === first(query.list)) ?? null;
   const page = parsePage(first(query.page));
+  const except = await ownRecordToLeaveOut(keeps);
   const [counts, list, people, groups, types] = await Promise.all([
     loadCounts(ctx.supabase, ctx.organisationId),
-    loadAssignments(ctx.supabase, ctx.organisationId, { courseId: course.id, status, page }),
+    loadAssignments(ctx.supabase, ctx.organisationId, {
+      courseId: course.id,
+      status,
+      page,
+      except,
+    }),
     loadPeople(ctx.supabase, ctx.organisationId, keeps),
     keeps
       ? ctx.supabase
