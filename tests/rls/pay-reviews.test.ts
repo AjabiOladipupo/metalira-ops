@@ -190,6 +190,48 @@ describe("pay reviews", () => {
     await approve(c, run);
   });
 
+  it("leaves out your own pay, and adds an amount to monthly basic only", async () => {
+    from = month(now, 3);
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "update public.memberships set worker_id = $1 where organisation_id = $2 and user_id = $3",
+        [c.people[0], c.org, c.hr.id],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const seen = await preview(c.hr.client, c.people, {
+      p_method: "amount",
+      p_percent_bps: undefined,
+      p_amount_kobo: 500_000,
+    });
+    const lines = seen.data as unknown as Line[];
+    expect(lines.find((l) => l.worker_id === c.people[0])!.state).toBe("own");
+    expect(lines.find((l) => l.worker_id === c.people[1])!.new_rate).toMatchObject({
+      basic_kobo: "11333002",
+      housing_kobo: "0",
+    });
+    expect((await propose(c.hr.client, c.people)).error?.code).toBe("MLPOW");
+  });
+
+  it("is refused while the company is read-only", async () => {
+    const status = (value: string) =>
+      db.query("update public.company_subscriptions set status = $1 where organisation_id = $2", [
+        value,
+        c.org,
+      ]);
+    await status("read_only");
+    try {
+      expect((await propose(c.owner.client, [c.people[2]!])).error?.code).toBe("MLSU1");
+    } finally {
+      await status("trialing");
+    }
+  });
+
   it("is refused through Lira", async () => {
     await db.query("begin");
     try {

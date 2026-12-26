@@ -591,10 +591,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "title effective_from percent_bps amount_kobo people_count monthly_now_kobo monthly_new_kobo status",
     { added: "proposed a pay review", named: "title" },
   ),
-  pay_review_people: part(
-    "someone's line in a pay review",
-    "now_monthly_kobo new_monthly_kobo",
-  ),
+  pay_review_people: part("someone's line in a pay review", "now_monthly_kobo new_monthly_kobo"),
   worker_consents: part("a notice in the worker app", "kind notice_version", {
     added: "read a notice in the worker app",
   }),
