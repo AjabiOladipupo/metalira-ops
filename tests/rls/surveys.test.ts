@@ -82,7 +82,8 @@ async function make(as: Client = hr.client): Promise<{ id: string; q: string[] }
   return { id: saved.data!, q: rows.rows.map((r) => r.id) };
 }
 
-const open = (id: string) => hr.client.rpc("open_survey", { p_organisation_id: org, p_survey_id: id });
+const open = (id: string) =>
+  hr.client.rpc("open_survey", { p_organisation_id: org, p_survey_id: id });
 const close = (id: string) =>
   hr.client.rpc("close_survey", { p_organisation_id: org, p_survey_id: id });
 const submit = (as: Client, id: string, answers: Record<string, unknown>) =>
@@ -170,7 +171,10 @@ describe("surveys", () => {
   it("show nothing while open, and after closing only totals: nothing says who said what", async () => {
     const { id, q } = await make();
     expect((await open(id)).data).toBe(9);
-    const before = await counts("select count(*) as n from public.audit_log where organisation_id = $1", [org]);
+    const before = await counts(
+      "select count(*) as n from public.audit_log where organisation_id = $1",
+      [org],
+    );
     for (const [n, w] of workers.entries()) {
       const answers: Record<string, unknown> = { [q[0]!]: 4, [q[1]!]: true, [q[2]!]: n % 2 };
       // Only 4 write something: fewer than 5, so never shown.
@@ -181,18 +185,29 @@ describe("surveys", () => {
     expect(await code(submit(other.client, id, { [q[1]!]: false }))).toBe("42501");
 
     // Answering writes one row, in one table no one can read: no log, no notice, no time, no login.
-    expect(await counts("select count(*) as n from public.audit_log where organisation_id = $1", [org])).toBe(before);
+    expect(
+      await counts("select count(*) as n from public.audit_log where organisation_id = $1", [org]),
+    ).toBe(before);
     const columns = await db.query<{ c: string }>(
       `select column_name as c from information_schema.columns
        where table_schema = 'private' and table_name = 'survey_box' order by 1`,
     );
-    expect(columns.rows.map((r) => r.c)).toEqual(["answered", "organisation_id", "survey_id", "tally"]);
+    expect(columns.rows.map((r) => r.c)).toEqual([
+      "answered",
+      "organisation_id",
+      "survey_id",
+      "tally",
+    ]);
     for (const client of [owner.client, hr.client]) {
-      expect((await client.from("survey_results").select("*").eq("survey_id", id)).data).toEqual([]);
+      expect((await client.from("survey_results").select("*").eq("survey_id", id)).data).toEqual(
+        [],
+      );
     }
     const progress = await hr.client.rpc("survey_progress", { p_organisation_id: org });
     expect(progress.data).toEqual({ [id]: 6 });
-    expect(await code(finance.client.rpc("survey_progress", { p_organisation_id: org }))).toBe("42501");
+    expect(await code(finance.client.rpc("survey_progress", { p_organisation_id: org }))).toBe(
+      "42501",
+    );
 
     expect((await close(id)).data).toEqual({ answers: 6 });
     const results = await hr.client
@@ -204,11 +219,19 @@ describe("surveys", () => {
     expect(by.get(q[2]!)).toMatchObject({ counts: { "0": 3, "1": 3 } });
     expect(by.has(q[3]!)).toBe(false);
     for (const table of ["survey_box", "survey_invites"]) {
-      expect(await counts(`select count(*) as n from private.${table} where survey_id = $1`, [id])).toBe(0);
+      expect(
+        await counts(`select count(*) as n from private.${table} where survey_id = $1`, [id]),
+      ).toBe(0);
     }
-    expect(await counts("select count(*) as n from public.audit_log where after::text like '%Secret words%'")).toBe(0);
+    expect(
+      await counts(
+        "select count(*) as n from public.audit_log where after::text like '%Secret words%'",
+      ),
+    ).toBe(0);
     expect((await finance.client.from("survey_results").select("*")).data).toEqual([]);
-    expect((await other.client.from("survey_results").select("*").eq("survey_id", id)).data).toEqual([]);
+    expect(
+      (await other.client.from("survey_results").select("*").eq("survey_id", id)).data,
+    ).toEqual([]);
     expect(await code(submit(workers[0]!, id, { [q[1]!]: false }))).toBe("MLQS2");
     expect(await code(open(id))).toBe("MLQS3");
     expect(await code(close(id))).toBe("MLQS3");
@@ -219,8 +242,12 @@ describe("surveys", () => {
     await open(id);
     for (const w of workers.slice(0, 4)) await submit(w, id, { [q[1]!]: true });
     expect((await close(id)).data).toEqual({ answers: 4 });
-    expect(await counts("select count(*) as n from public.survey_results where survey_id = $1", [id])).toBe(0);
-    expect(await counts("select count(*) as n from private.survey_box where survey_id = $1", [id])).toBe(0);
+    expect(
+      await counts("select count(*) as n from public.survey_results where survey_id = $1", [id]),
+    ).toBe(0);
+    expect(
+      await counts("select count(*) as n from private.survey_box where survey_id = $1", [id]),
+    ).toBe(0);
   });
 
   it("show written answers only from 5, refuse long numbers without repeating them, and drop words after a year", async () => {
@@ -229,7 +256,11 @@ describe("surveys", () => {
     const refused = await submit(workers[0]!, id, { [q[3]!]: "Call 08031234567" });
     expect(refused.error?.code).toBe("MLQS7");
     expect(JSON.stringify(refused.error)).not.toContain("0803");
-    for (const [a, b] of [[q[0]!, 9], [q[2]!, 2], [q[1]!, "true"]] as const) {
+    for (const [a, b] of [
+      [q[0]!, 9],
+      [q[2]!, 2],
+      [q[1]!, "true"],
+    ] as const) {
       expect(await code(submit(workers[0]!, id, { [a]: b }))).toBe("MLQS5");
     }
     for (const [n, w] of workers.slice(0, 5).entries()) {
@@ -237,12 +268,20 @@ describe("surveys", () => {
     }
     await close(id);
     const texts = async () =>
-      (await db.query("select answers, texts from public.survey_results where survey_id = $1", [id]))
-        .rows[0] as { answers: number; texts: string[] };
-    expect([...(await texts()).texts].sort()).toEqual(["a", "b", "c", "d", "e"].map((x) => `Words ${x}`));
+      (
+        await db.query("select answers, texts from public.survey_results where survey_id = $1", [
+          id,
+        ])
+      ).rows[0] as { answers: number; texts: string[] };
+    expect([...(await texts()).texts].sort()).toEqual(
+      ["a", "b", "c", "d", "e"].map((x) => `Words ${x}`),
+    );
     await db.query("select private.purge_survey_texts()");
     expect((await texts()).texts).toHaveLength(5);
-    await db.query("update public.surveys set closed_at = now() - interval '13 months' where id = $1", [id]);
+    await db.query(
+      "update public.surveys set closed_at = now() - interval '13 months' where id = $1",
+      [id],
+    );
     await db.query("select private.purge_survey_texts()");
     expect(await texts()).toEqual({ answers: 5, texts: [] });
   });
@@ -258,7 +297,10 @@ describe("surveys", () => {
       }[];
     expect((await mine()).find((s) => s.id === id)).toMatchObject({ answered: false });
     await submit(workers[5]!, id, { [q[0]!]: 1 });
-    expect((await mine()).find((s) => s.id === id)).toMatchObject({ answered: true, questions: [] });
+    expect((await mine()).find((s) => s.id === id)).toMatchObject({
+      answered: true,
+      questions: [],
+    });
     await close(id);
     expect(await mine()).not.toContainEqual(expect.objectContaining({ id }));
   });

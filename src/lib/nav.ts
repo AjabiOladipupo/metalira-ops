@@ -389,6 +389,21 @@ export const CHAT_NAV_ITEM: NavItem = {
   empty: "No chats yet.",
 };
 
+/** Slice 5.5: surveys waiting for you, and running them; only while the company has Surveys on. */
+export const SURVEYS_NAV_ITEM: NavItem = {
+  label: "Surveys",
+  href: "/app/surveys",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Short, anonymous questions.",
+  empty: "No surveys yet.",
+};
+
+/** The sidebar with Surveys last, on its own. */
+export function withSurveys(groups: NavGroup[], on: boolean): NavGroup[] {
+  return on ? [...groups, { label: null, items: [SURVEYS_NAV_ITEM] }] : groups;
+}
+
 /** The sidebar with Chat straight after Home. */
 export function withChat(groups: NavGroup[], on: boolean): NavGroup[] {
   if (!on) return groups;
@@ -1278,6 +1293,14 @@ export const EXTRA_PAGES: readonly {
   },
   // After the named pages, which win the tie.
   { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
+  // Slice 5.5: surveys. Every manager answers; owner, super admin and HR run them.
+  { href: "/app/surveys", roles: MANAGERS, areas: [], part: "surveys" },
+  {
+    href: "/app/surveys/new",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "surveys",
+  },
   // Slice 3.2: expense claims to approve. The page shows each viewer only the claims the database
   // lets them read (their team's, or every one for owner, super admin, Finance and HR).
   { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },

@@ -182,6 +182,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLQS1: "a survey's questions, choices, audience or saved group not usable (slice 5.5)",
+  MLQS2: "a survey not found, closed, or not asked of the person (slice 5.5)",
+  MLQS3: "a survey not a draft or not open for that step (slice 5.5)",
   MLXA6:
     "approval settings edited in place, or a request's own approval steps changed (slice 4.2a)",
   MLPY4: "a contractor account, payment or bank file that was already decided or used (slice 3.10)",
