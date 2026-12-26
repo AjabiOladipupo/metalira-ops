@@ -207,6 +207,11 @@ it away from a company.
    button (owners and HR can tick up to 100 shown at a time, narrowing by name).
 9. "Your own" means the record your login is linked to, as for Training.
 
+### Security review fix (5.1a)
+
+A goal's notice carries its words and what was decided. The notice and its change-history row are now read only
+by the person, the owner and HR whose role shows People, never by admins.
+
 ### Not checked (5.1a)
 
 The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was

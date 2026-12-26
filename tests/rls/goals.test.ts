@@ -219,6 +219,70 @@ describe("goals", () => {
     expect((await set(owner.client, [people.musa], "Call 08031234567")).error?.code).toBe("23514");
   });
 
+  it("keeps the words of a goal's notice from admins, limited logins and hidden People", async () => {
+    const read = async (as: Client) => ({
+      inbox: (await as.from("inbox_items").select("title, body").eq("kind", "goal")).data ?? [],
+      log: JSON.stringify(
+        (
+          await as
+            .from("audit_log")
+            .select("before, after")
+            .eq("organisation_id", owner.orgId)
+            .limit(1000)
+        ).data ?? [],
+      ),
+    });
+    // The owner reads both, so the empty answers below mean something.
+    const seen = await read(owner.client);
+    expect(seen.inbox.length).toBeGreaterThan(0);
+    expect(seen.log).toContain("On time every day");
+
+    const limited = await createTestUser("gl-limited");
+    const added = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: limited.id,
+      role: "ops_manager",
+    });
+    expect(added.error).toBeNull();
+    const membership = (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [owner.orgId, limited.id],
+      )
+    ).rows[0]!.id;
+    const limit = await owner.client.rpc("set_branch_limit", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: membership,
+      p_limited: true,
+      p_site_ids: [],
+    });
+    expect(limit.error).toBeNull();
+
+    const role = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "HR without People",
+      p_packs: ["hr", "admin"],
+      p_areas: ["settings"],
+    });
+    expect(role.error).toBeNull();
+    const hidden = await createTestUser("gl-hidden");
+    const invite = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: hidden.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(invite.error).toBeNull();
+    const joined = await hidden.client.rpc("accept_membership_invite", { p_token: invite.data! });
+    expect(joined.error).toBeNull();
+
+    for (const none of [staff.admin.client, limited.client, hidden.client]) {
+      const got = await read(none);
+      expect(got.inbox).toEqual([]);
+      expect(got.log).not.toContain("On time every day");
+    }
+  });
+
   it("hides everything when Metalira support or the company switches Goals off", async () => {
     const off = await owner.client.rpc("set_staff_part", {
       p_organisation_id: owner.orgId,

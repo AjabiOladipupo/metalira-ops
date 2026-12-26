@@ -312,6 +312,22 @@ begin
 end;
 $guards$;
 
+-- A goal's notice holds its words and what was decided, so it and its change-history row are for the
+-- person, the owner and HR only (as letters' notices are): never admins, never a role that hides People.
+create policy inbox_items_goals on public.inbox_items as restrictive for select to authenticated using (
+  kind <> 'goal'
+  or worker_id in (select private.my_worker_ids())
+  or worker_id in (select private.my_self_worker_ids())
+  or (organisation_id in (select private.role_org_ids(array['owner', 'hr']))
+    and organisation_id not in (select private.hidden_area_org_ids(array['people'])))
+);
+create policy audit_log_goal_notices on public.audit_log as restrictive for select to authenticated using (
+  entity <> 'inbox_items'
+  or coalesce(after ->> 'kind', before ->> 'kind', '') <> 'goal'
+  or (organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'hr']))
+    and organisation_id not in (select private.hidden_area_org_ids(array['people'])))
+);
+
 -- =============================================================================================
 -- 4. Writing, as the person (definers behind invoker wrappers)
 -- =============================================================================================
