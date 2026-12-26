@@ -25,4 +25,6 @@ Open the course, choose who and, if you like, a due date. Owners and HR can give
 
 The person taps **I've done this** under Me > My training. It then waits for a manager: tick it and select **Confirm finished**, or **Send back** with a reason. Someone who doesn't use the app can be confirmed straight from the list.
 
+An owner or HR can **Strike out** a finished course, with a reason. A certificate it added is removed too. An older certificate it replaced is not put back, so add it again under the person if it still counts.
+
 Nobody confirms their own. A course that adds a certificate is confirmed by an owner or HR.

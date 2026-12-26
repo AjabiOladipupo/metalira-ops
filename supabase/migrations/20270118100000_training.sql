@@ -533,9 +533,10 @@ declare
   v_worker uuid;
 begin
   perform private.training_not_lira();
-  perform private.assert_section_on(p_organisation_id, 'training');
+  -- First who is asking, so that somebody outside the company learns nothing about it.
   -- MLCN1 when the login isn't the employee's own, MLCN2 when they have left.
   v_worker := private.my_worker_in(p_organisation_id);
+  perform private.assert_section_on(p_organisation_id, 'training');
   update public.training_assignments a
   set status = 'waiting', said_done_at = now(), note = nullif(btrim(p_note), ''), sent_back_reason = null
   where a.organisation_id = p_organisation_id and a.id = p_assignment_id and a.worker_id = v_worker
@@ -689,6 +690,15 @@ begin
     update public.training_assignments a
     set status = 'cancelled', cancelled_by = private.session_uid(), cancelled_at = now(), cancel_reason = btrim(p_reason)
     where a.id = v_row.id;
+    -- A certificate this course added goes with it. One it replaced stays replaced (rule 4: a
+    -- certificate only moves forward), so it has to be added again if it still counts.
+    if v_row.certificate_id is not null then
+      perform pg_advisory_xact_lock(hashtextextended('worker_certificates:' || v_row.worker_id::text, 0));
+      update public.worker_certificates c
+      set status = 'removed', ended_at = now(), ended_by = private.session_uid(),
+        removed_reason = translate(regexp_replace(btrim(p_reason), '[[:cntrl:]]+', ' ', 'g'), '<>', '()')
+      where c.organisation_id = p_organisation_id and c.id = v_row.certificate_id and c.status = 'active';
+    end if;
   else
     update public.training_assignments a
     set status = 'assigned', said_done_at = null, sent_back_reason = btrim(p_reason)

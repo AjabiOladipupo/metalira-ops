@@ -355,7 +355,11 @@ export function AssignmentList({ rows }: { rows: AssignmentRow[] }) {
                     value={reason}
                     maxLength={500}
                     onChange={(e) => setReason(e.target.value)}
-                    hint="The person can read this. No phone or ID numbers."
+                    hint={
+                      r.status === "completed"
+                        ? "The person can read this. A certificate this course added is removed too. An older one it replaced is not put back."
+                        : "The person can read this. No phone or ID numbers."
+                    }
                   />
                   <Button type="submit" className="h-11 self-start rounded-lg" disabled={pending}>
                     {asking.cancel ? "Confirm cancel" : "Send it back"}

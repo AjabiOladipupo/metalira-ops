@@ -157,6 +157,15 @@ afterAll(async () => {
   await db?.end();
 });
 
+const certificate = async (worker: string) =>
+  (
+    await db.query<{ status: string; removed_reason: string | null }>(
+      `select status, removed_reason from public.worker_certificates
+       where worker_id = $1 order by created_at, id`,
+      [worker],
+    )
+  ).rows;
+
 describe("training is off until the company switches it on", () => {
   it("refuses everything while off, and an admin may turn it on", async () => {
     expect((await save(owner.client, "Fire safety")).error?.code).toBe("MLAR1");
@@ -286,6 +295,105 @@ describe("assigning, saying done and confirming", () => {
     });
   });
 
+  it("striking out a finished course removes the certificate it added, and no other", async () => {
+    expect((await assign(owner.client, certified, [people.chidi])).data).toMatchObject({
+      assigned: 1,
+    });
+    const id = await open(certified, people.chidi);
+    expect((await confirm(owner.client, [id])).data).toMatchObject({ certificates_added: 1 });
+    const struck = await staff.hr.client.rpc("refuse_training", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: id,
+      p_reason: "Wrong person signed the sheet",
+      p_cancel: true,
+    });
+    expect(struck.error).toBeNull();
+    expect(await certificate(people.chidi)).toEqual([
+      { status: "removed", removed_reason: "Wrong person signed the sheet" },
+    ]);
+    // Musa's, from the other courses, stands.
+    expect((await certificate(people.musa)).map((c) => c.status)).toContain("active");
+  });
+
+  it("says nothing about the company to somebody outside it", async () => {
+    const id = await open(course, people.musa).catch(() => randomUUID());
+    const asked = await other.client.rpc("training_said_done", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: id,
+    });
+    expect(asked.error?.code).not.toBe("MLAR1");
+    expect(asked.error).not.toBeNull();
+  });
+
+  it("stays in the person's copy of their data while Training is off", async () => {
+    const part = (on: boolean) =>
+      owner.client.rpc("set_staff_part", {
+        p_organisation_id: owner.orgId,
+        p_part: "training",
+        p_enabled: on,
+      });
+    expect((await part(false)).error).toBeNull();
+    const begun = await staff.hr.client.rpc("begin_data_export", {
+      p_organisation_id: owner.orgId,
+      p_kind: "worker",
+      p_worker_id: people.musa,
+    });
+    expect(begun.error).toBeNull();
+    const off = await staff.hr.client.rpc("data_export_off_tables", {
+      p_export_id: begun.data!,
+      p_kind: "worker",
+    });
+    expect(off.data).toEqual(
+      expect.arrayContaining([{ table_name: "training_assignments", part: "training" }]),
+    );
+    const copied = await staff.hr.client.rpc("data_export_rows", {
+      p_export_id: begun.data!,
+      p_kind: "worker",
+      p_table: "training_assignments",
+      p_worker_column: "worker_id",
+    });
+    expect(copied.error).toBeNull();
+    const found = copied.data as unknown as { worker_id: string }[];
+    expect(found.length).toBeGreaterThan(0);
+    expect(new Set(found.map((r) => r.worker_id))).toEqual(new Set([people.musa]));
+    // The certificates are People's own, so they are read as usual.
+    const held = await staff.hr.client
+      .from("worker_certificates")
+      .select("id")
+      .eq("worker_id", people.musa);
+    expect(held.data!.length).toBeGreaterThan(0);
+    expect((await part(true)).error).toBeNull();
+  });
+
+  it("a branch-limited login sees none of it and changes nothing", async () => {
+    const limited = await createTestUser("tr-limited");
+    const added = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: limited.id,
+      role: "ops_manager",
+    });
+    expect(added.error).toBeNull();
+    const membership = (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [owner.orgId, limited.id],
+      )
+    ).rows[0]!.id;
+    const set = await owner.client.rpc("set_branch_limit", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: membership,
+      p_limited: true,
+      p_site_ids: [],
+    });
+    expect(set.error).toBeNull();
+    expect(await rows(limited.client)).toEqual([]);
+    expect((await limited.client.from("training_courses").select("id")).data ?? []).toEqual([]);
+    expect((await assign(limited.client, course, [people.ngozi])).error).not.toBeNull();
+    expect(
+      (await limited.client.rpc("training_counts", { p_organisation_id: owner.orgId })).data ?? [],
+    ).toEqual([]);
+  });
+
   it("nobody confirms or cancels their own, for any writer", async () => {
     // HR's own record: linked, then assigned.
     const mine = await addWorker(owner.orgId);
@@ -343,6 +451,77 @@ describe("assigning, saying done and confirming", () => {
       ]),
     ).rejects.toMatchObject({ code: "MLTN0" });
     await db.query("rollback");
+  });
+
+  it("Metalira support can take the part away, and the company can't switch it back", async () => {
+    const lock = (locked: string[], on: boolean) =>
+      db.query(
+        "update public.organisations set modules_locked = $2, training_enabled = $3 where id = $1",
+        [owner.orgId, locked, on],
+      );
+    await lock(["training"], false);
+    expect(await rows(owner.client)).toEqual([]);
+    const back = await owner.client.rpc("set_staff_part", {
+      p_organisation_id: owner.orgId,
+      p_part: "training",
+      p_enabled: true,
+    });
+    expect(back.error?.code).toBe("MLMO5");
+    await lock([], true);
+  });
+
+  it("goes with a closed company's deletion, certificate and all", async () => {
+    const co = await createTenantUser("tr-leaving", "Leaving Training Co");
+    await db.query("update public.organisations set training_enabled = true where id = $1", [
+      co.orgId,
+    ]);
+    const worker = await addWorker(co.orgId);
+    const type = await co.client
+      .from("certificate_types")
+      .insert({ organisation_id: co.orgId, name: "Fire", needs_file: false })
+      .select("id")
+      .single();
+    const made = await co.client.rpc("save_training_course", {
+      p_organisation_id: co.orgId,
+      p_name: "First aid",
+      p_certificate_type_id: type.data!.id,
+    });
+    expect(made.error).toBeNull();
+    const given = await co.client.rpc("assign_training", {
+      p_organisation_id: co.orgId,
+      p_course_id: made.data!,
+      p_worker_ids: [worker],
+    });
+    expect(given.error).toBeNull();
+    const id = (
+      await db.query<{ id: string }>(
+        "select id from public.training_assignments where organisation_id = $1",
+        [co.orgId],
+      )
+    ).rows[0]!.id;
+    const done = await co.client.rpc("confirm_training", {
+      p_organisation_id: co.orgId,
+      p_assignment_ids: [id],
+    });
+    expect(done.data).toMatchObject({ certificates_added: 1 });
+    await db.query(
+      `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
+       values ($1, $2, current_date - interval '13 months',
+         (current_date - interval '13 months' + interval '12 months')::date)`,
+      [co.orgId, co.id],
+    );
+    const gone = await admin.rpc("delete_company_data", {
+      p_organisation_id: co.orgId,
+      p_confirm: co.orgId,
+    });
+    expect(gone.error).toBeNull();
+    for (const table of ["training_courses", "training_assignments", "worker_certificates"]) {
+      const left = await db.query<{ n: number }>(
+        `select count(*)::int as n from public.${table} where organisation_id = $1`,
+        [co.orgId],
+      );
+      expect(left.rows[0]!.n).toBe(0);
+    }
   });
 
   it("off again: hidden, refused, nothing deleted", async () => {

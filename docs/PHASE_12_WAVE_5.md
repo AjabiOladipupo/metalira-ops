@@ -167,6 +167,10 @@ take it away from a company.
 6. No email, no reminder, no row on Home and nothing on a person's page yet. A due date is changed by cancelling and
    giving the course again.
 7. A line manager can't give a course to "everyone" or a saved group.
+8. Striking out a finished course removes the certificate it added, if still current, with the same reason. An
+   older certificate it replaced stays replaced, because a certificate only moves forward.
+9. "Your own" means the record your login is linked to, as everywhere in the app (security review, Low 2): a
+   manager not linked to their own record can confirm it.
 
 ### Not checked
 
