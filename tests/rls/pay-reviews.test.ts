@@ -6,8 +6,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { addDays } from "@/lib/dates";
 import { runMutation } from "@/server/identity/mutate";
-import { approveRunSpec } from "@/server/payroll/runs";
+import { approveRunSpec, recalculateRunSpec, TWO_PERSON_MESSAGE } from "@/server/payroll/runs";
 
 import {
   admin,
@@ -19,6 +20,7 @@ import {
   month,
   now,
   prepare,
+  raw,
   startPay,
   submit,
   type Company,
@@ -30,6 +32,9 @@ import {
   type Client,
   type TestUser,
 } from "./helpers/supabase";
+
+beforeAll(startPay);
+afterAll(endPay);
 
 let c: Company;
 let boss: TestUser;
@@ -85,7 +90,6 @@ async function rates(worker: string) {
 }
 
 beforeAll(async () => {
-  await startPay();
   c = await company("review", 3, 1);
   other = await createTenantUser("pr-other", "Review Other Org");
   boss = await createTestUser("pr-admin");
@@ -93,7 +97,6 @@ beforeAll(async () => {
   next = month(now, 1);
   from = today();
 });
-afterAll(endPay);
 
 describe("pay reviews", () => {
   it("is off until the company switches it on", async () => {
@@ -243,4 +246,194 @@ describe("pay reviews", () => {
       await db.query("rollback");
     }
   });
+});
+
+describe("pay reviews with people paid by the week or not paid here", () => {
+  let w: Company;
+  const who = () => ({ p_organisation_id: w.org });
+  const ownerApproves = (runId: string) =>
+    runMutation(ctx(w, w.owner, "owner"), approveRunSpec, { runId }).then(
+      () => "approved",
+      (error: Error) => error.message,
+    );
+  const barred = async (start: string, end: string) =>
+    (
+      await db.query(
+        "select * from private.pay_review_authors($1, null, 'regular', $2, $3, null)",
+        [w.org, start, end],
+      )
+    ).rowCount;
+
+  beforeAll(async () => {
+    w = await company("weekly", 3, 1);
+    for (const [fn, args] of [
+      ["set_staff_part", { p_part: "pay_reviews", p_enabled: true }],
+      ["set_weekly_pay", { p_enabled: true }],
+    ] as const) {
+      expect((await w.owner.client.rpc(fn, { ...who(), ...args } as never)).error).toBeNull();
+    }
+    // The company's one rate is monthly and dated long ago: make this person's a day rate.
+    // Its guards off for one statement, then back exactly as they were.
+    await raw(async () => {
+      const { rows } = await db.query<{ name: string; on: string }>(
+        `select quote_ident(tgname) as name, tgenabled::text as on from pg_trigger
+         where tgrelid = 'public.pay_rates'::regclass and not tgisinternal`,
+      );
+      for (const t of rows)
+        await db.query(`alter table public.pay_rates disable trigger ${t.name}`);
+      await db.query(
+        `update public.pay_rates set pay_type = 'daily', basic_kobo = null, housing_kobo = null,
+           transport_kobo = null, other_allowances_kobo = null, daily_rate_kobo = 500000
+         where worker_id = $1`,
+        [w.people[1]],
+      );
+      for (const t of rows) {
+        await db.query(
+          `alter table public.pay_rates enable ${t.on === "A" ? "always" : ""} trigger ${t.name}`,
+        );
+      }
+    });
+    const weekly = await w.hr.client.rpc("set_worker_weekly_pay", {
+      ...who(),
+      p_worker_id: w.people[1]!,
+      p_weekly: true,
+      p_effective_from: now,
+    });
+    expect(weekly.error).toBeNull();
+  });
+
+  it("keeps someone not paid here out of the raise, and a weekly person in it", async () => {
+    const out = await w.hr.client.rpc("set_worker_pay_exclusion", {
+      ...who(),
+      p_worker_id: w.people[2]!,
+      p_excluded: true,
+      p_effective_from: now,
+      p_reason: "Paid by the head office",
+      p_dry_run: false,
+      p_no_approver_known: true,
+    });
+    expect(out.error).toBeNull();
+    const seen = await w.hr.client.rpc("preview_pay_review", {
+      ...who(),
+      p_from: today(),
+      p_method: "percent",
+      p_percent_bps: 500,
+      p_worker_ids: w.people,
+    });
+    const lines = seen.data as unknown as Line[];
+    expect(w.people.map((id) => lines.find((l) => l.worker_id === id)!.state)).toEqual([
+      "raise",
+      "raise",
+      "not_paid_here",
+    ]);
+  });
+
+  it("bars the proposer from the first weekly and monthly runs only", async () => {
+    // An approved review of all three from the cycle that ended, written as the database's owner so
+    // that runs already due use it.
+    const review = await db.query<{ id: string }>(
+      `insert into public.pay_reviews (organisation_id, title, effective_from, method, percent_bps,
+         people_count, monthly_now_kobo, monthly_new_kobo, unpriced_count, proposed_by, status,
+         decided_by, decided_at)
+       values ($1, 'Raise', $2, 'percent', 500, 3, 100, 105, 1, $3, 'approved', $4, now())
+       returning id`,
+      [w.org, now, w.owner.id, w.fin.id],
+    );
+    await db.query(
+      `insert into public.pay_review_people (organisation_id, review_id, worker_id, pay_type,
+         pay_rate_id, now_rate, new_rate)
+       select $1, $2, x, 'monthly', gen_random_uuid(), '{}', '{}' from unnest($3::uuid[]) x`,
+      [w.org, review.rows[0]!.id, w.people],
+    );
+    const monday = addDays(now, (8 - new Date(`${now}T00:00:00Z`).getUTCDay()) % 7);
+    const week = async (start: string) => {
+      const made = await w.hr.client.rpc("create_weekly_run", {
+        ...who(),
+        p_week_start: start,
+        p_pay_date: addDays(start, 8),
+      });
+      expect(made.error).toBeNull();
+      await runMutation(ctx(w, w.hr, "hr"), recalculateRunSpec, { runId: made.data! });
+      await submit(w, made.data!);
+      return made.data!;
+    };
+    const firstWeek = await week(monday);
+    expect(await ownerApproves(firstWeek)).toBe(TWO_PERSON_MESSAGE);
+    await approve(w, firstWeek);
+    expect(await ownerApproves(await week(addDays(monday, 7)))).toBe("approved");
+
+    const month1 = await prepare(w, now);
+    await submit(w, month1);
+    expect(await ownerApproves(month1)).toBe(TWO_PERSON_MESSAGE);
+    await approve(w, month1);
+    // The weekly and the left-out person never appear on a monthly run, and don't keep the bar up.
+    expect(await barred(month(now, 1), addDays(month(now, 2), -1))).toBe(0);
+    const month2 = await prepare(w, month(now, 1));
+    await submit(w, month2);
+    expect(await ownerApproves(month2)).toBe("approved");
+  }, 120_000);
+});
+
+describe("pay reviews against runs already worked out", () => {
+  it("refuses dates a run pays, naming who, and a role that hides People", async () => {
+    const f = await company("floor", 2, 1);
+    const who = { p_organisation_id: f.org };
+    const on = await f.owner.client.rpc("set_staff_part", {
+      ...who,
+      p_part: "pay_reviews",
+      p_enabled: true,
+    });
+    expect(on.error).toBeNull();
+    const made = await f.owner.client.rpc("propose_pay_review", {
+      ...who,
+      p_title: "Raise",
+      p_from: today(),
+      p_method: "percent",
+      p_percent_bps: 500,
+      p_worker_ids: [f.people[0]!],
+    });
+    expect(made.error).toBeNull();
+    const decideIt = (user: Client) =>
+      user.rpc("decide_pay_review", {
+        ...who,
+        p_review_id: made.data!,
+        p_decision: "approved",
+        p_no_approver_known: true,
+      });
+
+    const role = await f.owner.client.rpc("create_custom_role", {
+      ...who,
+      p_name: "Pay only",
+      p_packs: ["finance"],
+      p_areas: ["payroll"],
+    });
+    expect(role.error).toBeNull();
+    const narrow = await createTestUser("pr-hidden");
+    const invite = await f.owner.client.rpc("create_membership_invite", {
+      ...who,
+      p_email: narrow.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    } as never);
+    expect(invite.error).toBeNull();
+    const joined = await narrow.client.rpc("accept_membership_invite", {
+      p_token: invite.data as unknown as string,
+    });
+    expect(joined.error).toBeNull();
+    const hidden = await decideIt(narrow.client);
+    expect(hidden.error?.code).toBe("MLAR1");
+    expect(hidden.error?.message).toContain("hides People");
+
+    // The current cycle's run, waiting for approval and then approved, pays days from today.
+    const run = await prepare(f, month(now, 1));
+    await submit(f, run);
+    for (let i = 0; i < 2; i += 1) {
+      const refused = await decideIt(f.fin.client);
+      expect(refused.error?.code).toBe("MLPV5");
+      expect(refused.error?.message).toContain("Worker1");
+      if (i === 0) await approve(f, run);
+    }
+    const { data } = await admin.from("pay_rates").select("id").eq("worker_id", f.people[0]!);
+    expect(data).toHaveLength(1);
+  }, 120_000);
 });

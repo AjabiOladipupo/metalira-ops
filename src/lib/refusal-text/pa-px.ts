@@ -683,9 +683,9 @@ export const PA_PX: RefusalEntries = {
     "Ask one of them.",
   ],
   MLPV5: [
-    "The start date can't be used.",
+    "The start date can't be used, or a pay run already pays someone chosen for days from then.",
     "",
-    "Choose today or later, after any pay run already posted, and within a year.",
+    "Choose today or later, after any pay run already worked out, and within a year.",
   ],
   MLPV6: [
     "Somebody's pay changed, or somebody chosen can't be raised.",

@@ -28,7 +28,9 @@ async function Review({ params }: { params: PageProps<"/app/payroll/reviews/[id]
   const { review, lines } = loaded;
   const mine = review.proposedBy === session.user.id;
   const pending = review.status === "pending";
-  const approver = hasAnyPack(access, PAY_REVIEW_APPROVERS);
+  // Approving writes pay rates, which a role that hides People can't.
+  const hidesPeople = access.areas !== null && !access.areas.has("people");
+  const approver = hasAnyPack(access, PAY_REVIEW_APPROVERS) && !hidesPeople;
   const how =
     review.percentBps === null
       ? `${formatNaira(review.amount ?? 0n)} a month added to basic`
@@ -54,6 +56,12 @@ async function Review({ params }: { params: PageProps<"/app/payroll/reviews/[id]
       <ReviewLines lines={lines} />
       {pending && mine ? (
         <p className="m-0 text-sm">You proposed this, so someone else approves it.</p>
+      ) : null}
+      {pending && !mine && hidesPeople && hasAnyPack(access, PAY_REVIEW_APPROVERS) ? (
+        <p className="m-0 text-sm">
+          Approving changes pay on people&apos;s records, and your role hides People. Ask an owner
+          to show it in Settings, Team.
+        </p>
       ) : null}
       <DecideReview
         reviewId={review.id}

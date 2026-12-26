@@ -29,11 +29,14 @@ A percent raises basic, housing, transport and other allowances. Named allowance
 - People on a pay grade: change the grade's amounts instead.
 - People with no pay rate, leavers before the start date, and people with pay already set from that date.
 - People with a retired allowance: change their pay on their Pay tab.
+- People not paid through Metalira for the start date. People paid by the week are included.
 - With an amount, people paid by the day or hour.
 
 ## Approve
 
 An owner, super admin or Finance approves. Never the person who proposed it, and never someone whose own pay is in it. Approving writes each person's new pay from the start date. Past pay and payslips don't change.
+
+If a pay run has already paid, or is paying, someone for days from the start date, approval is refused and names them. Propose again with a later date. A custom role needs to show People to approve.
 
 If anybody's pay changed since it was proposed, or a pay run these dates reach is waiting for approval, nothing is written. Reject it and propose again, or wait for the run.
 

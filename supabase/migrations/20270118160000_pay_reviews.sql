@@ -312,7 +312,8 @@ $$;
 -- What each of these people is paid now and would be paid. 'raise' gets the new pay; everyone else is
 -- left alone, with why: 'own' (the proposer's own pay), 'no_pay', 'left', 'later' (pay already set from
 -- that date or after), 'grade' (on a pay grade step: change the grade), 'retired_allowance' (a new rate
--- would drop it) and 'not_monthly' (an amount is added to monthly pay only).
+-- would drop it), 'not_monthly' (an amount is added to monthly pay only) and 'not_paid_here' (12.4: paid
+-- outside Metalira in the pay cycle of the start date). Paid by the week (3.9) is paid here.
 -- A percent raises basic, housing, transport and other allowances, each rounded half up to the kobo, or
 -- the daily or hourly rate. An amount is added to basic. Named allowances stay as they are.
 create function private.pay_review_calc(
@@ -339,6 +340,8 @@ as $$
     order by r.worker_id, r.effective_from desc
   ), own as (
     select private.identity_worker_ids_for(p_proposer) as id
+  ), cycle as (
+    select c.period_start from private.payroll_period_for(p_organisation_id, p_from) c
   ), base as (
     select c.id, c.staff_id, c.name, c.end_date, r.id as rate_id, r.pay_type, r.effective_from,
       r.basic_kobo, r.housing_kobo, r.transport_kobo, r.other_allowances_kobo, r.daily_rate_kobo,
@@ -376,6 +379,9 @@ as $$
         when b.id in (select o.id from own o) then 'own'
         when b.rate_id is null then 'no_pay'
         when b.end_date < p_from then 'left'
+        when (select private.pay_excluded(p_organisation_id, b.id, y.period_start)
+            and not private.pay_weekly(p_organisation_id, b.id, y.period_start) from cycle y)
+          then 'not_paid_here'
         when b.effective_from >= p_from then 'later'
         when b.on_grade then 'grade'
         when b.has_retired then 'retired_allowance'
@@ -613,6 +619,7 @@ declare
   v_ids uuid[];
   v_could boolean;
   v_rate uuid;
+  v_paid text[];
   p record;
 begin
   perform private.pay_reviews_scope(p_organisation_id, array['owner', 'super_admin', 'hr', 'finance']);
@@ -652,9 +659,42 @@ begin
       raise exception 'An owner needs to confirm your access before you can approve pay.'
         using errcode = 'MLCR8';
     end if;
+    -- Approving writes pay rates, which a role that hides People can't (its write guard).
+    if private.member_area_hidden(p_organisation_id, v_uid, 'people') then
+      raise exception 'Approving changes pay on people''s records, and your role hides People. Ask an owner to show it in Settings, Team.'
+        using errcode = 'MLAR1';
+    end if;
     v_ids := array(select x.worker_id from public.pay_review_people x where x.review_id = v.id order by 1);
     -- Nobody approves a raise of their own (MLPOW).
     perform private.assert_not_own_pay(v_ids);
+    -- One at a time with every payroll run made for the company.
+    perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
+    -- No standing run may have paid, or be paying, any of them for days the new pay covers. A one-off or
+    -- correction pays no days unless it holds a day of work from then.
+    v_paid := array(
+      select w.first_name || ' ' || w.last_name
+      from public.workers w
+      where w.organisation_id = p_organisation_id and w.id = any (v_ids)
+        and exists (
+          select 1 from public.payslips s
+          join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+          where s.organisation_id = p_organisation_id and s.worker_id = w.id and r.kind <> 'reversal'
+            and r.status in ('review', 'approved', 'released') and r.discarded_at is null
+            and ((r.period_end >= v.effective_from
+                and coalesce(r.off_cycle_reason, '') not in ('correction', 'one_off'))
+              or exists (
+                select 1 from public.payslip_sources x
+                where x.organisation_id = p_organisation_id and x.payslip_id = s.id and x.stands
+                  and x.source_kind <> 'adjustment' and x.to_date >= v.effective_from))
+        )
+      order by w.last_name, w.first_name, w.id
+    );
+    if cardinality(v_paid) > 0 then
+      raise exception 'A pay run already pays % for days on or after the start date. Reject this and propose it again with a later date.',
+        array_to_string(v_paid[1:5], ', ')
+          || case when cardinality(v_paid) > 5 then format(' and %s more', cardinality(v_paid) - 5) else '' end
+        using errcode = 'MLPV5';
+    end if;
     if v.effective_from < coalesce(private.payroll_posted_through(p_organisation_id) + 1,
       private.org_today(p_organisation_id)) then
       raise exception 'The start date has passed. Reject it and propose again with a later date.'
@@ -715,8 +755,10 @@ $$;
 -- 4. The proposer can't approve the run that first uses the new pay
 -- =============================================================================================
 
--- Counted while no earlier approved regular run that paid the person, for the new pay's dates, was
--- worked out after the review was approved. Not for a reversal, which uses no pay of its own.
+-- A run worked out counts the people on it (a payslip, or chosen for it). A run not worked out yet, or
+-- the next one not made, counts those employed in the cycle and paid here by the month. Counted while no
+-- earlier approved run that paid the person at the new rate (regular, weekly, final pay or missed
+-- worker, for dates it reaches, worked out after the review was approved) exists. Not for a reversal.
 create function private.pay_review_authors(
   p_organisation_id uuid, p_run_id uuid, p_kind text, p_start date, p_end date,
   p_approved_at timestamptz
@@ -727,6 +769,10 @@ stable
 security definer
 set search_path = ''
 as $$
+  with worked as (
+    select exists (select 1 from public.payslips s
+      where s.organisation_id = p_organisation_id and s.run_id = p_run_id) as yes
+  )
   select distinct v.proposed_by
   from public.pay_reviews v
   join public.pay_review_people p on p.organisation_id = v.organisation_id and p.review_id = v.id
@@ -739,13 +785,19 @@ as $$
         where s.organisation_id = p_organisation_id and s.run_id = p_run_id and s.worker_id = w.id)
       or exists (select 1 from public.payroll_run_workers x
         where x.organisation_id = p_organisation_id and x.run_id = p_run_id and x.worker_id = w.id)
-      or (p_kind = 'regular' and w.start_date <= p_end and (w.end_date is null or w.end_date >= p_start))
+      or (p_kind = 'regular' and not (select k.yes from worked k)
+        and w.start_date <= p_end and (w.end_date is null or w.end_date >= p_start)
+        and not exists (
+          select 1 from private.pay_exclusion_at(p_organisation_id, w.id, p_start, p_approved_at) e
+          where e.excluded))
     )
     and not exists (
       select 1 from public.payroll_runs a
       join public.payslips s
         on s.organisation_id = a.organisation_id and s.run_id = a.id and s.worker_id = w.id
-      where a.organisation_id = p_organisation_id and a.kind = 'regular'
+      where a.organisation_id = p_organisation_id
+        and (a.kind = 'regular'
+          or (a.kind = 'off_cycle' and a.off_cycle_reason in ('weekly', 'final_pay', 'missed_worker')))
         and a.status in ('approved', 'released') and a.id is distinct from p_run_id
         and a.period_end >= v.effective_from
         and (p_approved_at is null or a.approved_at < p_approved_at)

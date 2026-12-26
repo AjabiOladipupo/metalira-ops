@@ -14,7 +14,15 @@ export const PAY_REVIEW_APPROVERS = [
 ] as const satisfies readonly ManagerRole[];
 
 export type PayReviewState =
-  "raise" | "own" | "no_pay" | "left" | "later" | "grade" | "retired_allowance" | "not_monthly";
+  | "raise"
+  | "own"
+  | "no_pay"
+  | "left"
+  | "later"
+  | "grade"
+  | "retired_allowance"
+  | "not_monthly"
+  | "not_paid_here";
 
 /** Why somebody chosen is not raised. */
 export const PAY_REVIEW_LEFT_OUT: Record<Exclude<PayReviewState, "raise">, string> = {
@@ -25,6 +33,7 @@ export const PAY_REVIEW_LEFT_OUT: Record<Exclude<PayReviewState, "raise">, strin
   grade: "On a pay grade. Change the grade's amounts instead.",
   retired_allowance: "Has a retired allowance. Change their pay on their Pay tab.",
   not_monthly: "Paid by the day or hour. An amount is added to monthly pay only.",
+  not_paid_here: "Not paid through Metalira for the start date. Left as it is.",
 };
 
 export const PAY_REVIEW_STATUS = {

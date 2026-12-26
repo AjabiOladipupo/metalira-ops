@@ -168,8 +168,8 @@ Migration `20270118160000_pay_reviews.sql`; pages Pay staff > Pay reviews (`/app
 - **Switch:** `organisations.pay_reviews_enabled`, one more part of the staff file (owner or admin), off for every company, not for Services plans (MLPV2). Needs Payroll on.
 - **Propose:** choose people or a saved group, a start date, and a percent or an amount; see now and after for each person and the added gross monthly pay; send for approval. The database works out every figure (half up to the kobo).
 - **Decide:** owner, super admin or Finance, never the proposer (nor the same person under another login), never anyone whose own pay is in it. HR or Finance a super admin gave waits for an owner's confirmation. The proposer can withdraw.
-- **Write:** all or nothing, through `add_pay_rate` (and its named allowances). Past pay rates, payslips and posted runs don't change. A pay change since the proposal, or a run in review that the dates reach, refuses the approval.
-- **Pay runs:** whoever proposed an approved review can't approve or release the first run that pays anybody in it from the start date (`private.pay_review_authors`, part of `pay_change_authors`). A tick is asked when that would leave nobody to approve.
+- **Write:** all or nothing, through `add_pay_rate` (and its named allowances). Past pay rates, payslips and posted runs don't change. A pay change since the proposal, or a run in review that the dates reach, refuses the approval. So does any standing run (in review, approved or released) that pays a chosen person for days from the start date, with their names (MLPV5); a one-off or correction counts only if it holds a day of work from then. A role that hides People can't approve.
+- **Pay runs:** whoever proposed an approved review can't approve or release the first run that pays anybody in it from the start date (`private.pay_review_authors`, part of `pay_change_authors`): a worked-out run counts the people on it, the next run not yet worked out counts those paid here by the month, and an approved regular, weekly, final-pay or missed-worker run at the new rate ends it. A tick is asked when that would leave nobody to approve.
 - **Who sees:** owner, super admin, HR, Finance, with Payroll shown. Admins, ops managers, line managers, branch-limited managers and Lira see nothing, the change history included. No notice or email is sent.
 
 Claude defaults under the owner's delegation, for the owner to change:
@@ -177,7 +177,7 @@ Claude defaults under the owner's delegation, for the owner to change:
 1. Owner, super admin and HR propose; owner, super admin and Finance approve (decision 8).
 2. Only the proposer, not the approver, is barred from the first run using the new pay. Barring both would leave an owner and HR with nobody to approve.
 3. Raises only, no cuts. Percent 0.01 to 100. A percent raises basic, housing, transport, other allowances, day and hour rates. An amount adds to monthly basic only. Named allowances stay.
-4. Left out, with the reason shown: the proposer, people on a pay grade step (while grades are on), a retired allowance, pay already dated on or after the start, leavers, no pay rate, and day or hour rates when adding an amount.
+4. Left out, with the reason shown: the proposer, people on a pay grade step (while grades are on), a retired allowance, pay already dated on or after the start, leavers, people not paid here in the start date's cycle (12.4; weekly-paid people are included), no pay rate, and day or hour rates when adding an amount.
 5. Start date today or later, after any posted run, within a year.
 6. No editing a waiting review: reject or withdraw and propose again. 20 waiting at once, one per person, 2,000 people each.
 7. The cost shown is added gross pay a month, without employer pension or other costs. Day and hour paid people are counted apart.

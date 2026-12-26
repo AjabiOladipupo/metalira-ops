@@ -41,7 +41,7 @@ export function ReviewLines({ lines }: { lines: readonly PayReviewLine[] }) {
             <span className="tabular-nums">
               {money(l.now)} to <strong>{money(l.next)}</strong> {l.payType ? per[l.payType] : ""}
               {l.changed ? (
-                <span className="block font-medium">Pay changed since this was proposed.</span>
+                <span className="block font-medium">Changed since this was proposed.</span>
               ) : null}
             </span>
           ) : (
