@@ -4,13 +4,10 @@ import { useActionState } from "react";
 
 import { FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { keepForm } from "@/lib/keep-form";
-import {
-  buyingSwitchAction,
-  firstApproverAction,
-  type PurchaseActionState,
-} from "@/server/business/purchase-actions";
+import { buyingSwitchAction, firstApproverAction } from "@/server/business/purchase-actions";
+import { billsNeedRequestAction } from "@/server/revenue/bill-actions";
 
-function Said({ state }: { state: PurchaseActionState }) {
+function Said({ state }: { state: { ok: boolean; message?: string } | null }) {
   return state?.ok ? (
     <p role="status" className="m-0 text-sm font-medium">
       {state.message}
@@ -32,6 +29,25 @@ export function BuyingSwitchForm({ enabled }: { enabled: boolean }) {
           className="size-[18px] accent-foreground"
         />
         Use Buying in the app
+      </label>
+      <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
+      <Said state={state} />
+    </form>
+  );
+}
+
+export function BillsNeedRequestForm({ required }: { required: boolean }) {
+  const [state, action] = useActionState(billsNeedRequestAction, null);
+  return (
+    <form action={action} onReset={keepForm(state)} className="flex max-w-md flex-col gap-4">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+        <input
+          type="checkbox"
+          name="required"
+          defaultChecked={required}
+          className="size-[18px] accent-foreground"
+        />
+        Every supplier bill needs an approved purchase request
       </label>
       <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
       <Said state={state} />

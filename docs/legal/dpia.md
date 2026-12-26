@@ -149,6 +149,19 @@ provisions on DPIAs to cite.]
 
 A company can propose a raise for a group and have a second person approve it (off until switched on). It keeps, per person, the pay rate before and after and who proposed and decided it. It uses only data already held on pay rates; nothing new is collected from the person, nothing is sent outside and no automated decision is made (people choose who and by how much). Only owners, super admins, HR and Finance read it; a person's data copy includes their lines, rejected and withdrawn proposals included. Kept with the company's records. [LAWYER: confirm that showing a person rejected proposals about them in a data copy is right.]
 
+### 1.3h Suppliers and their bills (slice 6.3a; draft, for the lawyer to confirm)
+
+- **What:** only where a company switches buying on. A list of the people and businesses the company pays who are
+  not staff (shared with contractor payments) and their bills.
+- **Data:** name, whether a person or a company, State, tax number, bank account (encrypted, last four shown),
+  bill amounts and whatever the attached invoice says (an invoice from a person may carry an address or phone
+  number).
+- **Who:** owner, super admin and Finance; an operations manager without account details. Never Lira.
+- **Kept:** with the company's records; deleted with them 12 months after the company leaves.
+
+[LAWYER: confirm that the privacy texts name suppliers and contractors, the lawful basis, and whether a supplier
+who is a person needs a notice.]
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads

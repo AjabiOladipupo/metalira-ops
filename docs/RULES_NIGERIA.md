@@ -1127,10 +1127,49 @@ As the owner passed them on. Used by wave 6 (docs/PHASE_12_WAVE_6.md section 4).
 6. The 2,000,000 naira threshold is before VAT; once passed, tax applies to the whole month's payments to that
    supplier, earlier ones included. Professional services firms generally do not automatically qualify as small.
 
-**To confirm before anything relies on it**
+### The accountant's follow-up answers (26 Dec 2026)
 
-- **Answer 5 looks out of date.** Published summaries of the Nigeria Tax Act 2025 (s.155(4), from 1 January 2026) say
-  VAT on services and fixed assets can now be set off too, where it relates to taxable supplies. The app records VAT
-  and sets nothing off.
-- **Goods and construction rates** differ from the contractor answer of 25 Dec 2026 (construction, goods not by the
-  manufacturer and other services: 2% resident, 5% non-resident), which contractor payments use today. Which is right?
+As the owner passed them on. These settle the two points above that looked out of date, and replace answers 1 and
+5 where they differ. Built in slice 6.3a (supplier bills). Contractor payments keep their own rates (25 Dec 2026).
+
+**Withholding tax on supplier bills** (the accountant cites the First Schedule of the Deduction of Tax at Source
+(Withholding) Regulations 2024, still in force under the Nigeria Tax Administration Act 2025):
+
+| Bill | Resident | Non-resident |
+|---|---|---|
+| Goods or materials from someone other than the manufacturer or producer | 2% | none (N/A in the schedule) |
+| Goods from the manufacturer or producer | none | none |
+| Construction (roads, bridges, buildings, power plants) | 2% | 5% |
+| Other services not listed (installation and support included) | 2% | 5% |
+| Commission, consultancy, technical, management, professional | 5% | 10% |
+| Rent of land or buildings (answer 2 above) | 10% | 10% |
+| Goods over the counter, utilities and telecom, insurance premiums (answer 2) | none | none |
+
+- Doubled for a supplier without a valid tax number (the app caps it at 20%, as answer 1 said).
+- A contract mixing design or consultancy with construction is split: the professional part at 5%, the
+  construction part at 2%. The app takes one kind a bill, so it is entered as two bills.
+- Goods from a non-resident supplier carry no tax because an import with no taxable presence in Nigeria is
+  exempt. If the supply creates a taxable presence, or the contract includes installation, commissioning or
+  support, tax applies to the service part (entered as its own bill).
+- **Gap, not built:** 5% on professional fees of a labelled non-resident startup (NTAA s.51(8)); the app takes 10%.
+
+- Royalties, interest and directors' fees are 10% and brokerage is with commission at 5% / 10% (answer 2), doubled
+  without a tax number up to 20%. Dividends aren't a supplier bill, so there is no kind for them.
+
+**VAT on a non-resident's bill** (answer 4: self-account). Built: the VAT is not added to what the supplier is
+paid. It is kept apart as VAT to pay to the tax authority, due by the 21st of the month after payment. A
+non-resident's bill with no VAT typed shows a hint that the company may need to self-account.
+**Gap:** the app treats every non-resident as not appointed to collect VAT, and doesn't work the VAT out when the
+invoice shows none. Confirm with the accountant.
+
+**Input VAT** (the accountant says the earlier answer quoted the repealed VAT Act; cites Nigeria Tax Act 2025
+s.156, from 1 January 2026): VAT on goods, services and fixed assets can be recovered to the extent used for
+taxable (standard-rated or zero-rated) supplies, with a valid VAT invoice; not for exempt supplies or blocked
+expenses; shared costs are apportioned; claim within 5 years.
+
+- Built: each bill records whether its VAT can be claimed. Never for a company not VAT registered or an invoice
+  dated before 2026. It starts as yes when the invoice is attached, and the person recording it can change it.
+  A paid bill's cost (slice 6.3b) leaves out claimable VAT.
+- **Gaps:** apportionment between taxable and exempt work is the company's own; the app doesn't track the 5-year
+  limit or refunds, takes nothing off the VAT report, and treats the invoice date as the tax point. Section
+  numbers are as reported: confirm before quoting them.

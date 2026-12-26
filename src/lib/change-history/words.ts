@@ -102,6 +102,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   type: ["Type", "choice"],
   category: ["Category", "choice"],
   private: ["Private", "yes"],
+  invoice_number: ["Invoice number", "text"],
+  invoice_date: ["Invoice date", "date"],
+  vat_claimable: ["VAT can be claimed", "yes"],
   pensionable: ["In pensionable pay", "yes"],
   audience: ["Sent to", "choice"],
   people_asked: ["People asked", "number"],
@@ -429,6 +432,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   headcount_enabled: ["Headcount plan", "yes"],
   goals_enabled: ["Goals", "yes"],
   buying_enabled: ["Buying", "yes"],
+  bills_need_request: ["Bills need an approved purchase request", "yes"],
   needed_by: ["Needed by", "date"],
   hiring_enabled: ["Hiring", "yes"],
   positions: ["How many to hire", "number"],
@@ -950,6 +954,11 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   }),
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
+  supplier_bills: part(
+    "a supplier bill",
+    "invoice_number invoice_date due_date amount_kobo vat_kobo wht_kobo vat_claimable category status",
+  ),
+  supplier_bill_files: part("a supplier's invoice file"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),
   cost_grants: part("a grant", "name", { named: "name" }),
   worker_cost_splits: part("a cost split", "effective_from", { added: "set how a cost is split" }),
@@ -1016,7 +1025,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled surveys_enabled headcount_enabled goals_enabled hiring_enabled buying_enabled reviews_enabled pay_reviews_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled surveys_enabled headcount_enabled goals_enabled hiring_enabled buying_enabled bills_need_request reviews_enabled pay_reviews_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -1630,6 +1639,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
 
   // Costs, stores, projects
   "cost.evidence_opened": did("opened the receipt for a cost"),
+  "supplier_bills.file_opened": did("opened a supplier's invoice"),
   "projects.lira_plan_run": did("added a project plan drafted by Lira"),
   "project_stage.marked_done": did("marked a project stage done", "amount_kobo"),
   "project_review_link.issued": did("sent a client a link to accept a stage"),
@@ -1754,6 +1764,7 @@ export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
   "certificate.file_opened": "own",
   "clients.exported": "own",
   "cost.evidence_opened": "own",
+  "supplier_bills.file_opened": "own",
   "data_export.company_finished": "own",
   "data_export.company_started": "own",
   "data_export.files_part_finished": "own",

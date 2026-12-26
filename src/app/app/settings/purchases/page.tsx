@@ -10,7 +10,7 @@ import { loadPurchaseState } from "@/server/business/purchases";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
-import { BuyingSwitchForm, FirstApproverForm } from "./forms";
+import { BillsNeedRequestForm, BuyingSwitchForm, FirstApproverForm } from "./forms";
 
 export const metadata: Metadata = { title: "Buying settings" };
 
@@ -26,11 +26,24 @@ const ROLE_NAMES: Record<string, string> = {
 async function Settings() {
   const active = (await getPageSession())?.active;
   if (!active) redirect(NO_ACCESS_PATH);
-  const state = await loadPurchaseState(await createServerSupabase(), active.organisationId);
-  if (!state) return <p className="m-0 text-sm">This could not be loaded. Try again.</p>;
+  const supabase = await createServerSupabase();
+  const [state, company] = await Promise.all([
+    loadPurchaseState(supabase, active.organisationId),
+    supabase
+      .from("organisations")
+      .select("bills_need_request")
+      .eq("id", active.organisationId)
+      .single(),
+  ]);
+  if (!state || company.error) {
+    return <p className="m-0 text-sm">This could not be loaded. Try again.</p>;
+  }
   return (
     <>
       <BuyingSwitchForm enabled={state.enabled} />
+      {state.enabled && state.canSwitch ? (
+        <BillsNeedRequestForm required={company.data.bills_need_request} />
+      ) : null}
       {state.canChoose ? (
         <FirstApproverForm
           current={state.firstApproverOk ? (state.firstApproverId ?? "") : ""}
