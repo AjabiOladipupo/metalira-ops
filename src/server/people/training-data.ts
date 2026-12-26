@@ -11,7 +11,6 @@ import {
   type Course,
   type CourseCounts,
 } from "@/lib/training";
-import { getPageSession } from "@/server/identity/session";
 import { readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -118,10 +117,6 @@ export const countsOf = (counts: Map<string, CourseCounts>, id: string) =>
 /** Whether this viewer keeps courses, as against giving them to their own team. */
 export const keepsCourses = (access: Parameters<typeof hasAnyPack>[0]) =>
   hasAnyPack(access, ["owner", "hr"]);
-
-/** The record a line manager is linked to, to leave out of their team's lists. */
-export const ownRecordToLeaveOut = async (keeps: boolean) =>
-  keeps ? null : ((await getPageSession())?.active?.linkedWorkerId ?? null);
 
 /** The people one may give a course to: everyone for a keeper, else one's own team. */
 export async function loadPeople(
