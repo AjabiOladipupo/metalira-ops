@@ -283,6 +283,42 @@ describe("planned against actual", () => {
     expect(seen.data).toEqual([]);
   });
 
+  it("counts future starters, leavers and moves in the month they happen", async () => {
+    const site = async (name: string) =>
+      (
+        await db.query<{ id: string }>(
+          "insert into public.sites (organisation_id, name, kind) values ($1, $2, 'office') returning id",
+          [owner.orgId, name],
+        )
+      ).rows[0]!.id;
+    const [yaba, apapa] = [await site("Yaba"), await site("Apapa")];
+    const next = addMonths(now, 1);
+    const after = addMonths(now, 2);
+    await addWorker({ job_title: "Guard" }, yaba);
+    await addWorker({ job_title: "Guard" }, yaba);
+    await addWorker({ job_title: "Guard", start_date: after }, yaba);
+    await addWorker({ job_title: "Guard", end_date: `${next.slice(0, 7)}-15` }, yaba);
+    // The first of the two moves to Apapa from next month.
+    const moved = await db.query<{ worker_id: string }>(
+      `update public.worker_assignments set effective_to = $2::date - 1
+       where id = (select id from public.worker_assignments where site_id = $1 order by created_at limit 1)
+       returning worker_id`,
+      [yaba, next],
+    );
+    await db.query(
+      `insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
+       values ($1, $2, $3, $4)`,
+      [owner.orgId, moved.rows[0]!.worker_id, apapa, next],
+    );
+    await set(owner.client, { site: yaba, month: now, planned: 3 });
+    await set(owner.client, { site: apapa, month: now, planned: 1 });
+    const lines = await view();
+    const actual = (place: string) =>
+      lines.find((l) => l.place === place)!.months.map((m) => m.actual);
+    expect(actual("Yaba")).toEqual([3, 1, 2, 2]);
+    expect(actual("Apapa")).toEqual([0, 1, 1, 1]);
+  });
+
   it("keeps everything when switched off, and shows nothing", async () => {
     await owner.client.rpc("set_staff_part", {
       p_organisation_id: owner.orgId,
@@ -294,5 +330,122 @@ describe("planned against actual", () => {
     );
     const rows = await owner.client.from("headcount_plan_entries").select("id");
     expect(rows.data).toEqual([]);
+    expect((await read(owner.client)).error?.code).toBe("MLAR1");
+  });
+});
+
+const read = (client: Client) =>
+  client.rpc("headcount_view", {
+    p_organisation_id: owner.orgId,
+    p_first_month: now,
+    p_months: 3,
+  });
+
+const switchOn = () =>
+  owner.client.rpc("set_staff_part", {
+    p_organisation_id: owner.orgId,
+    p_part: "headcount",
+    p_enabled: true,
+  });
+
+describe("refusals", () => {
+  beforeAll(async () => {
+    expect((await switchOn()).error).toBeNull();
+  });
+
+  it("refuses a custom HR role that hides People", async () => {
+    const role = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "Records clerk",
+      p_packs: ["hr"],
+      p_areas: ["settings"],
+    });
+    expect(role.error).toBeNull();
+    const clerk = await createTestUser("hc-clerk", "Ada Okafor");
+    const invite = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: clerk.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(invite.error).toBeNull();
+    const joined = await clerk.client.rpc("accept_membership_invite", { p_token: invite.data! });
+    expect(joined.error).toBeNull();
+    expect((await read(clerk.client)).error?.code).toBe("MLAR1");
+    expect((await set(clerk.client, { site: ikeja, month: now, planned: 1 })).error?.code).toBe(
+      "MLAR1",
+    );
+    expect((await clerk.client.from("headcount_plan_entries").select("id")).data).toEqual([]);
+  });
+
+  it("gives a manager limited to branches nothing", async () => {
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.memberships where user_id = $1",
+      [staff.ops.id],
+    );
+    const limit = await owner.client.rpc("set_branch_limit", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: rows[0]!.id,
+      p_limited: true,
+      p_site_ids: [ikeja],
+    });
+    expect(limit.error).toBeNull();
+    expect((await read(staff.ops.client)).error).not.toBeNull();
+    expect(
+      (await set(staff.ops.client, { site: ikeja, month: now, planned: 1 })).error,
+    ).not.toBeNull();
+    expect((await staff.ops.client.from("headcount_plan_entries").select("id")).data ?? []).toEqual(
+      [],
+    );
+  });
+
+  it("is never used through Lira", async () => {
+    await db.query("begin");
+    try {
+      await db.query(`select set_config('request.headers', '{"x-metalira-lira-card":"1"}', true)`);
+      for (const sql of [
+        "select private.headcount_view($1, '2027-01-01', 3)",
+        "select private.set_headcount_plan($1, gen_random_uuid(), null, null, '2027-01-01', 1)",
+      ]) {
+        await db.query("savepoint s");
+        await expect(db.query(sql, [owner.orgId])).rejects.toMatchObject({ code: "MLNH0" });
+        await db.query("rollback to savepoint s");
+      }
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
+  it("refuses a company now on Services", async () => {
+    const before = await db.query<{ status: string; plan: string | null; cycle: string | null }>(
+      `select status, chosen_plan_code as plan, chosen_cycle as cycle
+       from public.company_subscriptions where organisation_id = $1`,
+      [owner.orgId],
+    );
+    const change = (status: string, plan: string | null, cycle: string | null) =>
+      db.query(
+        `update public.company_subscriptions set status = $2, chosen_plan_code = $3, chosen_cycle = $4
+         where organisation_id = $1`,
+        [owner.orgId, status, plan, cycle],
+      );
+    await change("trialing", "services", "monthly");
+    try {
+      expect((await read(owner.client)).error?.code).toBe("MLNH3");
+      expect((await set(owner.client, { site: ikeja, month: now, planned: 1 })).error?.code).toBe(
+        "MLNH3",
+      );
+    } finally {
+      const { status, plan, cycle } = before.rows[0]!;
+      await change(status, plan, cycle);
+    }
+  });
+
+  it("stays off while Metalira support holds it", async () => {
+    await db.query(
+      "update public.organisations set modules_locked = '{headcount}', headcount_enabled = false where id = $1",
+      [owner.orgId],
+    );
+    expect((await switchOn()).error?.code).toBe("MLMO5");
+    expect((await read(owner.client)).error?.code).toBe("MLAR1");
   });
 });

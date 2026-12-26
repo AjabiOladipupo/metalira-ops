@@ -71,5 +71,8 @@ describe("headcount plan (slice 5.3a)", () => {
       ),
     ).toEqual(["2 short in Ikeja now"]);
     expect(shortSentences([line([["2026-12-01", 3, 3]], null)], "2026-12-01")).toEqual([]);
+    expect(shortSentences([line([["2027-03-01", 4, 1]], null)], "2026-12-01")).toEqual([
+      "3 short in Ikeja in March 2027",
+    ]);
   });
 });

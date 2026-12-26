@@ -231,6 +231,10 @@ begin
   end if;
   perform private.assert_section_on(p_organisation_id, 'headcount');
   perform private.assert_area_visible(p_organisation_id, 'people');
+  -- A company that moved to Services after switching it on.
+  if not private.headcount_plan_ok(p_organisation_id) then
+    raise exception 'Headcount plan comes with the Workforce, Operations and Complete plans.' using errcode = 'MLNH3';
+  end if;
 end;
 $$;
 
@@ -330,7 +334,7 @@ begin
     from public.headcount_plan_entries e
     where e.organisation_id = p_organisation_id
     order by e.site_id, e.department_id, private.title_key(e.job_title), e.from_month, e.seq desc
-  ), lines as materialized (
+  ), named as materialized (
     select e.site_id, e.department_id, e.title_key,
       (array_agg(e.job_title order by e.from_month desc))[1] as job_title,
       coalesce(s.name, d.name) as place
@@ -339,9 +343,9 @@ begin
     left join public.departments d on d.organisation_id = p_organisation_id and d.id = e.department_id
     where coalesce(s.id, d.id) is not null
     group by e.site_id, e.department_id, e.title_key, s.name, d.name
-  ), cells as materialized (
-    select l.site_id, l.department_id, l.title_key, m.month, p.planned, a.actual
-    from lines l
+  ), plans as materialized (
+    select l.site_id, l.department_id, l.title_key, m.month, m.on_day, p.planned
+    from named l
     cross join months m
     left join lateral (
       select e.planned from entries e
@@ -351,20 +355,37 @@ begin
       order by e.from_month desc
       limit 1
     ) p on true
+  ), lines as materialized (
+    -- Only a line with a plan in some month shown; nobody is counted for the others.
+    select l.* from named l
+    where exists (select 1 from plans c
+      where c.site_id is not distinct from l.site_id
+        and c.department_id is not distinct from l.department_id and c.title_key = l.title_key
+        and c.planned is not null)
+  ), people as materialized (
+    -- Each person's title is normalised once, not once a cell.
+    select w.id, w.department_id, private.title_key(w.job_title) as title_key,
+      w.start_date, w.end_date, w.status
+    from public.workers w
+    where w.organisation_id = p_organisation_id and exists (select 1 from lines)
+  ), cells as materialized (
+    select l.site_id, l.department_id, l.title_key, c.month, c.planned, a.actual
+    from lines l
+    join plans c on c.site_id is not distinct from l.site_id
+      and c.department_id is not distinct from l.department_id and c.title_key = l.title_key
     cross join lateral (
       select count(*)::integer as actual
-      from public.workers w
-      where w.organisation_id = p_organisation_id
-        and w.start_date <= m.on_day
-        and (w.end_date >= m.on_day or (w.end_date is null and w.status = 'active'))
-        and (l.title_key = '' or private.title_key(w.job_title) = l.title_key)
+      from people w
+      where w.start_date <= c.on_day
+        and (w.end_date >= c.on_day or (w.end_date is null and w.status = 'active'))
+        and (l.title_key = '' or w.title_key = l.title_key)
         and (l.department_id is null or w.department_id in
           (select private.department_subtree(p_organisation_id, l.department_id)))
         and (l.site_id is null or exists (
           select 1 from public.worker_assignments x
           where x.organisation_id = p_organisation_id and x.worker_id = w.id and x.site_id = l.site_id
-            and x.effective_from <= m.on_day
-            and (x.effective_to is null or x.effective_to >= m.on_day)))
+            and x.effective_from <= c.on_day
+            and (x.effective_to is null or x.effective_to >= c.on_day)))
     ) a
   ), shown as (
     select l.*,
@@ -378,10 +399,6 @@ begin
         where e.site_id is not distinct from l.site_id
           and e.department_id is not distinct from l.department_id and e.title_key = l.title_key) as changes
     from lines l
-    where exists (select 1 from cells c
-      where c.site_id is not distinct from l.site_id
-        and c.department_id is not distinct from l.department_id and c.title_key = l.title_key
-        and c.planned is not null)
   )
   select coalesce(jsonb_agg(jsonb_build_object(
       'siteId', s.site_id, 'departmentId', s.department_id, 'jobTitle', s.job_title,

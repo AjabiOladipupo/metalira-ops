@@ -71,14 +71,18 @@ export function gapWords(gap: Gap): string {
 
 /**
  * "3 short in Ikeja (Cashier) from March 2027", for each line's first short month from `current` on.
- * A month gone by is never "from": only what is still to be filled is said.
+ * A month gone by is never "from": only what is still to be filled is said. When the months shown
+ * start after this one, it says "in <month>".
  */
 export function shortSentences(lines: readonly HeadcountLine[], current: string): string[] {
   return lines.flatMap((line) => {
     const first = line.months.find((m) => m.month >= current && gapOf(m).kind === "short");
     if (!first) return [];
     const who = line.jobTitle ? ` (${line.jobTitle})` : "";
-    const when = first.month === current ? "now" : `from ${monthName(first.month)}`;
+    // A window that starts later can't tell when the shortfall began, so it says "in".
+    const later = (line.months[0]?.month ?? current) > current;
+    const when =
+      first.month === current ? "now" : `${later ? "in" : "from"} ${monthName(first.month)}`;
     return [`${gapOf(first).by.toLocaleString("en-NG")} short in ${line.place}${who} ${when}`];
   });
 }
