@@ -1,6 +1,8 @@
 # Wave 6: buying and paying suppliers
 
-Plan, 26 December 2026, for the owner's review. **Nothing is built until the owner approves it.**
+Plan, 26 December 2026. **Approved by the owner the same day** ("Yes to your recommendations. Build wave 6, and merge
+each slice when its tests and reviews pass. Each merge may update the live database."). All eight recommended
+answers in section 6 apply.
 
 The owner chose 6.2 Purchase requests and 6.3 Supplier bills. 6.1 (accounting export), 6.4 (Google and Microsoft
 staff accounts) and 6.5 (connection for other software) wait until the owner asks. The supplier file a company
@@ -73,23 +75,21 @@ S, M and L mean small, medium and large.
 
 A security and money review of the wave together, and a comparison of the live database with the code.
 
-## 4. Tax: what waits for the accountant
+## 4. Tax
 
-Rates already given for contractors (RULES_NIGERIA.md "Withholding tax on contractor payments") are offered for the
-services and goods they cover. **No other rate is guessed.** For any other bill the preparer types the tax amount,
-or chooses none and says why, and the approver sees it. VAT is typed from the bill and paid to the supplier in full.
+The accountant's answers (26 Dec 2026) are in RULES_NIGERIA.md "Supplier bills: the accountant's answers". The app
+offers a rate only where it is certain:
 
-Questions:
+| Bill | What the app does |
+|---|---|
+| Consultancy, professional, technical, management, commission, brokerage | 5% resident, 10% non-resident, doubled without a tax number (at most 20%) |
+| Rent of land or buildings | 10%, doubled without a tax number (at most 20%) |
+| Goods bought over the counter, utilities and telecom, insurance premiums | No tax taken |
+| Goods supplied, construction, installation, other services | The preparer types the tax or chooses none with a reason; the approver sees it (rates to be confirmed) |
 
-1. Do the contractor withholding tax rates and rules apply to supplier bills for goods and services?
-2. What rates apply to other common bills, such as rent, and which bills have no withholding?
-3. Is tax deducted when the bill is recorded or when it is paid, and how on part payments?
-4. When must a company withhold VAT from a supplier's bill, and where and by when does it send it?
-5. Should the app record VAT paid to suppliers to set off against VAT charged? Which purchases qualify?
-6. The small-company exemption (₦2 million or less a month): is that before VAT, what happens to earlier payments
-   once it is passed, and can a professional services firm count as small?
-
-The wave can be built before the answers. Anything an answer changes is updated after.
+Tax is taken when the bill is paid, in proportion on a part payment. VAT is typed from the bill and paid to the
+supplier; companies appointed to withhold VAT are not handled. VAT is recorded on every bill and nothing is netted
+against VAT charged. The small-company exemption is not built.
 
 ## 5. For the lawyer
 
