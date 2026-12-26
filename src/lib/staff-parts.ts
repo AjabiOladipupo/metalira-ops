@@ -36,6 +36,12 @@ export const STAFF_PARTS = [
     body: "Your own courses: who is given each, when it is due and who has finished.",
     ready: true,
   },
+  {
+    id: "goals",
+    name: "Goals",
+    body: "Goals with a due date and progress, set by a manager or proposed by the person.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -52,6 +58,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   checklists: false,
   equipment: false,
   training: false,
+  goals: false,
 };
 
 export const STAFF_PART_SETTERS = [

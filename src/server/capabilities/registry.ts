@@ -1058,6 +1058,15 @@ import {
   saidDoneSchema,
   saveCourseSpec,
 } from "@/server/people/training";
+import {
+  decideGoalSpec,
+  editGoalSpec,
+  goalProgressSpec,
+  progressSchema,
+  proposeGoalSchema,
+  setGoalSpec,
+  withdrawGoalSchema,
+} from "@/server/people/goals";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
@@ -1320,6 +1329,8 @@ const EQUIPMENT =
   "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
 const TRAINING =
   "Training is given and confirmed on screen by a person. Lira never adds, assigns, confirms or cancels a course.";
+const GOALS =
+  "Goals are set, approved and updated on screen by a person. Lira never adds, approves or changes one.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -7506,6 +7517,86 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-training-actions", "saidDoneAction"),
     agent: false,
     agentNote: TRAINING,
+  },
+  {
+    name: "goals.set",
+    description: "Set a goal for people.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setGoalSpec),
+    changes: "many",
+    action: at("people/goal-actions", "setGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "goals.edit",
+    description: "Change a goal.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(editGoalSpec),
+    changes: "one",
+    action: at("people/goal-actions", "editGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "goals.decide",
+    description: "Approve, turn down, finish or drop a goal.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideGoalSpec),
+    changes: "one",
+    action: at("people/goal-actions", "decideGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "goals.progress",
+    description: "Record progress on somebody's goal.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(goalProgressSpec),
+    changes: "one",
+    action: at("people/goal-actions", "goalProgressAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "me.goal_propose",
+    description: "Propose a goal for oneself.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: proposeGoalSchema,
+    changes: "one",
+    action: at("people/own-goal-actions", "proposeGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "me.goal_withdraw",
+    description: "Take back a goal proposal.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: withdrawGoalSchema,
+    changes: "one",
+    action: at("people/own-goal-actions", "withdrawGoalAction"),
+    agent: false,
+    agentNote: GOALS,
+  },
+  {
+    name: "me.goal_progress",
+    description: "Record progress on one's own goal.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: progressSchema,
+    changes: "one",
+    action: at("people/own-goal-actions", "ownGoalProgressAction"),
+    agent: false,
+    agentNote: GOALS,
   },
   {
     name: "credentials.remind",

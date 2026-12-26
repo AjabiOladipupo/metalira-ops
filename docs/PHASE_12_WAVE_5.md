@@ -175,3 +175,34 @@ take it away from a company.
 ### Not checked
 
 The screens were not looked at in a browser at 390px and 1440px, and there is no end-to-end test.
+
+## What 5.1a built
+
+Migration `20270118130000_goals.sql`. Off until an owner or an admin switches Goals on (Settings > App and
+features, under Personal files; a part of People, like Training, with the same plans). Metalira support can take
+it away from a company.
+
+- **Set by a manager:** a goal with a due date, for one person or up to 500. The person gets an inbox message.
+- **Proposed by the person:** Me > My goals (My goals for a linked manager). It waits until a manager approves it
+  or turns it down with a reason. The person can take it back before that.
+- **Progress:** 0 to 100% with a note, recorded by the person, or by a manager for someone without the app.
+  History is insert-only.
+- **Closing:** a manager marks it done, or drops it with a reason. Closed goals never change.
+- **Who:** owner, super admin and HR see everyone's; a line manager their own team's; the person their own.
+  Admins, Finance, operations managers (unless they line-manage), branch-limited managers, support and Lira: none.
+  Nobody sets, approves or closes their own, refused by the database for every writer.
+- **Left out:** pay, scores, emails, reminders, a row on Home or on a person's page, and review rounds (5.1b).
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Goals is its own switch, apart from Training. 5.1b decides whether reviews share it.
+2. A due date is required, from today to 3 years ahead. A late goal can be edited without moving its date.
+3. At most 20 open goals a person, 10 proposals a day, 20 progress updates a goal a day.
+4. 100% doesn't close a goal; a manager does.
+5. A manager can change a proposal's words before approving; approving a goal that changed since the screen was
+   read is refused.
+6. A closed goal can't be reopened. Set a new one.
+7. Titles, notes and reasons refuse phone, account and ID numbers.
+8. A line manager picks people from their own team; nobody sets a goal for a saved group or "everyone" by one
+   button (owners and HR can tick up to 100 shown at a time, narrowing by name).
+9. "Your own" means the record your login is linked to, as for Training.

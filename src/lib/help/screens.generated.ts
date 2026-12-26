@@ -263,6 +263,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Run payroll for the first time"
   },
   {
+    "screen": "/app/people/goals",
+    "slug": "goals",
+    "title": "Goals"
+  },
+  {
+    "screen": "/app/people/goals/[id]",
+    "slug": "goals",
+    "title": "Goals"
+  },
+  {
     "screen": "/app/settings/account",
     "slug": "google-sign-in",
     "title": "Sign in with Google"

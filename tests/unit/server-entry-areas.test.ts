@@ -65,6 +65,9 @@ const AREA_FREE: Record<string, string> = {
   // Slice 2.4: one's own answer; and a file of column names, for a role the page opens for.
   "src/server/people/own-equipment-actions.ts answerEquipmentAction": "worker app",
   "src/server/people/own-training-actions.ts saidDoneAction": "worker app",
+  "src/server/people/own-goal-actions.ts proposeGoalAction": "worker app",
+  "src/server/people/own-goal-actions.ts withdrawGoalAction": "worker app",
+  "src/server/people/own-goal-actions.ts ownGoalProgressAction": "worker app",
   // Slice 3.2: one's own expense claim, and a claim's receipt (the database says who reads it).
   "src/server/people/expense-actions.ts sendExpenseAction": "worker app",
   "src/app/m/(app)/expenses/receipt/[id]/route.ts GET": "the database checks the area",
