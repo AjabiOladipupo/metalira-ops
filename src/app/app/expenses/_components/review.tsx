@@ -333,6 +333,9 @@ export function ReviewCard({
           ? " · Finance approves it too"
           : ""}
       </p>
+      {claim.standIn ? (
+        <p className="m-0 text-sm break-words text-fg-muted">Approved by {claim.standIn}</p>
+      ) : null}
       {claim.reason ? (
         <p className="m-0 text-sm break-words text-fg-muted">{claim.reason}</p>
       ) : null}

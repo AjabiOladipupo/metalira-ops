@@ -427,6 +427,30 @@ export const TA_YA: RefusalEntries = {
     "Choose a later pay cycle, or discard the open weekly run.",
   ],
   MLWK9: ["A weekly run takes one-off items only.", "", "Add each week's amount on its own run."],
+  MLSN0: ["Stand-ins work on screen, not through Lira.", "", "Open Settings, Stand-ins."],
+  MLSN1: [
+    "That person can't be your stand-in.",
+    "",
+    "Choose another manager who isn't limited to branches.",
+  ],
+  MLSN2: [
+    "Those dates can't be used.",
+    "",
+    "Start today or within 90 days, for no more than 30 days.",
+  ],
+  MLSN3: ["You already have a stand-in for some of those days.", "", "End that one first."],
+  MLSN4: ["You can decide this yourself.", "", "Do it on its own page."],
+  MLSN5: [
+    "One person can't approve two steps of a request.",
+    "A different person gives this one.",
+    "Ask someone else who may approve it.",
+  ],
+  MLSN6: ["Stand-in records are kept as written.", "", "End it and name a new one."],
+  MLSN7: [
+    "You are no longer standing in: the dates have passed or a role has changed.",
+    "",
+    "The person who named you can name you again.",
+  ],
   MLXA0: [
     "Approval steps are set and given on screen, not through Lira.",
     "",

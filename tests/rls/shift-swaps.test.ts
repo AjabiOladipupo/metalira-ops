@@ -712,3 +712,52 @@ describe("shift swaps and open shifts", () => {
     expect(notice.error).not.toBeNull();
   });
 });
+
+/** Slice 4.2b: an absent operations manager's shift requests. */
+describe("a stand-in for shift requests", () => {
+  it("decides them for the absent manager, and nothing else on the rota", async () => {
+    const x = await assign(worker.a, post.day, day(5));
+    await publish();
+    const offer = await session.a.rpc("offer_shift", {
+      ...org(),
+      p_assignment_id: x,
+      p_kind: "give",
+    });
+    expect(offer.error).toBeNull();
+    const claim = await session.b.rpc("claim_shift", { ...org(), p_offer_id: offer.data! });
+    expect(claim.error).toBeNull();
+    const financeMembership = (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [owner.orgId, finance.id],
+      )
+    ).rows[0]!.id;
+    const named = await ops.client.rpc("set_stand_in", {
+      ...org(),
+      p_membership_id: financeMembership,
+      p_start: today,
+      p_end: addDays(today, 5),
+    });
+    expect(named.error).toBeNull();
+    const waiting = await finance.client.rpc("stand_in_waiting", org());
+    expect(waiting.error).toBeNull();
+    expect(waiting.data).toContainEqual(expect.objectContaining({ kind: "shift", id: claim.data }));
+    expect((await decide(finance.client, claim.data!, true)).error?.code).toBe("42501");
+    const approved = await finance.client.rpc("stand_in_decide", {
+      ...org(),
+      p_stand_in_id: named.data!,
+      p_kind: "shift",
+      p_id: claim.data!,
+      p_approve: true,
+    });
+    expect(approved.error).toBeNull();
+    expect(await onRota(day(5), post.day)).toEqual([worker.b]);
+    const direct = await finance.client.rpc("assign_worker_to_shift", {
+      ...org(),
+      p_post_id: post.day,
+      p_shift_date: day(6),
+      p_worker_id: worker.a,
+    });
+    expect(direct.error?.code).toBe("42501");
+  });
+});

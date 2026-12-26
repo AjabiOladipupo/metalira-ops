@@ -22,6 +22,7 @@ import { pageSay } from "@/server/identity/company-words";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { loadInbox, type Inbox, type InboxItem } from "@/server/home/inbox";
+import { loadStandInWaiting } from "@/server/people/stand-ins";
 import { getTodayList } from "@/server/home/page";
 
 import { RouteGate } from "../_shell/slots";
@@ -167,9 +168,14 @@ async function Waiting() {
   const { organisationId, access } = session.active;
   const [say, company] = await Promise.all([pageSay(), getActiveCompany()]);
   if (!company) redirect(NO_ACCESS_PATH);
-  const [inbox, today] = await Promise.all([
+  const supabase = await createServerSupabase();
+  const [standingIn, inbox, today] = await Promise.all([
+    loadStandInWaiting(supabase, organisationId).then(
+      (items) => items.length,
+      () => 0,
+    ),
     loadInbox({
-      supabase: await createServerSupabase(),
+      supabase,
       organisationId,
       userId: session.user.id,
       access,
@@ -220,6 +226,9 @@ async function Waiting() {
           {m.count} more: {INBOX_KIND_LABEL[m.kind].toLowerCase()}
         </Link>
       ))}
+      <Link href="/app/stand-ins" className="min-h-11 py-2.5 text-sm font-medium underline">
+        {standingIn > 0 ? `${standingIn} waiting for you as stand-in` : "Stand-ins"}
+      </Link>
       <Others list={today} />
     </>
   );

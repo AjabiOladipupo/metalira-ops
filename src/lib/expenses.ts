@@ -124,6 +124,8 @@ export interface ExpenseClaim {
   needsFinance: boolean;
   /** Slice 4.2a: who the company's extra approval waits for, else null. */
   extraWaiting: string | null;
+  /** Slice 4.2b: "X, for Y" for each step a stand-in answered, else null. */
+  standIn?: string | null;
   sentAt: string;
   status: ExpenseStatus;
   reason: string | null;

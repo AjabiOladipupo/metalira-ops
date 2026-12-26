@@ -847,6 +847,10 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "an extra approval step",
     "kind enabled approver_role over_days over_kobo",
   ),
+  stand_ins: part("a stand-in", "principal_name stand_in_name start_date end_date"),
+  stand_in_decisions: part("a decision given as a stand-in", "kind approved actor_name principal_name", {
+    added: "decided something as a stand-in",
+  }),
   cost_evidence_files: part("a receipt for a cost"),
   cost_evidence_uploads: part("an upload of a receipt"),
   overhead_rules: part("how overhead is shared", "basis category_id effective_from effective_to"),
@@ -1087,6 +1091,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "tablet.added": did("added a clock-in tablet", "name"),
   "tablet.registered": did("set up a clock-in tablet with its code"),
   "tablet.switched_off": did("switched off a clock-in tablet"),
+  "stand_ins.ended": did("ended a stand-in"),
   "shift_swap.offered": did("offered a shift", "kind shift_date"),
   "shift_swap.open_posted": did("posted an open shift", "shift_date"),
   "shift_swap.offer_withdrawn": did("took down an offered or open shift", "shift_date"),
