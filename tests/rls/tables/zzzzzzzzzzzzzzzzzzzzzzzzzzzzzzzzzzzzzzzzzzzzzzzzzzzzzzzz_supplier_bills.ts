@@ -53,7 +53,7 @@ const paid = async (orgId: string) =>
          ), a as (
            insert into public.contractor_bank_changes (organisation_id, contractor_id, bank_code,
              bank_name, account_name, account_number_enc, account_number_last4, requested_by)
-           select $1, s.id, '044', 'Access Bank', 'Payee', '\\x01' || repeat('ab', 38), '6789',
+           select $1, s.id, '044', 'Access Bank', 'Payee', ('\\x01' || repeat('ab', 38)::text)::bytea, '6789',
              gen_random_uuid() from s returning id
          ), b as (
            insert into public.supplier_bills (id, organisation_id, supplier_id, invoice_number,

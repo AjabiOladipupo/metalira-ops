@@ -30,11 +30,7 @@ const first = async (
   table: "stand_ins" | "stand_in_decisions",
   orgId: string,
 ) => {
-  const { data, error } = await admin
-    .from(table)
-    .select("id")
-    .eq("organisation_id", orgId)
-    .limit(1);
+  const { data, error } = await admin.from(table).select("id").eq("organisation_id", orgId).limit(1);
   if (error) throw new Error(error.message);
   return data![0]!.id;
 };

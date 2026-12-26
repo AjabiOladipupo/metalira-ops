@@ -10,7 +10,11 @@ import { randomUUID } from "node:crypto";
 import type { TableSpec } from "../helpers/registry";
 import type { Client } from "../helpers/supabase";
 
-type Table = "leave_requests" | "leave_decisions" | "leave_ledger" | "manager_emails";
+type Table =
+  | "leave_requests"
+  | "leave_decisions"
+  | "leave_ledger"
+  | "manager_emails";
 
 async function firstId(admin: Client, table: Table, orgId: string): Promise<string> {
   const { data, error } = await admin
@@ -41,11 +45,7 @@ async function seed(admin: Client, orgId: string, ownerId: string): Promise<void
   if (worker.error) throw new Error(worker.error.message);
   const type = await admin
     .from("leave_types")
-    .insert({
-      organisation_id: orgId,
-      code: `iso_${randomUUID().slice(0, 6)}`,
-      name: `Isolation ${randomUUID().slice(0, 6)}`,
-    })
+    .insert({ organisation_id: orgId, code: `iso_${randomUUID().slice(0, 6)}`, name: `Isolation ${randomUUID().slice(0, 6)}` })
     .select("id")
     .single();
   if (type.error) throw new Error(type.error.message);

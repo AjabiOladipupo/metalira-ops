@@ -1774,7 +1774,6 @@ export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
   "clients.exported": "own",
   "cost.evidence_opened": "own",
   "supplier_bills.file_opened": "own",
-  "supplier_bills.bank_file_downloaded": "own",
   "supplier_bills.tax_list_downloaded": "own",
   "supplier_bills.vat_list_downloaded": "own",
   "data_export.company_finished": "own",
