@@ -23,7 +23,13 @@ const EXTRA = [
   { blank: "start_date", name: "startDate", label: "Start date", type: "date" },
 ] as const;
 
-export function NewOfferForm({ templates }: { templates: readonly Template[] }) {
+export function NewOfferForm({
+  templates,
+  prefill,
+}: {
+  templates: readonly Template[];
+  prefill?: Partial<Record<"firstName" | "lastName" | "email" | "jobTitle", string>> | null;
+}) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [templateId, setTemplateId] = useState(templates[0]!.id);
@@ -110,6 +116,7 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
         <Field
           label="First name"
           name="firstName"
+          defaultValue={prefill?.firstName}
           autoComplete="off"
           maxLength={100}
           error={errors.firstName}
@@ -117,6 +124,7 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
         <Field
           label="Last name"
           name="lastName"
+          defaultValue={prefill?.lastName}
           autoComplete="off"
           maxLength={100}
           error={errors.lastName}
@@ -125,6 +133,7 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
           <Field
             label="Their email address"
             name="email"
+            defaultValue={prefill?.email}
             type="email"
             autoComplete="off"
             autoCapitalize="none"
@@ -138,6 +147,7 @@ export function NewOfferForm({ templates }: { templates: readonly Template[] }) 
             key={f.name}
             label={uses(f.blank) ? f.label : `${f.label} (optional)`}
             name={f.name}
+            defaultValue={f.name === "jobTitle" ? prefill?.jobTitle : undefined}
             type={"type" in f ? f.type : "text"}
             autoComplete="off"
             maxLength={"type" in f ? undefined : 100}

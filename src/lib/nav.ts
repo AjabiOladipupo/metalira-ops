@@ -389,6 +389,21 @@ export const CHAT_NAV_ITEM: NavItem = {
   empty: "No chats yet.",
 };
 
+/** Slice 5.5: surveys waiting for you, and running them; only while the company has Surveys on. */
+export const SURVEYS_NAV_ITEM: NavItem = {
+  label: "Surveys",
+  href: "/app/surveys",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Short, anonymous questions.",
+  empty: "No surveys yet.",
+};
+
+/** The sidebar with Surveys last, on its own. */
+export function withSurveys(groups: NavGroup[], on: boolean): NavGroup[] {
+  return on ? [...groups, { label: null, items: [SURVEYS_NAV_ITEM] }] : groups;
+}
+
 /** The sidebar with Chat straight after Home. */
 export function withChat(groups: NavGroup[], on: boolean): NavGroup[] {
   if (!on) return groups;
@@ -485,6 +500,36 @@ export const MY_EQUIPMENT_NAV_ITEM: NavItem = {
   empty: "Nothing is with you.",
 };
 
+/** Slice 5.2: the courses one was given, while the company has Training on. */
+export const MY_TRAINING_NAV_ITEM: NavItem = {
+  label: "My training",
+  href: "/app/my-training",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Courses your company gave you, and saying you finished them.",
+  empty: "No courses yet.",
+};
+
+/** Slice 5.1a: one's own goals, while the company has Goals on. */
+export const MY_GOALS_NAV_ITEM: NavItem = {
+  label: "My goals",
+  href: "/app/my-goals",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Your goals, how far along you are, and proposing one.",
+  empty: "No goals yet.",
+};
+
+/** Slice 5.1b: one's own reviews, while the company has Review rounds on. */
+export const MY_REVIEWS_NAV_ITEM: NavItem = {
+  label: "My reviews",
+  href: "/app/my-reviews",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Your self-review, your manager's review and your sign-off.",
+  empty: "No reviews yet.",
+};
+
 /** Slice 2.3: what a linked login has to do as a new starter, while the company has Checklists on. */
 export const MY_CHECKLIST_NAV_ITEM: NavItem = {
   label: "My to-do list",
@@ -510,6 +555,9 @@ export function myNavItems(
   equipment = false,
   checklist = false,
   expenses = false,
+  training = false,
+  goals = false,
+  reviews = false,
 ): NavItem[] {
   return [
     ...(attendance.clock ? [MY_TIME_NAV_ITEM] : []),
@@ -520,6 +568,9 @@ export function myNavItems(
     ...(documents ? [MY_DOCUMENTS_NAV_ITEM] : []),
     ...(letters ? [MY_LETTERS_NAV_ITEM] : []),
     ...(equipment ? [MY_EQUIPMENT_NAV_ITEM] : []),
+    ...(training ? [MY_TRAINING_NAV_ITEM] : []),
+    ...(goals ? [MY_GOALS_NAV_ITEM] : []),
+    ...(reviews ? [MY_REVIEWS_NAV_ITEM] : []),
     ...(checklist ? [MY_CHECKLIST_NAV_ITEM] : []),
   ].filter((item) => item.module === undefined || modules[item.module]);
 }
@@ -539,12 +590,26 @@ export function withMyTime(
   equipment = false,
   checklist = false,
   expenses = false,
+  training = false,
+  goals = false,
+  reviews = false,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
   const mine: NavGroup = {
     label: "Me",
-    items: myNavItems(modules, attendance, documents, letters, equipment, checklist, expenses),
+    items: myNavItems(
+      modules,
+      attendance,
+      documents,
+      letters,
+      equipment,
+      checklist,
+      expenses,
+      training,
+      goals,
+      reviews,
+    ),
   };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
@@ -1002,6 +1067,35 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
     part: "equipment",
   },
+  // Slice 5.2: courses and who has finished them. A line manager has their own team's; the database decides.
+  { href: "/app/people/training", roles: MANAGERS, areas: ["people"], part: "training" },
+  { href: "/app/people/training/[id]", roles: MANAGERS, areas: ["people"], part: "training" },
+  // Slice 5.1a: goals. A line manager has their own team's; the database decides.
+  { href: "/app/people/goals", roles: MANAGERS, areas: ["people"], part: "goals" },
+  { href: "/app/people/goals/[id]", roles: MANAGERS, areas: ["people"], part: "goals" },
+  // Slice 5.4a: openings and applicants, for the same people as job offers. Nobody else is told.
+  {
+    href: "/app/people/hiring",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  {
+    href: "/app/people/hiring/[id]",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  {
+    href: "/app/people/hiring/applicants/[id]",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  // Slice 5.1b: review rounds. A line manager has their own team's; the database decides.
+  { href: "/app/people/reviews", roles: MANAGERS, areas: ["people"], part: "reviews" },
+  { href: "/app/people/reviews/[id]", roles: MANAGERS, areas: ["people"], part: "reviews" },
+  { href: "/app/people/reviews/review/[id]", roles: MANAGERS, areas: ["people"], part: "reviews" },
   // Slice 2.3: the joiner and leaver lists a company keeps.
   {
     href: "/app/settings/checklists",
@@ -1089,6 +1183,21 @@ export const EXTRA_PAGES: readonly {
     href: "/app/payroll/pension-files",
     roles: ["owner", "super_admin", "hr", "finance"],
     module: "payroll",
+  },
+  // Slice 5.3b: pay reviews. Only people who see pay.
+  {
+    href: "/app/payroll/reviews",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    areas: ["payroll"],
+    module: "payroll",
+    part: "pay_reviews",
+  },
+  {
+    href: "/app/payroll/reviews/[id]",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    areas: ["payroll"],
+    module: "payroll",
+    part: "pay_reviews",
   },
   // Slice 5.2: a payroll run's page (owner, hr, finance; hr and owner prepare, finance decides).
   {
@@ -1243,6 +1352,13 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "admin", "hr"],
     areas: ["people"],
   },
+  // Slice 5.3a: planned people against actual. Owner and HR only.
+  {
+    href: "/app/people/headcount",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "headcount",
+  },
   // Slice 2.2a: letters sent, who has answered, and sending one.
   {
     href: "/app/people/letters",
@@ -1278,6 +1394,14 @@ export const EXTRA_PAGES: readonly {
   },
   // After the named pages, which win the tie.
   { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
+  // Slice 5.5: surveys. Every manager answers; owner, super admin and HR run them.
+  { href: "/app/surveys", roles: MANAGERS, areas: [], part: "surveys" },
+  {
+    href: "/app/surveys/new",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "surveys",
+  },
   // Slice 3.2: expense claims to approve. The page shows each viewer only the claims the database
   // lets them read (their team's, or every one for owner, super admin, Finance and HR).
   { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },
@@ -1400,6 +1524,9 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/my-documents", roles: MANAGERS, areas: [], part: "documents" },
   { href: "/app/my-letters", roles: MANAGERS, areas: [], part: "letters" },
   { href: "/app/my-equipment", roles: MANAGERS, areas: [], part: "equipment" },
+  { href: "/app/my-training", roles: MANAGERS, areas: [], part: "training" },
+  { href: "/app/my-goals", roles: MANAGERS, areas: [], part: "goals" },
+  { href: "/app/my-reviews", roles: MANAGERS, areas: [], part: "reviews" },
   { href: "/app/my-checklist", roles: MANAGERS, areas: [], part: "checklists" },
   // Slice 8.1: My tasks, a manager's own project tasks (any manager role: a line manager on a
   // project gets tasks too). Projects area: a role that hides Projects has no project tasks.

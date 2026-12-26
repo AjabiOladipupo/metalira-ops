@@ -16,6 +16,7 @@ const ROOT = process.cwd();
 /** Exports that belong to no area of the manager app. */
 const AREA_FREE: Record<string, string> = {
   // Signing in and out, and choosing a company.
+  "src/app/app/people/hiring/applicants/[id]/cv/route.ts GET": "the database checks the area",
   "src/app/auth/callback/route.ts GET": "auth",
   "src/app/auth/confirm/route.ts GET": "auth",
   "src/server/identity/actions.ts signInWithPassword": "auth",
@@ -59,11 +60,20 @@ const AREA_FREE: Record<string, string> = {
   // Slice 2.2b: the signed-out page behind a job offer's emailed link, where the database checks the link and
   // the address; and an offer's PDF for a manager, whose area the database checks (open_offer_file).
   "src/app/(auth)/letter/[token]/file/route.ts POST": "signed out",
+  "src/app/(auth)/apply/[code]/send/route.ts POST": "signed out",
   "src/server/people/offer-public-actions.ts openOfferAction": "signed out",
   "src/server/people/offer-public-actions.ts answerOfferAction": "signed out",
   "src/app/app/people/letters/offers/[id]/file/route.ts GET": "the database checks the area",
   // Slice 2.4: one's own answer; and a file of column names, for a role the page opens for.
   "src/server/people/own-equipment-actions.ts answerEquipmentAction": "worker app",
+  "src/server/people/own-training-actions.ts saidDoneAction": "worker app",
+  // Slice 5.5: one's own anonymous survey answers, from either app; the database says who was asked.
+  "src/server/surveys/actions.ts submitSurveyAction": "the database checks the area",
+  "src/server/people/own-review-actions.ts selfReviewAction": "worker app",
+  "src/server/people/own-review-actions.ts signReviewAction": "worker app",
+  "src/server/people/own-goal-actions.ts proposeGoalAction": "worker app",
+  "src/server/people/own-goal-actions.ts withdrawGoalAction": "worker app",
+  "src/server/people/own-goal-actions.ts ownGoalProgressAction": "worker app",
   // Slice 3.2: one's own expense claim, and a claim's receipt (the database says who reads it).
   "src/server/people/expense-actions.ts sendExpenseAction": "worker app",
   "src/app/m/(app)/expenses/receipt/[id]/route.ts GET": "the database checks the area",

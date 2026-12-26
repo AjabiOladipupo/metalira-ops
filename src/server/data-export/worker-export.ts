@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readAllById } from "@/server/supabase/read-all";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -404,12 +406,45 @@ export async function writeWorkerExport(
     .eq("organisation_id", organisationId);
   if (grades.error) unreadable = true;
   for (const g of grades.data ?? []) payItems.set(g.id, g.name);
+  // Slice 5.2: the course they were given, by name.
+  const courses = await ctx.admin
+    .from("training_courses")
+    .select("id, name")
+    .eq("organisation_id", organisationId);
+  if (courses.error) unreadable = true;
+  for (const c of courses.data ?? []) payItems.set(c.id, c.name);
+  // Slice 5.1a: the goal a progress record is on, by its words.
+  const goals = await readAllById(() =>
+    ctx.admin.from("goals").select("id, title").eq("organisation_id", organisationId),
+  );
+  if (goals.error) unreadable = true;
+  for (const g of goals.data) payItems.set(g.id, g.title);
+  // Slice 5.1b: the round a review is in, by name; and the reviews whose manager's part the person was
+  // shown. A manager's draft, or one cancelled before it was shared, isn't in their copy.
+  const rounds = await readAllById(() =>
+    ctx.admin.from("review_rounds").select("id, name").eq("organisation_id", organisationId),
+  );
+  if (rounds.error) unreadable = true;
+  for (const r of rounds.data) payItems.set(r.id, r.name);
+  const shown = await readAllById(() =>
+    ctx.admin
+      .from("reviews")
+      .select("id, shared_at")
+      .eq("organisation_id", organisationId)
+      .eq("worker_id", plan.workerId),
+  );
+  if (shown.error) unreadable = true;
+  const sharedReviews = new Set(shown.data.filter((r) => r.shared_at).map((r) => r.id));
   const withDocumentType =
     (cell: (row: Record<string, unknown>, column: string) => unknown) =>
     (row: Record<string, unknown>, column: string): unknown =>
       column === "document_type_id"
         ? (documentTypes.get(String(row[column])) ?? row[column])
-        : column === "pay_item_id" || column === "grade_id"
+        : column === "pay_item_id" ||
+            column === "grade_id" ||
+            column === "course_id" ||
+            column === "goal_id" ||
+            column === "round_id"
           ? (payItems.get(String(row[column])) ?? row[column])
           : cell(row, column);
 
@@ -478,7 +513,13 @@ export async function writeWorkerExport(
               ? "allowance"
               : c.name === "grade_id"
                 ? "pay_grade"
-                : workerLabel(c.name),
+                : c.name === "course_id"
+                  ? "course"
+                  : c.name === "goal_id"
+                    ? "goal"
+                    : c.name === "round_id"
+                      ? "review_round"
+                      : workerLabel(c.name),
       ),
       cell:
         table.name === "person_field_values"
@@ -494,7 +535,9 @@ export async function writeWorkerExport(
           : table.name === "worker_documents"
             ? // Slice 2.1: put on them by mistake and taken off again. It is somebody else's.
               (row) => row.status !== "withdrawn"
-            : undefined,
+            : table.name === "review_words"
+              ? (row) => row.kind !== "manager" || sharedReviews.has(String(row.review_id))
+              : undefined,
       shouldStop,
       off: plan.off,
     });

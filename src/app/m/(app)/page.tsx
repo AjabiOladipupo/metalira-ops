@@ -29,6 +29,7 @@ import { workerMessages } from "@/lib/messages/worker";
 import { lettersWaiting } from "@/lib/letters";
 import { initials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { loadMySurveys } from "@/server/surveys/data";
 import { firstChats, workerPageChat } from "@/server/chat/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
@@ -218,6 +219,10 @@ async function HomeBody() {
       </Suspense>
 
       <Suspense fallback={null}>
+        <SurveyRow />
+      </Suspense>
+
+      <Suspense fallback={null}>
         <ChecklistRow />
       </Suspense>
 
@@ -291,6 +296,32 @@ async function LettersRow() {
     >
       <Mail strokeWidth={1.75} className="size-[22px] shrink-0" aria-hidden />
       <span className="flex-1">{words.text}</span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** "1 survey to answer" (slice 5.5). Worked out on opening: no notice is stored for a survey. */
+async function SurveyRow() {
+  const lookup = await lookupWorkerPageSession();
+  if (lookup.type !== "worker") return null;
+  const { organisationId } = lookup.session;
+  if (!(await getStaffParts(organisationId)).surveys) return null;
+  const surveys = await loadMySurveys(await createServerSupabase(), organisationId).catch(
+    () => null,
+  );
+  const left = (surveys ?? []).filter((s) => !s.answered).length;
+  if (left === 0) return null;
+  return (
+    <Link
+      href="/m/me/surveys"
+      data-testid="survey-row"
+      className="flex min-h-14 items-center gap-3.5 rounded-xl border border-foreground px-4 text-base font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <ListChecks strokeWidth={1.75} className="size-[22px] shrink-0" aria-hidden />
+      <span className="flex-1">
+        {left} {left === 1 ? "survey" : "surveys"} to answer
+      </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>
   );
