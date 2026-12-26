@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   billRateBps,
+  billProblemText,
   possibleRepeats,
   sameSupplierName,
   vatCanBeClaimed,
@@ -70,7 +71,37 @@ describe("possible repeats", () => {
       ["c", "amount"],
     ]);
   });
+  it("counts a stopped bill only when something of it was paid", () => {
+    const found = possibleRepeats(bill("a"), [
+      bill("b", { status: "cancelled", paidKobo: 100n }),
+      bill("c", { status: "rejected", paidKobo: 0n }),
+    ]);
+    expect(found.map((r) => r.bill.id)).toEqual(["b"]);
+  });
   it("says nothing about a cancelled bill", () => {
     expect(possibleRepeats(bill("a", { status: "cancelled" }), [bill("b")])).toEqual([]);
+  });
+});
+
+describe("part-paid bills (slice 6.3b)", () => {
+  const base = {
+    amountKobo: 1_000_000n,
+    vatKobo: 75_000n,
+    payeeResident: true,
+    paidKobo: 0n,
+    paidTaxKobo: 0n,
+    paidVatKobo: 0n,
+  };
+
+  it("asks to enter an unpaid bill again, but only the unpaid part of a part-paid one", () => {
+    expect(billProblemText("rate", base)).toContain("enter it again");
+    // Half paid: 512,500 to the supplier with 25,000 tax kept and 37,500 VAT.
+    const half = { ...base, paidKobo: 512_500n, paidTaxKobo: 25_000n, paidVatKobo: 37_500n };
+    const text = billProblemText("rate", half);
+    expect(text).toContain("record only the unpaid part: ₦5,000.00 before VAT, and ₦375.00 VAT.");
+    expect(text).not.toContain("enter it again");
+    // A non-resident's VAT was never in the payment.
+    const abroad = { ...half, payeeResident: false, paidKobo: 475_000n };
+    expect(billProblemText("supplier", abroad)).toContain("₦5,000.00 before VAT");
   });
 });

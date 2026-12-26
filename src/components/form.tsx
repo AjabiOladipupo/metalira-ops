@@ -132,9 +132,14 @@ export function SubmitButton({
   className,
   disabled = false,
   variant,
+  name,
+  value,
 }: {
   children: React.ReactNode;
   pendingLabel: string;
+  /** Says which button sent the form, when a form has two. */
+  name?: string;
+  value?: string;
   /** A second choice beside the main one (slice 3.1). */
   variant?: "outline";
   size?: "md" | "lg";
@@ -146,6 +151,8 @@ export function SubmitButton({
   return (
     <Button
       type="submit"
+      name={name}
+      value={value}
       variant={variant}
       disabled={pending || disabled}
       aria-disabled={pending || disabled}

@@ -383,17 +383,17 @@ export function BillVatForm({ billId, claimable }: { billId: string; claimable: 
   );
 }
 
-export function CancelBillForm({ billId }: { billId: string }) {
+export function CancelBillForm({ billId, stop }: { billId: string; stop?: boolean }) {
   const [state, action] = useActionState(cancelBillAction, null);
   return (
     <form action={action} onReset={keepForm(state)} className="flex max-w-md flex-col gap-3">
       <input type="hidden" name="billId" value={billId} />
       <label className={LABEL}>
-        Why it is cancelled
+        {stop ? "Why it is stopped" : "Why it is cancelled"}
         <input name="reason" required maxLength={500} className={INPUT} />
       </label>
       <SubmitButton pendingLabel="Cancelling…" variant="outline">
-        Cancel this bill
+        {stop ? "Stop paying this bill" : "Cancel this bill"}
       </SubmitButton>
       <Said state={state} />
     </form>

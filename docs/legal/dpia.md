@@ -168,6 +168,11 @@ The company's Excel or CSV file is read in memory and not kept. Only the rows th
 same supplier, account request and bill records as 1.3h; account numbers are encrypted on saving and nothing from a
 row is logged. The column titles the company matched are remembered. Nothing is sent outside.
 
+**Approving and paying (slice 6.3b).** Keeps who approved each bill, the bank file (full account numbers, private
+storage, 60-second link), each payment with its tax and VAT share, and monthly downloads with supplier names and tax
+numbers. Read by owner, super admin and Finance (payments also by an operations manager, without account details).
+The company uploads the file to its own bank; Metalira sends nothing to the supplier, the bank or a tax authority.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads

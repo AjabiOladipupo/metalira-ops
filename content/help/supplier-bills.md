@@ -6,10 +6,10 @@ group: Clients and billing
 order: 30
 roles: owner, super_admin, finance, ops_manager
 industries: all
-screens: /app/costs/bills, /app/costs/suppliers
+screens: /app/costs/bills, /app/costs/suppliers, /app/costs/bills/pay, /app/costs/bills/tax
 updated: 2026-12-26
 ---
-Supplier bills show when buying is switched on for your company. Nothing is approved or paid here yet.
+Supplier bills show when buying is switched on for your company.
 
 ## Add a supplier
 
@@ -36,9 +36,29 @@ A bill is never edited. If it is wrong, open it, select **Entered wrongly?**, sa
 
 An account number in the file is never applied by the upload. A new or different account goes to a second person to approve, then waits 72 hours. Only an owner or Finance's upload saves accounts.
 
+## Approve a bill
+
+An owner, or a Finance person an owner has confirmed, whose role shows Payroll, opens the bill and selects **Approve for payment** or **Reject**. You can't approve a bill you recorded or changed. A bill can't be approved while the supplier's details differ from the bill, its purchase request isn't approved any more, the tax rate has changed, or no bank account is ready. You are warned, but not stopped, when the bills on a purchase request come to more than its estimate, or the supplier also has contractor payments.
+
+## Pay approved bills
+
+1. Open [Pay approved bills](/app/costs/bills/pay). This needs the Payroll part of your role, because bank accounts are kept there.
+2. Tick the bills. To pay part of one, change the amount. Tax is taken in proportion.
+3. Select **Make the bank file**. Someone who recorded or changed a bill can't put it in a file.
+4. Download the file, upload it to your own bank, then select **Mark as paid**. If you didn't upload it, void it.
+5. If the bank didn't pay one, open the bill and select **The bank didn't pay this**. The bill then needs approving again, and whoever said it wasn't paid can't approve it or make its next file.
+
+If part of a bill is paid and it can't be paid as it stands, stop it and record only the unpaid part. Never enter the whole invoice again.
+
+Each payment shows in Costs as "Supplier bill paid" on the day you paid it, including any VAT you can't claim. It can only be undone from the bill.
+
+## Tax to send
+
+[Tax to send and VAT paid](/app/costs/bills/tax) shows, by the month you paid, the withholding tax to send to each tax authority and the VAT on non-resident bills, due by the 21st of the next month. You send it yourself. Download the VAT paid to suppliers, with whether each can be claimed, for your accountant.
+
 ## A supplier who isn't resident in Nigeria
 
-Don't pay them the VAT. The bill shows it as VAT to pay to the tax authority, by the 21st of the month after you pay the supplier. If their invoice shows no VAT, your company may still need to work it out and pay it. Ask your accountant.
+Don't pay them the VAT; the bank file leaves it out. The bill shows it as VAT to pay to the tax authority, by the 21st of the month after you pay the supplier. If their invoice shows no VAT, your company may still need to work it out and pay it. Ask your accountant.
 
 ## VAT you can claim
 
