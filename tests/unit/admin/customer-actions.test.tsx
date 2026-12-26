@@ -217,6 +217,11 @@ describe("forms", () => {
       `$l$', 'goals']$l$`,
     );
     expect(STAFF_PART_IDS).toContain("goals");
+    // Slice 5.1b adds Review rounds.
+    expect(readFileSync("supabase/migrations/20270118150000_reviews.sql", "utf8")).toContain(
+      `$l$', 'reviews']$l$`,
+    );
+    expect(STAFF_PART_IDS).toContain("reviews");
     expect(staffFile).toContain("or p_module = any (private.staff_parts()))");
     // The company turns those on itself, so a new company never starts with them.
     expect(PROVISION_MODULE_IDS.filter((m) => (STAFF_PART_IDS as string[]).includes(m))).toEqual(

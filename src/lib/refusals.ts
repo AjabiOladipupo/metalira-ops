@@ -182,6 +182,11 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLRW1: "a review, a form, a round or a saved group not found (slice 5.1b)",
+  MLRW4: "doing the company's part of one's own review, or writing the person's part (slice 5.1b)",
+  MLRW2: "something entered in a review or its form that can't be used (slice 5.1b)",
+  MLRW3: "a step on a review that doesn't follow, or changing a signed one (slice 5.1b)",
+  MLRW5: "too many review forms, rounds, people or notes (slice 5.1b)",
   MLGL2: "a goal's details, progress or step that can't be used (slice 5.1a)",
   MLGL3: "a step on a goal that doesn't follow, or changing its history (slice 5.1a)",
   MLGL5: "too many open goals, proposals, updates or people in one go (slice 5.1a)",

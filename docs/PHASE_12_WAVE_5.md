@@ -216,3 +216,39 @@ by the person, the owner and HR whose role shows People, never by admins.
 
 The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was
 run. The full database suite was left to CI.
+
+## What 5.1b built
+
+Migration `20270118150000_reviews.sql`. **Its own switch** (Settings > App and features, under Personal files; a
+part of People, same plans; support can take it away), not the Goals one: what a manager writes about somebody is
+more sensitive than a goal, a company may want one without the other, and turning Goals on must not turn reviews on.
+
+- **Forms:** up to 20 questions; an optional scale of 2 to 7 steps the company names, with a tick per question.
+- **Rounds:** a copy of the form, a self-review date and a final date, for chosen people (up to 2,000),
+  everyone or a saved group. More people can be added later. A list of who is late, by what is missing.
+- **A review:** self-review (draft, then sent), manager's review (draft, then shared for sign-off), the person
+  signs with an optional comment. Owner or HR can close one unsigned or cancel one, with a reason. A signed one
+  never changes; a correction is a note with a reason.
+- **Who:** the person, their line manager, HR, owner and super admin. Admins and Finance: none (unless the person
+  is in their own team). The person sees the manager's part only once shared; the company sees the self-review
+  only once sent. Nobody writes, shares, closes, cancels or corrects their own, refused by the database.
+- **Change log:** says who saved, shared and signed, never what was written.
+- **Person's data copy:** a manager's draft, or one cancelled before it was shared, is left out.
+- **Left out:** feedback from colleagues, rankings, automatic scores, reminders and emails, a row on Home.
+  Lira: nothing. Nothing reaches pay.
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. The manager may write before the self-review is sent, and may share without one (people without the app).
+2. A shared review can't be taken back or edited; put a mistake right with a note after it is signed, or cancel it.
+3. A cancelled review can be replaced by adding the person to the round again.
+4. A line manager writes and adds correction notes; only owner and HR close or cancel.
+5. Every question needs words or a score before sending; a score is never required.
+6. A line manager is whoever manages the person today, so a new manager reads earlier reviews.
+7. Reasons and notes can be read by the person. All text refuses phone, account and ID numbers.
+8. 50 forms, 20 rounds a day, 20 notes a review.
+
+### Not checked (5.1b)
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was
+run. The full database suite was left to CI. A round of 1,500 people was not timed.

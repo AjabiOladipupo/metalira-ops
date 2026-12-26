@@ -417,6 +417,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   equipment_enabled: ["Equipment", "yes"],
   training_enabled: ["Training", "yes"],
   goals_enabled: ["Goals", "yes"],
+  reviews_enabled: ["Review rounds", "yes"],
   health_plans_enabled: ["Health plan register", "yes"],
   contractors_enabled: ["Contractor payments", "yes"],
   provider_name: ["Provider", "text"],
@@ -500,6 +501,16 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   // Goals
   progress: ["Progress (%)", "number"],
   proposed: ["Proposed by the person", "yes"],
+  // Reviews. Never what was written in one.
+  scale_name: ["Scale name", "text"],
+  scale: ["Scale steps", "list"],
+  self_due_on: ["Self-reviews due", "date"],
+  self_saved_at: ["Self-review saved", "time"],
+  self_submitted_at: ["Self-review sent", "time"],
+  manager_saved_at: ["Manager's review saved", "time"],
+  shared_at: ["Shared for sign-off", "time"],
+  signed_at: ["Signed or closed", "time"],
+  closed_without_signature: ["Closed without a signature", "yes"],
 };
 
 export interface PartWords {
@@ -568,6 +579,13 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     named: "title",
   }),
   goal_updates: part("progress on a goal", "progress"),
+  review_forms: part("a review form", "name scale_name scale archived", { named: "name" }),
+  review_rounds: part("a review round", "name self_due_on due_on", { named: "name" }),
+  reviews: part(
+    "a review",
+    "status self_saved_at self_submitted_at manager_saved_at shared_at signed_at closed_without_signature cancelled_at",
+  ),
+  review_notes: part("a note on a review", "kind reason"),
   // 2.2a. Never what a letter says. A private one's rows hold no name either.
   letters: part("a letter", "name kind status private", { named: "name" }),
   letter_templates: part("the wording of a letter", "name kind status private", { named: "name" }),
@@ -946,7 +964,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled goals_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled goals_enabled reviews_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(

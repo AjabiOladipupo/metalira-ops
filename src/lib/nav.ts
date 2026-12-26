@@ -505,6 +505,16 @@ export const MY_GOALS_NAV_ITEM: NavItem = {
   empty: "No goals yet.",
 };
 
+/** Slice 5.1b: one's own reviews, while the company has Review rounds on. */
+export const MY_REVIEWS_NAV_ITEM: NavItem = {
+  label: "My reviews",
+  href: "/app/my-reviews",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Your self-review, your manager's review and your sign-off.",
+  empty: "No reviews yet.",
+};
+
 /** Slice 2.3: what a linked login has to do as a new starter, while the company has Checklists on. */
 export const MY_CHECKLIST_NAV_ITEM: NavItem = {
   label: "My to-do list",
@@ -532,6 +542,7 @@ export function myNavItems(
   expenses = false,
   training = false,
   goals = false,
+  reviews = false,
 ): NavItem[] {
   return [
     ...(attendance.clock ? [MY_TIME_NAV_ITEM] : []),
@@ -544,6 +555,7 @@ export function myNavItems(
     ...(equipment ? [MY_EQUIPMENT_NAV_ITEM] : []),
     ...(training ? [MY_TRAINING_NAV_ITEM] : []),
     ...(goals ? [MY_GOALS_NAV_ITEM] : []),
+    ...(reviews ? [MY_REVIEWS_NAV_ITEM] : []),
     ...(checklist ? [MY_CHECKLIST_NAV_ITEM] : []),
   ].filter((item) => item.module === undefined || modules[item.module]);
 }
@@ -565,6 +577,7 @@ export function withMyTime(
   expenses = false,
   training = false,
   goals = false,
+  reviews = false,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
@@ -580,6 +593,7 @@ export function withMyTime(
       expenses,
       training,
       goals,
+      reviews,
     ),
   };
   if (first && first.label === null) return [first, mine, ...rest];
@@ -1044,6 +1058,10 @@ export const EXTRA_PAGES: readonly {
   // Slice 5.1a: goals. A line manager has their own team's; the database decides.
   { href: "/app/people/goals", roles: MANAGERS, areas: ["people"], part: "goals" },
   { href: "/app/people/goals/[id]", roles: MANAGERS, areas: ["people"], part: "goals" },
+  // Slice 5.1b: review rounds. A line manager has their own team's; the database decides.
+  { href: "/app/people/reviews", roles: MANAGERS, areas: ["people"], part: "reviews" },
+  { href: "/app/people/reviews/[id]", roles: MANAGERS, areas: ["people"], part: "reviews" },
+  { href: "/app/people/reviews/review/[id]", roles: MANAGERS, areas: ["people"], part: "reviews" },
   // Slice 2.3: the joiner and leaver lists a company keeps.
   {
     href: "/app/settings/checklists",
@@ -1444,6 +1462,7 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/my-equipment", roles: MANAGERS, areas: [], part: "equipment" },
   { href: "/app/my-training", roles: MANAGERS, areas: [], part: "training" },
   { href: "/app/my-goals", roles: MANAGERS, areas: [], part: "goals" },
+  { href: "/app/my-reviews", roles: MANAGERS, areas: [], part: "reviews" },
   { href: "/app/my-checklist", roles: MANAGERS, areas: [], part: "checklists" },
   // Slice 8.1: My tasks, a manager's own project tasks (any manager role: a line manager on a
   // project gets tasks too). Projects area: a role that hides Projects has no project tasks.

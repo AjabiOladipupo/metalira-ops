@@ -49,6 +49,8 @@ export async function loadGoals(
     page: number;
     /** A line manager's own record, which is on My goals and not in their team's list. */
     except?: string | null;
+    /** One person's goals (the review page). */
+    worker?: string;
   },
 ): Promise<{ rows: Goal[]; total: number }> {
   let query = supabase
@@ -57,6 +59,7 @@ export async function loadGoals(
     .eq("organisation_id", organisationId);
   if (filter.status) query = query.eq("status", filter.status);
   if (filter.except) query = query.neq("worker_id", filter.except);
+  if (filter.worker) query = query.eq("worker_id", filter.worker);
   const from = (filter.page - 1) * GOAL_PAGE_SIZE;
   const { data, error, count } = await query
     .order("due_on")

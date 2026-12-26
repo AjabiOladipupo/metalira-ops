@@ -1162,6 +1162,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "An owner, a super admin or an admin switches reminders on in [Settings > App and features](/app/settings/app), under **Reminders**. Each switch saves as you click it.\n\n## The reminders\n\n- **Next week's rota isn't published.** From Thursday, for each place with shifts in the last four weeks.\n- **Hours still need approval before pay day.** In the 7 days before pay day.\n- **Leave has waited over 2 days.**\n- **A client contract ends in 30 days.**\n- **No pay rate or bank details before payroll.** In the 7 days before pay day.\n- **A person's own document expires soon.** Sent to that person in the app, once for each document. It needs Documents switched on, and uses the warning days of the document's type.\n\n## Who sees them\n\nManagers see the first five on Home, under Also needs you in the inbox, and in the morning email, and only for screens they can already open. For the rota, owners, admins and operations managers are told about every place, HR about offices only.\n\nNothing is sent once the company account has been closed."
   },
   {
+    "slug": "reviews",
+    "title": "Review rounds",
+    "summary": "Build a review form, start a round, write the manager's review and see who is late.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 14,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/reviews",
+      "/app/people/reviews/[id]",
+      "/app/people/reviews/review/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Review rounds is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. It has its own switch, apart from Goals.\n\n## Build a form\n\nOwners and HR open [People > Reviews](/app/people/reviews), name a form and write up to 20 questions. A scale is optional: give its steps and what you call it, then tick which questions ask for a score. Scores never change anyone's pay.\n\n## Start a round\n\nChoose the form, the date self-reviews are due, the date everything is due, and who: people you choose, everyone or a saved group. Each person gets a message. Changing a form later doesn't change a round already started.\n\n## Write and share\n\nThe person writes their self-review under Me > My reviews. It stays a draft until they send it. Their line manager, an owner or HR writes the manager's review. A saved draft is hidden from the person. **Share for sign-off** shows it to them, and it can't be changed after that.\n\n## Sign-off\n\nThe person reads it, adds a comment if they want, and selects **Sign**. Signing says they have read it, not that they agree. If they can't sign, an owner or HR can close it without their signature, with a reason.\n\nA signed review is never changed. A correction is a new note with a reason.\n\n## See who is late\n\nOpen a round and select **Late**.\n\nOnly the person, their line manager, HR, owners and super admins can read a review. Admins and Finance can't, unless the person is in their own team. Nobody writes the manager's review of themselves."
+  },
+  {
     "slug": "search",
     "title": "Search",
     "summary": "Find people, clients, sites, invoices and projects from the top bar.",
