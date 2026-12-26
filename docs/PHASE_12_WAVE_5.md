@@ -1,6 +1,6 @@
 # Wave 5: growing your people
 
-Plan, 26 December 2026. **Not approved. Nothing is built.** It replaces the five-line outline in `docs/PHASE_12.md`.
+Plan, 26 December 2026. **All of wave 5 approved by the owner the same day** ("Yes to your recommendations, but build all of wave 5. Merge each slice when its tests and reviews pass. Don't wait for me to try it first. Each merge may update the live database."). It replaces the five-line outline in `docs/PHASE_12.md`.
 
 ## 1. What your customers get
 
