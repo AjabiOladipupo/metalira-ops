@@ -424,6 +424,8 @@ describe("read-only", () => {
       "letters_subscription",
       "lira_usage_allowance",
       "memberships_subscription",
+      "pay_reviews_subscription",
+      "pay_reviews_subscription_approve",
       "payroll_runs_subscription",
       "policy_sends_subscription",
       "profile_photos_subscription",

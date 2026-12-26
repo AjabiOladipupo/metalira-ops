@@ -66,6 +66,12 @@ export const STAFF_PARTS = [
     body: "A self-review, the manager's review and a sign-off, on a form you build. Never tied to pay.",
     ready: true,
   },
+  {
+    id: "pay_reviews",
+    name: "Pay reviews",
+    body: "Raise pay for a group, see the monthly cost, and have a second person approve it. Only people who see pay see it.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -87,6 +93,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   goals: false,
   hiring: false,
   reviews: false,
+  pay_reviews: false,
 };
 
 export const STAFF_PART_SETTERS = [

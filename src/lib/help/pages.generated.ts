@@ -1063,6 +1063,28 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "A pay grade table holds amounts such as **Grade 4 step 2: ₦180,000 a month**. It is off until an owner or super admin switches it on.\n\n## Set up the table\n\n1. Open [Settings > Pay grades](/app/settings/pay-grades).\n2. Switch it on, add a grade, then add its steps with their monthly basic, housing, transport and other allowances, and the date each starts.\n\n## Put a person on a step\n\nOpen the person's **Pay** tab, choose the grade and step under **Put on a pay grade**, and the date. It saves a new monthly pay rate; other named allowances still in use stay. While new amounts for a step wait for approval, you can't put someone on it from that date or later. An owner or HR can do this. You can't do it for yourself.\n\n## Raise a step\n\n1. Choose **Propose new amounts** under the step, and the date they start (today or later).\n2. A second person opens the same page, checks who is affected and approves. An owner, super admin, HR or Finance can approve. Nobody approves their own proposal.\n3. Approve before the start date passes. A passed date is rejected and proposed again.\n4. On approval, everyone still on the step gets a new dated pay rate. If anyone can't get it, nobody does.\n\nPeople whose pay was changed by hand since they were put on the step are left as they are and listed. Past pay and payslips never change. Nobody on the step may be the person proposing or approving.\n\nLira can't change pay grades."
   },
   {
+    "slug": "pay-reviews",
+    "title": "Pay reviews",
+    "summary": "Raise pay for a group, see the monthly cost and have a second person approve it.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/payroll/reviews"
+    ],
+    "updated": "2026-12-26",
+    "body": "Pay reviews are off until an owner or an admin turns them on in [Settings > App and features](/app/settings/app), under **Personal files**. Only people who see pay (owner, super admin, HR, Finance) see them.\n\n## Propose a raise\n\nOwners, super admins and HR propose.\n\n1. Open [Pay staff > Pay reviews](/app/payroll/reviews).\n2. Name the review and choose the date the new pay starts: today or later, after any pay run already posted.\n3. Raise by a percent, or add an amount a month to basic pay.\n4. Choose people, or a saved group. Select **See the cost**.\n5. Check the list. Select **Send for approval**.\n\nA percent raises basic, housing, transport and other allowances. Named allowances stay as they are.\n\n## Who is left out\n\n- You: someone else must propose your pay.\n- People on a pay grade: change the grade's amounts instead.\n- People with no pay rate, leavers before the start date, and people with pay already set from that date.\n- People with a retired allowance: change their pay on their Pay tab.\n- People not paid through Metalira for the start date. People paid by the week are included.\n- With an amount, people paid by the day or hour.\n\n## Approve\n\nAn owner, super admin or Finance approves. Never the person who proposed it, and never someone whose own pay is in it. Approving writes each person's new pay from the start date. Past pay and payslips don't change.\n\nIf a pay run has already paid, or is paying, someone for days from the start date, approval is refused and names them. Propose again with a later date. A custom role needs to show People to approve.\n\nIf anybody's pay changed since it was proposed, or a pay run these dates reach is waiting for approval, nothing is written. Reject it and propose again, or wait for the run.\n\nThe person who proposed a review can't approve or release the first pay run that uses it.\n\n## The cost shown\n\nIt is the added gross monthly pay. It does not include employer pension or other employer costs."
+  },
+  {
     "slug": "payslips",
     "title": "Payslips",
     "summary": "Workers see their payslips in the worker app once the run is released.",

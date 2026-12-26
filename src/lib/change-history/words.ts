@@ -289,6 +289,13 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   signed_on: ["Signed", "date"],
   // Money
   amount_kobo: ["Amount", "naira"],
+  // Pay reviews
+  percent_bps: ["Raise", "bps"],
+  people_count: ["People", "number"],
+  monthly_now_kobo: ["Monthly pay before", "naira"],
+  monthly_new_kobo: ["Monthly pay after", "naira"],
+  now_monthly_kobo: ["A month before", "naira"],
+  new_monthly_kobo: ["A month after", "naira"],
   // Expense claims
   spent_on: ["Spent on", "date"],
   finance_limit_kobo: ["Second approval above", "naira"],
@@ -425,6 +432,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   positions: ["How many to hire", "number"],
   stage: ["Stage", "text"],
   reviews_enabled: ["Review rounds", "yes"],
+  pay_reviews_enabled: ["Pay reviews", "yes"],
   health_plans_enabled: ["Health plan register", "yes"],
   contractors_enabled: ["Contractor payments", "yes"],
   provider_name: ["Provider", "text"],
@@ -633,6 +641,12 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "site_id department_id job_title from_month planned",
     { added: "planned headcount" },
   ),
+  pay_reviews: part(
+    "a pay review",
+    "title effective_from percent_bps amount_kobo people_count monthly_now_kobo monthly_new_kobo status",
+    { added: "proposed a pay review", named: "title" },
+  ),
+  pay_review_people: part("someone's line in a pay review", "now_monthly_kobo new_monthly_kobo"),
   worker_consents: part("a notice in the worker app", "kind notice_version", {
     added: "read a notice in the worker app",
   }),
@@ -986,7 +1000,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled surveys_enabled headcount_enabled goals_enabled hiring_enabled reviews_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled surveys_enabled headcount_enabled goals_enabled hiring_enabled reviews_enabled pay_reviews_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(

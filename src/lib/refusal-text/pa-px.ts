@@ -656,4 +656,55 @@ export const PA_PX: RefusalEntries = {
     "Those were approved for the old name and kind.",
     "Cancel or finish them first.",
   ],
+  // Slice 5.3b: pay reviews.
+  MLPV0: [
+    "Pay reviews are done on screen, not through Lira.",
+    "",
+    "Open Pay staff, then Pay reviews.",
+  ],
+  MLPV1: [
+    "The raise, the people chosen or the decision can't be used.",
+    "",
+    "Give a percent from 0.01 to 100 or an amount above ₦0, choose from 1 to 2,000 people, and try again.",
+  ],
+  MLPV2: [
+    "Pay reviews come with the Workforce, Operations and Complete plans.",
+    "An owner can change the plan.",
+    "Change the plan in Settings.",
+  ],
+  MLPV3: [
+    "Too many reviews are waiting, or someone chosen is already in one.",
+    "An owner, super admin or Finance decides them.",
+    "Decide the waiting review first.",
+  ],
+  MLPV4: [
+    "A second person decides a pay review, and only its proposer can withdraw it.",
+    "An owner, super admin or Finance who didn't propose it.",
+    "Ask one of them.",
+  ],
+  MLPV5: [
+    "The start date can't be used, or a pay run already pays someone chosen for days from then.",
+    "",
+    "Choose today or later, after any pay run already worked out, and within a year.",
+  ],
+  MLPV6: [
+    "Somebody's pay changed, or somebody chosen can't be raised.",
+    "",
+    "See the cost again, or reject the review and propose a new one.",
+  ],
+  MLPV7: [
+    "A pay run these dates reach is waiting for approval.",
+    "",
+    "Approve once that run is approved or returned.",
+  ],
+  MLPV8: [
+    "After this, nobody could approve the next pay run.",
+    "",
+    "Tick to say you know, or ask an owner to add another approver.",
+  ],
+  MLPV9: [
+    "A pay review is kept as written, and one already decided stays decided.",
+    "",
+    "Reload the page, or propose a new one.",
+  ],
 };
