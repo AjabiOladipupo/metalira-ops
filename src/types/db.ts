@@ -9458,7 +9458,7 @@ isOneToOne: false
             }[]
                            },
 "claim_public_application":
-{ Args: { "p_address": string,"p_code": string,"p_cv_bytes"?: number }; Returns: Json
+{ Args: { "p_address": string,"p_code": string,"p_cv_bytes"?: number,"p_network"?: string }; Returns: Json
                            },
 "claim_receipt_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_receipt_id": string }; Returns: Json

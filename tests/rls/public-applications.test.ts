@@ -38,12 +38,13 @@ const publish = (on = true) =>
   });
 const look = async () => (await admin.rpc("public_job_opening", { p_code: code })).data;
 const address = () => createHash("sha256").update(randomUUID()).digest("hex");
-const claim = async (from = address(), bytes = 0) =>
+const claim = async (from = address(), bytes = 0, network = address()) =>
   (
     await admin.rpc("claim_public_application", {
       p_code: code,
       p_address: from,
       p_cv_bytes: bytes,
+      p_network: network,
     })
   ).data as { organisation_id: string; file_id: string | null } | null;
 const fill = (
@@ -237,10 +238,31 @@ describe("once approved", () => {
     }
   });
 
+  it("takes 3 CVs a day from an address and 30 tries from a wider network", async () => {
+    await empty();
+    const from = address();
+    for (let i = 0; i < 3; i += 1) expect((await claim(from, 10))?.file_id).toBeTruthy();
+    expect((await claim(from, 10))?.file_id).toBeNull();
+    const wide = address();
+    for (let i = 0; i < 30; i += 1) expect(await claim(address(), 0, wide)).not.toBeNull();
+    expect(await claim(address(), 0, wide)).toBeNull();
+    await empty();
+  });
+
+  it("records nothing with neither a CV nor words", async () => {
+    const empty_ = { p_summary: undefined };
+    const known = await send("z@example.test", empty_);
+    const unknown = await send("empty@example.test", empty_);
+    expect(known.error?.code).toBe("MLHG2");
+    expect(unknown.error).toEqual(known.error);
+    expect((await send("empty@example.test")).data).toBe("added");
+  });
+
   it("reserves room for a CV, and takes the application without one when there is none", async () => {
     await empty();
-    // Reserved and not yet uploaded counts: 49 of 2 MB, with the file already kept, leave no room for one more.
-    await fill(48, owner.orgId, randomUUID(), 2097152);
+    // Reserved and not yet uploaded counts. In its trial a company has 10 MB: 3 of 2 MB reserved, with the
+    // file already kept, leave room for one more.
+    await fill(3, owner.orgId, randomUUID(), 2097152);
     expect((await claim(address(), 2097152))?.file_id).toBeTruthy();
     const full = await claim(address(), 2097152);
     expect(full?.organisation_id).toBe(owner.orgId);
@@ -251,6 +273,15 @@ describe("once approved", () => {
       p_opening_id: opening,
     });
     expect(room.data).toBe(false);
+    // 30 MB once it pays.
+    await db.query(
+      "update public.company_subscriptions set status = 'active' where organisation_id = $1",
+      [owner.orgId],
+    );
+    expect((await claim(address(), 2097152))?.file_id).toBeTruthy();
+    await empty();
+    await fill(14, owner.orgId, randomUUID(), 2097152);
+    expect((await claim(address(), 2097152))?.file_id).toBeNull();
     // 30 CVs a day on one opening.
     await empty();
     await fill(30, owner.orgId, opening, 10);

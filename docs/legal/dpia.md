@@ -222,7 +222,8 @@ of the name and address; whether the company's own notice needs wording for CVs 
 - **Also kept:** a keyed one-way code of the network address (an IPv6 /64), one day, to limit repeated sending;
   the notice version shown.
 - **Residual risk (abuse):** with no captcha, somebody with many network addresses can send false applications up to
-  the daily limits and fill the space for CVs, so that real applicants send without one. Limits, the notice to HR,
+  the daily limits and fill a company's share of the space for CVs (30 MB, 10 MB in its trial), or with links from ten or
+  more companies the 300 MB all share, so that real applicants send without one. Limits, the notice to HR,
   deletion and turning the link off are the controls; the risk is accepted until it happens.
 - **Risks:** a false job page collecting details (the employer's name is free text; the page says never to pay and
   can carry a report address); special categories in a CV or message (notice asks to leave them out; long numbers

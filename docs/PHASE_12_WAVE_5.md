@@ -238,8 +238,9 @@ sent to) and on the server (`LEGAL_DOCS_APPROVED` and a version that isn't 0.x).
   read-only, closing and too many tries. Nothing is emailed to anyone.
 - **Limits:** 5 an hour and 15 a day from one network address (an IPv6 /64 counts as one; only a keyed hash is
   kept, a day); 100 a day for a company; 1,000 a day in all, past which a company still gets its first 10;
-  2,000 on an opening. CVs: 30 a day an opening, 100 MB of public files a company and 300 MB in all, reserved
-  before the upload. When that room is full the application is still taken without a CV; the page says so and HR
+  2,000 on an opening. An IPv6 /56 has 30 tries a day. CVs: 3 a day from one address, 30 a day an opening, 30 MB of public files a company (10 MB in its trial) and 300 MB in all, reserved
+  before the upload. When that room is full the application is still taken without a CV if there is a message
+  (with neither, nothing is recorded); the page says so and HR
   sees it on the opening. HR's own uploads count neither way. A hidden box catches simple bots.
 - **Saying nothing:** every field is checked in the database before looking for an earlier application, and an
   unused file is removed after the answer.
@@ -252,7 +253,7 @@ sent to) and on the server (`LEGAL_DOCS_APPROVED` and a version that isn't 0.x).
    "sent" to everyone, so nobody learns who applied.
 4. No email to the applicant (it would let anyone send mail to any address) and none to HR.
 5. The limits above. **Remaining risk:** somebody with many addresses can still fill one company's day (100
-   applications, 30 CVs an opening) or, over days, its CV space, or the space all companies share, after which
+   applications, its CV share) or, with ten or more companies' links and many networks, the 300 MB all share, after which
    applications arrive without CVs. HR sees it, deletes the false ones or turns the link off.
 6. No captcha and no paid service.
 

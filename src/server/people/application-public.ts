@@ -10,6 +10,7 @@ import {
   APPLICANT_NOTICE,
   applicationSchema,
   CV_TOO_BIG,
+  NO_CV_WRITE_INSTEAD,
   MAX_PUBLIC_CV_BYTES,
   NOT_TAKING,
   type ApplicationResult,
@@ -69,8 +70,11 @@ const claimRow = z.object({ organisation_id: z.uuid(), file_id: z.uuid().nullabl
 
 const closed: ApplicationResult = { ok: false, message: NOT_TAKING };
 
-/** One person's IPv6 is a whole /64, so that is what is counted; a mapped IPv4 is its IPv4. */
-export function networkOf(ip: string): string {
+/**
+ * One person's IPv6 is a whole /64, so that is what is counted, and again by /56, which one customer may
+ * hold; a mapped IPv4 is its IPv4.
+ */
+export function networkOf(ip: string, prefix: 64 | 56 = 64): string {
   const bare = ip.split("%")[0]!.toLowerCase();
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(bare);
   if (mapped) return mapped[1]!;
@@ -82,10 +86,9 @@ export function networkOf(ip: string): string {
   // A trailing dotted part stands for two groups.
   const size = front.length + back.length + (bare.includes(".") ? 1 : 0);
   const all = [...front, ...Array<string>(Math.max(0, 8 - size)).fill("0"), ...back];
-  return `${all
-    .slice(0, 4)
-    .map((g) => Number.parseInt(g || "0", 16).toString(16))
-    .join(":")}::/64`;
+  const top = all.slice(0, 4).map((g) => Number.parseInt(g || "0", 16));
+  if (prefix === 56) top[3] = top[3]! & 0xff00;
+  return `${top.map((g) => g.toString(16)).join(":")}::/${prefix}`;
 }
 
 /**
@@ -93,11 +96,15 @@ export function networkOf(ip: string): string {
  * stored value can't be turned back into an address. On Vercel the address is always there; without it
  * nothing is taken (local and CI runs, where every visitor is one machine, share a key).
  */
-function fromAddress(headers: { get(name: string): string | null }): string | null {
+function fromAddress(headers: { get(name: string): string | null }) {
   const ip = clientIp(headers) ?? (process.env.VERCEL ? null : "local");
-  return ip
-    ? createHmac("sha256", derivePiiSubkey("apply-network-key")).update(networkOf(ip)).digest("hex")
-    : null;
+  if (!ip) return null;
+  const hashed = (purpose: string, value: string) =>
+    createHmac("sha256", derivePiiSubkey(purpose)).update(value).digest("hex");
+  return {
+    address: hashed("apply-network-key", networkOf(ip)),
+    network: hashed("apply-wide-network-key", networkOf(ip, 56)),
+  };
 }
 
 const text = (form: FormData, key: string) => {
@@ -145,8 +152,8 @@ export async function submitApplication(
     return { ok: false, field: "message", message: "Write a few words or attach your CV." };
   }
 
-  const address = fromAddress(headers);
-  if (!address) return closed;
+  const from = fromAddress(headers);
+  if (!from) return closed;
   const admin = createAdminSupabase({ channel: "system" });
   // A file is taken away again only when we know nothing names it: kept, or a refusal. After anything
   // unclear it is left to the daily sweep, because the application may have been saved.
@@ -163,12 +170,19 @@ export async function submitApplication(
   try {
     const claim = await admin.rpc("claim_public_application", {
       p_code: code,
-      p_address: address,
+      p_address: from.address,
+      p_network: from.network,
       p_cv_bytes: cv?.bytes.length ?? 0,
     });
     if (claim.error) throw new Error(`claim ${claim.error.code}`);
     if (!claim.data) return closed;
     const room = claimRow.parse(claim.data);
+
+    // No room for the file and nothing written: nothing is recorded, so that a later send isn't taken
+    // for a repeat. Said before looking for an earlier application, so it is the same for everyone.
+    if (cv && !room.file_id && a.message === "") {
+      return { ok: false, field: "message", message: NO_CV_WRITE_INSTEAD };
+    }
 
     // No room for the file: the rest is still taken, and they are told.
     const kept = room.file_id ? cv : null;

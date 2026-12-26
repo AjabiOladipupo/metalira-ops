@@ -124,6 +124,8 @@ create table private.applicant_tries (
   opening_id uuid not null,
   organisation_id uuid not null,
   address text not null constraint applicant_tries_address_length check (char_length(address) between 16 and 128),
+  -- The wider network (an IPv6 /56), hashed the same way.
+  network text not null default '' constraint applicant_tries_network_length check (char_length(network) <= 128),
   -- Set when room was reserved for a CV.
   file_id uuid,
   cv_bytes integer,
@@ -298,8 +300,8 @@ begin
 end;
 $$;
 
--- Room for one more public CV of this size: 100 MB of them a company, 300 MB for everyone (file storage is
--- shared, docs/OPERATIONS.md), and 30 an opening a day. Counted: the files strangers sent, and what is
+-- Room for one more public CV of this size: 30 MB of them a company (10 MB in its trial), 300 MB for everyone
+-- (file storage is shared, docs/OPERATIONS.md), and 30 an opening a day. Counted: the files strangers sent, and what is
 -- reserved for uploads still on their way. HR's own files don't count.
 create function private.applicant_cv_room(p_organisation_id uuid, p_opening_id uuid, p_bytes integer)
 returns boolean
@@ -318,7 +320,9 @@ as $$
         and o.name = t.organisation_id::text || '/p-' || t.file_id::text || '.pdf')
   )
   select coalesce(sum(h.bytes), 0) + p_bytes <= 300 * 1048576
-    and coalesce(sum(h.bytes) filter (where h.org = p_organisation_id::text), 0) + p_bytes <= 100 * 1048576
+    and coalesce(sum(h.bytes) filter (where h.org = p_organisation_id::text), 0) + p_bytes <= 1048576 * case when exists (
+      select 1 from public.company_subscriptions s
+      where s.organisation_id = p_organisation_id and s.status = 'trialing') then 10 else 30 end
     and (select count(*) from private.applicant_tries t where t.opening_id = p_opening_id
       and t.file_id is not null and t.at > now() - interval '1 day') < 30
   from held h
@@ -327,9 +331,9 @@ $$;
 -- Counted before anything is stored, and the CV's bytes reserved under the same lock. Null: not taking it
 -- (closed, locked or too many tries; the page says the same for each). Otherwise the company and, when
 -- there is room for the CV, the file's id; without room the application is still taken.
--- An hour: 5 an address. A day: 15 an address and 100 an opening or company. Past 1,000 in all a company
+-- An hour: 5 an address. A day: 15 an address, 30 a wider network, 3 CVs an address, and 100 a company. Past 1,000 in all a company
 -- still has its first 10 of the day.
-create function private.claim_public_application(p_code text, p_address text, p_cv_bytes integer)
+create function private.claim_public_application(p_code text, p_address text, p_cv_bytes integer, p_network text)
 returns jsonb
 language plpgsql
 volatile
@@ -340,9 +344,11 @@ declare
   v_row public.job_openings;
   v_company integer;
   v_file uuid;
+  v_network text := coalesce(p_network, p_address);
 begin
   perform private.applicant_server_only();
-  if p_address is null or char_length(p_address) not between 16 and 128 then
+  if p_address is null or char_length(p_address) not between 16 and 128
+    or char_length(v_network) not between 16 and 128 then
     return null;
   end if;
   -- One at a time, so that tries sent together are each counted.
@@ -355,16 +361,18 @@ begin
   select count(*) into v_company from private.applicant_tries t where t.organisation_id = v_row.organisation_id;
   if (select count(*) from private.applicant_tries t where t.address = p_address and t.at > now() - interval '1 hour') >= 5
     or (select count(*) from private.applicant_tries t where t.address = p_address) >= 15
+    or (select count(*) from private.applicant_tries t where t.network = v_network) >= 30
     or v_company >= 100
     or (v_company >= 10 and (select count(*) from private.applicant_tries t) >= 1000) then
     return null;
   end if;
   if p_cv_bytes between 1 and 2097152
+    and (select count(*) from private.applicant_tries t where t.address = p_address and t.file_id is not null) < 3
     and private.applicant_cv_room(v_row.organisation_id, v_row.id, p_cv_bytes) then
     v_file := gen_random_uuid();
   end if;
-  insert into private.applicant_tries (opening_id, organisation_id, address, file_id, cv_bytes)
-  values (v_row.id, v_row.organisation_id, p_address, v_file, case when v_file is not null then p_cv_bytes end);
+  insert into private.applicant_tries (opening_id, organisation_id, address, network, file_id, cv_bytes)
+  values (v_row.id, v_row.organisation_id, p_address, v_network, v_file, case when v_file is not null then p_cv_bytes end);
   return jsonb_build_object('organisation_id', v_row.organisation_id, 'file_id', v_file);
 end;
 $$;
@@ -428,6 +436,8 @@ begin
     or not private.onboarding_text_ok(v_first, 100) or private.has_personal_number(v_first)
     or not private.onboarding_text_ok(v_last, 100) or private.has_personal_number(v_last)
     or (v_email is null and v_phone is null)
+    -- A CV or some words: an empty one would hold the address and swallow a later one.
+    or (p_file_id is null and v_summary is null)
     or (v_email is not null and (char_length(v_email) not between 6 and 254
       or v_email !~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$'))
     or (v_phone is not null and v_phone !~ '^\+?[0-9][0-9 ()-]{5,18}[0-9]$')
@@ -471,9 +481,10 @@ $$;
 create function public.public_job_opening(p_code text)
 returns jsonb language sql set search_path = ''
 as $$ select private.public_job_opening(p_code) $$;
-create function public.claim_public_application(p_code text, p_address text, p_cv_bytes integer default 0)
+create function public.claim_public_application(
+  p_code text, p_address text, p_cv_bytes integer default 0, p_network text default null)
 returns jsonb language sql set search_path = ''
-as $$ select private.claim_public_application(p_code, p_address, p_cv_bytes) $$;
+as $$ select private.claim_public_application(p_code, p_address, p_cv_bytes, p_network) $$;
 create function public.prune_applicant_tries()
 returns integer language sql set search_path = ''
 as $$ select private.prune_applicant_tries() $$;

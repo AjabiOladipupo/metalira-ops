@@ -96,4 +96,6 @@ it("counts an IPv6 by its /64", () => {
   expect(networkOf("::1")).toBe("0:0:0:0::/64");
   expect(networkOf("::ffff:192.0.2.4")).toBe("192.0.2.4");
   expect(networkOf("192.0.2.4")).toBe("192.0.2.4");
+  expect(networkOf("2001:db8:1:2ff::1", 56)).toBe(networkOf("2001:db8:1:200::1", 56));
+  expect(networkOf("2001:db8:1:300::1", 56)).not.toBe(networkOf("2001:db8:1:200::1", 56));
 });

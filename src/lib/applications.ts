@@ -38,6 +38,9 @@ export const NOT_TAKING =
 
 export const NO_CV_ROOM = "CVs can't be attached just now. You can still apply without one.";
 
+export const NO_CV_WRITE_INSTEAD =
+  "Your CV can't be attached just now. Write a few words about yourself, then send again.";
+
 export const RECEIVED =
   "Your application was sent. If you applied for this job before with the same email address, your first application is kept.";
 
