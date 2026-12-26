@@ -416,7 +416,7 @@ The rule is fixed on the request when it is made (`extra_step_id`), so waiting r
 ## What 4.2b built
 
 Stand-ins, on the page `/app/stand-ins` (linked from the Inbox). Migration `20270117140000_stand_ins.sql`,
-codes MLSN0 to MLSN7. With nobody named, nothing behaves differently.
+codes MLSN0 to MLSN8. With nobody named, nothing behaves differently.
 
 - A manager names another manager for up to 30 days, starting today or within 90 days. Only they can name
   theirs; they, an owner or a super admin can end it. It ends by itself after the last day, and for good when
@@ -427,6 +427,11 @@ codes MLSN0 to MLSN7. With nobody named, nothing behaves differently.
   ask are patched with "4.2b" lines, which a later migration redefining them must keep.
 - Never: payroll, bank changes, the Finance step of a claim, their own request, two steps of one request,
   reopening or correcting hours, assigning or removing shifts by hand, Lira.
+- A swap is decided only if the absent manager alone covers both people at every site of it; their
+  rights and the stand-in's are never added together.
+- A first step (leave's line manager, a claim's manager) is refused (MLSN8) unless somebody other than
+  the two of them can still give the steps left.
+- The same notices go out as when the manager decides on the usual page.
 - Records: `stand_ins` and insert-only `stand_in_decisions`, both audited. Leave and claims show
   "Ada, for Tunde"; hours and shift requests show it on the stand-ins page and in the change history.
 

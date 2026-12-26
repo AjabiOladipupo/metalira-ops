@@ -15,6 +15,8 @@ import {
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
+import type { StandInDecided } from "./stand-in-notices";
+
 /**
  * Stand-ins (slice 4.2b; docs/PHASE_12_WAVE_4.md). The database decides who may be named and what
  * a stand-in may decide; nothing here reaches Lira.
@@ -87,16 +89,13 @@ export const decideStandInSchema = z.object({
   business: flag,
 });
 
-export const decideStandInSpec: MutationSpec<
-  typeof decideStandInSchema,
-  { id: string; approve: boolean }
-> = {
+export const decideStandInSpec: MutationSpec<typeof decideStandInSchema, StandInDecided> = {
   area: "people",
   module: "people",
   schema: decideStandInSchema,
   roles: MANAGER_ROLES,
   run: async ({ supabase, organisationId, data }) => {
-    const { error } = await supabase.rpc("stand_in_decide", {
+    const { data: saved, error } = await supabase.rpc("stand_in_decide", {
       p_organisation_id: organisationId,
       p_stand_in_id: data.standInId,
       p_kind: data.kind,
@@ -106,7 +105,15 @@ export const decideStandInSpec: MutationSpec<
       p_business: data.approve && data.business,
     });
     if (error) fromDbError(error);
-    return { id: data.id, approve: data.approve };
+    const { result } = z.object({ result: z.unknown() }).parse(saved);
+    return {
+      organisationId,
+      kind: data.kind,
+      id: data.id,
+      approve: data.approve,
+      reason: data.reason,
+      result,
+    };
   },
 };
 

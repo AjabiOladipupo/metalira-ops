@@ -216,6 +216,31 @@ const hrNames = async (id: string) =>
     })
   ).data![0]!;
 
+async function claim(amount: string) {
+  const worker = await addWorker();
+  const asker = await workerLogin(worker);
+  const receipt = randomUUID();
+  await db.query(
+    `insert into storage.objects (bucket_id, name, metadata)
+     values ('expense-receipts', $1, '{"size": 100, "mimetype": "image/jpeg"}'::jsonb)`,
+    [`${owner.orgId}/${receipt}.jpg`],
+  );
+  const sent = await admin.rpc("submit_expense_claim", {
+    p_actor: asker.userId,
+    p_organisation_id: owner.orgId,
+    p_category: "transport",
+    p_amount_kobo: amount,
+    p_spent_on: today,
+    p_note: "Bus to the Ikeja outlet",
+    p_receipt_id: receipt,
+    p_mime_type: "image/jpeg",
+    p_size_bytes: 100,
+    p_sha256: randomBytes(32).toString("hex"),
+  });
+  expect(sent.error).toBeNull();
+  return (sent.data as { id: string }).id;
+}
+
 describe("with nobody named", () => {
   it("changes nothing", async () => {
     const { id } = await leave();
@@ -356,7 +381,38 @@ describe("leave", () => {
     const request = await leave();
     expect(await code(give(staff.cover.client, id, "extra_leave", request.id))).toBeUndefined();
     expect(await code(hrApprove(staff.hr.client, request.id))).toBe("MLSN5");
+    // Bulk approval leaves it out; it doesn't fail.
+    const bulk = await staff.hr.client.rpc("bulk_approve_leave", {
+      p_organisation_id: owner.orgId,
+      p_request_ids: [request.id],
+    });
+    expect(bulk.error).toBeNull();
+    expect((bulk.data as { approved: unknown[] }).approved).toEqual([]);
     expect(await code(hrApprove(owner.client, request.id))).toBeUndefined();
+    await owner.client.rpc("set_approval_extra_step", {
+      p_organisation_id: owner.orgId,
+      p_kind: "leave",
+      p_enabled: false,
+    });
+    await end(owner.client, id);
+  });
+
+  it("never takes a first step nobody else could finish", async () => {
+    // The only chosen extra approver is the absent line manager, who may take no other step.
+    await owner.client.rpc("set_approval_extra_step", {
+      p_organisation_id: owner.orgId,
+      p_kind: "leave",
+      p_enabled: true,
+      p_membership_id: membershipOf.manager,
+    });
+    const id = await named(staff.manager.client, "cover");
+    const request = await leave({ atHr: false });
+    expect(await code(give(staff.cover.client, id, "leave_line", request.id))).toBe("MLSN8");
+    expect((await hrNames(request.id)).status).toBe("pending_line_manager");
+    // Declining needs nobody after.
+    const declined = await give(staff.cover.client, id, "leave_line", request.id, false);
+    expect(declined.error).toBeNull();
+    expect(declined.data).toMatchObject({ result: { status: "declined" } });
     await owner.client.rpc("set_approval_extra_step", {
       p_organisation_id: owner.orgId,
       p_kind: "leave",
@@ -413,30 +469,13 @@ describe("leave", () => {
 });
 
 describe("expense claims", () => {
-  async function claim(amount: string) {
-    const worker = await addWorker();
-    const asker = await workerLogin(worker);
-    const receipt = randomUUID();
-    await db.query(
-      `insert into storage.objects (bucket_id, name, metadata)
-       values ('expense-receipts', $1, '{"size": 100, "mimetype": "image/jpeg"}'::jsonb)`,
-      [`${owner.orgId}/${receipt}.jpg`],
-    );
-    const sent = await admin.rpc("submit_expense_claim", {
-      p_actor: asker.userId,
+  const extraStep = (membershipId: string | null) =>
+    owner.client.rpc("set_approval_extra_step", {
       p_organisation_id: owner.orgId,
-      p_category: "transport",
-      p_amount_kobo: amount,
-      p_spent_on: today,
-      p_note: "Bus to the Ikeja outlet",
-      p_receipt_id: receipt,
-      p_mime_type: "image/jpeg",
-      p_size_bytes: 100,
-      p_sha256: randomBytes(32).toString("hex"),
+      p_kind: "expense",
+      p_enabled: membershipId !== null,
+      p_membership_id: membershipId ?? undefined,
     });
-    expect(sent.error).toBeNull();
-    return (sent.data as { id: string }).id;
-  }
 
   it("takes the line manager's step only, never Finance", async () => {
     const on = await owner.client.rpc("set_expense_settings", {
@@ -482,5 +521,53 @@ describe("expense claims", () => {
       ),
     ).toBeDefined();
     await end(owner.client, fromFinance);
+  });
+
+  it("rejects a claim, gives the extra step, and shows nothing once it has moved on", async () => {
+    const fromManager = await named(staff.manager.client, "cover");
+    const no = await claim("100000");
+    const rejected = await give(staff.cover.client, fromManager, "claim", no, false);
+    expect(rejected.data).toMatchObject({ result: { status: "rejected" } });
+    await end(owner.client, fromManager);
+
+    expect((await extraStep(membershipOf.hr)).error).toBeNull();
+    const fromHr = await named(staff.hr.client, "cover");
+    const receipt = (id: string) =>
+      staff.cover.client.rpc("stand_in_receipt_path", {
+        p_organisation_id: owner.orgId,
+        p_stand_in_id: fromHr,
+        p_claim_id: id,
+      });
+    const yes = await claim("100000");
+    expect((await receipt(yes)).data).toContain(owner.orgId);
+    const extra = await give(staff.cover.client, fromHr, "extra_expense", yes);
+    expect(extra.error).toBeNull();
+    expect(extra.data).toMatchObject({ result: { status: "waiting_manager" } });
+    // Given: the receipt closes with it.
+    expect((await receipt(yes)).error?.code).toBe("P0002");
+
+    // Rejected by someone else before the stand-in looked: closed too.
+    const gone = await claim("100000");
+    expect((await receipt(gone)).error).toBeNull();
+    const by = await staff.manager.client.rpc("decide_expense_claim", {
+      p_organisation_id: owner.orgId,
+      p_claim_id: gone,
+      p_step: "manager",
+      p_approve: false,
+      p_reason: "Not a work trip",
+    });
+    expect(by.error).toBeNull();
+    expect((await receipt(gone)).error?.code).toBe("P0002");
+    await end(owner.client, fromHr);
+    await extraStep(null);
+  });
+
+  it("never takes the manager's step when nobody could give the rest", async () => {
+    expect((await extraStep(membershipOf.manager)).error).toBeNull();
+    const big = await claim("9000000");
+    const fromManager = await named(staff.manager.client, "cover");
+    expect(await code(give(staff.cover.client, fromManager, "claim", big))).toBe("MLSN8");
+    await end(owner.client, fromManager);
+    await extraStep(null);
   });
 });

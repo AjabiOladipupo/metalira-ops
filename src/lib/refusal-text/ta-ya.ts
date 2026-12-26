@@ -451,6 +451,11 @@ export const TA_YA: RefusalEntries = {
     "",
     "The person who named you can name you again.",
   ],
+  MLSN8: [
+    "Nobody else could finish this after you.",
+    "",
+    "Add another person who can give the next approval, or leave it for the manager.",
+  ],
   MLXA0: [
     "Approval steps are set and given on screen, not through Lira.",
     "",

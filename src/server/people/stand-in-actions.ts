@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
+import { sendStandInNotices, type StandInDecided } from "./stand-in-notices";
 import { decideStandInSpec, endStandInSpec, setStandInSpec } from "./stand-ins";
 
 export type StandInActionState = { ok: boolean; message: string } | null;
@@ -25,7 +27,16 @@ function refusal(error: unknown): StandInActionState {
 }
 
 function refresh() {
-  for (const path of ["/app/stand-ins", "/app/inbox", "/app/leave", "/app/expenses"]) {
+  for (const path of [
+    "/app/stand-ins",
+    "/app/inbox",
+    "/app/leave",
+    "/app/expenses",
+    "/app/team",
+    "/m/team",
+    "/app/timesheets",
+    "/app/roster",
+  ]) {
     revalidatePath(path);
   }
 }
@@ -60,12 +71,13 @@ export async function decideStandInAction(
   _prev: StandInActionState,
   formData: FormData,
 ): Promise<StandInActionState> {
-  let approve: boolean;
+  let decided: StandInDecided;
   try {
-    ({ approve } = await mutate(decideStandInSpec, formFields(formData)));
+    decided = await mutate(decideStandInSpec, formFields(formData));
   } catch (error) {
     return refusal(error);
   }
+  after(() => sendStandInNotices(decided));
   refresh();
-  return { ok: true, message: approve ? "Approved." : "Not approved." };
+  return { ok: true, message: decided.approve ? "Approved." : "Not approved." };
 }

@@ -998,5 +998,14 @@ describe("a stand-in", () => {
     );
     expect(record.rows).toMatchObject([{ actor: staff.hr.id }]);
     expect(record.rows[0]!.decision_id).not.toBeNull();
+
+    // A rejection, with what the app needs to tell the worker.
+    const second = await cleanDay({ worker, day: addDays(DAY, -1) });
+    const rejected = await give(second.line.id, false);
+    expect(rejected.error).toBeNull();
+    expect(rejected.data).toMatchObject({
+      result: { worker_id: worker, work_date: addDays(DAY, -1) },
+    });
+    expect(await lineById(second.line.id)).toMatchObject({ status: "rejected" });
   });
 });

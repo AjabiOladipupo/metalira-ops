@@ -10,7 +10,7 @@
 --
 -- Refusals: MLSN0 never through Lira; MLSN1 who can't be named; MLSN2 dates; MLSN3 already one for
 -- those dates; MLSN4 decide it on its own page; MLSN5 one person, two steps; MLSN6 kept as written;
--- MLSN7 not running any more.
+-- MLSN7 not running any more; MLSN8 nobody else could finish it.
 
 set local lock_timeout = '5s';
 
@@ -921,6 +921,7 @@ declare
   o public.shift_offers;
   s public.shift_claims%rowtype;
   v_worker uuid;
+  v_mark public.stand_ins;
 begin
   case p_kind
     when 'leave_line', 'leave_hr', 'extra_leave' then
@@ -930,7 +931,11 @@ begin
         return false;
       end if;
       if p_kind = 'extra_leave' then
-        return r.extra_step_id is not null
+        -- The same "still open" tests as decide_extra_approval.
+        return r.extra_step_id is not null and r.status = 'pending_hr'
+          and private.leave_extra_required(r)
+          and not exists (
+            select 1 from public.leave_decisions d where d.request_id = r.id and d.step = 'extra')
           and private.extra_may_give(r.extra_step_id, r.worker_id, r.id, r.created_by);
       end if;
       -- A person who already approved a step is not offered the next one.
@@ -953,6 +958,11 @@ begin
       end if;
       if p_kind = 'extra_expense' then
         return c.extra_step_id is not null
+          and private.expense_status(c)
+            = (case when c.needs_finance then 'waiting_finance' else 'waiting_manager' end)
+          and not exists (
+            select 1 from public.expense_claim_decisions d
+            where d.claim_id = c.id and d.step = 'extra')
           and private.extra_may_give(c.extra_step_id, c.worker_id, c.id, c.submitted_by);
       end if;
       return private.expense_may_read(p_organisation_id, c.worker_id)
@@ -969,8 +979,32 @@ begin
       where x.organisation_id = p_organisation_id and x.id = p_id;
       select x.* into o from public.shift_offers x
       where x.organisation_id = p_organisation_id and x.id = s.offer_id;
-      return o.id is not null
-        and not (private.member_area_hidden(p_organisation_id, v_uid, 'roster')
+      if o.id is null then
+        return false;
+      end if;
+      -- Through a stand-in the absent manager ALONE must cover every person and site that
+      -- shift_can_decide asks about; their rights and the stand-in's are never added together.
+      v_mark := private.stand_in_marked();
+      if v_mark.id is not null and (
+        (s.swap_assignment_id is not null and not exists (
+          select 1 from public.shift_assignments a
+          where a.organisation_id = p_organisation_id and a.id = s.swap_assignment_id))
+        or exists (
+          select 1
+          from (
+            select o.site_id as site_id
+            union
+            select a.site_id from public.shift_assignments a
+            where a.organisation_id = p_organisation_id and a.id = s.swap_assignment_id
+          ) x
+          cross join (select s.worker_id as worker_id union select o.from_worker_id) y
+          where y.worker_id is not null and not private.stand_in_principal_may(
+            p_organisation_id, v_mark.principal_membership_id, y.worker_id, 'shift', x.site_id)
+        )
+      ) then
+        return false;
+      end if;
+      return not (private.member_area_hidden(p_organisation_id, v_uid, 'roster')
           and private.member_area_hidden(p_organisation_id, v_uid, 'team'))
         and private.shift_can_decide(p_organisation_id, o, s.worker_id, s.swap_assignment_id);
     else
@@ -979,6 +1013,118 @@ begin
 end;
 $$;
 revoke all on function private.stand_in_may(uuid, text, uuid) from public, anon, authenticated, service_role;
+
+-- Before a stand-in approves a first step: could someone other than the stand-in and the absent
+-- manager (neither may take another step) still give every step left?
+create function private.stand_in_can_finish(
+  p_organisation_id uuid,
+  p_kind text,
+  p_id uuid,
+  p_actor uuid,
+  p_principal uuid
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  r public.leave_requests%rowtype;
+  c public.expense_claims;
+  v_rule public.approval_extra_steps;
+  v_worker uuid;
+  v_finance boolean := false;
+  v_extra uuid;
+  v_done uuid[];
+  v_finishers uuid[];
+  v_extras uuid[];
+begin
+  if p_kind = 'leave_line' then
+    select x.* into r from public.leave_requests x
+    where x.organisation_id = p_organisation_id and x.id = p_id;
+    v_worker := r.worker_id;
+    if private.leave_extra_required(r) then
+      v_extra := r.extra_step_id;
+    end if;
+    v_done := array(
+      select d.actor from public.leave_decisions d
+      where d.request_id = p_id and d.decision = 'approved') || array[r.created_by];
+  else
+    select x.* into c from public.expense_claims x
+    where x.organisation_id = p_organisation_id and x.id = p_id;
+    -- The manager's step is the last one unless Finance follows it.
+    if not c.needs_finance then
+      return true;
+    end if;
+    v_worker := c.worker_id;
+    v_finance := true;
+    v_extra := c.extra_step_id;
+    v_done := array(
+      select d.decided_by from public.expense_claim_decisions d
+      where d.claim_id = p_id and d.decision = 'approved') || array[c.submitted_by];
+  end if;
+  if exists (
+    select 1 from public.leave_decisions d
+    where d.request_id = p_id and d.step = 'extra' and d.decision = 'approved'
+    union all
+    select 1 from public.expense_claim_decisions d
+    where d.claim_id = p_id and d.step = 'extra' and d.decision = 'approved'
+  ) then
+    v_extra := null;
+  end if;
+  v_done := array_remove(v_done, null) || p_actor;
+
+  v_finishers := array(
+    select m.user_id
+    from public.memberships m
+    join public.workers w on w.organisation_id = m.organisation_id and w.id = v_worker
+    where m.organisation_id = p_organisation_id
+      and m.role <> 'worker'
+      and m.packs && private.manager_packs()
+      and not (m.user_id = any (v_done || p_principal))
+      and not private.stand_in_own_record(p_organisation_id, m.user_id, v_worker)
+      and case
+        when v_finance then
+          not private.member_area_hidden(p_organisation_id, m.user_id, 'people')
+          and (m.packs && array['owner', 'super_admin']::public.membership_role[]
+            or ('finance' = any (m.packs) and m.payroll_approver_confirmed_at is not null))
+        else
+          m.packs && array['owner', 'admin', 'hr']::public.membership_role[]
+          and (not private.member_area_hidden(p_organisation_id, m.user_id, 'leave')
+            or w.line_manager_membership_id = m.id)
+      end
+  );
+  if v_extra is null then
+    return cardinality(v_finishers) > 0;
+  end if;
+
+  select s.* into v_rule from public.approval_extra_steps s where s.id = v_extra;
+  v_extras := array(
+    select h.id from private.extra_holders(p_organisation_id, v_rule.kind, v_rule.approver_role,
+      v_rule.approver_membership_id, v_worker) h (id)
+    where not (h.id = any (v_done))
+  );
+  -- As extra_may_give: an owner or super admin steps in only when no chosen approver is left.
+  if cardinality(v_extras) = 0 then
+    v_extras := array(
+      select m.user_id from public.memberships m
+      where m.organisation_id = p_organisation_id
+        and m.packs && array['owner', 'super_admin']::public.membership_role[]
+        and not (m.user_id = any (v_done))
+        and not private.stand_in_own_record(p_organisation_id, m.user_id, v_worker)
+        and not private.member_area_hidden(p_organisation_id, m.user_id, 'people')
+        and (v_rule.kind <> 'leave'
+          or not private.member_area_hidden(p_organisation_id, m.user_id, 'leave'))
+    );
+  end if;
+  return exists (
+    select 1 from unnest(v_finishers) f (id), unnest(v_extras) e (id)
+    where f.id <> e.id and e.id <> p_principal
+  );
+end;
+$$;
+revoke all on function private.stand_in_can_finish(uuid, text, uuid, uuid, uuid) from public, anon, authenticated, service_role;
 
 create function private.stand_in_decide(
   p_organisation_id uuid,
@@ -1002,6 +1148,7 @@ declare
   v_decision uuid;
   v_status text;
   v_row uuid;
+  v_result jsonb;
 begin
   perform private.stand_in_not_lira();
   if v_uid is null or p_organisation_id is null or p_id is null or p_approve is null
@@ -1026,30 +1173,37 @@ begin
     raise exception '% can''t decide this, so you can''t decide it for them.', s.principal_name
       using errcode = '42501';
   end if;
+  if p_approve and p_kind in ('leave_line', 'claim')
+    and not private.stand_in_can_finish(
+      p_organisation_id, p_kind, p_id, v_uid, s.principal_user_id) then
+    raise exception 'Nobody else could finish this after you. Add another person who can give the next approval, or leave it for %.',
+      s.principal_name
+      using errcode = 'MLSN8';
+  end if;
 
   case p_kind
     when 'leave_line' then
-      perform private.decide_leave_line_manager(p_organisation_id, p_id,
+      v_result := private.decide_leave_line_manager(p_organisation_id, p_id,
         case when p_approve then 'approved' else 'declined' end, p_reason, false);
       select d.id into v_decision from public.leave_decisions d
       where d.request_id = p_id and d.step = 'line_manager' and d.actor = v_uid;
     when 'leave_hr' then
-      perform private.decide_leave_hr(p_organisation_id, p_id,
+      v_result := private.decide_leave_hr(p_organisation_id, p_id,
         case when p_approve then 'approved' else 'declined' end, p_reason, false, false);
       select d.id into v_decision from public.leave_decisions d
       where d.request_id = p_id and d.step = 'hr' and d.actor = v_uid;
     when 'extra_leave' then
-      perform private.decide_extra_approval(p_organisation_id, 'leave', p_id, p_approve, p_reason, false);
+      v_result := private.decide_extra_approval(p_organisation_id, 'leave', p_id, p_approve, p_reason, false);
       select d.id into v_decision from public.leave_decisions d
       where d.request_id = p_id and d.step = 'extra' and d.actor = v_uid;
     when 'extra_expense' then
-      perform private.decide_extra_approval(
+      v_result := private.decide_extra_approval(
         p_organisation_id, 'expense', p_id, p_approve, p_reason, p_business);
       select d.id into v_decision from public.expense_claim_decisions d
       where d.claim_id = p_id and d.step = 'extra' and d.decided_by = v_uid;
     when 'claim' then
       -- Where the cost goes is never chosen: it stays on the claim's own site.
-      perform private.decide_expense_claim(p_organisation_id, p_id, 'manager', p_approve, p_reason,
+      v_result := private.decide_expense_claim(p_organisation_id, p_id, 'manager', p_approve, p_reason,
         null, null, null, false, p_business);
       select d.id into v_decision from public.expense_claim_decisions d
       where d.claim_id = p_id and d.step = 'manager' and d.decided_by = v_uid;
@@ -1060,14 +1214,14 @@ begin
         raise exception 'This day is decided on Timesheets.' using errcode = '42501';
       end if;
       if p_approve then
-        perform private.approve_timesheet_line(p_organisation_id, p_id, p_reason);
+        v_result := private.approve_timesheet_line(p_organisation_id, p_id, p_reason);
       else
-        perform private.reject_timesheet_line(p_organisation_id, p_id, p_reason);
+        v_result := private.reject_timesheet_line(p_organisation_id, p_id, p_reason);
       end if;
       select d.id into v_decision from public.timesheet_decisions d
       where d.line_id = p_id and d.actor_id = v_uid order by d.created_at desc limit 1;
     when 'shift' then
-      perform private.decide_shift_claim(p_organisation_id, p_id, p_approve, p_reason, false);
+      v_result := private.decide_shift_claim(p_organisation_id, p_id, p_approve, p_reason, false);
   end case;
 
   insert into public.stand_in_decisions (
@@ -1078,7 +1232,8 @@ begin
     private.stand_in_person_name(v_uid), s.principal_name
   ) returning id into v_row;
   perform set_config('metalira.stand_in', '', true);
-  return jsonb_build_object('id', v_row, 'for', s.principal_name);
+  -- The decision's own answer, so the app sends the notices the normal action sends.
+  return jsonb_build_object('id', v_row, 'for', s.principal_name, 'result', v_result);
 end;
 $$;
 
