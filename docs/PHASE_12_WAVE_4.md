@@ -412,3 +412,33 @@ The rule is fixed on the request when it is made (`extra_step_id`), so waiting r
 - If the company later loses approvers, a waiting request may only be declined or cancelled.
 
 **Tests:** `tests/rls/extra-approval.test.ts`, the isolation registry, `tests/e2e/approval-steps.spec.ts` (390px and 1440px).
+
+## What 4.2b built
+
+Stand-ins, on the page `/app/stand-ins` (linked from the Inbox). Migration `20270117140000_stand_ins.sql`,
+codes MLSN0 to MLSN7. With nobody named, nothing behaves differently.
+
+- A manager names another manager for up to 30 days, starting today or within 90 days. Only they can name
+  theirs; they, an owner or a super admin can end it. It ends by itself after the last day, and for good when
+  either person's role, areas pack or branch limit changes or they are removed.
+- The stand-in decides, on that page only, what the absent person could: leave (both steps), the extra
+  approval, the manager's step of an expense claim, a waiting day's hours, and shift requests. The existing
+  decision functions run as the stand-in, with a mark set inside `stand_in_decide` alone; the helpers they
+  ask are patched with "4.2b" lines, which a later migration redefining them must keep.
+- Never: payroll, bank changes, the Finance step of a claim, their own request, two steps of one request,
+  reopening or correcting hours, assigning or removing shifts by hand, Lira.
+- Records: `stand_ins` and insert-only `stand_in_decisions`, both audited. Leave and claims show
+  "Ada, for Tunde"; hours and shift requests show it on the stand-ins page and in the change history.
+
+Settled by Claude as the safer choice (answer 19), for the owner to change:
+
+1. Neither person may be limited to branches.
+2. No Finance step through a stand-in: it moves money on. Owners and other Finance people still give it.
+3. The stand-in never picks a claim's cost tag, never ticks a certificate as seen, and doesn't see leave
+   reasons.
+4. Hours: waiting days from the last 62, one at a time, approve or reject. Days marked for review wait.
+5. The extra step only when the absent person is a chosen approver, never the owner-steps-in fallback.
+6. Anything the stand-in may decide in their own right is left to their own page.
+7. Crew supervisors can't name or be a stand-in. Nobody is emailed about a stand-in (the plan names no
+   notice).
+

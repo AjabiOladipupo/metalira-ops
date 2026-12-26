@@ -92,6 +92,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   reference: ["Reference", "text"],
   version: ["Version", "number"],
   approver_role: ["Who approves", "choice"],
+  principal_name: ["For", "text"],
+  stand_in_name: ["Stand-in", "text"],
+  actor_name: ["Decided by", "text"],
   over_days: ["Only for more than, in days", "number"],
   over_kobo: ["Only for more than", "naira"],
   status: ["Status", "choice"],
@@ -848,7 +851,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
     "kind enabled approver_role over_days over_kobo",
   ),
   stand_ins: part("a stand-in", "principal_name stand_in_name start_date end_date"),
-  stand_in_decisions: part("a decision given as a stand-in", "kind approved actor_name principal_name", {
+  stand_in_decisions: part("a decision given as a stand-in", "kind actor_name principal_name", {
     added: "decided something as a stand-in",
   }),
   cost_evidence_files: part("a receipt for a cost"),
