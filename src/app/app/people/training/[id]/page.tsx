@@ -15,8 +15,9 @@ import {
   loadCounts,
   loadCourse,
   loadPeople,
-  ownRecordToLeaveOut,
 } from "@/server/people/training-data";
+
+import { ownRecordToLeaveOut } from "../own-record";
 
 import { RouteGate } from "../../../_shell/slots";
 import { toRows } from "../rows";
