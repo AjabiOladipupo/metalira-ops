@@ -22,7 +22,7 @@ Contractor payments are off until an owner or Finance switches them on in [Setti
 1. Under **Add a payment**, enter the amount before VAT and after any discount, the VAT on their invoice and the kind of work. Metalira Ops works out the withholding tax.
    - Choose **Supply of goods or materials, not by the manufacturer** for goods: 2% for a resident, none for a non-resident.
    - If a foreign supplier has a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate payment under a service choice.
-   - Goods bought from the manufacturer have no withholding tax.
+   - Goods bought from the manufacturer have no withholding tax, and no choice here takes none. Don't enter them here; pay them outside contractor payments.
 2. A second person approves the payment. Nobody approves their own.
 3. An owner or Finance ticks approved payments and selects **Make the bank file**. Download it and upload it to your own bank. Metalira never moves money.
 4. When the bank has paid, select **Mark as paid** (only after the file was downloaded). Void the file instead if you never uploaded it.

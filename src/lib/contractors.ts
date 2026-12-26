@@ -20,7 +20,7 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
 
 /** Shown under the kind of work (the accountant, 26 Dec 2026). */
 export const GOODS_HINT =
-  "Goods: if a foreign supplier has a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate payment under a service choice. Goods bought from the manufacturer have no withholding tax.";
+  "Goods: if a foreign supplier has a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate payment under a service choice. Goods bought from the manufacturer have no withholding tax, and no choice here takes none: don't enter them here; pay them outside contractor payments.";
 
 /** "5%", "2.5%". */
 export function rateText(bps: number): string {
