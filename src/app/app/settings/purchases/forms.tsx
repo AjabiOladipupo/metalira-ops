@@ -4,11 +4,7 @@ import { useActionState } from "react";
 
 import { FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { keepForm } from "@/lib/keep-form";
-import {
-  buyingSwitchAction,
-  firstApproverAction,
-  type PurchaseActionState,
-} from "@/server/business/purchase-actions";
+import { buyingSwitchAction, firstApproverAction } from "@/server/business/purchase-actions";
 import { billsNeedRequestAction } from "@/server/revenue/bill-actions";
 
 function Said({ state }: { state: { ok: boolean; message?: string } | null }) {

@@ -38,6 +38,18 @@ alter table public.organisations add column bills_need_request boolean not null 
 comment on column public.organisations.bills_need_request is
   'Slice 6.3a: every supplier bill must point to an approved purchase request (set_bills_need_request). Off by default.';
 
+-- 6.2's trigger, recreated in the form the deletion bypass test reads (data-export "review fix M2").
+-- Same condition.
+drop trigger memberships_purchase_approver on public.memberships;
+create constraint trigger memberships_purchase_approver
+  after update or delete on public.memberships
+  deferrable initially deferred
+  for each row when (
+    not private.deleting_company_row(old.organisation_id)
+    and (private.is_purchase_first_approver(old.organisation_id, old.user_id) is true)
+  )
+  execute function private.purchase_first_approver_left();
+
 -- =============================================================================================
 -- 1. The one payee list also works while buying is on
 -- =============================================================================================
