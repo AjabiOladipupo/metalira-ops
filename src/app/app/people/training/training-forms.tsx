@@ -230,6 +230,7 @@ export function AssignForm({
                   <input
                     type="checkbox"
                     checked={chosen.has(p.id)}
+                    data-kept
                     onChange={(e) => {
                       const next = new Set(chosen);
                       if (e.target.checked) next.add(p.id);
@@ -282,6 +283,7 @@ export function AssignmentList({ rows }: { rows: AssignmentRow[] }) {
                     className="mt-1"
                     aria-label={`Choose ${r.person}`}
                     checked={chosen.has(r.id)}
+                    data-kept
                     onChange={(e) => {
                       const next = new Set(chosen);
                       if (e.target.checked) next.add(r.id);

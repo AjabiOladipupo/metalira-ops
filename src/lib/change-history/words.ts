@@ -552,16 +552,12 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   ),
   worker_documents: part("a staff document", "document_type_id expires_on status"),
   worker_document_requests: part("a request for a staff document", "document_type_id status"),
-  training_courses: part(
-    "a course",
-    "name description link certificate_type_id valid_months status",
-    {
-      named: "name",
-    },
-  ),
+  training_courses: part("a course", "name link certificate_type_id valid_months status", {
+    named: "name",
+  }),
   training_assignments: part(
     "a course somebody was given",
-    "due_on status completed_on note sent_back_reason cancel_reason",
+    "due_on status completed_on sent_back_reason cancel_reason",
     { added: "gave someone a course" },
   ),
   // 2.2a. Never what a letter says. A private one's rows hold no name either.

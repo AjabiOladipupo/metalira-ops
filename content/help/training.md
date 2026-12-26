@@ -13,7 +13,7 @@ Training is off until an owner or an admin turns it on in [Settings > App and fe
 
 ## Add a course
 
-Owners and HR open [People > Training](/app/people/training) and add a course with a name. You can add a web page that starts with https://. The app holds no videos, quizzes or course material.
+Owners and HR open [People > Training](/app/people/training) and add a course with a name. You can add a secure web page address. The app holds no videos, quizzes or course material.
 
 A course can add a certificate when it is finished, with how many months it lasts. Only certificate types that need no number and no file can be chosen.
 
