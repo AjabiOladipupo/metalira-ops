@@ -115,6 +115,7 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   pay_rates: "rates of pay, not payments",
   pay_rate_items: "rates of pay, not payments",
   pay_grade_assignments: "which grade wrote a rate of pay, not a payment",
+  pay_review_people: "a proposed and approved change to a rate of pay (slice 5.3b), not a payment",
   payroll_adjustments:
     "earnings and deductions on a payroll run (slice 5.2); each is paid through a payslip, which is the work record",
   payroll_anomalies:
