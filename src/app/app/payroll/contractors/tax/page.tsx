@@ -47,7 +47,7 @@ async function Month({
       </form>
       {rows.length === 0 ? (
         <EmptyState
-          message="No contractor payments were paid in that month."
+          message="No withholding tax was taken from contractor payments that month."
           action={
             <Button asChild variant="outline">
               <a href={PATH}>Open contractor payments</a>
