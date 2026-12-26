@@ -104,6 +104,8 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   private: ["Private", "yes"],
   pensionable: ["In pensionable pay", "yes"],
   audience: ["Sent to", "choice"],
+  people_asked: ["People asked", "number"],
+  answers: ["Answers", "number"],
   new_joiners: ["People who join too", "yes"],
   copy: ["Copy", "choice"],
   task: ["Task", "text"],
