@@ -110,9 +110,6 @@ const hrApprove = (client: Client, id: string) =>
     p_decision: "approved",
   });
 
-const statusOf = async (id: string) =>
-  (await db.query("select status from public.leave_requests where id = $1", [id])).rows[0]!.status;
-
 beforeAll(async () => {
   admin = adminClient();
   db = await pgClient();
