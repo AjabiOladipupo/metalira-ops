@@ -1101,7 +1101,7 @@
     "question": "How do I send an invoice?",
     "toolResults": {
       "help.search": {
-        "found": 4,
+        "found": 5,
         "pages": [
           {
             "title": "Bill approved work",
@@ -1110,10 +1110,16 @@
             "mainlyFor": "Owners, Super admins, Admins, Finance and Operations managers"
           },
           {
+            "title": "Supplier bills",
+            "summary": "Record what you owe suppliers, with the invoice and the withholding tax.",
+            "forYourRole": false,
+            "mainlyFor": "Owners, Super admins, Finance and Operations managers"
+          },
+          {
             "title": "Switch off parts of the app you don't use",
             "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
-            "mainlyFor": "Owners, Super admins and Admins",
-            "forYourRole": false
+            "forYourRole": false,
+            "mainlyFor": "Owners, Super admins and Admins"
           },
           {
             "title": "Projects, tasks and checklists",
@@ -1133,6 +1139,10 @@
           {
             "href": "/app/help/bill-approved-work",
             "label": "Bill approved work"
+          },
+          {
+            "href": "/app/help/supplier-bills",
+            "label": "Supplier bills"
           },
           {
             "href": "/app/help/switch-off-parts",

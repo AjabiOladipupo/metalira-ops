@@ -1551,6 +1551,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
   },
   {
+    "slug": "supplier-bills",
+    "title": "Supplier bills",
+    "summary": "Record what you owe suppliers, with the invoice and the withholding tax.",
+    "audience": "manager",
+    "group": "Clients and billing",
+    "order": 30,
+    "roles": [
+      "owner",
+      "super_admin",
+      "finance",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/costs/bills",
+      "/app/costs/suppliers"
+    ],
+    "updated": "2026-12-26",
+    "body": "Supplier bills show when buying is switched on for your company. Nothing is approved or paid here yet.\n\n## Add a supplier\n\n1. Open [Suppliers](/app/costs/suppliers) and select **Add a supplier**. Suppliers and contractors are one list, so a bank account is checked once.\n2. An owner or Finance opens the supplier and adds the bank account. A second person approves it, and it can be paid 72 hours later. An operations manager never sees account numbers.\n\n## Record a bill\n\n1. Open [Supplier bills](/app/costs/bills) and select **Record a bill**.\n2. Choose the supplier and enter the invoice number, dates, the amount before VAT and the VAT on the invoice. Choose what the bill is for, and attach the invoice.\n3. Metalira Ops works out the withholding tax. It is taken when the bill is paid. Without a tax number (TIN) it is doubled, up to 20%.\n4. If one invoice covers design or consultancy and construction, enter two bills with the same invoice number, one for each part.\n5. No tax is taken on goods from a supplier who doesn't live in Nigeria. If they have a taxable presence in Nigeria, or the contract includes installation or support, enter the service part as a separate bill.\n\nA bill is never edited. If it is wrong, open it, select **Entered wrongly?**, say why and cancel it. \"May be entered twice\" means the same supplier has a bill with the same invoice number, or the same total on the same date.\n\n## VAT you can claim\n\nIf your company is VAT registered and the invoice is dated 2026 or later, each bill records whether its VAT can be claimed. It starts as yes when the invoice is attached. Untick it for purchases used for VAT-exempt sales or not allowed by law. Metalira Ops doesn't share VAT between taxable and exempt work, and takes nothing off your VAT report. Confirm with your accountant."
+  },
+  {
     "slug": "surveys",
     "title": "Surveys",
     "summary": "Ask your staff short questions and see the totals, without names.",

@@ -287,6 +287,22 @@ export const AR_BV: RefusalEntries = {
   MLBR6: ["That break is already started, or none is running.", "", "Check the clock screen."],
   MLBR7: ["You've already answered for this shift.", "", "Ask your manager to change it."],
   MLBR8: ["That is too many breaks for one shift.", "", "Ask your manager to record it."],
+  MLBI0: ["Bills aren't kept through Lira.", "", "Use the Supplier bills page."],
+  MLBI1: ["Buying is switched off.", "An owner or admin.", "Switch buying on in Settings."],
+  MLBI2: ["Something entered can't be used.", "", "Check the details and save again."],
+  MLBI3: ["The tax doesn't fit this kind of bill.", "", "Check what the bill is for and the tax."],
+  MLBI4: [
+    "A bill is never edited once it has moved on.",
+    "",
+    "Reload the page. Cancel it and enter it again if it is wrong.",
+  ],
+  MLBI5: ["The invoice file can't be used.", "", "Choose the file again."],
+  MLBI6: ["Too many invoices attached today.", "", "Try again tomorrow."],
+  MLBI7: [
+    "This VAT can't be claimed.",
+    "",
+    "The company must be VAT registered and the invoice dated 2026 or later.",
+  ],
   MLBK1: [
     "You raised this request, so you can't approve or reject it.",
     "An owner, a super admin, HR or someone in Finance other than you.",

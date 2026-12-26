@@ -1416,6 +1416,17 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "hr"],
     areas: ["settings", "people"],
   },
+  // Slice 6.3a: supplier bills (the pages show nothing until buying is on).
+  {
+    href: "/app/costs/bills",
+    roles: ["owner", "super_admin", "finance", "ops_manager"],
+    areas: ["costs"],
+  },
+  {
+    href: "/app/costs/suppliers",
+    roles: ["owner", "super_admin", "finance", "ops_manager"],
+    areas: ["costs"],
+  },
   // Slice 3.10: contractor payments (off until switched on) and their switch.
   {
     href: "/app/payroll/contractors",

@@ -558,6 +558,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Your subscription"
   },
   {
+    "screen": "/app/costs/bills",
+    "slug": "supplier-bills",
+    "title": "Supplier bills"
+  },
+  {
+    "screen": "/app/costs/suppliers",
+    "slug": "supplier-bills",
+    "title": "Supplier bills"
+  },
+  {
     "screen": "/app/surveys",
     "slug": "surveys",
     "title": "Surveys"

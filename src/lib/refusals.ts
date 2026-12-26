@@ -184,6 +184,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLBI2: "something entered for a supplier or bill that can't be used (slice 6.3a)",
+  MLBI4: "changing or removing a bill or its file, or a bill that has moved on (slice 6.3a)",
+  MLBI5: "an invoice file of the wrong type, not arrived or already used (slice 6.3a)",
   MLRW1: "a review, a form, a round or a saved group not found (slice 5.1b)",
   MLRW4: "doing the company's part of one's own review, or writing the person's part (slice 5.1b)",
   MLRW2: "something entered in a review or its form that can't be used (slice 5.1b)",

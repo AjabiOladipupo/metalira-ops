@@ -43,6 +43,7 @@ import {
   loadWaitingToRebill,
   type CostNames,
 } from "@/server/revenue/cost-dashboard";
+import { loadBuyingOn } from "@/server/revenue/buying";
 import { loadCostCategories, loadCostEntries } from "@/server/revenue/costs";
 import { TOO_MANY_ROWS_MESSAGE, TooManyRowsError } from "@/server/supabase/read-all";
 
@@ -124,6 +125,8 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const tab = canWrite && (asked === "setup" || asked === "log") ? asked : "month";
 
   const canSeeProjects = canAccessHref(access, "/app/projects");
+  const billsLink =
+    canAccessHref(access, "/app/costs/bills") && (await loadBuyingOn(supabase, organisationId));
   // Slice 12.0: with Clients and billing off a cost is for a site or a person, never rebilled.
   const billing = !billingOff(access);
   const tagKinds = COST_TAG_KINDS.filter((k) => billing || (k !== "client" && k !== "contract"));
@@ -298,6 +301,15 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   return (
     <>
       <PageHeader eyebrow="Money overview" title="Costs" description={headline} />
+
+      {billsLink ? (
+        <Link
+          href="/app/costs/bills"
+          className="flex min-h-11 w-fit items-center text-sm font-medium underline"
+        >
+          Supplier bills
+        </Link>
+      ) : null}
 
       {canWrite ? (
         <PageTabs

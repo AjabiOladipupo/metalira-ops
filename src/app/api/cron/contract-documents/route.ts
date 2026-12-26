@@ -5,6 +5,7 @@ import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
 import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
 import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
+import { runBillFileSweep } from "@/server/revenue/bill-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runExpenseReceiptSweep } from "@/server/people/expense-receipt-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
@@ -103,6 +104,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 6.3a: invoice uploads that no supplier bill used.
+  let billUploadsDeleted: number | null = null;
+  try {
+    billUploadsDeleted = (await runBillFileSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "bills.file_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Slice 3.2: receipt photos that never got a claim.
   let receiptPhotosDeleted: number | null = null;
   try {
@@ -174,6 +185,7 @@ async function handle(request: Request): Promise<Response> {
     staffDocumentUploadsDeleted,
     setOffUploadsDeleted,
     costUploadsDeleted,
+    billUploadsDeleted,
     receiptPhotosDeleted,
     verificationUploadsDeleted,
     profilePhotosDeleted,

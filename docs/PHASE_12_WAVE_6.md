@@ -77,19 +77,24 @@ A security and money review of the wave together, and a comparison of the live d
 
 ## 4. Tax
 
-The accountant's answers (26 Dec 2026) are in RULES_NIGERIA.md "Supplier bills: the accountant's answers". The app
-offers a rate only where it is certain:
+The accountant's answers (26 Dec 2026, with the follow-up the same day) are in RULES_NIGERIA.md "Supplier bills:
+the accountant's answers".
 
-| Bill | What the app does |
-|---|---|
-| Consultancy, professional, technical, management, commission, brokerage | 5% resident, 10% non-resident, doubled without a tax number (at most 20%) |
-| Rent of land or buildings | 10%, doubled without a tax number (at most 20%) |
-| Goods bought over the counter, utilities and telecom, insurance premiums | No tax taken |
-| Goods supplied, construction, installation, other services | The preparer types the tax or chooses none with a reason; the approver sees it (rates to be confirmed) |
+| Bill | Resident | Non-resident |
+|---|---|---|
+| Consultancy, professional, technical, management, commission | 5% | 10% |
+| Construction (roads, bridges, buildings, power plants) | 2% | 5% |
+| Installation, support and other services | 2% | 5% |
+| Goods or materials from someone other than the maker | 2% | none |
+| Goods from the maker, goods over the counter, utilities and telecom, insurance premiums | none | none |
+| Rent of land or buildings | 10% | 10% |
+| Something else | the preparer types the tax, or none with a reason | the same |
 
-Tax is taken when the bill is paid, in proportion on a part payment. VAT is typed from the bill and paid to the
-supplier; companies appointed to withhold VAT are not handled. VAT is recorded on every bill and nothing is netted
-against VAT charged. The small-company exemption is not built.
+Doubled without a tax number, at most 20%. A mixed design and construction invoice is two bills. Tax is taken when
+the bill is paid, in proportion on a part payment. VAT is typed from the bill and paid to the supplier; companies
+appointed to withhold VAT are not handled. Each bill records whether its VAT can be claimed (VAT registered,
+invoice from 2026); a paid bill's cost leaves that VAT out, and nothing is netted against VAT charged. 6.3b adds a
+monthly download of VAT paid to suppliers with that mark. The small-company exemption is not built.
 
 ## 5. For the lawyer
 
@@ -120,3 +125,34 @@ Each has my recommendation first.
   tests and reviews pass.
 - A sample of the supplier list you expect companies to upload, with made-up names and account numbers. It can be
   sent before 6.3c.
+
+## What 6.3a built
+
+Migration `20270119110000_supplier_bills.sql`. Screens: Costs, Supplier bills (`/app/costs/bills`) and Suppliers
+(`/app/costs/suppliers`). Nothing is approved or paid here.
+
+- **One payee list:** a supplier is a contractor (3.10) row. Bank accounts use the contractor request and
+  decision functions unchanged (second approver, 72 hours); they now also run while buying is on with contractor
+  payments off. Contractor payments themselves still need their own switch.
+- **Who:** owner, super admin, Finance and operations manager read and record bills and add suppliers (area
+  Costs). The operations manager sees only whether an account is ready. HR, admins and Lira see no bills; admins
+  don't see them in the change log.
+- **Bills:** never edited or deleted. A waiting bill's VAT mark can change; a wrong bill is cancelled with a
+  reason. Possible repeats are a warning. The database works out the tax; "Something else" is the only kind the
+  preparer types. Kept for 6.3b: status, everyone who wrote the bill (`touched_by`, to refuse their approval),
+  net of tax, VAT claim mark.
+- **Invoice file:** private bucket `supplier-invoices`, optional (the 6.3c list has none), 50 uploads a person a
+  day, unused uploads swept daily, in the company's data export.
+- **Temporary until 6.2 is merged:** `organisations.buying_enabled` (set only in SQL), `private.buying_on` and
+  `loadBuyingOn` (`src/server/revenue/buying.ts`). The link from a bill to its purchase request is not built yet.
+
+Defaults chosen here, for the owner to change:
+
+1. The tax rate is the one in force on the day the bill is recorded.
+2. "Something else" lets the preparer type the tax or give a reason for none; no other kind can be overridden.
+3. A mixed invoice is two bills; the second shows the repeat warning.
+4. The invoice file is optional; VAT then starts as not claimable. A file can't be added later (cancel and enter
+   again).
+5. An operations manager adds a supplier but can't change one (a new name asks for the account again).
+6. All plans. Bank accounts sit in the Payroll area (3.10), so where Pay staff is off or a role hides Payroll, bills
+   can be recorded but accounts can't be entered. 6.3b has to settle this before anything is paid.
