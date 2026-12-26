@@ -169,6 +169,26 @@ const kinds = async (as: Client, id: string) =>
 const sees = async (as: Client, id: string) =>
   (await as.from("reviews").select("id").eq("id", id)).data?.length ?? 0;
 
+/** An accepted clock-in link, as test set-up: the person's login is their own employee record. */
+async function linkOwnRecord(userId: string, workerId: string): Promise<void> {
+  // A link starts as pending, then is accepted.
+  const link = await db.query<{ id: string }>(
+    `insert into public.manager_clock_links (organisation_id, worker_id, membership_id,
+       manager_user_id, requested_by, expires_at)
+     select organisation_id, $1, id, user_id, user_id, now() + interval '1 day'
+     from public.memberships where organisation_id = $2 and user_id = $3 returning id`,
+    [workerId, owner.orgId, userId],
+  );
+  await db.query(
+    "update public.manager_clock_links set status = 'accepted', accepted_at = now() where id = $1",
+    [link.rows[0]!.id],
+  );
+  await db.query(
+    "update public.memberships set worker_id = $1 where organisation_id = $2 and user_id = $3",
+    [workerId, owner.orgId, userId],
+  );
+}
+
 describe("review rounds", () => {
   it("is off until the company switches it on", async () => {
     const off = await owner.client.rpc("save_review_form", {
@@ -327,6 +347,98 @@ describe("review rounds", () => {
       [review.chidi],
     );
     expect(row.rows[0]).toEqual({ status: "signed", closed_without_signature: true });
+  });
+
+  it("shows a role that hides People only the round its holder is reviewed in, and no form", async () => {
+    const role = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "HR without People",
+      p_packs: ["hr"],
+      p_areas: ["settings"],
+    });
+    expect(role.error).toBeNull();
+    const holder = await createTestUser("rv-hidden");
+    const invite = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: holder.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(invite.error).toBeNull();
+    expect(
+      (await holder.client.rpc("accept_membership_invite", { p_token: invite.data! })).error,
+    ).toBeNull();
+    const own = await addWorker(owner.orgId);
+    await linkOwnRecord(holder.id, own);
+    const theirs = await startRound(owner.client, [own]);
+    expect(theirs.error).toBeNull();
+    expect((await startRound(owner.client, [people.musa])).error).toBeNull();
+
+    const rounds = await holder.client.from("review_rounds").select("id");
+    expect(rounds.data).toEqual([{ id: (theirs.data as unknown as { roundId: string }).roundId }]);
+    expect((await holder.client.from("review_forms").select("id")).data).toEqual([]);
+  });
+
+  it("keeps drafts out of exports while switched off", async () => {
+    // A super admin who is also an employee, with an unshared manager's review of them.
+    const own = await addWorker(owner.orgId);
+    await linkOwnRecord(staff.super.id, own);
+    expect((await startRound(owner.client, [own, people.chidi])).error).toBeNull();
+    const idOf = async (worker: string) =>
+      (
+        await db.query<{ id: string }>(
+          `select id from public.reviews where worker_id = $1 and status = 'open'
+           order by created_at desc limit 1`,
+          [worker],
+        )
+      ).rows[0]!.id;
+    const mine = await idOf(own);
+    const chidi = await idOf(people.chidi);
+    expect((await manager(owner.client, mine, false)).error).toBeNull();
+    expect((await manager(owner.client, chidi, false)).error).toBeNull();
+    expect((await self(logins.chidi, chidi, false)).error).toBeNull();
+
+    const off = await owner.client.rpc("set_staff_part", {
+      p_organisation_id: owner.orgId,
+      p_part: "reviews",
+      p_enabled: false,
+    });
+    expect(off.error).toBeNull();
+
+    const catalog = await owner.client.rpc("data_export_catalog");
+    const keyed = (catalog.data ?? []).filter((c) => c.table_name.startsWith("review"));
+    expect(
+      keyed.filter((c) => c.worker_columns.includes("worker_id")).map((c) => c.table_name),
+    ).toEqual(["review_notes", "review_words", "reviews"]);
+
+    const words = async (by: Client, worker: string | null) => {
+      const kind = worker ? "worker" : "company";
+      const begun = await by.rpc("begin_data_export", {
+        p_organisation_id: owner.orgId,
+        p_kind: kind,
+        p_worker_id: worker ?? undefined,
+      });
+      expect(begun.error).toBeNull();
+      const got = await by.rpc("data_export_rows", {
+        p_export_id: begun.data!,
+        p_kind: kind,
+        p_table: "review_words",
+        p_worker_column: worker ? "worker_id" : undefined,
+      });
+      expect(got.error).toBeNull();
+      return (got.data as unknown as { review_id: string; kind: string }[]).map(
+        (w) => `${w.review_id} ${w.kind}`,
+      );
+    };
+    const company = await words(staff.super.client, null);
+    // Another person's manager draft is theirs to read on screen; nobody's unsent self-review is.
+    expect(company).toContain(`${chidi} manager`);
+    expect(company).not.toContain(`${chidi} self`);
+    expect(company).not.toContain(`${mine} manager`);
+    const person = await words(staff.hr.client, people.chidi);
+    expect(person).not.toContain(`${chidi} manager`);
+    expect(person).not.toContain(`${chidi} self`);
+    expect(person).toContain(`${review.chidi} manager`);
   });
 
   it("reaches no pay function, and switched off shows nothing", async () => {

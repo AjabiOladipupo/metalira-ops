@@ -6149,6 +6149,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "reviews"
       referencedColumns: ["organisation_id","id","worker_id"]
+    },{
+      foreignKeyName: "review_notes_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"review_rounds": {
@@ -6201,6 +6207,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "reviews"
       referencedColumns: ["organisation_id","id","worker_id"]
+    },{
+      foreignKeyName: "review_words_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"reviews": {

@@ -230,7 +230,10 @@ create table public.review_words (
   saved_at timestamptz not null default clock_timestamp(),
   constraint review_words_one unique (review_id, kind),
   constraint review_words_review_fkey foreign key (organisation_id, review_id, worker_id)
-    references public.reviews (organisation_id, id, worker_id)
+    references public.reviews (organisation_id, id, worker_id),
+  -- The export finds a person's rows by the key to workers.
+  constraint review_words_worker_fkey foreign key (organisation_id, worker_id)
+    references public.workers (organisation_id, id)
 );
 create index review_words_worker_idx on public.review_words (organisation_id, worker_id);
 comment on table public.review_words is
@@ -248,7 +251,10 @@ create table public.review_notes (
   written_at timestamptz not null default clock_timestamp(),
   constraint review_notes_correction check (kind <> 'correction' or note is not null),
   constraint review_notes_review_fkey foreign key (organisation_id, review_id, worker_id)
-    references public.reviews (organisation_id, id, worker_id)
+    references public.reviews (organisation_id, id, worker_id),
+  -- The export finds a person's rows by the key to workers.
+  constraint review_notes_worker_fkey foreign key (organisation_id, worker_id)
+    references public.workers (organisation_id, id)
 );
 create index review_notes_review_idx on public.review_notes (review_id, written_at);
 create index review_notes_worker_idx on public.review_notes (organisation_id, worker_id);
@@ -465,12 +471,13 @@ begin
       organisation_id not in (select private.hidden_area_org_ids(array[''people'']))
       or worker_id in (select private.my_self_worker_ids()))', t || '_area', t);
   end loop;
-  foreach t in array array['review_forms', 'review_rounds'] loop
-    execute format('create policy %I on public.%I as restrictive for select to authenticated using (
-      organisation_id not in (select private.hidden_area_org_ids(array[''people'']))
-      or exists (select 1 from public.reviews r where r.organisation_id = %I.organisation_id
-        and r.worker_id in (select private.my_self_worker_ids())))', t || '_area', t, t);
-  end loop;
+  -- With People hidden: no form, and only the rounds that hold one's own review.
+  create policy review_forms_area on public.review_forms as restrictive for select to authenticated using (
+    organisation_id not in (select private.hidden_area_org_ids(array['people'])));
+  create policy review_rounds_area on public.review_rounds as restrictive for select to authenticated using (
+    organisation_id not in (select private.hidden_area_org_ids(array['people']))
+    or id in (select r.round_id from public.reviews r
+      where r.worker_id in (select private.my_self_worker_ids())));
 end;
 $guards$;
 
@@ -1141,6 +1148,29 @@ insert into private.audit_rules (scope, name, areas, admin_reads, kind, staff_pa
   ('part', 'review_rounds', '{people}', false, 'people', 'reviews'),
   ('part', 'reviews', '{people}', false, 'people', 'reviews'),
   ('part', 'review_notes', '{people}', false, 'people', 'reviews');
+
+-- =============================================================================================
+-- 6. Exports while Reviews is switched off
+-- =============================================================================================
+
+-- A switched-off part's rows are read past their policies, so the words keep review_words_select's rule
+-- here: a self-review only once sent; the manager's review of the exporter, or of the person whose copy it
+-- is, only once shared.
+do $patch$
+begin
+  perform private.patch_once(
+    'private.data_export_rows(uuid, text, text, text, uuid, integer, integer)'::regprocedure,
+    $l$      when p_table in ('worker_checklists', 'worker_checklist_tasks', 'worker_checklist_events') -- 2.3$l$,
+    $l$      when p_table = 'review_words' then -- 5.1b
+        'and (t.kind <> ''self'' or t.review_id in (select r.id from public.reviews r
+            where r.organisation_id = $1 and r.self_submitted_at is not null))
+          and (t.kind <> ''manager'' or t.review_id in (select r.id from public.reviews r
+            where r.organisation_id = $1 and r.shared_at is not null)'
+        || case when p_kind = 'worker' then ')'
+          else ' or t.worker_id not in (select private.my_identity_worker_ids()))' end
+      when p_table in ('worker_checklists', 'worker_checklist_tasks', 'worker_checklist_events') -- 2.3$l$);
+end;
+$patch$;
 
 drop function private.add_part_to_check(regclass, text);
 drop function private.patch_once(regprocedure, text, text);
