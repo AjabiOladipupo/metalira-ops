@@ -1136,6 +1136,8 @@ end;
 $grants$;
 
 -- The table checks run as whoever writes.
+revoke all on function private.review_line_ok(text, integer), private.review_text_ok(text, integer)
+  from public, anon;
 grant execute on function private.review_line_ok(text, integer), private.review_text_ok(text, integer)
   to authenticated, service_role;
 
