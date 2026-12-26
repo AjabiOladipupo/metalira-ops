@@ -175,3 +175,46 @@ take it away from a company.
 ### Not checked
 
 The screens were not looked at in a browser at 390px and 1440px, and there is no end-to-end test.
+
+## What 5.4a built
+
+Migration `20270118140000_hiring.sql`. Off until an owner or an admin switches Hiring on (Settings > App and
+features, under Personal files; a part of People, as wave 2's parts are, with the same plans). Metalira support can
+take it away from a company.
+
+- **Openings:** title, description, department, place, how many people; open or closed. Nothing is posted anywhere.
+- **Applicants:** name, email or phone, a short "why they may suit" text and a CV (PDF, 5 MB, checked by its first
+  bytes, private bucket `applicant-cvs`, never scanned for viruses). Stages New, Shortlisted, Interview, Offer,
+  Hired, Not successful, Withdrawn. Notes. One address once an opening.
+- **Job offers:** at Offer, "Send a job offer" opens the offer form the app already has with the name, address and
+  job filled in. Nothing about offers changed. Hired people are added under People as anyone is.
+- **Deleting:** Not successful and Withdrawn applications are deleted 6 months from the decision by the daily
+  documents job, with notes and CV (the owner's lawyer: 6 months, automatic, longer only for a live dispute).
+- **Ready for 5.4b:** `source` ('company' or 'public'), `notice_version` and a `created_by` that may be empty are
+  there for the public page. No public page, link or anonymous access exists yet.
+- **Screens:** People > Hiring, one opening, one application, help page. **Lira:** nothing (MLHG0).
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Owner, super admin and HR only. Line managers, admins, operations managers and Finance see nothing.
+2. Fields: name, email, phone, summary, CV. No Word files. No date of birth, address, photo, ID, bank, pension,
+   health, religion or state of origin box. Numbers of 10 or more digits are refused in free text; the app can't
+   stop words, or what a CV holds, so the screens say to keep them out.
+3. Closing an opening marks New, Shortlisted and Interview as not successful. An application at Offer is left.
+4. An application nobody has moved for 12 months, and not hired, is marked not successful; 6 months later deleted.
+5. A hired applicant's application is kept until somebody deletes it (**ask the lawyer how long**).
+6. Moving a not successful application back clears its 6 months.
+7. "Keep it for a dispute" stops deletion, with a reason, until released. It can't be deleted by hand meanwhile.
+8. Anyone who may see Hiring can delete an application by hand.
+9. Nobody sees or changes an application made with their own email address.
+10. The activity log holds ids and stages, never an applicant's name, address, notes or file name.
+11. The 6-month deletion runs even while Hiring is off.
+12. The company's data export includes applications and CVs. Applicants aren't staff, so there is no per-person
+    copy; the application's page shows everything held about them.
+13. No talent pool.
+
+### Not checked
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and the CV upload was
+not tried through the browser. A job offer already sent keeps the person's name and address under offers' own rules
+after the application is deleted (**ask the lawyer**).
