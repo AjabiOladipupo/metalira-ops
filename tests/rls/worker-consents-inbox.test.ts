@@ -544,12 +544,14 @@ describe("inbox_items", () => {
     });
     expect(forbidden.error?.code).toBe(PERMISSION_DENIED);
 
-    const { rows: before } = await db.query<{ n: string; org: string }>(
-      "select count(*) as n, count(*) filter (where organisation_id = $1) as org from public.inbox_items where emailed_at > now() - interval '24 hours'",
+    // Counted with the function the claim itself uses: managers' emails count too, so an email sent
+    // by an earlier test file can't be missed.
+    const { rows: before } = await db.query<{ company: number; overall: number }>(
+      "select company, overall from private.emails_sent_24h($1)",
       [owner.orgId],
     );
-    const sentSoFar = Number(before[0]!.n);
-    const orgSoFar = Number(before[0]!.org);
+    const sentSoFar = before[0]!.overall;
+    const orgSoFar = before[0]!.company;
     const items = await admin
       .from("inbox_items")
       .insert(
