@@ -206,10 +206,15 @@ describe("forms", () => {
       "supabase/migrations/20270112100000_staff_documents.sql",
       "utf8",
     );
-    expect(staffFile).toContain("select array['documents', 'letters', 'checklists', 'equipment']");
-    // Slice 5.5 adds Surveys to that list.
+    expect(staffFile).toContain(`select array['documents', 'letters', 'checklists', 'equipment']`);
+    // Slice 5.2 adds Training to that list.
+    expect(readFileSync("supabase/migrations/20270118100000_training.sql", "utf8")).toContain(
+      `'equipment', 'training']`,
+    );
+    expect(STAFF_PART_IDS).toContain("training");
+    // Slice 5.5 adds Surveys after Training.
     expect(readFileSync("supabase/migrations/20270118110000_surveys.sql", "utf8")).toContain(
-      "$l$'equipment', 'surveys'$l$",
+      "$l$'training', 'surveys']$l$",
     );
     expect(staffFile).toContain("or p_module = any (private.staff_parts()))");
     // The company turns those on itself, so a new company never starts with them.

@@ -533,6 +533,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Team chat"
   },
   {
+    "screen": "/app/people/training",
+    "slug": "training",
+    "title": "Training"
+  },
+  {
+    "screen": "/app/people/training/[id]",
+    "slug": "training",
+    "title": "Training"
+  },
+  {
     "screen": "/app/settings/account",
     "slug": "two-step-sign-in",
     "title": "Two-step sign-in"

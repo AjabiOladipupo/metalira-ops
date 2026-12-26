@@ -305,6 +305,7 @@ async function ProfilePanel() {
       <MeDocumentsLink organisationId={session.organisationId} />
       <MeLettersLink organisationId={session.organisationId} />
       <MeEquipmentLink organisationId={session.organisationId} />
+      <MeTrainingLink organisationId={session.organisationId} />
       <MeSurveysLink organisationId={session.organisationId} />
       <ExpensesLink organisationId={session.organisationId} />
       <Link
@@ -517,6 +518,24 @@ async function MeEquipmentLink({ organisationId }: { organisationId: string }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">My equipment</span>
         <span className="text-sm text-fg-muted">What your company gave you</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> My training (slice 5.2), while the company has Training on. */
+async function MeTrainingLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).training) return null;
+  return (
+    <Link
+      href="/m/me/training"
+      data-testid="me-training-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">My training</span>
+        <span className="text-sm text-fg-muted">Your courses and when they are due</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

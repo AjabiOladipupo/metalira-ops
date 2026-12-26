@@ -182,6 +182,10 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLTN1: "a course, a person's course or a certificate type not found or not in use (slice 5.2)",
+  MLTN2: "a course's or an assignment's details that can't be used (slice 5.2)",
+  MLTN3: "a step on a person's course that doesn't follow, or deleting one (slice 5.2)",
+  MLTN5: "too many courses in use or people in one go (slice 5.2)",
   MLQS1: "a survey's questions, choices, audience or saved group not usable (slice 5.5)",
   MLQS2: "a survey not found, closed, or not asked of the person (slice 5.5)",
   MLQS3: "a survey not a draft or not open for that step (slice 5.5)",

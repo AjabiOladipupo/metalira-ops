@@ -417,6 +417,7 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   letters_enabled: ["Letters", "yes"],
   checklists_enabled: ["Checklists", "yes"],
   equipment_enabled: ["Equipment", "yes"],
+  training_enabled: ["Training", "yes"],
   surveys_enabled: ["Surveys", "yes"],
   health_plans_enabled: ["Health plan register", "yes"],
   contractors_enabled: ["Contractor payments", "yes"],
@@ -491,6 +492,13 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   pay_on: ["Pay date", "date"],
   payment_count: ["Payments", "number"],
   total_net_kobo: ["Total to pay", "naira"],
+  // Training
+  link: ["Web page", "text"],
+  valid_months: ["Months it lasts", "number"],
+  due_on: ["Due", "date"],
+  completed_on: ["Finished on", "date"],
+  sent_back_reason: ["Sent back because", "text"],
+  cancel_reason: ["Cancelled because", "text"],
 };
 
 export interface PartWords {
@@ -547,6 +555,14 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   ),
   worker_documents: part("a staff document", "document_type_id expires_on status"),
   worker_document_requests: part("a request for a staff document", "document_type_id status"),
+  training_courses: part("a course", "name link certificate_type_id valid_months status", {
+    named: "name",
+  }),
+  training_assignments: part(
+    "a course somebody was given",
+    "due_on status completed_on sent_back_reason cancel_reason",
+    { added: "gave someone a course" },
+  ),
   // 2.2a. Never what a letter says. A private one's rows hold no name either.
   letters: part("a letter", "name kind status private", { named: "name" }),
   letter_templates: part("the wording of a letter", "name kind status private", { named: "name" }),
@@ -926,7 +942,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled surveys_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled surveys_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(

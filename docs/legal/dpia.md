@@ -219,3 +219,11 @@ for the selfie, location and Lira is [LAWYER: to be written or attached].
 | Data protection officer, if one is designated | [ ] | [ ] | [ ] | [ ] |
 
 Review date: [LAWYER: 12 months after sign-off, or earlier when a feature above changes].
+
+### Training records (slice 5.2), for the lawyer
+
+What is kept: which courses a worker was given, due dates, the worker's short note, a manager's reason for sending
+back or cancelling, who confirmed it and when. Purpose: showing that staff were trained (performance of the
+employment contract and legitimate interests, never consent alone). Who reads it: the worker, their line manager,
+HR, the owner. It is in the worker's data copy. It is deleted with the company's data. Confirm with the lawyer that
+the worker privacy notice covers it.

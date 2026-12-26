@@ -31,6 +31,12 @@ export const STAFF_PARTS = [
     ready: true,
   },
   {
+    id: "training",
+    name: "Training",
+    body: "Your own courses: who is given each, when it is due and who has finished.",
+    ready: true,
+  },
+  {
     id: "surveys",
     name: "Surveys",
     body: "Short questions, answered without names.",
@@ -51,6 +57,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   letters: false,
   checklists: false,
   equipment: false,
+  training: false,
   surveys: false,
 };
 

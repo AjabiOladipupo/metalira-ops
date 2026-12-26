@@ -523,4 +523,26 @@ export const TA_YA: RefusalEntries = {
     "An owner, HR or Finance other than you.",
     "Ask them.",
   ],
+  MLTN0: [
+    "Training is not changed through Lira.",
+    "Use the Training page.",
+    "Open People > Training.",
+  ],
+  MLTN1: [
+    "That course or person's course wasn't found, or isn't in use.",
+    "Reload the page.",
+    "Then try again.",
+  ],
+  MLTN2: ["Something in the details isn't allowed.", "Check each box.", "Then save again."],
+  MLTN3: [
+    "That step doesn't follow from where this stands now.",
+    "Someone may have dealt with it.",
+    "Reload the page.",
+  ],
+  MLTN4: [
+    "Nobody confirms or cancels their own course.",
+    "Ask another owner or HR.",
+    "Or your line manager.",
+  ],
+  MLTN5: ["That is more than the limit.", "Use fewer at a time.", "Or stop using old courses."],
 };

@@ -1050,6 +1050,14 @@ import {
 
 import { previewMarkChecklistTask } from "./checklist-previews";
 import { previewRemindLetters } from "./letter-previews";
+import {
+  assignTrainingSpec,
+  confirmTrainingSpec,
+  courseStatusSpec,
+  refuseTrainingSpec,
+  saidDoneSchema,
+  saveCourseSpec,
+} from "@/server/people/training";
 import { EQUIPMENT_READERS } from "@/lib/equipment";
 import { STAFF_DOCUMENT_MANAGERS } from "@/lib/staff-documents";
 import { equipmentInput, loadEquipmentForLira } from "@/server/lira/reads/equipment";
@@ -1313,6 +1321,8 @@ const STAFF_DOCUMENTS =
   "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
 const EQUIPMENT =
   "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
+const TRAINING =
+  "Training is given and confirmed on screen by a person. Lira never adds, assigns, confirms or cancels a course.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -7489,6 +7499,73 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("surveys/actions", "submitSurveyAction"),
     agent: false,
     agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "training.save_course",
+    description: "Add or change a course.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveCourseSpec),
+    changes: "one",
+    action: at("people/training-actions", "saveCourseAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.course_status",
+    description: "Stop using a course, or use it again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(courseStatusSpec),
+    changes: "one",
+    action: at("people/training-actions", "courseStatusAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.assign",
+    description: "Give a course to people.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(assignTrainingSpec),
+    changes: "many",
+    action: at("people/training-actions", "assignTrainingAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.confirm",
+    description: "Confirm that people finished a course.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmTrainingSpec),
+    changes: "many",
+    action: at("people/training-actions", "confirmTrainingAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "training.refuse",
+    description: "Send a finished course back, or cancel one.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(refuseTrainingSpec),
+    changes: "one",
+    action: at("people/training-actions", "refuseTrainingAction"),
+    agent: false,
+    agentNote: TRAINING,
+  },
+  {
+    name: "me.training_done",
+    description: "Say one finished a course.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: saidDoneSchema,
+    changes: "one",
+    action: at("people/own-training-actions", "saidDoneAction"),
+    agent: false,
+    agentNote: TRAINING,
   },
   {
     name: "credentials.remind",

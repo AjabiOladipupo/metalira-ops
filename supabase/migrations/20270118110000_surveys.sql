@@ -89,7 +89,7 @@ declare
   v_admin constant regprocedure := 'private.platform_admin_set_module(uuid, text, boolean, text)'::regprocedure;
   v_set constant regprocedure := 'private.set_staff_part(uuid, text, boolean)'::regprocedure;
 begin
-  perform private.patch_once('private.staff_parts()'::regprocedure, $l$'equipment'$l$, $l$'equipment', 'surveys'$l$);
+  perform private.patch_once('private.staff_parts()'::regprocedure, $l$'training']$l$, $l$'training', 'surveys']$l$);
   perform private.patch_once('private.staff_part_on(public.organisations, text)'::regprocedure,
     $l$when 'equipment' then p_org.equipment_enabled$l$,
     $l$when 'equipment' then p_org.equipment_enabled
