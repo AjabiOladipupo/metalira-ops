@@ -27,6 +27,15 @@ Supplier bills show when buying is switched on for your company.
 
 A bill is never edited. If it is wrong, open it, select **Entered wrongly?**, say why and cancel it. "May be entered twice" means the same supplier has a bill with the same invoice number, or the same total on the same date.
 
+## Upload a list of suppliers to be paid
+
+1. Open [Supplier bills](/app/costs/bills) and select **Upload a list of suppliers to be paid**. Choose an Excel (.xlsx) or CSV file with column titles, up to 500 rows. The file is read and not kept.
+2. Match your columns: supplier, amount before VAT and invoice number are needed. The choice is remembered.
+3. Select **Check the rows**. Each row shows as ready, needs fixing or a possible repeat. Where the file doesn't say what a bill is for, or about a new supplier, choose it there. Metalira Ops never guesses a tax rate.
+4. Tick the rows you want and save. Nothing is saved before this.
+
+An account number in the file is never applied by the upload. A new or different account goes to a second person to approve, then waits 72 hours. Only an owner or Finance's upload saves accounts.
+
 ## Approve a bill
 
 An owner, or a Finance person an owner has confirmed, whose role shows Payroll, opens the bill and selects **Approve for payment** or **Reject**. You can't approve a bill you recorded or changed. A bill can't be approved while the supplier's details differ from the bill, its purchase request isn't approved any more, the tax rate has changed, or no bank account is ready. You are warned, but not stopped, when the bills on a purchase request come to more than its estimate, or the supplier also has contractor payments.

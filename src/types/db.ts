@@ -9433,6 +9433,9 @@ isOneToOne: false
 "add_supplier_bill":
 { Args: { "p_amount_kobo": number,"p_category": string,"p_description"?: string,"p_due_date": string,"p_file_id"?: string,"p_invoice_date": string,"p_invoice_number": string,"p_new_id": string,"p_organisation_id": string,"p_purchase_request_id"?: string,"p_supplier_id": string,"p_tax_reason"?: string,"p_vat_claimable"?: boolean,"p_vat_kobo": number,"p_wht_kobo"?: number }; Returns: Json
                            },
+"add_supplier_upload":
+{ Args: { "p_columns": Json,"p_organisation_id": string,"p_rows": Json }; Returns: Json
+                           },
 "add_tablet":
 { Args: { "p_code_hash": string,"p_name": string,"p_organisation_id": string,"p_site_id": string }; Returns: string
                            },
@@ -12928,6 +12931,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "account_state": string,"archived": boolean,"has_tin": boolean,"id": string,"kind": string,"name": string,"resident": boolean
             }[]
+                           },
+"supplier_upload_columns":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "survey_progress":
 { Args: { "p_organisation_id": string }; Returns: Json

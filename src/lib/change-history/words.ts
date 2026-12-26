@@ -1646,6 +1646,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   // Costs, stores, projects
   "cost.evidence_opened": did("opened the receipt for a cost"),
   "supplier_bills.file_opened": did("opened a supplier's invoice"),
+  "supplier_bills.list_uploaded": did("added bills from an uploaded supplier list"),
   "supplier_bills.bank_file_downloaded": did("downloaded a supplier bank file"),
   "supplier_bills.tax_list_downloaded": did("downloaded the tax to send on supplier bills"),
   "supplier_bills.vat_list_downloaded": did("downloaded the VAT paid to suppliers"),
@@ -1774,6 +1775,7 @@ export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
   "clients.exported": "own",
   "cost.evidence_opened": "own",
   "supplier_bills.file_opened": "own",
+  "supplier_bills.list_uploaded": "said",
   "supplier_bills.tax_list_downloaded": "own",
   "supplier_bills.vat_list_downloaded": "own",
   "data_export.company_finished": "own",

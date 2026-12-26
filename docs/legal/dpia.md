@@ -162,6 +162,12 @@ A company can propose a raise for a group and have a second person approve it (o
 [LAWYER: confirm that the privacy texts name suppliers and contractors, the lawful basis, and whether a supplier
 who is a person needs a notice.]
 
+### 1.3k Uploading a list of suppliers to be paid (slice 6.3c; draft, for the lawyer to confirm)
+
+The company's Excel or CSV file is read in memory and not kept. Only the rows the person confirms are saved, as the
+same supplier, account request and bill records as 1.3h; account numbers are encrypted on saving and nothing from a
+row is logged. The column titles the company matched are remembered. Nothing is sent outside.
+
 **Approving and paying (slice 6.3b).** Keeps who approved each bill, the bank file (full account numbers, private
 storage, 60-second link), each payment with its tax and VAT share, and monthly downloads with supplier names and tax
 numbers. Read by owner, super admin and Finance (payments also by an operations manager, without account details).

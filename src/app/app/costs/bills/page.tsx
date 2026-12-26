@@ -46,6 +46,12 @@ async function Bills() {
           : `${formatNaira(toKobo(total))} to pay suppliers on ${open.length} ${open.length === 1 ? "bill" : "bills"}.`}
       </p>
       <Link
+        href="/app/costs/bills/upload"
+        className="flex min-h-11 w-fit items-center text-sm font-medium underline"
+      >
+        Upload a list of suppliers to be paid
+      </Link>
+      <Link
         href="/app/costs/suppliers"
         className="flex min-h-11 w-fit items-center text-sm font-medium underline"
       >

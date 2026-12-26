@@ -195,6 +195,43 @@ Defaults chosen here, for the owner to change:
   its date, the 21st of the month after payment.
 - The small-company exemption is not built.
 
+## What 6.3c built
+
+Migration `20270119130000_supplier_upload.sql`. Costs, Supplier bills, "Upload a list of suppliers to be paid"
+(`/app/costs/bills/upload`), for the same roles as typed bills.
+
+- Excel (.xlsx) or CSV, up to 500 rows and 1.5 MB. The file is read in memory and stored nowhere. Its cells stay in the
+  person's browser until they confirm.
+- Columns are matched once and remembered per company (`private.supplier_upload_columns`, titles only).
+- A column saying paid, balance or outstanding stops a row with anything paid or a different balance; the balance is
+  never used as the amount. Where the titles leave the amount column in doubt, the person chooses it. An Excel
+  number is rounded half up to the kobo, with a note when that is more than the file format's own noise.
+- Each row shows as ready, needs fixing or possible repeat (same supplier or name, and the same invoice number, or the
+  same total and date, on record or earlier in the file). Ready rows are ticked; repeats aren't.
+- Confirm is one database call, all or nothing, through the same functions as a typed supplier, account and bill
+  (`add_supplier_upload`). A second press saves nothing twice.
+- A new or different account is only a request: a second person approves it and it waits 72 hours. The account on
+  record stays. Only an owner or Finance's upload saves accounts (with Payroll shown); an operations manager's upload
+  ignores them and isn't told whether they match.
+- Tax: nothing is guessed. A kind of work in the file is used only when it is exactly one of the app's names; otherwise
+  the person picks it, per row or for all rows. For a new supplier they also pick company or individual, residence and
+  State. "Something else" asks for the tax or a reason, as on the form.
+- Nothing is offered to Lira. A change-log entry records the counts.
+
+Defaults taken (the owner may change any):
+
+1. The amount column is the amount before VAT; VAT is its own column, or none.
+2. A date the file lacks is typed once for all such rows; it is never assumed.
+3. The account name is the supplier's name when the file gives none.
+4. VAT from an upload is not marked claimable (no invoice attached); it can be marked on each waiting bill.
+5. A supplier's existing tax number is never changed by a file.
+6. Dates are read as 31/01/2027 or 2027-01-31.
+
+For 6.3b: a supplier with an account change waiting still has the old account on record, so show the waiting change
+before paying.
+
+No real sample of a company's list has been seen: the column names guessed are common ones.
+
 ## What 6.3b built
 
 Migration `20270119120000_supplier_payments.sql`. Screens: the bill page (approve, reject, warnings, payments),
