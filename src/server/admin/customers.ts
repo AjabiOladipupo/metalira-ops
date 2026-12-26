@@ -319,6 +319,7 @@ const customerSchema = z.object({
     training: z.boolean().default(false),
     surveys: z.boolean().default(false),
     headcount: z.boolean().default(false),
+    goals: z.boolean().default(false),
   }),
   subscription: z
     .object({

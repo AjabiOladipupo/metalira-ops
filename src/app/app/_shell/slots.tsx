@@ -97,6 +97,7 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     mine?.checklists === true && (await hasOwnChecklist(session.active.organisationId)),
     claims?.enabled === true || claims?.hasOwnClaims === true,
     mine?.training,
+    mine?.goals,
   );
   // Slice 14.1: Chat under Home, while this person can read it.
   return navInWords(

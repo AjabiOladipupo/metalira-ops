@@ -182,6 +182,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLGL2: "a goal's details, progress or step that can't be used (slice 5.1a)",
+  MLGL3: "a step on a goal that doesn't follow, or changing its history (slice 5.1a)",
+  MLGL5: "too many open goals, proposals, updates or people in one go (slice 5.1a)",
   MLTN1: "a course, a person's course or a certificate type not found or not in use (slice 5.2)",
   MLTN2: "a course's or an assignment's details that can't be used (slice 5.2)",
   MLTN3: "a step on a person's course that doesn't follow, or deleting one (slice 5.2)",

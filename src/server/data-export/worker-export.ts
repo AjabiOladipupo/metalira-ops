@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readAllById } from "@/server/supabase/read-all";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -411,12 +413,21 @@ export async function writeWorkerExport(
     .eq("organisation_id", organisationId);
   if (courses.error) unreadable = true;
   for (const c of courses.data ?? []) payItems.set(c.id, c.name);
+  // Slice 5.1a: the goal a progress record is on, by its words.
+  const goals = await readAllById(() =>
+    ctx.admin.from("goals").select("id, title").eq("organisation_id", organisationId),
+  );
+  if (goals.error) unreadable = true;
+  for (const g of goals.data) payItems.set(g.id, g.title);
   const withDocumentType =
     (cell: (row: Record<string, unknown>, column: string) => unknown) =>
     (row: Record<string, unknown>, column: string): unknown =>
       column === "document_type_id"
         ? (documentTypes.get(String(row[column])) ?? row[column])
-        : column === "pay_item_id" || column === "grade_id" || column === "course_id"
+        : column === "pay_item_id" ||
+            column === "grade_id" ||
+            column === "course_id" ||
+            column === "goal_id"
           ? (payItems.get(String(row[column])) ?? row[column])
           : cell(row, column);
 
@@ -487,7 +498,9 @@ export async function writeWorkerExport(
                 ? "pay_grade"
                 : c.name === "course_id"
                   ? "course"
-                  : workerLabel(c.name),
+                  : c.name === "goal_id"
+                    ? "goal"
+                    : workerLabel(c.name),
       ),
       cell:
         table.name === "person_field_values"

@@ -236,3 +236,13 @@ back or cancelling, who confirmed it and when. Purpose: showing that staff were 
 employment contract and legitimate interests, never consent alone). Who reads it: the worker, their line manager,
 HR, the owner. It is in the worker's data copy. It is deleted with the company's data. Confirm with the lawyer that
 the worker privacy notice covers it.
+
+### Goals (slice 5.1a), for the lawyer
+
+What is kept: each goal's words and due date, how far along it is, the person's and manager's short notes, the
+reason a goal was turned down or dropped, and who decided it and when. Purpose: agreeing and following up what a
+person is working towards (performance of the employment contract and legitimate interests, never consent
+alone). Who reads it: the person, their line manager, HR, the owner and super admin. Admins and Finance do not,
+unless they line-manage the person. Nothing is scored or worked out by the app, and no goal changes pay or
+starts any disciplinary step. It is in the person's data copy, stays with a leaver's staff file and is deleted
+with the company's data. Confirm with the lawyer that the worker privacy notice covers it.

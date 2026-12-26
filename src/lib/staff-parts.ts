@@ -48,6 +48,12 @@ export const STAFF_PARTS = [
     body: "How many people each branch or department should have, against how many it has.",
     ready: true,
   },
+  {
+    id: "goals",
+    name: "Goals",
+    body: "Goals with a due date and progress, set by a manager or proposed by the person.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -66,6 +72,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   training: false,
   surveys: false,
   headcount: false,
+  goals: false,
 };
 
 export const STAFF_PART_SETTERS = [

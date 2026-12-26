@@ -382,6 +382,9 @@ describe("nav by role", () => {
       // Slice 5.2: courses, for their own team.
       "/app/people/training",
       `/app/people/training/${sample}`,
+      // Slice 5.1a: goals, for their own team.
+      "/app/people/goals",
+      `/app/people/goals/${sample}`,
     ]);
     for (const href of hrefs) {
       expect(canAccessHref("line_manager", href), href).toBe(open.has(href));

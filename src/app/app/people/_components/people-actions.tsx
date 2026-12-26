@@ -4,10 +4,11 @@ import {
   FileText,
   IdCard,
   GraduationCap,
+  Target,
   KeyRound,
   ListChecks,
   Mail,
-  Target,
+  Flag,
   Network,
   Users,
 } from "lucide-react";
@@ -50,6 +51,7 @@ export function PeopleActions({
   canHeadcount,
   canEquipment,
   canTraining,
+  canGoals,
   canChecklists,
   canExpenses,
   canGroups,
@@ -78,6 +80,8 @@ export function PeopleActions({
   canEquipment: boolean;
   /** Slice 5.2: once the company has Training on. */
   canTraining: boolean;
+  /** Slice 5.1a: once the company has Goals on. */
+  canGoals: boolean;
   /** Slice 2.3: once the company has Checklists on. */
   canChecklists: boolean;
   /** Slice 3.2: once the company takes expense claims. */
@@ -139,6 +143,14 @@ export function PeopleActions({
           <Link href="/app/people/training">
             <GraduationCap strokeWidth={1.75} aria-hidden />
             Training
+          </Link>
+        </Button>
+      ) : null}
+      {canGoals ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/goals">
+            <Flag strokeWidth={1.75} aria-hidden />
+            Goals
           </Link>
         </Button>
       ) : null}
