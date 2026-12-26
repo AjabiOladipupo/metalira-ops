@@ -17,7 +17,7 @@ An owner, a super admin or HR runs surveys.
 
 1. Open [Surveys](/app/surveys) and select **New survey**.
 2. Write up to 10 questions: a scale of 1 to 5, yes or no, a pick from your list, or a written answer.
-3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10). Two logins with one email count once.
+3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10).
 4. **Save draft**, then **Open the survey**. Who is asked is fixed at that moment.
 5. **Close the survey** when you're ready. Closing is final, and the results appear then.
 

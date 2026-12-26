@@ -8,7 +8,7 @@
 --   * No time, date, address, device, login or staff number is stored with an answer, and answering
 --     writes nothing else: no audit row, no notice, no other table.
 --   * A saved group needs 10 people asked (everyone needs 5); only logins that have signed in count, and
---     logins sharing an email are one person. While open, the runner sees the count only in steps of 5.
+--     two logins are never merged by email. While open, the runner sees the count only in steps of 5.
 --   * Nobody can read the box: no grant, no policy, no function returns it. Results are written once, when
 --     the survey is closed, and only for a question with at least 5 answers. Fewer are destroyed unread.
 --     Closing destroys the box and the list of who was asked, and a closed survey never reopens.
@@ -421,33 +421,18 @@ begin
     raise exception 'The group was deleted. Choose who is asked again.' using errcode = 'MLQS1';
   end if;
 
-  -- Only logins that have signed in. One person is one: the same employee record, or the same confirmed
-  -- login email (or that email on the only employee record that carries it).
-  with m as (
-    select m.user_id, m.worker_id, coalesce(m.worker_id, m.user_id)::text as key,
-      case when u.email_confirmed_at is not null and u.email not ilike '%@workers.metalira.invalid'
-        then lower(btrim(u.email)) end as login_email,
-      case when (select count(*) from public.workers x
-          where x.organisation_id = p_organisation_id and lower(btrim(x.email)) = lower(btrim(w.email))) = 1
-        then lower(btrim(w.email)) end as record_email
-    from public.memberships m
-    join auth.users u on u.id = m.user_id and u.last_sign_in_at is not null
-    left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
-    where m.organisation_id = p_organisation_id and not coalesce(m.branch_limited, false)
-      and (w.id is null or w.status = 'active')
-      and (v_survey.audience = 'everyone'
-        or m.worker_id in (select private.group_worker_ids(p_organisation_id, v_survey.group_id)))
-  ), e as (
-    select key, login_email as email, true as verified from m where login_email is not null
-    union select key, record_email, false from m where record_email is not null
-  ), same as (
-    select a.key, min(b.key) as other from e a
-    join e b on b.email = a.email and (a.verified or b.verified)
-    group by a.key
-  )
+  -- Only logins that have signed in. A person is their employee record (which holds one login at most), else
+  -- the login. Email addresses are never used to merge: a typed one could join two different people,
+  -- shutting one out or showing when the other answered.
   insert into private.survey_invites (organisation_id, survey_id, user_id, person)
-  select p_organisation_id, p_survey_id, m.user_id, least(coalesce(same.other, m.key), m.key)::uuid
-  from m left join same on same.key = m.key;
+  select p_organisation_id, p_survey_id, m.user_id, coalesce(m.worker_id, m.user_id)
+  from public.memberships m
+  join auth.users u on u.id = m.user_id and u.last_sign_in_at is not null
+  left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
+  where m.organisation_id = p_organisation_id and not coalesce(m.branch_limited, false)
+    and (w.id is null or w.status = 'active')
+    and (v_survey.audience = 'everyone'
+      or m.worker_id in (select private.group_worker_ids(p_organisation_id, v_survey.group_id)));
 
   select count(distinct i.person) into v_people from private.survey_invites i where i.survey_id = p_survey_id;
   if v_people < (case when v_survey.audience = 'group' then 10 else 5 end) then

@@ -373,7 +373,7 @@ describe("surveys", () => {
     await close(id);
   });
 
-  it("leave out a branch-limited login, and count one person's two logins once", async () => {
+  it("leave out a branch-limited login, and never merge people by email", async () => {
     const limited = await createTestUser("sv-branch");
     const added = await insertMembership(admin, {
       organisation_id: org,
@@ -384,19 +384,20 @@ describe("surveys", () => {
     await db.query("update public.memberships set branch_limited = true where user_id = $1", [
       limited.id,
     ]);
-    // HR's login email on a worker's record: one person with two unlinked logins.
+    // Finance's email typed on a worker's record merges nobody: both are asked and both answer.
     await db.query(
       "update public.workers set email = (select email from auth.users where id = $2) where id = $1",
-      [workerIds[0], hr.id],
+      [workerIds[1], finance.id],
     );
     const { id, q } = await make();
-    expect((await open(id)).data).toBe(8);
+    expect((await open(id)).data).toBe(9);
     expect(await code(submit(limited.client, id, { [q[1]!]: true }))).toMatch(/MLBH1|MLQS2|42501/);
     expect((await limited.client.rpc("my_surveys", { p_organisation_id: org })).data ?? []).toEqual(
       [],
     );
     expect((await submit(workers[0]!, id, { [q[1]!]: true })).error).toBeNull();
-    expect(await code(submit(hr.client, id, { [q[1]!]: true }))).toBe("MLQS4");
+    expect((await submit(workers[1]!, id, { [q[1]!]: true })).error).toBeNull();
+    expect((await submit(finance.client, id, { [q[1]!]: true })).error).toBeNull();
     await close(id);
   });
 
