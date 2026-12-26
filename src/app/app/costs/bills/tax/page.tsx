@@ -7,7 +7,14 @@ import { hasAnyPack } from "@/lib/access";
 import { whtDueDate } from "@/lib/contractors";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, toKobo } from "@/lib/money";
-import { BILL_PAYERS, loadPaidMonth, taxToSend } from "@/server/revenue/bill-payments";
+import {
+  BILL_PAYERS,
+  LATE_BOUNCE_NOTE,
+  lateBounces,
+  loadBillPayments,
+  paidInMonth,
+  taxToSend,
+} from "@/server/revenue/bill-payments";
 
 import { RouteGate } from "../../../_shell/slots";
 import { billsContext } from "../context";
@@ -26,7 +33,11 @@ async function Tax({
     typeof asked === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(asked)
       ? asked
       : lagosToday().slice(0, 7);
-  const rows = await loadPaidMonth(supabase, organisationId, month);
+  const all = await loadBillPayments(supabase, organisationId);
+  const rows = paidInMonth(all, month);
+  const late = lateBounces(all, month);
+  const lateTax = taxToSend(late).reduce((sum, l) => sum + l.kobo, 0n);
+  const lateVat = late.reduce((sum, p) => sum + BigInt(p.vat_kobo), 0n);
   const lines = taxToSend(rows);
   const groups = Map.groupBy(lines, (l) => `${l.tax}, ${l.authority}`);
   const vat = rows.reduce((sum, p) => sum + BigInt(p.vat_kobo), 0n);
@@ -64,6 +75,11 @@ async function Tax({
             </p>
           ))
         )}
+        {lateTax > 0n ? (
+          <p className="m-0 max-w-md text-sm font-semibold">
+            {formatNaira(toKobo(lateTax))}: {LATE_BOUNCE_NOTE}
+          </p>
+        ) : null}
         <a
           href={`/app/costs/bills/tax/export?month=${month}`}
           className="flex min-h-11 w-fit items-center text-sm underline"
@@ -79,6 +95,11 @@ async function Tax({
           Each line says whether the VAT can be claimed. Metalira takes nothing off the VAT you
           charge; your accountant does.
         </p>
+        {lateVat > 0n ? (
+          <p className="m-0 max-w-md text-sm font-semibold">
+            VAT {formatNaira(toKobo(lateVat))}: {LATE_BOUNCE_NOTE}
+          </p>
+        ) : null}
         <a
           href={`/app/costs/bills/tax/vat?month=${month}`}
           className="flex min-h-11 w-fit items-center text-sm underline"

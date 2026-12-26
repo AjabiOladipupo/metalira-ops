@@ -14,7 +14,7 @@ import type { Role } from "@/lib/roles";
 import { csvFile, exportFileName } from "@/server/exports/csv";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { bankFormat } from "@/server/payroll/bank-formats";
-import { bankItems } from "@/server/payroll/contractors";
+import { accountState, bankItems } from "@/server/payroll/contractors";
 import { PAYROLL_FILES_BUCKET } from "@/server/payroll/payout-sweep";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { readAllById } from "@/server/supabase/read-all";
@@ -295,27 +295,70 @@ export async function loadBillPayments(supabase: Client, organisationId: string)
     readAllById(() =>
       supabase
         .from("supplier_bill_bounces")
-        .select("id, payment_id, reason")
+        .select("id, payment_id, reason, recorded_at")
         .eq("organisation_id", organisationId),
     ),
   ]);
   const error = payments.error ?? bounces.error;
   if (error) throw new Error(`Could not read supplier payments (${error.code})`);
-  const bounced = new Map(bounces.data.map((b) => [b.payment_id, b.reason]));
-  return payments.data.map((p) => ({ ...p, bounced: bounced.get(p.id) ?? null }));
+  const bounced = new Map(bounces.data.map((b) => [b.payment_id, b]));
+  return payments.data.map((p) => ({
+    ...p,
+    bounced: bounced.get(p.id)?.reason ?? null,
+    bouncedAt: bounced.get(p.id)?.recorded_at ?? null,
+  }));
 }
 
 export type BillPaymentView = Awaited<ReturnType<typeof loadBillPayments>>[number];
 
+/** Every bank file still open, however old, and the latest 20 others. */
 export async function loadBillBatches(supabase: Client, organisationId: string) {
-  const { data, error } = await supabase
-    .from("supplier_bill_batches")
-    .select("id, status, payment_count, total_net_kobo, made_at, paid_on, first_downloaded_at")
-    .eq("organisation_id", organisationId)
-    .order("made_at", { ascending: false })
-    .limit(20);
+  const files = () =>
+    supabase
+      .from("supplier_bill_batches")
+      .select("id, status, payment_count, total_net_kobo, made_at, paid_on, first_downloaded_at")
+      .eq("organisation_id", organisationId);
+  const [open, others] = await Promise.all([
+    readAllById(() => files().eq("status", "made")),
+    files().neq("status", "made").order("made_at", { ascending: false }).limit(20),
+  ]);
+  const error = open.error ?? others.error;
   if (error) throw new Error(`Could not read bank files (${error.code})`);
-  return data;
+  return [...open.data, ...others.data!].sort((a, b) => b.made_at.localeCompare(a.made_at));
+}
+
+/** Who typed in the account each supplier would be paid to, for the approver and file maker to see. */
+export async function loadAccountEnterers(supabase: Client, organisationId: string) {
+  const { data, error } = await readAllById(() =>
+    supabase
+      .from("contractor_bank_changes")
+      .select("id, contractor_id, status, requested_by, requested_at, applies_after, decided_at")
+      .eq("organisation_id", organisationId)
+      .in("status", ["pending", "approved"]),
+  );
+  if (error) throw new Error(`Could not read accounts (${error.code})`);
+  const entered = new Map<string, string>();
+  for (const [supplierId, rows] of Map.groupBy(data, (a) => a.contractor_id)) {
+    const state = accountState(rows);
+    const account = state.current ?? state.onHold ?? state.pending;
+    if (account) entered.set(supplierId, account.requested_by);
+  }
+  const names = new Map<string, string>();
+  const ids = [...new Set(entered.values())];
+  for (let from = 0; from < ids.length; from += 100) {
+    const profiles = await supabase
+      .from("profiles")
+      .select("user_id, full_name")
+      .in("user_id", ids.slice(from, from + 100));
+    if (profiles.error) throw new Error(`Could not read names (${profiles.error.code})`);
+    for (const p of profiles.data) if (p.full_name) names.set(p.user_id, p.full_name);
+  }
+  return new Map(
+    [...entered].map(([supplierId, userId]) => [
+      supplierId,
+      { userId, name: names.get(userId) ?? "someone no longer named here" },
+    ]),
+  );
 }
 
 /**
@@ -343,15 +386,36 @@ export async function loadContractorTwins(
 // The month's tax to send and VAT paid
 // ---------------------------------------------------------------------------
 
+/**
+ * Parts listed for the month that the bank didn't pay, said after the month had ended: the list may
+ * already have been sent.
+ */
+export function lateBounces(rows: readonly BillPaymentView[], month: string) {
+  return rows.filter(
+    (p) =>
+      p.status === "paid" &&
+      p.paid_on?.startsWith(`${month}-`) &&
+      p.bouncedAt !== null &&
+      lagosToday(new Date(p.bouncedAt)).slice(0, 7) > month,
+  );
+}
+
+export const LATE_BOUNCE_NOTE =
+  "Listed before, not paid by the bank. If you already sent it, take it off the next payment.";
+
 /** Parts paid in the month that the bank didn't send back. */
-export async function loadPaidMonth(supabase: Client, organisationId: string, month: string) {
-  return (await loadBillPayments(supabase, organisationId))
+export function paidInMonth(rows: readonly BillPaymentView[], month: string) {
+  return rows
     .filter((p) => p.status === "paid" && !p.bounced && p.paid_on?.startsWith(`${month}-`))
     .sort(
       (a, b) =>
         a.supplier_bills.authority.localeCompare(b.supplier_bills.authority) ||
         a.supplier_bills.payee_name.localeCompare(b.supplier_bills.payee_name),
     );
+}
+
+export async function loadPaidMonth(supabase: Client, organisationId: string, month: string) {
+  return paidInMonth(await loadBillPayments(supabase, organisationId), month);
 }
 
 /**
@@ -395,19 +459,38 @@ export const billTaxListSpec: MutationSpec<typeof billMonthSchema, Csv> = {
   schema: billMonthSchema,
   roles: BILL_PAYERS,
   run: async ({ supabase, organisationId, data }) => {
-    const rows = taxToSend(await loadPaidMonth(supabase, organisationId, data.month));
+    const all = await loadBillPayments(supabase, organisationId);
+    const line = (
+      { tax, authority, kobo, row }: ReturnType<typeof taxToSend>[number],
+      note: string,
+    ) => [
+      tax,
+      authority,
+      whtDueDate(data.month),
+      row.supplier_bills.payee_name,
+      row.supplier_bills.payee_tin ?? "",
+      row.supplier_bills.invoice_number,
+      row.paid_on ?? "",
+      money(kobo),
+      note,
+    ];
+    const rows = [
+      ...taxToSend(paidInMonth(all, data.month)).map((l) => line(l, "")),
+      ...taxToSend(lateBounces(all, data.month)).map((l) => line(l, LATE_BOUNCE_NOTE)),
+    ];
     const csv = csvFile(
-      ["Tax", "Tax authority", "Due", "Supplier", "TIN", "Invoice number", "Paid on", "Amount"],
-      rows.map(({ tax, authority, kobo, row }) => [
-        tax,
-        authority,
-        whtDueDate(data.month),
-        row.supplier_bills.payee_name,
-        row.supplier_bills.payee_tin ?? "",
-        row.supplier_bills.invoice_number,
-        row.paid_on ?? "",
-        money(kobo),
-      ]),
+      [
+        "Tax",
+        "Tax authority",
+        "Due",
+        "Supplier",
+        "TIN",
+        "Invoice number",
+        "Paid on",
+        "Amount",
+        "Note",
+      ],
+      rows,
     );
     return {
       csv,
@@ -427,9 +510,26 @@ export const billVatListSpec: MutationSpec<typeof billMonthSchema, Csv> = {
   schema: billMonthSchema,
   roles: BILL_PAYERS,
   run: async ({ supabase, organisationId, data }) => {
-    const rows = (await loadPaidMonth(supabase, organisationId, data.month)).filter(
-      (p) => p.vat_kobo > 0,
-    );
+    const all = await loadBillPayments(supabase, organisationId);
+    const line = (p: BillPaymentView, note: string) => [
+      p.paid_on ?? "",
+      p.supplier_bills.payee_name,
+      p.supplier_bills.payee_tin ?? "",
+      p.supplier_bills.invoice_number,
+      p.supplier_bills.invoice_date,
+      money(p.vat_kobo),
+      p.supplier_bills.payee_resident ? "Supplier" : "Tax authority (self-account)",
+      p.supplier_bills.vat_claimable ? "Yes" : "No",
+      note,
+    ];
+    const rows = [
+      ...paidInMonth(all, data.month)
+        .filter((p) => p.vat_kobo > 0)
+        .map((p) => line(p, "")),
+      ...lateBounces(all, data.month)
+        .filter((p) => p.vat_kobo > 0)
+        .map((p) => line(p, LATE_BOUNCE_NOTE)),
+    ];
     const csv = csvFile(
       [
         "Paid on",
@@ -440,17 +540,9 @@ export const billVatListSpec: MutationSpec<typeof billMonthSchema, Csv> = {
         "VAT",
         "Paid to",
         "Can be claimed",
+        "Note",
       ],
-      rows.map((p) => [
-        p.paid_on ?? "",
-        p.supplier_bills.payee_name,
-        p.supplier_bills.payee_tin ?? "",
-        p.supplier_bills.invoice_number,
-        p.supplier_bills.invoice_date,
-        money(p.vat_kobo),
-        p.supplier_bills.payee_resident ? "Supplier" : "Tax authority (self-account)",
-        p.supplier_bills.vat_claimable ? "Yes" : "No",
-      ]),
+      rows,
     );
     return {
       csv,

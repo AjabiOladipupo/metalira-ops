@@ -290,10 +290,25 @@ describe("paying supplier bills", () => {
     expect((await bounce(staff.ops.client)).error?.code).toBe("42501");
     expect((await bounce(owner.client)).error).toBeNull();
     expect((await bounce(owner.client)).error?.code).toBe("MLBIB");
-    expect((await read(first)).status).toBe("approved");
+    // Back to waiting. The owner said it wasn't paid, so can neither approve it nor make its file.
+    const back = await read(first);
+    expect([back.status, back.decided_by]).toEqual(["waiting", null]);
+    expect(back.touched_by).toContain(owner.id);
     expect((await costs()).reduce((t, c) => t + c.kobo, 0)).toBe(10_750_005 - part!.cost_kobo);
+    expect((await decide(owner.client, first)).error?.code).toBe("MLBI9");
+    expect((await decide(staff.finance.client, first)).error).toBeNull();
+    expect((await make(owner.client, [[first, part!.net_kobo, home.account]])).error?.code).toBe(
+      "MLBI9",
+    );
+    // Part paid and no longer matching the supplier: never enter the whole invoice again.
+    await db.query("update public.contractors set tin = '99999999-0001' where id = $1", [home.id]);
+    const stuck = await make(staff.finance.client, [[first, part!.net_kobo, home.account]]);
+    await db.query("update public.contractors set tin = '12345678-0001' where id = $1", [home.id]);
+    expect(stuck.error?.code).toBe("MLBIA");
+    expect(stuck.error?.message).toContain("Stop this bill and record only the unpaid part");
+    expect(stuck.error?.message).not.toContain("enter it again");
     // Paid again: the shares still come to the bill's.
-    const again = await make(owner.client, [[first, part!.net_kobo, home.account]]);
+    const again = await make(staff.finance.client, [[first, part!.net_kobo, home.account]]);
     expect(again.error).toBeNull();
     await download(owner.client, again.batch);
     expect((await markPaid(owner.client, again.batch)).error).toBeNull();

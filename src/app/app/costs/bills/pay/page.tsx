@@ -7,9 +7,10 @@ import { PageHeader } from "@/components/page-header";
 import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, koboToMajorString, toKobo } from "@/lib/money";
-import { BILL_PROBLEM_LABELS, overEstimate } from "@/lib/suppliers/bills";
+import { billProblemText, overEstimate } from "@/lib/suppliers/bills";
 import {
   BILL_PAYERS,
+  loadAccountEnterers,
   loadBillBatches,
   loadBillChecks,
   loadBillPayments,
@@ -29,13 +30,13 @@ async function Pay() {
   if (!canSeeArea(access, "payroll")) {
     return (
       <p className="m-0 max-w-md text-sm">
-        Your role hides Payroll, where bank accounts are kept, so you can&apos;t make or download
-        supplier bank files. You can still approve bills. An owner can change this in Settings,
+        Your role hides Payroll, where bank accounts are kept, so you can&apos;t approve, reject,
+        stop or pay supplier bills. You can still record them. An owner can change this in Settings,
         Team.
       </p>
     );
   }
-  const [bills, checks, payments, batches, requests, touched] = await Promise.all([
+  const [bills, checks, payments, batches, requests, touched, enterers] = await Promise.all([
     loadBills(supabase, organisationId),
     loadBillChecks(supabase, organisationId),
     loadBillPayments(supabase, organisationId),
@@ -47,6 +48,7 @@ async function Pay() {
       .eq("organisation_id", organisationId)
       .eq("status", "approved")
       .contains("touched_by", [userId]),
+    loadAccountEnterers(supabase, organisationId),
   ]);
   if (touched.error) throw new Error(`Could not read bills (${touched.error.code})`);
   const own = new Set(touched.data.map((b) => b.id));
@@ -62,8 +64,12 @@ async function Pay() {
       const problem = checks.get(b.id) ?? null;
       const request = requests.find((r) => r.id === b.purchaseRequestId);
       const over = request ? overEstimate(request.id, request.amountKobo, bills) : null;
+      const entered = enterers.get(b.supplierId);
       return {
         id: b.id,
+        note: entered
+          ? `Account entered by ${entered.name}.${entered.userId === userId ? " That is you: ask someone else to check the number with the supplier." : ""}`
+          : "",
         label: [
           `${b.payeeName}, invoice ${b.invoiceNumber}: ${formatNaira(left)} left, due ${formatDate(b.dueDate)}`,
           over
@@ -76,7 +82,7 @@ async function Pay() {
         blocked: own.has(b.id)
           ? "You recorded or changed this bill, so someone else makes its file."
           : problem
-            ? (BILL_PROBLEM_LABELS[problem] ?? null)
+            ? billProblemText(problem, b)
             : null,
       };
     });

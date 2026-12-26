@@ -21,7 +21,7 @@ import { BILL_CATEGORIES, BILL_INVOICE_BUCKET } from "@/lib/suppliers/bills";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { contractorSchema } from "@/server/payroll/contractors";
 import { createAdminSupabase } from "@/server/supabase/admin";
-import { readAllPages } from "@/server/supabase/read-all";
+import { readAllPages, readAllById } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -417,6 +417,39 @@ export async function loadBillRequests(supabase: Client, organisationId: string)
 
 type BillRow = Database["public"]["Tables"]["supplier_bills"]["Row"];
 
+/** What has been paid on each bill: parts the bank didn't send back (slice 6.3b). */
+async function loadPaidParts(supabase: Client, organisationId: string) {
+  const [parts, bounces] = await Promise.all([
+    readAllById(() =>
+      supabase
+        .from("supplier_bill_payments")
+        .select("id, bill_id, net_kobo, wht_kobo, vat_kobo")
+        .eq("organisation_id", organisationId)
+        .eq("status", "paid"),
+    ),
+    readAllById(() =>
+      supabase
+        .from("supplier_bill_bounces")
+        .select("id, payment_id")
+        .eq("organisation_id", organisationId),
+    ),
+  ]);
+  const error = parts.error ?? bounces.error;
+  if (error) throw new Error(`Could not read supplier payments (${error.code})`);
+  const bounced = new Set(bounces.data.map((b) => b.payment_id));
+  const paid = new Map<string, { paidKobo: bigint; paidTaxKobo: bigint; paidVatKobo: bigint }>();
+  for (const p of parts.data) {
+    if (bounced.has(p.id)) continue;
+    const sum = paid.get(p.bill_id) ?? { paidKobo: 0n, paidTaxKobo: 0n, paidVatKobo: 0n };
+    paid.set(p.bill_id, {
+      paidKobo: sum.paidKobo + BigInt(p.net_kobo),
+      paidTaxKobo: sum.paidTaxKobo + BigInt(p.wht_kobo),
+      paidVatKobo: sum.paidVatKobo + BigInt(p.vat_kobo),
+    });
+  }
+  return paid;
+}
+
 export async function loadBills(supabase: Client, organisationId: string) {
   const { data, error } = await readAllPages<BillRow>(
     async (after, limit) => {
@@ -432,6 +465,7 @@ export async function loadBills(supabase: Client, organisationId: string) {
     (row) => row.id,
   );
   if (error) throw new Error(`Could not read bills (${error.code})`);
+  const paid = await loadPaidParts(supabase, organisationId);
   return data
     .map(({ category: billFor, ...r }) => ({
       id: r.id,
@@ -460,6 +494,7 @@ export async function loadBills(supabase: Client, organisationId: string) {
       status: r.status,
       createdAt: r.created_at,
       cancelReason: r.cancel_reason,
+      ...(paid.get(r.id) ?? { paidKobo: 0n, paidTaxKobo: 0n, paidVatKobo: 0n }),
     }))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
 }

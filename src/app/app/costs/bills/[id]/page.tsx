@@ -4,23 +4,24 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { rateText } from "@/lib/contractors";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, toKobo } from "@/lib/money";
 import {
   BILL_CATEGORY_LABELS,
-  BILL_PROBLEM_LABELS,
   BILL_STATUS_LABELS,
   FOREIGN_GOODS_NOTE,
   NO_VAT_FOREIGN_HINT,
   SELF_ACCOUNT_DUE,
+  billProblemText,
   overEstimate,
   vatCanBeClaimed,
   type BillCategory,
 } from "@/lib/suppliers/bills";
 import {
   BILL_PAYERS,
+  loadAccountEnterers,
   loadBillChecks,
   loadBillPayments,
   loadContractorTwins,
@@ -59,11 +60,13 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
       bill.invoiceDate,
     );
   const repeats = repeatsOf(bill, bills);
+  const paidOn = (billId: string) => bills.find((b) => b.id === billId)?.paidKobo ?? 0n;
   const payer = hasAnyPack(access, BILL_PAYERS);
-  const [checks, allPayments, twins, decision] = await Promise.all([
+  const [checks, allPayments, twins, enterers, decision] = await Promise.all([
     loadBillChecks(supabase, organisationId),
     loadBillPayments(supabase, organisationId),
     loadContractorTwins(supabase, organisationId, bill.supplierId),
+    loadAccountEnterers(supabase, organisationId),
     supabase
       .from("supplier_bills")
       .select("touched_by, decision_note")
@@ -79,6 +82,8 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
     .reduce((sum, p) => sum + BigInt(p.net_kobo), 0n);
   const inFile = payments.some((p) => p.status === "in_file");
   const own = decision.data.touched_by.includes(userId);
+  const entered = enterers.get(bill.supplierId);
+  const payroll = canSeeArea(access, "payroll");
   // Under the person's own access: everyone who keeps bills reads every request.
   const request = bill.purchaseRequestId
     ? await supabase
@@ -153,6 +158,9 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
             <Link key={other.id} href={`${PATH}/${other.id}`} className="text-sm underline">
               {why === "number" ? "Same invoice number" : "Same total and date"}:{" "}
               {other.invoiceNumber}, {formatNaira(other.totalKobo)}, {formatDate(other.invoiceDate)}
+              {paidOn(other.id) > 0n
+                ? `. ${formatNaira(toKobo(paidOn(other.id)))} already paid on it`
+                : ""}
             </Link>
           ))}
         </div>
@@ -180,7 +188,7 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
       ) : null}
       {problem ? (
         <p role="status" className="m-0 max-w-md text-sm font-semibold">
-          {BILL_PROBLEM_LABELS[problem]}
+          {billProblemText(problem, bill)}
         </p>
       ) : null}
       <dl className="m-0 grid max-w-md grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -222,12 +230,30 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
                     ? `the bank didn't pay it: ${p.bounced}`
                     : `paid ${formatDate(p.paid_on!)}`}
               </p>
-              {payer && p.status === "paid" && !p.bounced ? <BounceForm paymentId={p.id} /> : null}
+              {payer && payroll && p.status === "paid" && !p.bounced && !inFile ? (
+                <BounceForm paymentId={p.id} />
+              ) : null}
             </div>
           ))}
         </section>
       ) : null}
-      {bill.status === "waiting" && payer ? (
+      {(bill.status === "waiting" || bill.status === "approved") && payer && entered ? (
+        <p className="m-0 max-w-md text-sm">
+          Account entered by {entered.name}.
+          {entered.userId === userId ? (
+            <span className="font-semibold">
+              {" "}
+              That is you: ask someone else to check the number with the supplier.
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      {(bill.status === "waiting" || bill.status === "approved") && payer && !payroll ? (
+        <p className="m-0 max-w-md text-sm">
+          Your role hides Payroll, so you can&apos;t approve, reject, stop or pay this bill.
+        </p>
+      ) : null}
+      {bill.status === "waiting" && payer && payroll ? (
         own ? (
           <p className="m-0 text-sm">
             You recorded or changed this bill, so another owner or Finance person approves it.
@@ -236,7 +262,7 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
           <DecideBillForm billId={bill.id} canApprove={!problem} />
         )
       ) : null}
-      {bill.status === "approved" && payer && !inFile ? (
+      {bill.status === "approved" && payer && payroll && !inFile ? (
         <>
           <Link href={`${PATH}/pay`} className="flex min-h-11 w-fit items-center text-sm underline">
             Pay approved bills
@@ -253,13 +279,15 @@ async function Bill({ params }: { params: PageProps<"/app/costs/bills/[id]">["pa
       ) : null}
       {bill.status === "waiting" ? (
         <>
-          {mayClaim ? <BillVatForm billId={bill.id} claimable={bill.vatClaimable} /> : null}
+          {mayClaim && payments.length === 0 ? (
+            <BillVatForm billId={bill.id} claimable={bill.vatClaimable} />
+          ) : null}
           <details>
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
               Entered wrongly?
             </summary>
             <div className="py-2">
-              <CancelBillForm billId={bill.id} />
+              <CancelBillForm billId={bill.id} stop={bill.paidKobo > 0n} />
             </div>
           </details>
         </>

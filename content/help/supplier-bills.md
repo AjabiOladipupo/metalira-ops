@@ -1,6 +1,6 @@
 ---
 title: Supplier bills
-summary: Record, approve and pay what you owe suppliers, with the withholding tax.
+summary: Record what you owe suppliers, with the invoice and the withholding tax.
 audience: manager
 group: Clients and billing
 order: 30
@@ -29,7 +29,7 @@ A bill is never edited. If it is wrong, open it, select **Entered wrongly?**, sa
 
 ## Approve a bill
 
-An owner, or a Finance person an owner has confirmed, opens the bill and selects **Approve for payment** or **Reject**. You can't approve a bill you recorded or changed. A bill can't be approved while the supplier's details differ from the bill, its purchase request isn't approved any more, the tax rate has changed, or no bank account is ready. You are warned, but not stopped, when the bills on a purchase request come to more than its estimate, or the supplier also has contractor payments.
+An owner, or a Finance person an owner has confirmed, whose role shows Payroll, opens the bill and selects **Approve for payment** or **Reject**. You can't approve a bill you recorded or changed. A bill can't be approved while the supplier's details differ from the bill, its purchase request isn't approved any more, the tax rate has changed, or no bank account is ready. You are warned, but not stopped, when the bills on a purchase request come to more than its estimate, or the supplier also has contractor payments.
 
 ## Pay approved bills
 
@@ -37,7 +37,9 @@ An owner, or a Finance person an owner has confirmed, opens the bill and selects
 2. Tick the bills. To pay part of one, change the amount. Tax is taken in proportion.
 3. Select **Make the bank file**. Someone who recorded or changed a bill can't put it in a file.
 4. Download the file, upload it to your own bank, then select **Mark as paid**. If you didn't upload it, void it.
-5. If the bank didn't pay one, open the bill and select **The bank didn't pay this**.
+5. If the bank didn't pay one, open the bill and select **The bank didn't pay this**. The bill then needs approving again, and whoever said it wasn't paid can't approve it or make its next file.
+
+If part of a bill is paid and it can't be paid as it stands, stop it and record only the unpaid part. Never enter the whole invoice again.
 
 Each payment shows in Costs as "Supplier bill paid" on the day you paid it, including any VAT you can't claim. It can only be undone from the bill.
 

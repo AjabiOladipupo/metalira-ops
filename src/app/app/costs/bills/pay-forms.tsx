@@ -55,7 +55,7 @@ export function DecideBillForm({ billId, canApprove }: { billId: string; canAppr
 export function BillFileForm({
   rows,
 }: {
-  rows: { id: string; label: string; amount: string; blocked: string | null }[];
+  rows: { id: string; label: string; note: string; amount: string; blocked: string | null }[];
 }) {
   const [state, action] = useActionState(billFileMakeAction, null);
   return (
@@ -73,6 +73,7 @@ export function BillFileForm({
             />
             <span>{r.label}</span>
           </label>
+          {r.note ? <p className="m-0 text-sm">{r.note}</p> : null}
           {r.blocked ? (
             <p className="m-0 text-sm font-semibold">{r.blocked}</p>
           ) : (

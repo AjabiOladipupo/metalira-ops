@@ -8,6 +8,9 @@
 --
 -- Metalira never holds or moves money. Lira never.
 --
+-- A bill the bank didn't pay goes back to waiting: it needs a fresh approval, and whoever recorded it
+-- can neither give it nor make the next file.
+--
 -- Codes: MLBI8 a bill's cost is undone from the bill; MLBI9 it needs someone who didn't prepare it;
 -- MLBIA the supplier, account, purchase request or tax rate no longer fits the bill; MLBIB the bill
 -- or file isn't in a state for that, or the amount can't be paid. MLBI0, MLBI2, MLBI4 as in 6.3a;
@@ -115,8 +118,8 @@ comment on table public.supplier_bill_bounces is
 -- 2. Guards
 -- =============================================================================================
 
--- Redefines 6.3a's: a bill is decided once; an approved bill is paid or stopped; a paid one opens
--- again only when the bank did not pay a part.
+-- Redefines 6.3a's: a waiting bill is decided; an approved bill is paid or stopped; one goes back to
+-- waiting, its decision cleared, only when the bank did not pay a part.
 create or replace function private.supplier_bills_guard()
 returns trigger
 language plpgsql
@@ -131,17 +134,25 @@ begin
   if tg_op = 'DELETE' then
     raise exception 'Bills are kept as history. Cancel it with a reason instead.' using errcode = 'MLBI4';
   end if;
+  -- Once a part is in a file or paid, its share of the VAT is fixed.
+  if new.vat_claimable is distinct from old.vat_claimable and exists (
+    select 1 from public.supplier_bill_payments p where p.bill_id = old.id and p.status <> 'void'
+  ) then
+    raise exception 'Part of this bill was paid, so the VAT mark can''t change.' using errcode = 'MLBI4';
+  end if;
   if not (
       (old.status = 'waiting' and new.status in ('waiting', 'approved', 'rejected', 'cancelled'))
-      or (old.status = 'approved' and new.status in ('paid', 'cancelled'))
-      or (old.status = 'paid' and new.status = 'approved'))
+      or (old.status = 'approved' and new.status in ('paid', 'cancelled', 'waiting'))
+      or (old.status = 'paid' and new.status = 'waiting'))
     or (new.status = 'cancelled' and (new.cancelled_by is null or new.cancel_reason is null))
     or (new.status in ('approved', 'rejected') and (new.decided_by is null
       or new.decided_by = any (new.touched_by)))
     or (not (old.status = 'waiting' and new.status = 'waiting')
       and new.vat_claimable is distinct from old.vat_claimable)
-    or (old.decided_by is not null and (new.decided_by, new.decided_at, new.decision_note)
-      is distinct from (old.decided_by, old.decided_at, old.decision_note))
+    or (new.status = 'waiting' and new.decided_by is not null)
+    or (old.decided_by is not null and new.status <> 'waiting'
+      and (new.decided_by, new.decided_at, new.decision_note)
+        is distinct from (old.decided_by, old.decided_at, old.decision_note))
     or (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free)
     or not new.touched_by @> old.touched_by then
     raise exception 'A bill is never edited. Cancel it and enter it again.' using errcode = 'MLBI4';
@@ -225,9 +236,9 @@ $guards$;
 -- 3. What a bill still needs
 -- =============================================================================================
 
--- Money leaving: an owner or confirmed Finance. The bank file and accounts also need Payroll shown,
--- as the accounts live there (3.10). A company's own "Pay staff" switch doesn't stop it.
-create function private.bills_require_payer(p_organisation_id uuid, p_file boolean)
+-- Money leaving: an owner or confirmed Finance whose role shows Payroll, where the accounts live
+-- (3.10). A company's own "Pay staff" switch doesn't stop it.
+create function private.bills_require_payer(p_organisation_id uuid)
 returns uuid
 language plpgsql
 stable
@@ -246,9 +257,7 @@ begin
     raise exception 'Only an owner or Finance approves and pays supplier bills.' using errcode = '42501';
   end if;
   perform private.assert_area_visible(p_organisation_id, 'costs');
-  if p_file then
-    perform private.assert_area_visible(p_organisation_id, 'payroll');
-  end if;
+  perform private.assert_area_visible(p_organisation_id, 'payroll');
   perform private.assert_buying_on(p_organisation_id);
   if not private.payroll_approver_confirmed(p_organisation_id, v_uid) then
     raise exception 'An owner needs to confirm your Finance access before you can approve or pay bills.'
@@ -302,20 +311,6 @@ begin
 end;
 $$;
 
-create function private.bill_problem_text(p_problem text, p_name text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
-  select case p_problem
-    when 'supplier' then p_name || ': the supplier''s name, tax number, residency or tax authority changed since the bill was recorded. Cancel the bill and enter it again.'
-    when 'request' then p_name || ': the purchase request on this bill is no longer approved.'
-    when 'rate' then p_name || ': the tax rate changed since the bill was recorded. Cancel the bill and enter it again.'
-    else p_name || ': no approved bank account is ready. An approved account can be paid 72 hours after approval.'
-  end
-$$;
-
 -- What has really been paid: paid parts the bank didn't send back.
 create function private.bill_paid(p_bill_id uuid)
 returns table (net_kobo bigint, wht_kobo bigint, vat_kobo bigint)
@@ -329,6 +324,36 @@ as $$
   from public.supplier_bill_payments p
   where p.bill_id = p_bill_id and p.status = 'paid'
     and not exists (select 1 from public.supplier_bill_bounces b where b.payment_id = p.id)
+$$;
+
+-- A part-paid bill is never entered again whole: only what is unpaid, before tax and VAT.
+create function private.bill_problem_text(p_problem text, p_bill public.supplier_bills)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_paid record;
+  v_why text := case p_problem
+    when 'supplier' then 'the supplier''s name, tax number, residency or tax authority changed since the bill was recorded.'
+    when 'request' then 'the purchase request on this bill is no longer approved.'
+    when 'rate' then 'the tax rate changed since the bill was recorded.'
+    else 'no approved bank account is ready. An approved account can be paid 72 hours after approval.'
+  end;
+begin
+  select * into v_paid from private.bill_paid(p_bill.id);
+  if p_problem <> 'account' and v_paid.net_kobo > 0 then
+    return p_bill.payee_name || ': ' || v_why || ' Part of it is paid. Stop this bill and record only the unpaid part: '
+      || to_char((p_bill.amount_kobo - (v_paid.net_kobo + v_paid.wht_kobo
+          - case when p_bill.payee_resident then v_paid.vat_kobo else 0 end)) / 100.0, 'FM999,999,999,990.00')
+      || ' naira before VAT, and '
+      || to_char((p_bill.vat_kobo - v_paid.vat_kobo) / 100.0, 'FM999,999,999,990.00') || ' naira VAT.';
+  end if;
+  return p_bill.payee_name || ': ' || v_why
+    || case when p_problem in ('supplier', 'rate') then ' Cancel the bill and enter it again.' else '' end;
+end;
 $$;
 
 -- This part's share of a bill's tax or VAT: in proportion to all paid with it, half up, less what
@@ -379,7 +404,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.bills_require_payer(p_organisation_id, false);
+  v_uid uuid := private.bills_require_payer(p_organisation_id);
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
   v_bill public.supplier_bills%rowtype;
   v_problem text;
@@ -402,7 +427,7 @@ begin
   if p_decision = 'approve' then
     v_problem := private.bill_payment_problem(v_bill);
     if v_problem is not null then
-      raise exception '%', private.bill_problem_text(v_problem, v_bill.payee_name) using errcode = 'MLBIA';
+      raise exception '%', private.bill_problem_text(v_problem, v_bill) using errcode = 'MLBIA';
     end if;
     if v_bill.net_kobo <= 0 or v_bill.total_kobo > 1000000000000 then
       raise exception 'Only a bill with something to pay, up to 10 billion naira, can be approved.'
@@ -439,8 +464,11 @@ begin
   if v_bill.status not in ('waiting', 'approved') then
     raise exception 'This bill has moved on. Reload the page.' using errcode = 'MLBI4';
   end if;
-  if v_bill.status = 'approved' then
-    v_uid := private.bills_require_payer(p_organisation_id, false);
+  -- Stopping an approved bill, or one partly paid, is a payer's step.
+  if v_bill.status = 'approved' or exists (
+    select 1 from public.supplier_bill_payments p where p.bill_id = v_bill.id and p.status = 'paid'
+  ) then
+    v_uid := private.bills_require_payer(p_organisation_id);
     if exists (select 1 from public.supplier_bill_payments p
       where p.bill_id = v_bill.id and p.status = 'in_file') then
       raise exception 'This bill is in a bank file. Mark the file paid or void it first.'
@@ -482,7 +510,7 @@ declare
   v_uid uuid;
 begin
   if auth.uid() is not null then
-    v_uid := private.bills_require_payer(p_organisation_id, true);
+    v_uid := private.bills_require_payer(p_organisation_id);
     if p_with_ciphertext then
       raise exception 'Account numbers are read only by the server.' using errcode = '42501';
     end if;
@@ -516,7 +544,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.bills_require_payer(p_organisation_id, true);
+  v_uid uuid := private.bills_require_payer(p_organisation_id);
   v_path text := p_organisation_id::text || '/suppliers/' || p_batch_id::text || '.csv';
   v_size text;
   v_item jsonb;
@@ -571,7 +599,7 @@ begin
     end if;
     v_problem := private.bill_payment_problem(v_bill);
     if v_problem is not null then
-      raise exception '%', private.bill_problem_text(v_problem, v_bill.payee_name) using errcode = 'MLBIA';
+      raise exception '%', private.bill_problem_text(v_problem, v_bill) using errcode = 'MLBIA';
     end if;
     v_account := private.contractor_bank_now(p_organisation_id, v_bill.supplier_id);
     if v_account is distinct from (v_item ->> 'bank_change_id')::uuid then
@@ -609,7 +637,7 @@ as $$
 declare
   v_row public.supplier_bill_batches%rowtype;
 begin
-  perform private.bills_require_payer(p_organisation_id, true);
+  perform private.bills_require_payer(p_organisation_id);
   select * into v_row from public.supplier_bill_batches b
   where b.organisation_id = p_organisation_id and b.id = p_batch_id
   for update;
@@ -786,7 +814,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.bills_require_payer(p_organisation_id, true);
+  v_uid uuid := private.bills_require_payer(p_organisation_id);
   v_part public.supplier_bill_payments%rowtype;
   v_entry public.cost_entries%rowtype;
   v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
@@ -804,6 +832,11 @@ begin
     raise exception 'Say what happened, without account or identity numbers.' using errcode = 'MLBI2';
   end if;
   perform 1 from public.supplier_bills b where b.id = v_part.bill_id for update;
+  if exists (select 1 from public.supplier_bill_payments p
+    where p.bill_id = v_part.bill_id and p.status = 'in_file') then
+    raise exception 'This bill is in a bank file. Mark that file paid or void it first.'
+      using errcode = 'MLBIB';
+  end if;
   begin
     insert into public.supplier_bill_bounces (organisation_id, payment_id, reason, recorded_by)
     values (p_organisation_id, p_payment_id, v_reason, v_uid);
@@ -818,8 +851,12 @@ begin
       v_entry.entry_date, v_entry.schedule, v_entry.start_month, v_entry.tag_kind, false,
       v_entry.description, v_entry.id, 'The bank didn''t pay it.', v_uid);
   end if;
-  update public.supplier_bills b set status = 'approved', updated_at = now()
-  where b.id = v_part.bill_id and b.status = 'paid';
+  -- A fresh approval is needed, and whoever says it wasn't paid can neither give it nor make the file.
+  update public.supplier_bills b
+  set status = 'waiting', decided_by = null, decided_at = null, decision_note = null,
+    touched_by = case when v_uid = any (b.touched_by) then b.touched_by else b.touched_by || v_uid end,
+    updated_at = now()
+  where b.id = v_part.bill_id and b.status in ('approved', 'paid');
 end;
 $$;
 

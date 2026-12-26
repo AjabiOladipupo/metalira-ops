@@ -100,6 +100,6 @@ export async function billBounceAction(_prev: BillPayState, form: FormData) {
   return save(
     billBounceSpec,
     { paymentId: text(form, "paymentId"), reason: text(form, "reason") },
-    "Saved. The bill can be paid again.",
+    "Saved. The bill needs approving again.",
   );
 }

@@ -1127,6 +1127,13 @@ As the owner passed them on. Used by wave 6 (docs/PHASE_12_WAVE_6.md section 4).
 6. The 2,000,000 naira threshold is before VAT; once passed, tax applies to the whole month's payments to that
    supplier, earlier ones included. Professional services firms generally do not automatically qualify as small.
 
+### A payment the bank didn't make, said after the month ended (slice 6.3b): confirm with the accountant
+
+A month's list of tax to send and VAT paid may already have been used when the company records that the bank didn't
+pay one of its parts. The app keeps the part off that month's figures and adds a separate line: "Listed before, not
+paid by the bank. If you already sent it, take it off the next payment." Taking it off the next payment is the app's
+suggestion, not an accountant's answer: confirm with the accountant.
+
 ### The accountant's follow-up answers (26 Dec 2026)
 
 As the owner passed them on. These settle the two points above that looked out of date, and replace answers 1 and

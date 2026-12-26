@@ -213,8 +213,17 @@ Migration `20270119120000_supplier_payments.sql`. Screens: the bill page (approv
   of that and of VAT paid to suppliers with its claimable mark.
 - **Warnings, never blocks:** the supplier also has contractor payments; bills on one purchase request come to more
   than its estimate.
-- **Pay staff or billing off:** neither blocks supplier accounts or payments (tested). Only a custom role that hides
-  Payroll can't enter accounts or make, download or mark files, and the screen says so.
+- **Pay staff or billing off:** neither blocks supplier accounts or payments (tested). A custom role that hides
+  Payroll can record bills, but can't enter accounts, approve, reject, stop or pay them, and the screen says so.
+- **The bank didn't pay:** the bill goes back to waiting for a fresh approval. Whoever recorded it joins everyone
+  who wrote the bill, so they can neither approve it nor make its next file. Refused while the bill is in an open file.
+- **Part paid and can't be paid:** the message says to stop the bill and record only the unpaid part, with the amount
+  before VAT and the VAT. The repeat warning includes stopped bills with money paid on them.
+- **Said after the month ended:** that month's tax and VAT lists and CSVs add a line, "Listed before, not paid by the
+  bank. If you already sent it, take it off the next payment."
+- **Open owner decision:** the person who entered a supplier's bank account may approve that supplier's bill and make
+  its file. Nothing is blocked; both screens say "Account entered by <name>", with a warning when that is the reader.
+  Block it?
 
 Defaults chosen here, for the owner to change:
 
@@ -226,6 +235,6 @@ Defaults chosen here, for the owner to change:
    paid stays in Costs.
 5. A bill with nothing to pay after tax, or over ₦10 billion, can't be approved.
 6. Costs from bills are not tagged to a site or project.
-7. The preparer of a supplier's account may approve that supplier's bill; the account still has its own second
-   approver.
+7. Entering a supplier's account doesn't stop someone approving or paying its bills (the open decision above); the
+   account still has its own second approver.
 8. No emails or inbox notices.
