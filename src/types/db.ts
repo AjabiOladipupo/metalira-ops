@@ -7561,6 +7561,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"supplier_bill_batches": {
+                  Row: {
+                    "bank_format": string,"file_path": string,"file_sha256": string,"first_downloaded_at": string | null,"id": string,"made_at": string,"made_by": string,"organisation_id": string,"paid_by": string | null,"paid_on": string | null,"payment_count": number,"status": string,"total_net_kobo": number,"void_reason": string | null,"voided_at": string | null,"voided_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bank_format": string,"file_path": string,"file_sha256": string,"first_downloaded_at"?: string | null,"id": string,"made_at"?: string,"made_by": string,"organisation_id": string,"paid_by"?: string | null,"paid_on"?: string | null,"payment_count": number,"status"?: string,"total_net_kobo": number,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Update: {
+                    "bank_format"?: string,"file_path"?: string,"file_sha256"?: string,"first_downloaded_at"?: string | null,"id"?: string,"made_at"?: string,"made_by"?: string,"organisation_id"?: string,"paid_by"?: string | null,"paid_on"?: string | null,"payment_count"?: number,"status"?: string,"total_net_kobo"?: number,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "supplier_bill_batches_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"supplier_bill_bounces": {
+                  Row: {
+                    "id": string,"organisation_id": string,"payment_id": string,"reason": string,"recorded_at": string,"recorded_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"organisation_id": string,"payment_id": string,"reason": string,"recorded_at"?: string,"recorded_by": string
+                  }
+                  Update: {
+                    "id"?: string,"organisation_id"?: string,"payment_id"?: string,"reason"?: string,"recorded_at"?: string,"recorded_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "supplier_bill_bounces_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "supplier_bill_bounces_organisation_id_payment_id_fkey"
+      columns: ["organisation_id","payment_id"]
+isOneToOne: false
+      referencedRelation: "supplier_bill_payments"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"supplier_bill_files": {
                   Row: {
                     "created_at": string,"file_ext": string,"file_name": string | null,"id": string,"organisation_id": string,"sha256": string | null,"size_bytes": number | null,"storage_path": string,"uploaded_by": string
@@ -7581,16 +7627,60 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"supplier_bills": {
+                },"supplier_bill_payments": {
                   Row: {
-                    "amount_kobo": number,"authority": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"category": string,"created_at": string,"created_by": string,"currency": string,"description": string | null,"due_date": string,"file_id": string | null,"id": string,"invoice_date": string,"invoice_number": string,"net_kobo": number | null,"organisation_id": string,"payee_name": string,"payee_resident": boolean,"payee_tin": string | null,"purchase_request_id": string | null,"status": string,"supplier_id": string,"tax_basis": string,"tax_reason": string | null,"total_kobo": number | null,"touched_by": (string)[],"updated_at": string,"vat_claimable": boolean,"vat_kobo": number,"vat_to_remit_kobo": number | null,"wht_kobo": number,"wht_rate_bps": number | null
+                    "bank_change_id": string,"batch_id": string,"bill_id": string,"cost_entry_id": string | null,"cost_kobo": number,"currency": string,"id": string,"net_kobo": number,"organisation_id": string,"paid_on": string | null,"status": string,"vat_kobo": number,"wht_kobo": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_kobo": number,"authority": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"category": string,"created_at"?: string,"created_by": string,"currency"?: string,"description"?: string | null,"due_date": string,"file_id"?: string | null,"id": string,"invoice_date": string,"invoice_number": string,"net_kobo"?: never,"organisation_id": string,"payee_name": string,"payee_resident": boolean,"payee_tin"?: string | null,"purchase_request_id"?: string | null,"status"?: string,"supplier_id": string,"tax_basis": string,"tax_reason"?: string | null,"total_kobo"?: never,"touched_by": (string)[],"updated_at"?: string,"vat_claimable"?: boolean,"vat_kobo"?: number,"vat_to_remit_kobo"?: never,"wht_kobo": number,"wht_rate_bps"?: number | null
+                    "bank_change_id": string,"batch_id": string,"bill_id": string,"cost_entry_id"?: string | null,"cost_kobo": number,"currency"?: string,"id"?: string,"net_kobo": number,"organisation_id": string,"paid_on"?: string | null,"status"?: string,"vat_kobo": number,"wht_kobo": number
                   }
                   Update: {
-                    "amount_kobo"?: number,"authority"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"category"?: string,"created_at"?: string,"created_by"?: string,"currency"?: string,"description"?: string | null,"due_date"?: string,"file_id"?: string | null,"id"?: string,"invoice_date"?: string,"invoice_number"?: string,"net_kobo"?: never,"organisation_id"?: string,"payee_name"?: string,"payee_resident"?: boolean,"payee_tin"?: string | null,"purchase_request_id"?: string | null,"status"?: string,"supplier_id"?: string,"tax_basis"?: string,"tax_reason"?: string | null,"total_kobo"?: never,"touched_by"?: (string)[],"updated_at"?: string,"vat_claimable"?: boolean,"vat_kobo"?: number,"vat_to_remit_kobo"?: never,"wht_kobo"?: number,"wht_rate_bps"?: number | null
+                    "bank_change_id"?: string,"batch_id"?: string,"bill_id"?: string,"cost_entry_id"?: string | null,"cost_kobo"?: number,"currency"?: string,"id"?: string,"net_kobo"?: number,"organisation_id"?: string,"paid_on"?: string | null,"status"?: string,"vat_kobo"?: number,"wht_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "supplier_bill_payments_organisation_id_bank_change_id_fkey"
+      columns: ["organisation_id","bank_change_id"]
+isOneToOne: false
+      referencedRelation: "contractor_bank_changes"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "supplier_bill_payments_organisation_id_batch_id_fkey"
+      columns: ["organisation_id","batch_id"]
+isOneToOne: false
+      referencedRelation: "supplier_bill_batches"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "supplier_bill_payments_organisation_id_bill_id_fkey"
+      columns: ["organisation_id","bill_id"]
+isOneToOne: false
+      referencedRelation: "supplier_bills"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "supplier_bill_payments_organisation_id_cost_entry_id_fkey"
+      columns: ["organisation_id","cost_entry_id"]
+isOneToOne: false
+      referencedRelation: "cost_entries"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "supplier_bill_payments_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"supplier_bills": {
+                  Row: {
+                    "amount_kobo": number,"authority": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"category": string,"created_at": string,"created_by": string,"currency": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"description": string | null,"due_date": string,"file_id": string | null,"id": string,"invoice_date": string,"invoice_number": string,"net_kobo": number | null,"organisation_id": string,"payee_name": string,"payee_resident": boolean,"payee_tin": string | null,"purchase_request_id": string | null,"status": string,"supplier_id": string,"tax_basis": string,"tax_reason": string | null,"total_kobo": number | null,"touched_by": (string)[],"updated_at": string,"vat_claimable": boolean,"vat_kobo": number,"vat_to_remit_kobo": number | null,"wht_kobo": number,"wht_rate_bps": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"authority": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"category": string,"created_at"?: string,"created_by": string,"currency"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"description"?: string | null,"due_date": string,"file_id"?: string | null,"id": string,"invoice_date": string,"invoice_number": string,"net_kobo"?: never,"organisation_id": string,"payee_name": string,"payee_resident": boolean,"payee_tin"?: string | null,"purchase_request_id"?: string | null,"status"?: string,"supplier_id": string,"tax_basis": string,"tax_reason"?: string | null,"total_kobo"?: never,"touched_by": (string)[],"updated_at"?: string,"vat_claimable"?: boolean,"vat_kobo"?: number,"vat_to_remit_kobo"?: never,"wht_kobo": number,"wht_rate_bps"?: number | null
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"authority"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"category"?: string,"created_at"?: string,"created_by"?: string,"currency"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"description"?: string | null,"due_date"?: string,"file_id"?: string | null,"id"?: string,"invoice_date"?: string,"invoice_number"?: string,"net_kobo"?: never,"organisation_id"?: string,"payee_name"?: string,"payee_resident"?: boolean,"payee_tin"?: string | null,"purchase_request_id"?: string | null,"status"?: string,"supplier_id"?: string,"tax_basis"?: string,"tax_reason"?: string | null,"total_kobo"?: never,"touched_by"?: (string)[],"updated_at"?: string,"vat_claimable"?: boolean,"vat_kobo"?: number,"vat_to_remit_kobo"?: never,"wht_kobo"?: number,"wht_rate_bps"?: number | null
                   }
                   Relationships: [
                     {
@@ -10376,6 +10466,9 @@ isOneToOne: false
 "decide_shift_claim":
 { Args: { "p_approve": boolean,"p_claim_id": string,"p_dry_run"?: boolean,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
                            },
+"decide_supplier_bill":
+{ Args: { "p_bill_id": string,"p_decision": string,"p_note"?: string,"p_organisation_id": string }; Returns: undefined
+                           },
 "declare_payroll_relief":
 { Args: { "p_annual_kobo": string,"p_kind": string,"p_organisation_id": string,"p_reason": string,"p_supersedes_id"?: string,"p_tax_year": number,"p_worker_id": string }; Returns: string
                            },
@@ -10849,6 +10942,9 @@ isOneToOne: false
 "make_payout_supplement":
 { Args: { "p_bank_format": string,"p_file_bytes": number,"p_file_sha256": string,"p_items": Json,"p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string,"p_supplement_id": string,"p_void_reason"?: string }; Returns: Json
                            },
+"make_supplier_batch":
+{ Args: { "p_bank_format": string,"p_batch_id": string,"p_file_bytes": number,"p_file_sha256": string,"p_items": Json,"p_organisation_id": string }; Returns: Json
+                           },
 "manager_clock_link_email":
 { Args: { "p_link_id": string }; Returns: Json
                            },
@@ -10896,6 +10992,9 @@ isOneToOne: false
                            },
 "mark_solo_bank_reminder_sent":
 { Args: { "p_account_id": string,"p_hold_ends_at": string }; Returns: boolean
+                           },
+"mark_supplier_batch_paid":
+{ Args: { "p_batch_id": string,"p_organisation_id": string,"p_paid_on": string }; Returns: undefined
                            },
 "match_credit_refund":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_refund_id": string }; Returns: string
@@ -11969,6 +12068,9 @@ isOneToOne: false
               "invoice_id": string,"organisation_id": string,"outcome": string,"payment_id": string
             }[]
                            },
+"record_supplier_bounce":
+{ Args: { "p_organisation_id": string,"p_payment_id": string,"p_reason": string }; Returns: undefined
+                           },
 "record_tablet_punch":
 { Args: { "p_accuracy_m"?: number,"p_auth_user_id": string,"p_client_event_id": string,"p_device_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_has_selfie"?: boolean,"p_kind": string,"p_latitude"?: number,"p_location_notice": string,"p_longitude"?: number,"p_secret_hash": string,"p_selfie_notice": string,"p_sent_device_time": string,"p_worker_id": string }; Returns: Json
                            },
@@ -12809,6 +12911,19 @@ isOneToOne: false
               "allowance": number,"pack_questions": number,"used": number
             }[]
                            },
+"supplier_batch_download":
+{ Args: { "p_batch_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
+                           },
+"supplier_bill_checks":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "bill_id": string,"problem": string
+            }[]
+                           },
+"supplier_file_plan":
+{ Args: { "p_bill_ids": (string)[],"p_organisation_id": string,"p_with_ciphertext": boolean }; Returns: {
+              "account_last4": string,"account_name": string,"account_number_enc": string,"bank_change_id": string,"bank_code": string,"bank_name": string,"bill_id": string,"invoice_number": string,"own": boolean,"problem": string,"remaining_kobo": string,"supplier_name": string
+            }[]
+                           },
 "supplier_list":
 { Args: { "p_organisation_id": string }; Returns: {
               "account_state": string,"archived": boolean,"has_tin": boolean,"id": string,"kind": string,"name": string,"resident": boolean
@@ -13034,6 +13149,9 @@ isOneToOne: false
                            },
 "void_statutory_payment":
 { Args: { "p_organisation_id": string,"p_payment_id": string,"p_reason": string }; Returns: string
+                           },
+"void_supplier_batch":
+{ Args: { "p_batch_id": string,"p_not_uploaded": boolean,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "void_vat_withholding_proof":
 { Args: { "p_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string

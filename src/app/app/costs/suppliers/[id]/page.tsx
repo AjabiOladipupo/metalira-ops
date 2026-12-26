@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { ACCOUNT_STATE_LABELS } from "@/lib/suppliers/bills";
 import {
   CONTRACTOR_APPROVERS,
@@ -57,8 +57,10 @@ async function Supplier({ params }: { params: PageProps<"/app/costs/suppliers/[i
         </>
       ) : (
         <p className="m-0 text-sm">
-          {ACCOUNT_STATE_LABELS[supplier.accountState]}. An owner or Finance keeps the account and
-          the details.
+          {ACCOUNT_STATE_LABELS[supplier.accountState]}.{" "}
+          {canSeeArea(access, "payroll")
+            ? "An owner or Finance keeps the account and the details."
+            : "Bank accounts are kept under Payroll, which your role hides, so you can't see or change this one."}
         </p>
       )}
       <section className="flex flex-col gap-2">
