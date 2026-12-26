@@ -18,6 +18,8 @@ const WORK_RECORD_TABLES: readonly string[] = ["punches", "timesheet_lines", "pa
 /** Tables with a worker_id that are not work records, and why. */
 const NOT_WORK_RECORDS: Record<string, string> = {
   bank_detail_changes: "bank-detail requests; nothing worked or paid",
+  training_assignments:
+    "a course a person was given and whether they finished it (slice 5.2); nothing worked or paid",
   certificate_files:
     "copies of a worker's certificates and licences (slice L2.16); nothing worked or paid",
   letters: "letters sent to a person (slice 2.2a); nothing worked or paid",
