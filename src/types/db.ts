@@ -8736,6 +8736,9 @@ isOneToOne: false
 "approval_extra_setup":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"approvals_barred":
+{ Args: { "p_ids": (string)[],"p_kind": string,"p_organisation_id": string }; Returns: string[]
+                           },
 "approve_clean_timesheet_lines":
 { Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_run_id"?: string,"p_strict"?: boolean }; Returns: Json
                            },

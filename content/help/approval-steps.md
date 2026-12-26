@@ -7,7 +7,7 @@ order: 11
 roles: owner, super_admin, admin, hr, ops_manager, line_manager, finance
 industries: all
 screens: /app/settings/approvals
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 Off until an owner or a super admin sets it in [Settings > Approval steps](/app/settings/approvals).
 
@@ -26,7 +26,7 @@ It needs at least three different approvers, because each step of a request is a
 
 The extra approver finds the request in the [Inbox](/app/inbox). For leave, it shows after the line manager has approved; HR can approve once it is given. For a claim above your limit, it comes between the line manager and Finance. For a smaller claim, it comes before the line manager.
 
-If the chosen approver has left, is the person asking, or already approved another step, an owner or super admin gives it. Nobody approves their own, and nobody approves one request twice.
+If the chosen approver has left, is the person asking, or already approved another step, an owner or super admin gives it. Nobody approves their own, and nobody approves one request twice. That includes a step given by a stand-in, for both people. It is the same if the chosen person is limited to branches or is no longer a manager.
 
 ## Changes
 

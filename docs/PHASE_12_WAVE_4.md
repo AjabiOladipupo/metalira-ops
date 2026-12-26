@@ -319,7 +319,8 @@ For 4.3c to restore or decide:
 
 - A limited manager also loses their own pages: My time and clock-in, own pay, leave, documents, letters, chat
   and account settings (including turning two-step sign-in on from there).
-- If they are someone's line manager, that person's leave goes straight to HR.
+- If they are someone's line manager, that person counts as having none: an owner, admin or operations
+  manager gives the first approval (or the limited manager, with the person at their branches).
 - Owners aren't emailed about a limit yet (decision 13).
 - "Branch" means a current mapping; a mapping that starts later doesn't count yet.
 - Removing a limited manager and inviting them again starts them unlimited. Only an owner or super admin can
@@ -447,3 +448,18 @@ Settled by Claude as the safer choice (answer 19), for the owner to change:
 7. Crew supervisors can't name or be a stand-in. Nobody is emailed about a stand-in (the plan names no
    notice).
 
+## What 4.6 built
+
+The last fixes of wave 4. Migration `20270117150000_wave_four_final.sql`.
+
+- A limited manager is never anyone's deciding line manager, also for requests already waiting. The database
+  already did this (a limited login holds no role); 4.6 says so in `leave_has_line_manager` and the notices,
+  and tests it. Expense claims and hours fall to owners (and admins or operations managers for hours) the
+  same way.
+- An extra approval counts the people behind a stand-in decision, so an owner or super admin can step in
+  when the chosen approver gave an earlier step through one.
+- Approve is off, with a line saying why, where the database would refuse it: the leave page, the Inbox, claim
+  cards and Stand-ins. Declining stays open. A stand-in is not offered a request either person can no longer
+  approve.
+- A named extra approver who is limited or holds no manager role reads as "an owner or super admin", the
+  Approval steps page says so, and they don't count as a first approver.

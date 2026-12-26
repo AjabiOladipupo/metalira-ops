@@ -105,7 +105,7 @@ export function StandInDecision({ item }: { item: StandInItem }) {
           type="submit"
           name="approve"
           value={refusing ? "false" : "true"}
-          disabled={pending}
+          disabled={pending || (!refusing && !!item.waiting_for)}
           className="h-11"
         >
           {refusing ? "Decline" : "Approve"}
@@ -119,6 +119,9 @@ export function StandInDecision({ item }: { item: StandInItem }) {
           {refusing ? "Back" : "Decline"}
         </Button>
       </div>
+      {item.waiting_for ? (
+        <p className="m-0 text-sm font-medium">Waiting for {item.waiting_for} to approve first.</p>
+      ) : null}
       <FormAlert message={state?.message} />
     </form>
   );

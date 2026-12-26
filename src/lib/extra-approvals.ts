@@ -14,7 +14,13 @@ export const EXTRA_ROLES = [
   "ops_manager",
 ] as const;
 
-const who = { kind: z.string(), id: z.uuid(), since: z.string(), worker_name: z.string(), staff_id: z.string() };
+const who = {
+  kind: z.string(),
+  id: z.uuid(),
+  since: z.string(),
+  worker_name: z.string(),
+  staff_id: z.string(),
+};
 
 export const extraWaitingSchema = z.array(
   z.discriminatedUnion("kind", [
@@ -56,3 +62,7 @@ export const extraSetupSchema = z.object({
   people: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
 export type ExtraSetup = z.infer<typeof extraSetupSchema>;
+
+/** Slice 4.6: said where Approve is off because of an earlier approval. */
+export const BARRED_APPROVAL_TEXT =
+  "You, or someone for you, approved an earlier step, so a different person approves this one. You can still decline.";

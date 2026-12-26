@@ -468,6 +468,106 @@ describe("leave", () => {
   });
 });
 
+describe("a step given through a stand-in", () => {
+  const step = (role: string | null) =>
+    owner.client.rpc("set_approval_extra_step", {
+      p_organisation_id: owner.orgId,
+      p_kind: "leave",
+      p_enabled: role !== null,
+      p_role: role ?? undefined,
+    });
+  const barred = async (client: Client, id: string) =>
+    (
+      await client.rpc("approvals_barred", {
+        p_organisation_id: owner.orgId,
+        p_kind: "leave",
+        p_ids: [id],
+      })
+    ).data;
+
+  it("counts for both people, so an owner steps in when the only chosen approver is one of them", async () => {
+    const more = {} as Record<"ops" | "admin", TestUser>;
+    for (const [key, role] of [
+      ["ops", "ops_manager"],
+      ["admin", "admin"],
+    ] as const) {
+      more[key] = await createTestUser(`si-more-${key}`);
+      const { error } = await insertMembership(admin, {
+        organisation_id: owner.orgId,
+        user_id: more[key].id,
+        role,
+      });
+      expect(error).toBeNull();
+    }
+    expect((await step("ops_manager")).error).toBeNull();
+    const id = await named(staff.cover.client, "hr");
+    const worker = await addWorker();
+    await db.query("update public.workers set line_manager_membership_id = null where id = $1", [
+      worker,
+    ]);
+    const asker = await workerLogin(worker);
+    const asked = await asker.client.rpc("request_leave", {
+      p_organisation_id: owner.orgId,
+      p_leave_type_id: annual,
+      p_start_date: today,
+      p_end_date: today,
+    });
+    expect(asked.error).toBeNull();
+    const request = (
+      await db.query("select id from public.leave_requests where worker_id = $1", [worker])
+    ).rows[0]!.id as string;
+    expect(await code(give(staff.hr.client, id, "leave_line", request))).toBeUndefined();
+    // Both are told they can't approve again; nobody else is.
+    expect(await barred(staff.cover.client, request)).toEqual([request]);
+    expect(await barred(staff.hr.client, request)).toEqual([request]);
+    expect(await barred(owner.client, request)).toEqual([]);
+    // The other operations manager leaves the role: only the absent person is left.
+    await db.query(
+      "update public.memberships set role = 'finance' where organisation_id = $1 and user_id = $2",
+      [owner.orgId, more.ops.id],
+    );
+    const extra = (client: Client) =>
+      client.rpc("decide_extra_approval", {
+        p_organisation_id: owner.orgId,
+        p_kind: "leave",
+        p_id: request,
+        p_approve: true,
+      });
+    expect(await code(extra(staff.cover.client))).toBeDefined();
+    expect(await code(extra(owner.client))).toBeUndefined();
+    await end(owner.client, id);
+    await step(null);
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      owner.orgId,
+      more.admin.id,
+    ]);
+  });
+
+  it("shows a stand-in who must approve first", async () => {
+    await owner.client.rpc("set_approval_extra_step", {
+      p_organisation_id: owner.orgId,
+      p_kind: "leave",
+      p_enabled: true,
+      p_membership_id: membershipOf.manager,
+    });
+    const id = await named(staff.hr.client, "cover");
+    const request = await leave({ atHr: false });
+    await staff.manager.client.rpc("decide_leave_line_manager", {
+      p_organisation_id: owner.orgId,
+      p_request_id: request.id,
+      p_decision: "approved",
+    });
+    const items = (await waitingFor(staff.cover.client)) as { id: string; waiting_for?: string }[];
+    expect(items.find((i) => i.id === request.id)?.waiting_for).toBeTruthy();
+    await owner.client.rpc("set_approval_extra_step", {
+      p_organisation_id: owner.orgId,
+      p_kind: "leave",
+      p_enabled: false,
+    });
+    await end(owner.client, id);
+  });
+});
+
 describe("expense claims", () => {
   const extraStep = (membershipId: string | null) =>
     owner.client.rpc("set_approval_extra_step", {

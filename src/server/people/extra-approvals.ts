@@ -177,6 +177,26 @@ export async function loadLeaveWaitingFor(
   return new Map((data ?? []).map((r) => [r.id, r.waiting_for]));
 }
 
+/**
+ * Of these requests or claims, the ones this person can't approve because they, or someone for
+ * them, already approved a step (slice 4.6). Declining stays open.
+ */
+export async function loadApprovalsBarred(
+  supabase: Client,
+  organisationId: string,
+  kind: ExtraKind,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { data, error } = await supabase.rpc("approvals_barred", {
+    p_organisation_id: organisationId,
+    p_kind: kind,
+    p_ids: [...ids],
+  });
+  if (error) throw new Error(`Could not read the approval steps (${error.code})`);
+  return new Set(data ?? []);
+}
+
 export interface ExtraDecisionRow {
   decision: "approved" | "declined";
   note: string | null;

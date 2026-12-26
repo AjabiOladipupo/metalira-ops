@@ -99,7 +99,7 @@ export async function leaveRecipients(
 ): Promise<{ users: string[]; named: boolean }> {
   const { data, error } = await admin
     .from("memberships")
-    .select("id, user_id, packs, worker_id")
+    .select("id, user_id, packs, worker_id, branch_limited")
     .eq("organisation_id", organisationId)
     .overlaps("packs", [
       "owner",
@@ -111,7 +111,8 @@ export async function leaveRecipients(
       "line_manager",
     ]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
-  const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
+  // Slice 4.6: a manager limited to branches is never the named line manager.
+  const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId && !m.branch_limited);
   // A role that hides Leave decides only its own team's, so it isn't told about anyone else's.
   const hiding = await membersHidingArea(admin, organisationId, "leave");
   const byRole = (...roles: string[]) =>
