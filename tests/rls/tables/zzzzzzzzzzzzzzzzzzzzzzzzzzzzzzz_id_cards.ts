@@ -88,7 +88,8 @@ const spec = (
     await seed(side.orgId, side.id);
   },
   rowOf: async ({ side }) => (await seed(side.orgId, side.id))[of],
-  attackInsert: ({ victim, attacker }) => insert(ready.get(victim.orgId)!, victim.orgId, attacker.id),
+  attackInsert: ({ victim, attacker }) =>
+    insert(ready.get(victim.orgId)!, victim.orgId, attacker.id),
   ...(selectColumns ? { selectColumns } : {}),
   patch,
 });

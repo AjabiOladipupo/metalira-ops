@@ -33,7 +33,11 @@ export const tables: TableSpec[] = [
     seed: async ({ admin, side }) => {
       const { error } = await admin
         .from("public_holidays")
-        .insert({ organisation_id: side.orgId, holiday_date: "2026-10-01", name: "Independence Day" });
+        .insert({
+          organisation_id: side.orgId,
+          holiday_date: "2026-10-01",
+          name: "Independence Day",
+        });
       if (error) throw new Error(error.message);
     },
     rowOf: async ({ admin, side }) => firstId(admin, "public_holidays", side.orgId),
