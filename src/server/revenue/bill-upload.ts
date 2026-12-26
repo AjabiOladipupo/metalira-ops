@@ -96,6 +96,13 @@ export const readSupplierFileSpec: MutationSpec<typeof readSupplierFileSchema, R
       );
     }
     const headers = header.cells.map((c) => c.slice(0, 80));
+    // The browser sends these back to check and save them (next.config.ts allows 2 MB).
+    if (Buffer.byteLength(JSON.stringify({ headers, rows })) > UPLOAD_MAX_BYTES) {
+      throw new MutationError(
+        "invalid",
+        "These rows hold too much text to check at once. Upload fewer rows or columns.",
+      );
+    }
     return {
       uploadId: randomUUID(),
       headers,
@@ -210,7 +217,12 @@ async function accountComparer(
   };
 }
 
-async function plan(context: MutationContext, data: z.output<typeof previewSupplierFileSchema>) {
+async function plan(
+  context: MutationContext,
+  data: z.output<typeof previewSupplierFileSchema>,
+  /** Bills this same upload saved, which aren't repeats of themselves on a second press. */
+  own: ReadonlySet<string> = new Set(),
+) {
   const { supabase, organisationId, role, access } = context;
   const canSetAccounts =
     hasAnyPack(access ?? role, ACCOUNT_ROLES) && (!access || canSeeArea(access, "payroll"));
@@ -225,9 +237,10 @@ async function plan(context: MutationContext, data: z.output<typeof previewSuppl
   ]);
   if (company.error) throw new Error(`Could not read the company (${company.error.code})`);
   return planUpload(data.rows, data.columns, data.dates, data.choices, {
+    headers: data.headers,
     today: lagosToday(),
     suppliers,
-    bills,
+    bills: bills.filter((b) => !own.has(b.id)),
     requireRequest: company.data.bills_need_request,
     requestIds: new Set(requests.map((r) => r.id)),
     canSetAccounts,
@@ -254,6 +267,8 @@ export const confirmSupplierFileSchema = z.object({
   ...previewShape,
   uploadId: z.uuid("Choose the file again."),
   include: z.array(z.number().int()).min(1, "Tick at least one row.").max(UPLOAD_MAX_ROWS),
+  /** The ticked rows the person was shown as possible repeats. */
+  repeats: z.array(z.number().int()).max(UPLOAD_MAX_ROWS),
 });
 
 /** The same id for the same row of the same upload, so a second press saves nothing twice. */
@@ -286,9 +301,11 @@ export const confirmSupplierFileSpec: MutationSpec<typeof confirmSupplierFileSch
     roles: BILL_ROLES,
     run: async (args) => {
       const { supabase, organisationId, data } = args;
-      const planned = new Map((await plan(args, data)).map((p) => [p.view.line, p]));
+      const own = new Set(data.rows.map((r) => rowId(data.uploadId, r.line)));
+      const planned = new Map((await plan(args, data, own)).map((p) => [p.view.line, p]));
       const chosen = [...new Set(data.include)].sort((a, b) => a - b).map((l) => planned.get(l));
-      if (chosen.some((p) => !p?.plan)) {
+      const shown = new Set(data.repeats);
+      if (chosen.some((p) => !p?.plan || (p.view.status === "repeat" && !shown.has(p.view.line)))) {
         throw new MutationError("invalid", "Some rows changed. Check the rows again.");
       }
       const newIds = new Map<string, string>();

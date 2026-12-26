@@ -44,7 +44,7 @@ export const UPLOAD_FIELD_LABELS: Record<UploadField, string> = {
 
 const SYNONYMS: Record<UploadField, readonly string[]> = {
   supplier: ["supplier", "supplier name", "vendor", "vendor name", "payee", "name"],
-  amount: ["amount before vat", "amount", "net amount", "amount naira"],
+  amount: ["amount before vat", "net amount", "amount", "amount naira"],
   invoiceNumber: ["invoice number", "invoice no", "invoice", "inv no", "reference"],
   dueDate: ["due date", "date due", "pay by"],
   invoiceDate: ["invoice date", "date"],
@@ -89,7 +89,16 @@ export function guessColumns(
     const title = remembered?.[field];
     if (title) take(field, [title]);
   }
+  const rememberedAmount = chosen.amount !== undefined;
   for (const field of UPLOAD_FIELDS) take(field, SYNONYMS[field]);
+  // A wrong amount column pays a wrong figure: where the titles don't settle it, the person does.
+  if (!rememberedAmount && chosen.amount !== undefined) {
+    const bare = ["amount", "amount naira"];
+    const net = keys.includes("net amount") && keys.some((k) => bare.includes(k));
+    if (net || (chosen.vat !== undefined && bare.includes(keys[chosen.amount]!))) {
+      delete chosen.amount;
+    }
+  }
   return chosen;
 }
 

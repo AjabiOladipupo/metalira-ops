@@ -9,7 +9,7 @@ import { planUpload, type UploadContext } from "@/server/revenue/upload-rows";
 const HEADERS = [
   "Vendor",
   "Invoice No",
-  "Amount",
+  "Amount before VAT",
   "VAT",
   "Due date",
   "Invoice date",
@@ -28,6 +28,7 @@ const acme = {
 };
 
 const context = (over: Partial<UploadContext> = {}): UploadContext => ({
+  headers: HEADERS,
   today: "2026-12-26",
   suppliers: [acme],
   bills: [],
@@ -145,5 +146,73 @@ describe("supplier list rows", () => {
     expect(plan([short])[0]!.view.problems.join()).toContain("leading zero");
     const two = plan([row(2), row(3, { 7: "1111111111" })]);
     expect(two.map((p) => p.view.status)).toEqual(["fix", "fix"]);
+  });
+
+  it("stops a row that says it is paid, or part paid, and never takes the balance", () => {
+    const headers = [...HEADERS, "Amount paid", "Balance"];
+    const withPaid = (paid: string, balance: string) =>
+      plan([{ line: 2, cells: [...row(2).cells, paid, balance] }], { headers })[0]!;
+    expect(withPaid("0.00", "107,500.05").view.status).toBe("ready");
+    expect(withPaid("", "").view.status).toBe("ready");
+    expect(withPaid("50,000", "").view.problems.join()).toContain('"Amount paid" says 50,000');
+    const part = withPaid("", "57,500");
+    expect(part.view.status).toBe("fix");
+    expect(part.plan).toBeNull();
+    expect(part.view.amountKobo).toBe("10000005");
+  });
+
+  it("rounds a number cell's float noise to the kobo, and says when it is more than noise", () => {
+    const number = (value: string) =>
+      plan([{ ...row(2, { 2: value, 3: "" }), numeric: HEADERS.map((_, i) => i === 2) }])[0]!.view;
+    expect(number("1234.5600000000002")).toMatchObject({ amountKobo: "123456", status: "ready" });
+    expect(number("1234.5599999999999").amountKobo).toBe("123456");
+    expect(number("1234.5600000000002").notes.join()).not.toContain("is read as");
+    expect(number("1234.565").amountKobo).toBe("123457");
+    expect(number("1234.565").notes.join()).toContain("is read as");
+    // Typed or CSV text is never rounded.
+    expect(plan([row(2, { 2: "1234.5600000000002" })])[0]!.view.status).toBe("fix");
+  });
+
+  it("leaves the amount column to the person where the titles don't settle it", () => {
+    expect(guessColumns(["Vendor", "Net amount", "Amount"], null).amount).toBeUndefined();
+    expect(guessColumns(["Vendor", "Amount", "VAT"], null).amount).toBeUndefined();
+    expect(guessColumns(["Vendor", "Net amount", "VAT"], null).amount).toBe(1);
+    expect(guessColumns(["Vendor", "Amount", "VAT"], { amount: "Amount" }).amount).toBe(1);
+  });
+
+  it("finds repeats under a similar name, and shares a new supplier's one tax number", () => {
+    const bills = [
+      {
+        id: "b",
+        supplierId: "s1",
+        invoiceNumber: "A-2",
+        invoiceDate: "2026-11-01",
+        totalKobo: 1n,
+        status: "waiting",
+      },
+    ];
+    const [similar] = plan(
+      [row(2, { 0: "Acme Test" })],
+      { bills },
+      {
+        "2": { supplier: "new", kind: "company", resident: "yes" },
+      },
+    );
+    expect(similar!.view.status).toBe("repeat");
+
+    const columnsWithTin = { ...columns, tin: 9 };
+    const bolt = (line: number, tin: string) => ({
+      line,
+      cells: [...row(line, { 0: "Bolt Test Traders" }).cells, tin],
+    });
+    const choice: RowChoice = { kind: "company", resident: "yes" };
+    const both = planUpload(
+      [bolt(2, ""), bolt(3, "12345678-0001")],
+      columnsWithTin,
+      dates,
+      { "2": choice, "3": choice },
+      context(),
+    );
+    expect(both.map((p) => p.plan?.newSupplier?.tin)).toEqual(["12345678-0001", "12345678-0001"]);
   });
 });

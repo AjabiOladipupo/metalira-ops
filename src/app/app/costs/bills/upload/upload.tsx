@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
@@ -159,7 +160,18 @@ export function SupplierUpload({ requests, requestRequired }: Props) {
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
-  const [busy, start] = useTransition();
+  const [busy, startTransition] = useTransition();
+
+  /** A request that never gets an answer (network, size, a new release) says so. */
+  const start = (work: () => Promise<void>) =>
+    startTransition(async () => {
+      try {
+        await work();
+      } catch (cause) {
+        unstable_rethrow(cause);
+        setError("That didn't go through. Reload the page and try again, or upload fewer rows.");
+      }
+    });
 
   const input = () => ({
     headers: file!.headers,
@@ -223,6 +235,9 @@ export function SupplierUpload({ requests, requestRequired }: Props) {
         ...input(),
         uploadId: file!.uploadId,
         include: [...ticked],
+        repeats: (preview ?? [])
+          .filter((r) => r.status === "repeat" && ticked.has(r.line))
+          .map((r) => r.line),
       });
       if (!result.ok) return setError(result.message);
       setSaved(

@@ -203,6 +203,9 @@ Migration `20270119130000_supplier_upload.sql`. Costs, Supplier bills, "Upload a
 - Excel (.xlsx) or CSV, up to 500 rows and 1.5 MB. The file is read in memory and stored nowhere. Its cells stay in the
   person's browser until they confirm.
 - Columns are matched once and remembered per company (`private.supplier_upload_columns`, titles only).
+- A column saying paid, balance or outstanding stops a row with anything paid or a different balance; the balance is
+  never used as the amount. Where the titles leave the amount column in doubt, the person chooses it. An Excel
+  number is rounded half up to the kobo, with a note when that is more than the file format's own noise.
 - Each row shows as ready, needs fixing or possible repeat (same supplier or name, and the same invoice number, or the
   same total and date, on record or earlier in the file). Ready rows are ticked; repeats aren't.
 - Confirm is one database call, all or nothing, through the same functions as a typed supplier, account and bill

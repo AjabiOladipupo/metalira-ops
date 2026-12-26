@@ -6,6 +6,7 @@ import { bankFromNameExact } from "@/lib/banks";
 import { NIGERIAN_STATES } from "@/lib/company";
 import { sameName } from "@/lib/contractors";
 import { formatDate } from "@/lib/dates";
+import { formatNaira, toKobo } from "@/lib/money";
 import { hasPersonalNumber } from "@/lib/personal-number";
 import {
   BILL_CATEGORIES,
@@ -13,6 +14,7 @@ import {
   billRateBps,
   nameWords,
   possibleRepeats,
+  sameSupplierName,
   type BillCategory,
   type BillLike,
 } from "@/lib/suppliers/bills";
@@ -46,6 +48,8 @@ export interface FileAccount {
 export type AccountState = "new" | "same" | "waiting" | "changed" | "blocked";
 
 export interface UploadContext {
+  /** The file's column titles, to spot what says a bill is already paid. */
+  headers: readonly string[];
   today: string;
   suppliers: readonly KnownSupplier[];
   bills: readonly BillLike[];
@@ -95,6 +99,27 @@ function money(raw: string): bigint | null {
   return check.ok ? check.value : null;
 }
 
+/**
+ * An Excel number cell stores a float, so 1234.56 may arrive as 1234.5600000000002: rounded half up
+ * to the kobo, once, on the digits. `changed` when that is more than the float's own noise. Typed
+ * and CSV text is never rounded.
+ */
+function numberCellMoney(raw: string): { kobo: bigint | null; changed: boolean } {
+  const parts = /^(\d+)\.(\d{3,})$/.exec(raw);
+  if (!parts) return { kobo: money(raw), changed: false };
+  const [, whole, fraction] = parts as unknown as [string, string, string];
+  const rounded =
+    BigInt(whole) * 100n + BigInt(fraction.slice(0, 2)) + (fraction[2]! >= "5" ? 1n : 0n);
+  const kobo = money(`${rounded / 100n}.${String(rounded % 100n).padStart(2, "0")}`);
+  const noise = /^(0{6}|9{6})/.test(fraction.slice(2));
+  return { kobo, changed: !noise };
+}
+
+/** Columns that say how much of a bill is already paid, or is left. */
+const PAID_TITLE = /\bpaid\b/;
+const BALANCE_TITLE = /\b(balance|outstanding)\b/;
+const NOT_PAID = /^(|-|no|nil|(₦|ngn)?\s*0+(\.0+)?)$/i;
+
 const addDays = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -111,13 +136,37 @@ export function planUpload(
     const key = nameWords(s.name);
     byName.set(key, [...(byName.get(key) ?? []), s]);
   }
-  const keyOfSupplier = (id: string) => nameWords(byId.get(id)?.name ?? "") || id;
-  const billsByName = new Map<string, BillLike[]>();
+  const billsByName = new Map<string, { name: string; bills: BillLike[] }>();
   for (const b of context.bills) {
-    const key = keyOfSupplier(b.supplierId);
-    billsByName.set(key, [...(billsByName.get(key) ?? []), b]);
+    const name = byId.get(b.supplierId)?.name ?? b.supplierId;
+    const group = billsByName.get(nameWords(name)) ?? { name, bills: [] };
+    group.bills.push(b);
+    billsByName.set(nameWords(name), group);
   }
-  const inFile = new Map<string, { line: number; bill: BillLike }[]>();
+  const inFile: { line: number; name: string; bill: BillLike }[] = [];
+
+  // Money already paid: columns nobody matched to a field.
+  const matched = new Set(Object.values(columns));
+  const paidColumns: { at: number; title: string; balance: boolean }[] = [];
+  context.headers.forEach((title, at) => {
+    const key = titleKey(title);
+    if (matched.has(at)) return;
+    if (BALANCE_TITLE.test(key)) paidColumns.push({ at, title, balance: true });
+    else if (PAID_TITLE.test(key)) paidColumns.push({ at, title, balance: false });
+  });
+
+  // A new supplier's tax number, written on one of their rows, serves the others.
+  const tinOfRow = (row: UploadFileRow) =>
+    columns.tin === undefined
+      ? ""
+      : (row.cells[columns.tin] ?? "").replace(/\s/g, "").toUpperCase();
+  const tins = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const tin = tinOfRow(row);
+    if (!tin || columns.supplier === undefined) continue;
+    const key = nameWords(row.cells[columns.supplier] ?? "");
+    tins.set(key, (tins.get(key) ?? new Set()).add(tin));
+  }
 
   const planned = rows.map((row): PlannedRow => {
     const cell = (field: UploadField) => {
@@ -154,7 +203,8 @@ export function planUpload(
       }
     }
 
-    const tin = cell("tin").replace(/\s/g, "").toUpperCase();
+    const filled = tins.get(nameWords(name));
+    const tin = tinOfRow(row) || (isNew && filled?.size === 1 ? [...filled][0]! : "");
     const tinOk = /^[A-Z0-9-]{8,20}$/.test(tin) && tin.replace(/\D/g, "").length >= 8;
     let newSupplier: NonNullable<PlannedRow["plan"]>["newSupplier"] = null;
     if (isNew) {
@@ -217,12 +267,37 @@ export function planUpload(
       problems.push("The due date is on or after the invoice date, within three years.");
     }
 
-    const amount = money(cell("amount"));
+    const moneyAt = (at: number | undefined, label: string) => {
+      const raw = at === undefined ? "" : (row.cells[at] ?? "").trim();
+      if (!row.numeric?.[at ?? -1]) return money(raw);
+      const read = numberCellMoney(raw);
+      if (read.changed && read.kobo !== null) {
+        notes.push(`${label} ${raw} in the file is read as ${formatNaira(toKobo(read.kobo))}.`);
+      }
+      return read.kobo;
+    };
+    const amount = moneyAt(columns.amount, "The amount");
     if (amount === null || amount <= 0n) problems.push("The amount can't be read.");
-    const vat = cell("vat") ? money(cell("vat")) : 0n;
+    const vat = cell("vat") ? moneyAt(columns.vat, "The VAT") : 0n;
     if (vat === null) problems.push("The VAT can't be read.");
     else if (amount !== null && vat > amount) {
       problems.push("VAT can't be more than the amount before VAT.");
+    }
+
+    for (const column of paidColumns) {
+      const raw = (row.cells[column.at] ?? "").trim();
+      if (column.balance) {
+        if (!raw || amount === null || vat === null) continue;
+        if (moneyAt(column.at, "The balance") !== amount + vat) {
+          problems.push(
+            `"${column.title}" says ${raw}, not the bill's total of ${formatNaira(toKobo(amount + vat))}. A part-paid bill isn't uploaded: check what is still owed and enter it yourself.`,
+          );
+        }
+      } else if (!NOT_PAID.test(raw)) {
+        problems.push(
+          `"${column.title}" says ${raw}. A bill already paid, in full or in part, isn't uploaded: check what is still owed and enter it yourself.`,
+        );
+      }
     }
 
     const description = cell("description");
@@ -336,21 +411,26 @@ export function planUpload(
     if (problems.length > 0) return { view, plan: null };
 
     // ----- Possible repeats, against bills on record and earlier rows ---------------------------
-    const groupKey = existing ? keyOfSupplier(existing.id) : nameWords(name);
+    // The same supplier or a similar name, as on the bills list.
+    const supplierName = existing?.name ?? name;
+    const alike = (other: string) => sameSupplierName(supplierName, other);
     const bill: BillLike = {
       id: `row-${row.line}`,
-      supplierId: groupKey,
+      supplierId: "same",
       invoiceNumber,
       invoiceDate,
       totalKobo: amount! + vat!,
       status: "waiting",
     };
-    const onRecord = (billsByName.get(groupKey) ?? []).map((b) => ({ ...b, supplierId: groupKey }));
-    const before = inFile.get(groupKey) ?? [];
-    const found = possibleRepeats(bill, onRecord);
+    const found = possibleRepeats(
+      bill,
+      [...billsByName.values()]
+        .filter((g) => alike(g.name))
+        .flatMap((g) => g.bills.map((b) => ({ ...b, supplierId: "same" }))),
+    );
     const inThis = possibleRepeats(
       bill,
-      before.map((b) => b.bill),
+      inFile.filter((b) => alike(b.name)).map((b) => b.bill),
     );
     if (found.length > 0) {
       view.status = "repeat";
@@ -361,10 +441,10 @@ export function planUpload(
       );
     } else if (inThis.length > 0) {
       view.status = "repeat";
-      const other = before.find((b) => b.bill.id === inThis[0]!.bill.id)!;
+      const other = inFile.find((b) => b.bill.id === inThis[0]!.bill.id)!;
       view.notes.unshift(`Looks like row ${other.line} of this file.`);
     }
-    inFile.set(groupKey, [...before, { line: row.line, bill }]);
+    inFile.push({ line: row.line, name: supplierName, bill });
 
     return {
       view,
