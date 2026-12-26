@@ -111,6 +111,20 @@ export const FK_KP: RefusalEntries = {
     "",
     "Use the Google account with the same email address as your login.",
   ],
+  MLGL0: ["Goals are not changed through Lira.", "Use the Goals page.", "Open People > Goals."],
+  MLGL1: ["That goal wasn't found.", "Reload the page.", "Then try again."],
+  MLGL2: ["Something in the details isn't allowed.", "Check each box.", "Then save again."],
+  MLGL3: [
+    "That step doesn't follow from where this goal stands now.",
+    "Someone may have dealt with it.",
+    "Reload the page.",
+  ],
+  MLGL4: [
+    "Nobody sets, approves or closes their own goal.",
+    "Ask another owner or HR.",
+    "Or your line manager.",
+  ],
+  MLGL5: ["That is more than the limit.", "Close some goals first.", "Or try again tomorrow."],
   MLGP0: ["Saved groups are made on screen, not through Lira.", "", "Do this on screen."],
   MLGP1: [
     "The group's name, job titles, places or departments can't be used.",

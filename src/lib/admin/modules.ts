@@ -25,6 +25,9 @@ export const PLATFORM_MODULES = [
   { id: "checklists", name: "Checklists", needs: "people" },
   { id: "equipment", name: "Equipment", needs: "people" },
   { id: "training", name: "Training", needs: "people" },
+  { id: "surveys", name: "Surveys", needs: "people" },
+  { id: "headcount", name: "Headcount plan", needs: "people" },
+  { id: "goals", name: "Goals", needs: "people" },
   { id: "hiring", name: "Hiring", needs: "people" },
 ] as const;
 

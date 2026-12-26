@@ -306,6 +306,8 @@ async function ProfilePanel() {
       <MeLettersLink organisationId={session.organisationId} />
       <MeEquipmentLink organisationId={session.organisationId} />
       <MeTrainingLink organisationId={session.organisationId} />
+      <MeSurveysLink organisationId={session.organisationId} />
+      <MeGoalsLink organisationId={session.organisationId} />
       <ExpensesLink organisationId={session.organisationId} />
       <Link
         href="/m/me/certificates"
@@ -487,6 +489,24 @@ async function ExpensesLink({ organisationId }: { organisationId: string }) {
   );
 }
 
+/** Me -> Surveys (slice 5.5), while the company has Surveys on. */
+async function MeSurveysLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).surveys) return null;
+  return (
+    <Link
+      href="/m/me/surveys"
+      data-testid="me-surveys-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">Surveys</span>
+        <span className="text-sm text-fg-muted">Answered without your name</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
 /** Me -> My equipment (slice 2.4), while the company has Equipment on. */
 async function MeEquipmentLink({ organisationId }: { organisationId: string }) {
   if (!(await getStaffParts(organisationId)).equipment) return null;
@@ -517,6 +537,24 @@ async function MeTrainingLink({ organisationId }: { organisationId: string }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">My training</span>
         <span className="text-sm text-fg-muted">Your courses and when they are due</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> My goals (slice 5.1a), while the company has Goals on. */
+async function MeGoalsLink({ organisationId }: { organisationId: string }) {
+  if (!(await getStaffParts(organisationId)).goals) return null;
+  return (
+    <Link
+      href="/m/me/goals"
+      data-testid="me-goals-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">My goals</span>
+        <span className="text-sm text-fg-muted">What you are working towards</span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

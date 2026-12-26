@@ -176,6 +176,92 @@ take it away from a company.
 
 The screens were not looked at in a browser at 390px and 1440px, and there is no end-to-end test.
 
+## What 5.5 built
+
+Surveys, migration `20270118110000_surveys.sql`. A switch of its own on Settings > App and features (**Surveys**, under Personal files), off for every company, on Workforce, Operations and Complete, not Services; Metalira support can lock it.
+
+- **Run:** owner, super admin, HR (area People). Draft, open, close at `/app/surveys`; up to 10 questions (scale 1 to 5, yes or no, pick one, written).
+- **Answer:** `/app/surveys` for managers, Me > Surveys (`/m/me/surveys`) for workers, who see "1 survey to answer" on the worker app's Home (no inbox notice is stored). Branch-limited managers are not asked and see nothing.
+- **Anonymity:** no row per answer or respondent. Each open survey is one private row holding who answered (sorted) and running totals; it is deleted at closing. Results only after closing, only from 5 answers, per question too; a saved group needs 10 people asked; only logins that have signed in count, and emails are never used to merge two logins; the runner sees the open count in steps of 5; switched off, open surveys are closed overnight; no breakdowns; no reopening. Answering writes nothing else. `docs/legal/dpia.md` 1.3e says what it does not protect against.
+- **Elsewhere:** turning surveys on and writing, opening or closing one are in the activity log; answers never are. Lira has nothing. The person's data copy holds nothing from surveys, because nothing is kept about their answers. The company export holds surveys, questions and results.
+- Codes MLQS0 to MLQS9. Tests: `tests/rls/surveys.test.ts`, `tests/unit/surveys/surveys.test.ts`.
+
+Defaults taken (the safer choice each time), for the owner to change:
+
+1. Who is asked is fixed when the survey opens: the people who can sign in that day. Later joiners aren't added.
+2. Branch-limited managers aren't asked.
+3. Every question is optional; at least one must be answered. An answer can't be changed.
+4. There is no closing date: somebody closes it. Closing is final.
+5. With fewer than 5 answers, closing deletes them unread.
+6. Results go to owner, super admin and HR only; they aren't shared with staff from the app.
+7. 10 questions, 2 to 8 choices, 500 characters a written answer, 50 drafts.
+8. Long numbers (phone, account, ID) are refused in questions and answers.
+9. No inbox notices, emails or reminders: workers see a row on Home, managers the menu item.
+10. There is no help page for the worker app; the notice on the survey says what matters.
+
+## What 5.3a built
+
+Migration `20270118120000_headcount_plan.sql`; page People > Headcount plan (`/app/people/headcount`), help page "Headcount plan".
+
+- **Switch:** `organisations.headcount_enabled`, one more part of the staff file (`set_staff_part`, owner or admin), off for every company, not for Services plans (MLNH3). It patches the shared part functions by text, so it composes with 5.2 and 5.5 when applied after them.
+- **Plan:** `headcount_plan_entries`, insert-only dated numbers for a branch (site or office) or a department, for one job title or everyone, from a month. The newest entry for the latest month at or before the month shown counts; an empty number stops a line from that month.
+- **Against actual:** six months from any month (12 back, 36 ahead). Actual is who is employed on the month's last day (today for this month); a branch counts people mapped there on that day, a department includes those under it. The top of the page says where it is short ("3 short in Ikeja (Cashier) from March 2027").
+- **Money:** none. No pay, rate or cost is read or shown, so there is nothing to hide by role.
+- **Who:** owner, super admin and HR read and write, in the database. Lira: nothing. Branch-limited managers: nothing.
+
+Claude defaults under the owner's delegation (decision 13), for the owner to change:
+
+1. Only owner, super admin and HR see and set the plan. Admins, Finance, ops managers and line managers don't.
+2. No money at all, even for roles that see pay.
+3. A number is set from the current month to 36 months ahead; past months are never rewritten.
+4. A branch is any site or office, client sites included.
+5. Lines can overlap (everyone at a branch, and its cashiers), so there is no total.
+6. Job titles and departments are as recorded now, also for past months; a title must match ignoring case and spacing.
+7. Weekly, unpaid and contract staff on a person's record all count; people who aren't in People don't.
+8. At most 2,000 entries a company.
+9. A deleted department's lines stop showing; its entries stay in the change history.
+
+## What 5.1a built
+
+Migration `20270118130000_goals.sql`. Off until an owner or an admin switches Goals on (Settings > App and
+features, under Personal files; a part of People, like Training, with the same plans). Metalira support can take
+it away from a company.
+
+- **Set by a manager:** a goal with a due date, for one person or up to 500. The person gets an inbox message.
+- **Proposed by the person:** Me > My goals (My goals for a linked manager). It waits until a manager approves it
+  or turns it down with a reason. The person can take it back before that.
+- **Progress:** 0 to 100% with a note, recorded by the person, or by a manager for someone without the app.
+  History is insert-only.
+- **Closing:** a manager marks it done, or drops it with a reason. Closed goals never change.
+- **Who:** owner, super admin and HR see everyone's; a line manager their own team's; the person their own.
+  Admins, Finance, operations managers (unless they line-manage), branch-limited managers, support and Lira: none.
+  Nobody sets, approves or closes their own, refused by the database for every writer.
+- **Left out:** pay, scores, emails, reminders, a row on Home or on a person's page, and review rounds (5.1b).
+
+### Claude's defaults under the owner's delegation (26 Dec 2026)
+
+1. Goals is its own switch, apart from Training. 5.1b decides whether reviews share it.
+2. A due date is required, from today to 3 years ahead. A late goal can be edited without moving its date.
+3. At most 20 open goals a person, 10 proposals a day, 20 progress updates a goal a day.
+4. 100% doesn't close a goal; a manager does.
+5. A manager can change a proposal's words before approving; approving a goal that changed since the screen was
+   read is refused.
+6. A closed goal can't be reopened. Set a new one.
+7. Titles, notes and reasons refuse phone, account and ID numbers.
+8. A line manager picks people from their own team; nobody sets a goal for a saved group or "everyone" by one
+   button (owners and HR can tick up to 100 shown at a time, narrowing by name).
+9. "Your own" means the record your login is linked to, as for Training.
+
+### Security review fix (5.1a)
+
+A goal's notice carries its words and what was decided. The notice and its change-history row are now read only
+by the person, the owner and HR whose role shows People, never by admins.
+
+### Not checked (5.1a)
+
+The screens were not looked at in a browser at 390px and 1440px, there is no end-to-end test, and no build was
+run. The full database suite was left to CI.
+
 ## What 5.4a built
 
 Migration `20270118140000_hiring.sql`. Off until an owner or an admin switches Hiring on (Settings > App and

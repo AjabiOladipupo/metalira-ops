@@ -37,6 +37,24 @@ export const STAFF_PARTS = [
     ready: true,
   },
   {
+    id: "surveys",
+    name: "Surveys",
+    body: "Short questions, answered without names.",
+    ready: true,
+  },
+  {
+    id: "headcount",
+    name: "Headcount plan",
+    body: "How many people each branch or department should have, against how many it has.",
+    ready: true,
+  },
+  {
+    id: "goals",
+    name: "Goals",
+    body: "Goals with a due date and progress, set by a manager or proposed by the person.",
+    ready: true,
+  },
+  {
     id: "hiring",
     name: "Hiring",
     body: "Your job openings, who applied, their CVs and where each one stands. For owners and HR.",
@@ -58,6 +76,9 @@ export const NO_STAFF_PARTS: StaffParts = {
   checklists: false,
   equipment: false,
   training: false,
+  surveys: false,
+  headcount: false,
+  goals: false,
   hiring: false,
 };
 

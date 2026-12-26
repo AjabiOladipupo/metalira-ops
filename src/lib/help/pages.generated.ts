@@ -572,6 +572,32 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Metalira never holds or moves your money. It works out the pay and makes a bank file; you upload the file to your own bank.\n\n## Before you start\n\nHome shows a **Get ready for payroll** checklist for owners, super admins and HR until the first run is released. It ticks from your real records: the pay day, a pay rate, bank details and an RSA PIN for everyone (it names who is missing), enough people to approve and release it, and the first run. Each person it names opens at the part to fill in. Choose **Hide this checklist** on it if you don't want it.\n\n- **Pay day and pay cycle** are set in [Settings > Company details](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).\n- **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).\n- **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before you make the bank file, counting from the last working day when pay day is a weekend or a holiday; the checklist and [Approvals](/app/people/approvals) show the last safe day.\n- **Enough people to finish.** The person who prepares the run can't approve or release it, and the person who makes the bank file can't release it. Two owners, or an owner and a Finance user, are enough when one prepares and makes the file and the other approves and releases. An owner and HR aren't: add a Finance user or a second owner. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).\n\nA run has four parts: **Check**, **Approve**, **Pay** and **Payslips**. A tick means a part is finished. The top of the run says whose turn it is, what they do next and by when, and the run opens there.\n\n## 1. Check (owner, super admin or HR)\n\n1. Open [Payroll run](/app/payroll) and choose **Prepare a payroll run**.\n2. Pick the **Pay period** (it starts on the one with the next pay day; if you already paid that one outside Metalira, choose the next) and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.\n3. Open **Problems**. Everything under **Must fix** is put right first, for example someone with no pay rate: the link opens that person at the part to fill in. Then **Recalculate**. Look at each one under **Please check**, tick it and choose **Mark selected as checked**, with a note if it helps.\n4. Open **Approve** and choose **Submit to Finance**.\n\n**Leave on days with no shift?** Nobody can be put on a shift during approved leave, so leave approved before the rota is planned shows nothing on those days. Metalira counts the days they would have worked: from their rotation, their steady week, or their usual working days. So 5 days of unpaid leave come off as 5 days, whichever you did first. If their week changes and no rotation is recorded, the run asks instead of guessing. Open **Leave days with no shift** on the run, tick the working days, give a reason, and check the pay before you confirm. Tick a public holiday too if they were due to work it: it is never taken as leave. Whoever answers can't approve that run. You can also acknowledge the warning and leave the pay as it is. This starts from your first pay cycle after the update; until then the run asks about every such day that could change pay. If leave is approved after its cycle was paid, for someone who joined or left in that cycle, the run names the days and you settle them by hand. If the run says too much was taken back for leave, add an earning adjustment of the amount it shows, then acknowledge. First check it isn't already in their adjustments on this run: a reversed run's adjustments are copied across. Tick **Counts toward pension** if it came off basic, housing or transport.\n\n**Someone paid elsewhere?** On their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example \"2 people not paid here\", so whoever approves sees who was left out. If they have approved days or leave in that cycle, the run says so and you pay those yourself. Days still owed from earlier cycles you paid here wait, and are paid here when they come back: don't pay those outside. A cycle whose run is already submitted or approved can't be stopped.\n\n**Coming back?** Choose **Pay them here again** and the cycle. The next run names them, and their loan repayments go on from where they stopped. If you go back to a cycle whose run is already approved, pay that cycle with a missed-worker run. If it's too late for one, use a one-off payment in a cycle they're paid here in. Every run reminds you until it's paid or settled. If they were paid elsewhere in the middle of the tax year, ask your accountant about PAYE.\n\n**Paid it yourself?** On their page, in **Pay and bank**, choose **Mark a pay cycle settled outside** or **Mark owed days settled outside** and say how. Runs here don't pay it after that, and the reminders stop. If the run for that cycle is made again, it asks you to leave them out of it or undo the record. Made a mistake? **Undo this** is next to the record.\n\nNobody does this on their own record.\n\n## 2. Approve (a different person: owner, super admin or Finance)\n\nOpen the run. It shows the totals, what changed since the last released run (who joined, who is no longer on it, whose pay changed), who is left out, and everything HR checked. Then **Approve the run**. If something is wrong, choose **Return to HR** with a reason. The first run, and off-cycle runs, have no earlier run to compare with.\n\nWhoever switched someone's clocking in on or off, or changed a rotation that decides someone's leave days or days off on the run, can't approve it either. Setting it back clears them.\n\nHR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see \"An owner needs to confirm your Finance access\" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.\n\n## 3. Pay\n\n1. An owner or Finance user chooses **Make the bank file** and downloads it. Its security code is under **File details**.\n2. Upload it to your company's bank as you normally would.\n3. Back in the run, choose **I uploaded it to the bank** and give the date. This releases the run. It can't be done by whoever prepared the run or made the file.\n\nOnce released, payslips go out to workers. See [Payslips](/app/help/payslips)."
   },
   {
+    "slug": "goals",
+    "title": "Goals",
+    "summary": "Set goals with due dates, approve the ones people propose and see how far along they are.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 13,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/goals",
+      "/app/people/goals/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Goals is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**.\n\n## Set a goal\n\nOwners, HR and line managers open [People > Goals](/app/people/goals). Say what the goal is and when it is due, choose who, and select **Set the goal**. Line managers set goals for their own team. Each person gets a message in the worker app.\n\n## Approve a proposed goal\n\nPeople can propose their own under Me > My goals. A proposal waits until an owner, HR or their line manager selects **Approve**, or **Turn down** with a reason.\n\n## Progress and finishing\n\nThe person records how far along they are, from 0 to 100%, with a note. A manager can record it for someone who doesn't use the app. Reaching 100% doesn't finish a goal: a manager selects **Mark done**, or **Drop** with a reason.\n\nNobody sets, approves or closes their own goal. Goals never change anyone's pay.\n\nAdmins and Finance can't read goals, unless the people are in their own team."
+  },
+  {
     "slug": "google-sign-in",
     "title": "Sign in with Google",
     "summary": "Managers can sign in with their Google account. Some steps still ask for your password.",
@@ -595,6 +621,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
+  },
+  {
+    "slug": "headcount-plan",
+    "title": "Headcount plan",
+    "summary": "Say how many people each branch or department should have, and see where you are short.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/headcount"
+    ],
+    "updated": "2026-12-26",
+    "body": "Headcount plan is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. Only owners, super admins and HR see it.\n\n## Set a number\n\n1. Open [People > Headcount plan](/app/people/headcount) and go to **Set a number**.\n2. Choose a branch or a department. A department includes the departments under it.\n3. Add a job title if the number is only for that job, such as Cashier. Leave it empty to count everyone there.\n4. Choose the month it starts and type how many people you need. Select **Save**.\n\nA number stays until a later one. To change it, save a new number from the month it changes. Nothing already entered is rewritten. To stop planning a line, tick **Stop planning this line from that month**.\n\n## Read the page\n\n- The top lines say where you are short, such as \"3 short in Ikeja (Cashier) from March 2027\".\n- **Actual** is who is employed on the month's last day, or today for this month. For later months it counts people already on record, so leavers with an end date drop out.\n- A branch counts the people mapped to it. Job titles and departments are as recorded now, also for past months.\n- A job title must be spelt as on people's records (capitals and extra spaces don't matter).\n- There are no pay figures here."
   },
   {
     "slug": "health-plans",
@@ -1453,6 +1500,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
+  },
+  {
+    "slug": "surveys",
+    "title": "Surveys",
+    "summary": "Ask your staff short questions and see the totals, without names.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/surveys",
+      "/app/surveys/new",
+      "/app/surveys/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Surveys are off until an owner or an admin turns them on in [Settings > App and features](/app/settings/app), under **Personal files**. They come with the Workforce, Operations and Complete plans.\n\n## Run one\n\nAn owner, a super admin or HR runs surveys.\n\n1. Open [Surveys](/app/surveys) and select **New survey**.\n2. Write up to 10 questions: a scale of 1 to 5, yes or no, a pick from your list, or a written answer.\n3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10).\n4. **Save draft**, then **Open the survey**. Who is asked is fixed at that moment.\n5. **Close the survey** when you're ready. Closing is final, and the results appear then.\n\nPeople answer under **Me > Surveys** on their phone, or under **Surveys** in the manager app. A row on the phone's Home says one is waiting; no email or inbox notice is sent. Before answering they see how many were asked, and the group's name.\n\nTurning Surveys off stops answers at once. Open surveys are then closed overnight.\n\n## How answers are kept anonymous\n\n- Only totals are kept, never one person's set of answers.\n- Nothing is shown until the survey closes and 5 or more people have answered. A question fewer than 5 answered stays hidden.\n- There are no breakdowns by place, department or person.\n- While open you see how many answered in steps of 5, never who. The app doesn't record when each person answered.\n\nSomeone who knows or controls the other answers could work a person's answer out. Ask only what people can safely say on those terms.\n- Written answers appear in random order, exactly as typed, so a person's wording can give them away. They're deleted 12 months after closing; the totals stay."
   },
   {
     "slug": "switch-off-parts",
