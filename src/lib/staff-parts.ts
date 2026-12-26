@@ -42,6 +42,12 @@ export const STAFF_PARTS = [
     body: "Short questions, answered without names.",
     ready: true,
   },
+  {
+    id: "headcount",
+    name: "Headcount plan",
+    body: "How many people each branch or department should have, against how many it has.",
+    ready: true,
+  },
 ] as const;
 
 export type StaffPartId = (typeof STAFF_PARTS)[number]["id"];
@@ -59,6 +65,7 @@ export const NO_STAFF_PARTS: StaffParts = {
   equipment: false,
   training: false,
   surveys: false,
+  headcount: false,
 };
 
 export const STAFF_PART_SETTERS = [

@@ -268,6 +268,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Sign in with Google"
   },
   {
+    "screen": "/app/people/headcount",
+    "slug": "headcount-plan",
+    "title": "Headcount plan"
+  },
+  {
     "screen": "/app/people/health-plans",
     "slug": "health-plans",
     "title": "Health plan register"

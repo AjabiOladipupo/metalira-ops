@@ -7,6 +7,7 @@ import {
   KeyRound,
   ListChecks,
   Mail,
+  Target,
   Network,
   Users,
 } from "lucide-react";
@@ -46,6 +47,7 @@ export function PeopleActions({
   canIdCards,
   canDocuments,
   canLetters,
+  canHeadcount,
   canEquipment,
   canTraining,
   canChecklists,
@@ -70,6 +72,8 @@ export function PeopleActions({
   canDocuments: boolean;
   /** Slice 2.2a: once the company has Letters on. */
   canLetters: boolean;
+  /** Slice 5.3a: owner and HR, once the company has Headcount plan on. */
+  canHeadcount: boolean;
   /** Slice 2.4: once the company has Equipment on. */
   canEquipment: boolean;
   /** Slice 5.2: once the company has Training on. */
@@ -111,6 +115,14 @@ export function PeopleActions({
           <Link href="/app/people/letters">
             <Mail strokeWidth={1.75} aria-hidden />
             Letters
+          </Link>
+        </Button>
+      ) : null}
+      {canHeadcount ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/headcount">
+            <Target strokeWidth={1.75} aria-hidden />
+            Headcount plan
           </Link>
         </Button>
       ) : null}

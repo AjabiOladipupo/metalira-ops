@@ -198,3 +198,26 @@ Defaults taken (the safer choice each time), for the owner to change:
 8. Long numbers (phone, account, ID) are refused in questions and answers.
 9. No inbox notices, emails or reminders: workers see a row on Home, managers the menu item.
 10. There is no help page for the worker app; the notice on the survey says what matters.
+
+## What 5.3a built
+
+Migration `20270118120000_headcount_plan.sql`; page People > Headcount plan (`/app/people/headcount`), help page "Headcount plan".
+
+- **Switch:** `organisations.headcount_enabled`, one more part of the staff file (`set_staff_part`, owner or admin), off for every company, not for Services plans (MLNH3). It patches the shared part functions by text, so it composes with 5.2 and 5.5 when applied after them.
+- **Plan:** `headcount_plan_entries`, insert-only dated numbers for a branch (site or office) or a department, for one job title or everyone, from a month. The newest entry for the latest month at or before the month shown counts; an empty number stops a line from that month.
+- **Against actual:** six months from any month (12 back, 36 ahead). Actual is who is employed on the month's last day (today for this month); a branch counts people mapped there on that day, a department includes those under it. The top of the page says where it is short ("3 short in Ikeja (Cashier) from March 2027").
+- **Money:** none. No pay, rate or cost is read or shown, so there is nothing to hide by role.
+- **Who:** owner, super admin and HR read and write, in the database. Lira: nothing. Branch-limited managers: nothing.
+
+Claude defaults under the owner's delegation (decision 13), for the owner to change:
+
+1. Only owner, super admin and HR see and set the plan. Admins, Finance, ops managers and line managers don't.
+2. No money at all, even for roles that see pay.
+3. A number is set from the current month to 36 months ahead; past months are never rewritten.
+4. A branch is any site or office, client sites included.
+5. Lines can overlap (everyone at a branch, and its cashiers), so there is no total.
+6. Job titles and departments are as recorded now, also for past months; a title must match ignoring case and spacing.
+7. Weekly, unpaid and contract staff on a person's record all count; people who aren't in People don't.
+8. At most 2,000 entries a company.
+9. A deleted department's lines stop showing; its entries stay in the change history.
+

@@ -136,6 +136,15 @@ provisions on DPIAs to cite.]
 
 > **Staff surveys.** Your employer may ask you to answer short surveys in the app. Answering is your choice. Your answers are not saved with your name, staff ID, device or the time; only running totals are kept, and a list of who has answered so that nobody answers twice. That list and the running totals are deleted when the survey closes. Results are shown to the owner and HR only after closing, and only when at least 5 people have answered. A survey of one group asks at least 10 people. Written answers are shown word for word, so your wording could identify you, and they are deleted 12 months after the survey closes. Anonymity has limits: someone who knows or controls the other people's answers could work yours out, and if everyone answers the same way, the result shows your answer. [LAWYER: the lawful basis, rights and complaint route as in the rest of the notice.]
 
+### 1.3f Headcount plan (draft, for the lawyer to confirm)
+
+[LAWYER: confirm that planning numbers need no new notice to workers.]
+
+- **What:** only where a company switches it on. Owners, super admins and HR enter how many people a branch or department should have, and see it against how many it has.
+- **Data:** place, job title, month and a number. The actual figure is a count of employment, department, job title and branch mapping already held. No names and no pay figures are shown or stored.
+- **Risks to workers:** a count for a small place or a one-person job title points at a person, but only to people who already read their records.
+- **Retention:** entries are kept as history while the company uses the app and deleted with everything else when it leaves.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads

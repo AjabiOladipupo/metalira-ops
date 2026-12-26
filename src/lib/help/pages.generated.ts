@@ -597,6 +597,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
   },
   {
+    "slug": "headcount-plan",
+    "title": "Headcount plan",
+    "summary": "Say how many people each branch or department should have, and see where you are short.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/headcount"
+    ],
+    "updated": "2026-12-26",
+    "body": "Headcount plan is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. Only owners, super admins and HR see it.\n\n## Set a number\n\n1. Open [People > Headcount plan](/app/people/headcount) and go to **Set a number**.\n2. Choose a branch or a department. A department includes the departments under it.\n3. Add a job title if the number is only for that job, such as Cashier. Leave it empty to count everyone there.\n4. Choose the month it starts and type how many people you need. Select **Save**.\n\nA number stays until a later one. To change it, save a new number from the month it changes. Nothing already entered is rewritten. To stop planning a line, tick **Stop planning this line from that month**.\n\n## Read the page\n\n- The top lines say where you are short, such as \"3 short in Ikeja (Cashier) from March 2027\".\n- **Actual** is who is employed on the month's last day, or today for this month. For later months it counts people already on record, so leavers with an end date drop out.\n- A branch counts the people mapped to it. Job titles and departments are as recorded now, also for past months.\n- A job title must be spelt as on people's records (capitals and extra spaces don't matter).\n- There are no pay figures here."
+  },
+  {
     "slug": "health-plans",
     "title": "Health plan register",
     "summary": "Keep the list of who is on which HMO plan.",
