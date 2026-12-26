@@ -6545,6 +6545,52 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"stand_in_decisions": {
+                  Row: {
+                    "actor": string,"actor_name": string,"approved": boolean,"created_at": string,"decision_id": string | null,"id": string,"kind": string,"organisation_id": string,"principal_name": string,"principal_user_id": string,"stand_in_id": string,"subject_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor": string,"actor_name": string,"approved": boolean,"created_at"?: string,"decision_id"?: string | null,"id"?: string,"kind": string,"organisation_id": string,"principal_name": string,"principal_user_id": string,"stand_in_id": string,"subject_id": string
+                  }
+                  Update: {
+                    "actor"?: string,"actor_name"?: string,"approved"?: boolean,"created_at"?: string,"decision_id"?: string | null,"id"?: string,"kind"?: string,"organisation_id"?: string,"principal_name"?: string,"principal_user_id"?: string,"stand_in_id"?: string,"subject_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stand_in_decisions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stand_in_decisions_stand_in_id_fkey"
+      columns: ["stand_in_id"]
+isOneToOne: false
+      referencedRelation: "stand_ins"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stand_ins": {
+                  Row: {
+                    "created_at": string,"end_date": string,"end_reason": string | null,"ended_at": string | null,"ended_by": string | null,"id": string,"organisation_id": string,"principal_membership_id": string,"principal_name": string,"principal_user_id": string,"stand_in_membership_id": string,"stand_in_name": string,"stand_in_user_id": string,"start_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"end_date": string,"end_reason"?: string | null,"ended_at"?: string | null,"ended_by"?: string | null,"id"?: string,"organisation_id": string,"principal_membership_id": string,"principal_name": string,"principal_user_id": string,"stand_in_membership_id": string,"stand_in_name": string,"stand_in_user_id": string,"start_date": string
+                  }
+                  Update: {
+                    "created_at"?: string,"end_date"?: string,"end_reason"?: string | null,"ended_at"?: string | null,"ended_by"?: string | null,"id"?: string,"organisation_id"?: string,"principal_membership_id"?: string,"principal_name"?: string,"principal_user_id"?: string,"stand_in_membership_id"?: string,"stand_in_name"?: string,"stand_in_user_id"?: string,"start_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stand_ins_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"statement_formats": {
                   Row: {
                     "column_map": NonNullable<Json>,"created_at": string,"created_by": string,"id": string,"kind": string,"name": string,"organisation_bank_account_id": string,"organisation_id": string,"template_id": string | null
@@ -9665,6 +9711,9 @@ isOneToOne: false
 "end_probation_employment":
 { Args: { "p_end_date": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
                            },
+"end_stand_in":
+{ Args: { "p_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
 "ensure_leave_year":
 { Args: { "p_organisation_id": string,"p_year": number }; Returns: number
                            },
@@ -11653,6 +11702,9 @@ isOneToOne: false
 "set_staff_part":
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_part": string }; Returns: Json
                            },
+"set_stand_in":
+{ Args: { "p_end": string,"p_membership_id": string,"p_organisation_id": string,"p_start": string }; Returns: string
+                           },
 "set_tablet_clock_in":
 { Args: { "p_enabled": boolean,"p_organisation_id": string }; Returns: Json
                            },
@@ -11769,6 +11821,18 @@ isOneToOne: false
                            },
 "staff_documents":
 { Args: { "p_category"?: Database["public"]['Enums']["worker_category"],"p_department_id"?: string,"p_limit"?: number,"p_lira"?: boolean,"p_list": string,"p_offset"?: number,"p_organisation_id": string,"p_type_id"?: string }; Returns: Json
+                           },
+"stand_in_decide":
+{ Args: { "p_approve": boolean,"p_business"?: boolean,"p_id": string,"p_kind": string,"p_organisation_id": string,"p_reason"?: string,"p_stand_in_id": string }; Returns: Json
+                           },
+"stand_in_overview":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"stand_in_receipt_path":
+{ Args: { "p_claim_id": string,"p_organisation_id": string,"p_stand_in_id": string }; Returns: string
+                           },
+"stand_in_waiting":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "start_bank_verification_upload":
 { Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json

@@ -228,6 +228,7 @@ describe("who reads and changes a category", () => {
       "private.set_attendance", // whether they clock in (12.9)
       "private.staff_documents_required", // who must have a type of paper (2.1)
       "private.staff_documents", // the lists of missing papers, filtered by it (2.1)
+      "private.stand_in_candidates", // an expense claim's own category, never workers.category (4.2b)
       "private.start_checklist_now", // which list of tasks fits them (2.3)
       "private.submit_expense_claim", // the claim's category as sent; reads only the person's id and status (3.2)
     ]);

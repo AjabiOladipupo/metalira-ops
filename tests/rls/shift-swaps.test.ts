@@ -712,3 +712,160 @@ describe("shift swaps and open shifts", () => {
     expect(notice.error).not.toBeNull();
   });
 });
+
+/** Slice 4.2b: an absent operations manager's shift requests. */
+describe("a stand-in for shift requests", () => {
+  it("decides them for the absent manager, and nothing else on the rota", async () => {
+    const x = await assign(worker.a, post.day, day(5));
+    await publish();
+    const offer = await session.a.rpc("offer_shift", {
+      ...org(),
+      p_assignment_id: x,
+      p_kind: "give",
+    });
+    expect(offer.error).toBeNull();
+    const claim = await session.b.rpc("claim_shift", { ...org(), p_offer_id: offer.data! });
+    expect(claim.error).toBeNull();
+    const financeMembership = (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [owner.orgId, finance.id],
+      )
+    ).rows[0]!.id;
+    const named = await ops.client.rpc("set_stand_in", {
+      ...org(),
+      p_membership_id: financeMembership,
+      p_start: today,
+      p_end: addDays(today, 5),
+    });
+    expect(named.error).toBeNull();
+    const waiting = await finance.client.rpc("stand_in_waiting", org());
+    expect(waiting.error).toBeNull();
+    expect(waiting.data).toContainEqual(expect.objectContaining({ kind: "shift", id: claim.data }));
+    expect((await decide(finance.client, claim.data!, true)).error?.code).toBe("42501");
+    const approved = await finance.client.rpc("stand_in_decide", {
+      ...org(),
+      p_stand_in_id: named.data!,
+      p_kind: "shift",
+      p_id: claim.data!,
+      p_approve: true,
+    });
+    expect(approved.error).toBeNull();
+    expect(await onRota(day(5), post.day)).toEqual([worker.b]);
+    const direct = await finance.client.rpc("assign_worker_to_shift", {
+      ...org(),
+      p_post_id: post.day,
+      p_shift_date: day(6),
+      p_worker_id: worker.a,
+    });
+    expect(direct.error?.code).toBe("42501");
+  });
+});
+
+/** Review M1: the absent manager ALONE must cover both people and both shifts of a swap. */
+describe("a stand-in and a swap across two line managers", () => {
+  const week = addDays(monday, 14);
+
+  it("never adds the stand-in's own people to the absent manager's", async () => {
+    const lead2 = await createTestUser("swap-lead2");
+    await addMember(owner.orgId, lead2, "line_manager");
+    const membership = async (userId: string) =>
+      (
+        await db.query<{ id: string }>(
+          "select id from public.memberships where organisation_id = $1 and user_id = $2",
+          [owner.orgId, userId],
+        )
+      ).rows[0]!.id;
+    const reports = async (workerId: string, userId: string | null) =>
+      db.query("update public.workers set line_manager_membership_id = $2 where id = $1", [
+        workerId,
+        userId ? await membership(userId) : null,
+      ]);
+    const nameFor = async (by: TestUser, standIn: TestUser) => {
+      const open = await db.query<{ id: string }>(
+        `select id from public.stand_ins
+         where organisation_id = $1 and principal_user_id = $2 and ended_at is null`,
+        [owner.orgId, by.id],
+      );
+      for (const { id } of open.rows) {
+        await by.client.rpc("end_stand_in", { ...org(), p_id: id });
+      }
+      const named = await by.client.rpc("set_stand_in", {
+        ...org(),
+        p_membership_id: await membership(standIn.id),
+        p_start: today,
+        p_end: addDays(today, 5),
+      });
+      expect(named.error).toBeNull();
+      return named.data!;
+    };
+    const give = (standIn: string, claimId: string) =>
+      lead2.client.rpc("stand_in_decide", {
+        ...org(),
+        p_stand_in_id: standIn,
+        p_kind: "shift",
+        p_id: claimId,
+        p_approve: true,
+      });
+    const waiting = async () =>
+      (await lead2.client.rpc("stand_in_waiting", org())).data as { id: string }[];
+
+    await reports(worker.a, lead.id);
+    await reports(worker.b, lead2.id);
+    const x = await assign(worker.a, post.day, addDays(week, 1));
+    const y = await assign(worker.b, post.day, addDays(week, 2));
+    await publish(week);
+    const offer = await session.a.rpc("offer_shift", {
+      ...org(),
+      p_assignment_id: x,
+      p_kind: "swap",
+    });
+    expect(offer.error).toBeNull();
+    const claim = await session.b.rpc("claim_shift", {
+      ...org(),
+      p_offer_id: offer.data!,
+      p_swap_assignment_id: y,
+    });
+    expect(claim.error).toBeNull();
+    const yes = await session.a.rpc("answer_shift_swap", {
+      ...org(),
+      p_claim_id: claim.data!,
+      p_accept: true,
+    });
+    expect(yes.error).toBeNull();
+
+    // lead has a, lead2 has b: neither alone, and naming one stand-in for the other changes nothing.
+    const fromLead = await nameFor(lead, lead2);
+    expect((await decide(lead.client, claim.data!, true)).error?.code).toBe("42501");
+    expect((await decide(lead2.client, claim.data!, true)).error?.code).toBe("42501");
+    expect((await give(fromLead, claim.data!)).error?.code).toBe("42501");
+    expect(await waiting()).not.toContainEqual(expect.objectContaining({ id: claim.data }));
+
+    // The absent manager's own record (b) in the swap: an operations manager's stand-in is refused,
+    // even though the stand-in line manages that person.
+    const fromOps = await nameFor(ops, lead2);
+    const before = (
+      await db.query<{ email: string | null }>("select email from public.workers where id = $1", [
+        worker.b,
+      ])
+    ).rows[0]!.email;
+    await db.query(
+      "update public.workers set email = (select email from auth.users where id = $2) where id = $1",
+      [worker.b, ops.id],
+    );
+    expect((await give(fromOps, claim.data!)).error?.code).toBe("42501");
+    await db.query("update public.workers set email = $2 where id = $1", [worker.b, before]);
+
+    // Once the absent manager has both, the stand-in gets exactly that.
+    await reports(worker.b, lead.id);
+    const approved = await give(fromLead, claim.data!);
+    expect(approved.error).toBeNull();
+    expect(
+      (approved.data as { result: { publications: object } }).result.publications,
+    ).toBeDefined();
+    expect(await onRota(addDays(week, 1), post.day)).toEqual([worker.b]);
+    expect(await onRota(addDays(week, 2), post.day)).toEqual([worker.a]);
+    await reports(worker.a, null);
+    await reports(worker.b, null);
+  });
+});

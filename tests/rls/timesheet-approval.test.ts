@@ -953,3 +953,59 @@ describe("the review read", () => {
     expect((await read(other.client)).error?.code).toBe("42501");
   });
 });
+
+/** Slice 4.2b: the absent manager's days, decided by whoever they named. */
+describe("a stand-in", () => {
+  it("approves and rejects only what the absent line manager could", async () => {
+    const worker = await addWorker();
+    await db.query("update public.workers set line_manager_membership_id = $1 where id = $2", [
+      lmMembershipId,
+      worker,
+    ]);
+    const mine = await cleanDay({ worker });
+    const notTheirs = await cleanDay();
+    const hrMembership = (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [owner.orgId, staff.hr.id],
+      )
+    ).rows[0]!.id;
+    const named = await staff.lineManager.client.rpc("set_stand_in", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: hrMembership,
+      p_start: lagosToday(),
+      p_end: addDays(lagosToday(), 5),
+    });
+    expect(named.error).toBeNull();
+    const give = (lineId: string, approveIt = true) =>
+      staff.hr.client.rpc("stand_in_decide", {
+        p_organisation_id: owner.orgId,
+        p_stand_in_id: named.data!,
+        p_kind: "hours",
+        p_id: lineId,
+        p_approve: approveIt,
+        p_reason: approveIt ? undefined : "Not on site per gate book",
+      });
+    expect((await approve(staff.hr.client, mine.line.id)).error?.code).toBe("42501");
+    expect((await give(notTheirs.line.id)).error?.code).toBe("42501");
+    expect((await give(mine.line.id)).error).toBeNull();
+    expect(await lineById(mine.line.id)).toMatchObject({ status: "approved" });
+    // Nothing else opens: no reopening, and no approving from the Timesheets page.
+    expect((await reopen(staff.hr.client, mine.line.id)).error?.code).toBe("42501");
+    const record = await db.query(
+      "select actor, decision_id from public.stand_in_decisions where subject_id = $1",
+      [mine.line.id],
+    );
+    expect(record.rows).toMatchObject([{ actor: staff.hr.id }]);
+    expect(record.rows[0]!.decision_id).not.toBeNull();
+
+    // A rejection, with what the app needs to tell the worker.
+    const second = await cleanDay({ worker, day: addDays(DAY, -1) });
+    const rejected = await give(second.line.id, false);
+    expect(rejected.error).toBeNull();
+    expect(rejected.data).toMatchObject({
+      result: { worker_id: worker, work_date: addDays(DAY, -1) },
+    });
+    expect(await lineById(second.line.id)).toMatchObject({ status: "rejected" });
+  });
+});

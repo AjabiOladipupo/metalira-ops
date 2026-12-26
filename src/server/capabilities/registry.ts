@@ -1077,6 +1077,11 @@ import {
   withdrawExpenseSchema,
 } from "@/server/people/expenses";
 import { decideExtraSpec, extraStepSpec } from "@/server/people/extra-approvals";
+import {
+  decideStandInSpec,
+  endStandInSpec,
+  setStandInSpec,
+} from "@/server/people/stand-ins";
 import { branchLimitSpec } from "@/server/identity/branch-limit";
 import {
   assignBranchSchema,
@@ -6893,6 +6898,40 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/expense-actions", "expenseSettingsAction"),
     agent: false,
     agentNote: EXPENSES_NOTE,
+  },
+  // Slice 4.2b, stand-ins: named, ended and used on screen only.
+  {
+    name: "stand_ins.set",
+    description: "Name another manager to approve while you are away.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setStandInSpec),
+    changes: "one",
+    action: at("people/stand-in-actions", "setStandInAction"),
+    agent: false,
+    agentNote: "Stand-ins work on screen.",
+  },
+  {
+    name: "stand_ins.end",
+    description: "End a stand-in early.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(endStandInSpec),
+    changes: "one",
+    action: at("people/stand-in-actions", "endStandInAction"),
+    agent: false,
+    agentNote: "Stand-ins work on screen.",
+  },
+  {
+    name: "stand_ins.decide",
+    description: "Approve or decline a request as someone's stand-in.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideStandInSpec),
+    changes: "one",
+    action: at("people/stand-in-actions", "decideStandInAction"),
+    agent: false,
+    agentNote: "Stand-ins work on screen.",
   },
   // Slice 4.2a, the extra approval step: given and set on screen only.
   {
