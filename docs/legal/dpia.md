@@ -219,7 +219,11 @@ of the name and address; whether the company's own notice needs wording for CVs 
 - **Data flow:** an applicant types their name, email or phone, a message and optionally a CV on a public page; our
   server stores it as an application of that employer (controller), Metalira as processor, hosted in Ireland.
   The same who-sees, 6-month and 12-month deletion rules as applications HR adds (5.4a).
-- **Also kept:** a one-way code of the network address, one day, to limit repeated sending; the notice version shown.
+- **Also kept:** a keyed one-way code of the network address (an IPv6 /64), one day, to limit repeated sending;
+  the notice version shown.
+- **Residual risk (abuse):** with no captcha, somebody with many network addresses can send false applications up to
+  the daily limits and fill the space for CVs, so that real applicants send without one. Limits, the notice to HR,
+  deletion and turning the link off are the controls; the risk is accepted until it happens.
 - **Risks:** a false job page collecting details (the employer's name is free text; the page says never to pay and
   can carry a report address); special categories in a CV or message (notice asks to leave them out; long numbers
   are refused in typed boxes, not in the CV); malicious files (PDF only by first bytes, download only, not virus

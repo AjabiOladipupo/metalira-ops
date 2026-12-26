@@ -73,6 +73,14 @@ async function OpeningView({ params, searchParams }: Props) {
       {label} {n}
     </Link>
   );
+  const cvRoom = opening.publicCode
+    ? (
+        await ctx.supabase.rpc("opening_cv_room", {
+          p_organisation_id: ctx.organisationId,
+          p_opening_id: opening.id,
+        })
+      ).data !== false
+    : true;
   return (
     <>
       <PageHeader
@@ -134,6 +142,7 @@ async function OpeningView({ params, searchParams }: Props) {
           <PublicPage
             opening={opening}
             unlocked={unlocked}
+            cvRoom={cvRoom}
             link={opening.publicCode ? `${emailAppUrl()}${APPLY_PATH}/${opening.publicCode}` : null}
           />
         </section>

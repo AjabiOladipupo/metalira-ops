@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { hasLongNumber } from "@/lib/incidents";
 import type { LegalDocument } from "@/lib/legal/documents";
 
 /**
@@ -10,8 +9,9 @@ import type { LegalDocument } from "@/lib/legal/documents";
  */
 export const APPLY_PATH = "/apply";
 
-/** Smaller than HR's own 5 MB: the whole request must fit in what the host accepts (4.5 MB). */
-export const MAX_PUBLIC_CV_BYTES = 4 * 1024 * 1024;
+/** Smaller than HR's own 5 MB: strangers share the company's and everyone's storage. */
+export const MAX_PUBLIC_CV_BYTES = 2 * 1024 * 1024;
+export const CV_TOO_BIG = "Attach your CV as a PDF of 2 MB or less.";
 export const MAX_APPLICATION_BYTES = MAX_PUBLIC_CV_BYTES + 100 * 1024;
 
 /** The words above "Send application". The same as docs/legal/applicant-notice.md (a test compares). */
@@ -36,6 +36,8 @@ export const applicantNotice = (company: string, contact: string): string[] =>
 export const NOT_TAKING =
   "This page can't take your application now. Try again later, or ask the company.";
 
+export const NO_CV_ROOM = "CVs can't be attached just now. You can still apply without one.";
+
 export const RECEIVED =
   "Your application was sent. If you applied for this job before with the same email address, your first application is kept.";
 
@@ -45,11 +47,26 @@ export interface PublicOpening {
   description: string | null;
   companyName: string;
   privacyEmail: string;
-  privacyUrl: string | null;
+  privacyUrl: string;
+  /** False while there is no room for another CV. */
+  cvOpen: boolean;
 }
 
 const NO_NUMBERS = "Leave out phone, account and ID numbers here.";
 const PLAIN = /^[^\u0000-\u001f\u007f-\u009f<>]*$/;
+const WEB = /(:\/\/|www\.)/i;
+/** The database's own rule for an address (job_applicants_email_format). */
+const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+/** The twin of private.has_personal_number: 10 digits, or a PEN number, once everything else is taken out. */
+export function hasPersonalNumber(value: string): boolean {
+  const bare = value
+    .normalize("NFKC")
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[^\p{L}\p{N}]/gu, "");
+  return /[0-9]{10}|PEN[0-9]{12}/i.test(bare);
+}
 
 const name = (label: string) =>
   z
@@ -58,7 +75,8 @@ const name = (label: string) =>
     .min(1, `Type your ${label}.`)
     .max(100, "Keep it to 100 characters.")
     .regex(PLAIN, "Use ordinary letters.")
-    .refine((v) => !hasLongNumber(v), NO_NUMBERS);
+    .refine((v) => !WEB.test(v), "Leave web addresses out of your name.")
+    .refine((v) => !hasPersonalNumber(v), NO_NUMBERS);
 
 export const applicationSchema = z
   .object({
@@ -69,7 +87,10 @@ export const applicationSchema = z
       .trim()
       .toLowerCase()
       .max(254)
-      .refine((v) => v === "" || z.email().safeParse(v).success, "Check the email address."),
+      .refine(
+        (v) => v === "" || (v.length >= 6 && EMAIL.test(v) && z.email().safeParse(v).success),
+        "Check the email address.",
+      ),
     phone: z
       .string()
       .trim()
@@ -83,7 +104,7 @@ export const applicationSchema = z
           .string()
           .max(2000, "Keep it to 2,000 characters.")
           .regex(/^[^\u0000-\u0009\u000b-\u001f\u007f-\u009f<>]*$/, "Leave out < and > signs.")
-          .refine((v) => !hasLongNumber(v), NO_NUMBERS),
+          .refine((v) => !hasPersonalNumber(v), NO_NUMBERS),
       ),
   })
   .refine((v) => v.email !== "" || v.phone !== "", {
@@ -91,4 +112,5 @@ export const applicationSchema = z
     message: "Add an email address or a phone number.",
   });
 
-export type ApplicationResult = { ok: true } | { ok: false; message: string; field?: string };
+export type ApplicationResult =
+  { ok: true; withoutCv?: boolean } | { ok: false; message: string; field?: string };

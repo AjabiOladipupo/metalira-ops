@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({ admin: 0 }));
-vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("next/server", () => ({ connection: async () => {}, after: () => {} }));
 vi.mock("@/server/supabase/admin", () => ({
   createAdminSupabase: () => {
     calls.admin += 1;
@@ -13,7 +13,11 @@ vi.mock("@/server/supabase/admin", () => ({
 }));
 
 import { APPLICANT_NOTICE, applicationSchema } from "@/lib/applications";
-import { loadPublicOpening, submitApplication } from "@/server/people/application-public";
+import {
+  loadPublicOpening,
+  networkOf,
+  submitApplication,
+} from "@/server/people/application-public";
 
 const CODE = "abcdefghijklmnopqrstuv";
 const headers = new Headers();
@@ -75,10 +79,21 @@ describe("what is asked for", () => {
       { message: "My NIN is 12345678901" },
       { message: "<b>hi</b>" },
       { firstName: "" },
+      { firstName: "www.example.com" },
+      { message: "1234:5678:90" },
+      { email: "a@b.c" },
     ]) {
       expect(applicationSchema.safeParse({ ...good, ...bad }).success, JSON.stringify(bad)).toBe(
         false,
       );
     }
   });
+});
+
+it("counts an IPv6 by its /64", () => {
+  expect(networkOf("2001:db8:1:2:aaaa::1")).toBe(networkOf("2001:0db8:0001:0002::ffff"));
+  expect(networkOf("2001:db8:1:3::1")).not.toBe(networkOf("2001:db8:1:2::1"));
+  expect(networkOf("::1")).toBe("0:0:0:0::/64");
+  expect(networkOf("::ffff:192.0.2.4")).toBe("192.0.2.4");
+  expect(networkOf("192.0.2.4")).toBe("192.0.2.4");
 });

@@ -34,11 +34,32 @@ const publish = (on = true) =>
     p_opening_id: opening,
     p_on: on,
     p_privacy_email: "Privacy@Example.test",
+    p_privacy_url: "https://example.test/applicants",
   });
 const look = async () => (await admin.rpc("public_job_opening", { p_code: code })).data;
 const address = () => createHash("sha256").update(randomUUID()).digest("hex");
-const claim = async (from = address()) =>
-  (await admin.rpc("claim_public_application", { p_code: code, p_address: from })).data;
+const claim = async (from = address(), bytes = 0) =>
+  (
+    await admin.rpc("claim_public_application", {
+      p_code: code,
+      p_address: from,
+      p_cv_bytes: bytes,
+    })
+  ).data as { organisation_id: string; file_id: string | null } | null;
+const fill = (
+  rows: number,
+  org = owner.orgId,
+  opening_: string = randomUUID(),
+  bytes: number | null = null,
+) =>
+  db.query(
+    `insert into private.applicant_tries (opening_id, organisation_id, address, file_id, cv_bytes)
+     select $3::uuid, $2::uuid, md5(random()::text) || md5('x'),
+       case when $4::integer is not null then gen_random_uuid() end, $4::integer
+     from generate_series(1, $1)`,
+    [rows, org, opening_, bytes],
+  );
+const empty = () => db.query("delete from private.applicant_tries");
 const send = (email: string, over: Record<string, unknown> = {}) =>
   admin.rpc("record_public_application", {
     p_code: code,
@@ -86,7 +107,8 @@ describe("locked", () => {
     expect((await publish()).error?.code).toBe("MLHG6");
     code = "lockedlockedlockedlock";
     await db.query(
-      "update public.job_openings set public_code = $2, privacy_email = 'p@example.test' where id = $1",
+      `update public.job_openings set public_code = $2, privacy_email = 'p@example.test',
+       privacy_url = 'https://example.test/n' where id = $1`,
       [opening, code],
     );
     expect(await look()).toBeNull();
@@ -133,16 +155,18 @@ describe("once approved", () => {
       description: null,
       company_name: "Applying Org",
       privacy_email: "privacy@example.test",
-      privacy_url: null,
+      privacy_url: "https://example.test/applicants",
+      cv_open: true,
       notice_version: "9.9",
     });
   });
 
   it("records one application an address, with its CV, and logs no details", async () => {
-    expect(await claim()).toBe(owner.orgId);
-    const fileId = randomUUID();
     const bytes = Buffer.from("%PDF-1.4\n%%EOF\n");
-    const path = `${owner.orgId}/${fileId}.pdf`;
+    const got = await claim(address(), bytes.length);
+    expect(got?.organisation_id).toBe(owner.orgId);
+    const fileId = got!.file_id!;
+    const path = `${owner.orgId}/p-${fileId}.pdf`;
     expect(
       (
         await admin.storage
@@ -191,9 +215,56 @@ describe("once approved", () => {
 
   it("limits tries from one address", async () => {
     const from = address();
-    for (let i = 0; i < 5; i += 1) expect(await claim(from)).toBe(owner.orgId);
+    for (let i = 0; i < 5; i += 1) expect(await claim(from)).not.toBeNull();
     expect(await claim(from)).toBeNull();
-    expect(await claim()).toBe(owner.orgId);
+    expect(await claim()).not.toBeNull();
+  });
+
+  it("answers a bad field the same whether the address has applied or not", async () => {
+    for (const over of [
+      { p_first_name: "www.example.com" },
+      { p_last_name: "1234567890" },
+      { p_summary: "<b>" },
+      { p_summary: "account 01:234:567:89" },
+      { p_phone: "abc" },
+      { p_file_id: randomUUID(), p_file_name: "a/b.pdf", p_size_bytes: 5, p_sha256: "x" },
+    ]) {
+      const known = await send("z@example.test", over);
+      const unknown = await send("nobody@example.test", over);
+      expect(known.error?.code, JSON.stringify(over)).toBe("MLHG2");
+      expect(unknown.error).toEqual(known.error);
+      expect(unknown.data).toEqual(known.data);
+    }
+  });
+
+  it("reserves room for a CV, and takes the application without one when there is none", async () => {
+    await empty();
+    // Reserved and not yet uploaded counts: 49 of 2 MB, with the file already kept, leave no room for one more.
+    await fill(48, owner.orgId, randomUUID(), 2097152);
+    expect((await claim(address(), 2097152))?.file_id).toBeTruthy();
+    const full = await claim(address(), 2097152);
+    expect(full?.organisation_id).toBe(owner.orgId);
+    expect(full?.file_id).toBeNull();
+    expect((await look()) as Record<string, unknown>).toMatchObject({ cv_open: false });
+    const room = await owner.client.rpc("opening_cv_room", {
+      p_organisation_id: owner.orgId,
+      p_opening_id: opening,
+    });
+    expect(room.data).toBe(false);
+    // 30 CVs a day on one opening.
+    await empty();
+    await fill(30, owner.orgId, opening, 10);
+    expect((await claim(address(), 10))?.file_id).toBeNull();
+    await empty();
+  });
+
+  it("keeps a company its first tries when everyone's day is used up", async () => {
+    await empty();
+    await fill(1000, randomUUID());
+    expect(await claim()).not.toBeNull();
+    await fill(9);
+    expect(await claim()).toBeNull();
+    await empty();
   });
 
   it("shuts with Hiring off, a read-only plan, or the link turned off for good", async () => {
@@ -205,6 +276,24 @@ describe("once approved", () => {
     await hiring(false);
     expect(await look()).toBeNull();
     await hiring(true);
+    // The old link stays dead.
+    expect(await look()).toBeNull();
+    code = (await publish()).data!;
+    const part = (on: boolean) =>
+      owner.client.rpc("set_staff_part", {
+        p_organisation_id: owner.orgId,
+        p_part: "hiring",
+        p_enabled: on,
+      });
+    expect((await part(false)).error).toBeNull();
+    const stored = await db.query("select public_code from public.job_openings where id = $1", [
+      opening,
+    ]);
+    expect(stored.rows[0]).toEqual({ public_code: null });
+    // Off works while Hiring is off.
+    expect((await publish(false)).error).toBeNull();
+    expect((await part(true)).error).toBeNull();
+    code = (await publish()).data!;
     const plan = async (status: string) =>
       db.query("update public.company_subscriptions set status = $2 where organisation_id = $1", [
         owner.orgId,

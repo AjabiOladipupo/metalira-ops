@@ -3,8 +3,8 @@
 **DRAFT, version 0.1, for the owner's lawyer. Not approved. The public application page is locked until it is.**
 
 Shown above "Send application" on `/apply/<code>` (slice 5.4b). `{company}` is the employer's name and
-`{contact}` the email address the employer gives for applicants; an optional link to the employer's own privacy
-notice is shown below. Every statement here is "confirm with the lawyer".
+`{contact}` the email address the employer gives for applicants; a link to the employer's full notice for
+applicants (required before a link can be made) is shown below. Every statement here is "confirm with the lawyer".
 
 ## The words
 
@@ -23,12 +23,12 @@ Your rights: you can ask to see, correct or delete your details, or object to th
 ## For the lawyer
 
 1. Are these words enough for NDPA 2023 and GAID 2025, and is the lawful basis stated correctly for applicants?
-2. You asked for a link to the employer's full notice. An email address is required and the link is optional,
-   because many small employers have no published notice. Is that acceptable, or must the link be required?
+2. As you asked, a link to the employer's full candidate notice (https) is required before the page can be turned
+   on. The app doesn't read what is at the address. Do you want to give employers a model notice?
 3. Where the data is (Ireland) and the transfer wording: is "computers outside Nigeria" enough?
 4. How long may a hired person's application be kept?
 5. An address that applies twice for one job keeps the first application. Is the line shown after sending enough?
-6. The network address is kept scrambled for one day to limit repeated sending. Should the notice say so?
+6. A keyed one-way code of the network address is kept for one day to limit repeated sending. Should the notice say so?
 
 ## To approve (in one pull request)
 

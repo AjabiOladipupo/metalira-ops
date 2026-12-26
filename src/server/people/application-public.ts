@@ -1,13 +1,15 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
+import { isIPv6 } from "node:net";
 
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { z } from "zod";
 
 import {
   APPLICANT_NOTICE,
   applicationSchema,
+  CV_TOO_BIG,
   MAX_PUBLIC_CV_BYTES,
   NOT_TAKING,
   type ApplicationResult,
@@ -17,6 +19,7 @@ import { sanitiseFileName, sniffDocumentType } from "@/lib/contract-documents";
 import { CV_BUCKET } from "@/lib/hiring";
 import { errorSummary } from "@/lib/observability/scrub";
 import { clientIp } from "@/server/identity/worker-sign-in";
+import { derivePiiSubkey } from "@/server/crypto/pii";
 import { legalDocumentApproved } from "@/server/legal/approved";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -35,7 +38,8 @@ const openingRow = z.object({
   description: z.string().nullable(),
   company_name: z.string(),
   privacy_email: z.string(),
-  privacy_url: z.string().nullable(),
+  privacy_url: z.string(),
+  cv_open: z.boolean(),
   notice_version: z.string(),
 });
 
@@ -57,18 +61,43 @@ export async function loadPublicOpening(code: string): Promise<PublicOpening | n
     companyName: o.company_name,
     privacyEmail: o.privacy_email,
     privacyUrl: o.privacy_url,
+    cvOpen: o.cv_open,
   };
 }
 
+const claimRow = z.object({ organisation_id: z.uuid(), file_id: z.uuid().nullable() });
+
 const closed: ApplicationResult = { ok: false, message: NOT_TAKING };
 
+/** One person's IPv6 is a whole /64, so that is what is counted; a mapped IPv4 is its IPv4. */
+export function networkOf(ip: string): string {
+  const bare = ip.split("%")[0]!.toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(bare);
+  if (mapped) return mapped[1]!;
+  if (!isIPv6(bare)) return bare;
+  const [head = "", tail] = bare.split("::");
+  const groups = (part: string) => (part === "" ? [] : part.split(":"));
+  const front = groups(head);
+  const back = tail === undefined ? [] : groups(tail);
+  // A trailing dotted part stands for two groups.
+  const size = front.length + back.length + (bare.includes(".") ? 1 : 0);
+  const all = [...front, ...Array<string>(Math.max(0, 8 - size)).fill("0"), ...back];
+  return `${all
+    .slice(0, 4)
+    .map((g) => Number.parseInt(g || "0", 16).toString(16))
+    .join(":")}::/64`;
+}
+
 /**
- * Where a try came from, hashed. On Vercel the address is always there; without it nothing is taken
- * (local and CI runs, where every visitor is one machine, share a key).
+ * Where a try came from, hashed with a key only the server has (made from PII_ENCRYPTION_KEY), so the
+ * stored value can't be turned back into an address. On Vercel the address is always there; without it
+ * nothing is taken (local and CI runs, where every visitor is one machine, share a key).
  */
 function fromAddress(headers: { get(name: string): string | null }): string | null {
   const ip = clientIp(headers) ?? (process.env.VERCEL ? null : "local");
-  return ip ? createHash("sha256").update(`apply:${ip}`).digest("hex") : null;
+  return ip
+    ? createHmac("sha256", derivePiiSubkey("apply-network-key")).update(networkOf(ip)).digest("hex")
+    : null;
 }
 
 const text = (form: FormData, key: string) => {
@@ -104,7 +133,7 @@ export async function submitApplication(
     const notPdf: ApplicationResult = {
       ok: false,
       field: "cv",
-      message: "Attach your CV as a PDF of 4 MB or less.",
+      message: CV_TOO_BIG,
     };
     if (file.size === 0 || file.size > MAX_PUBLIC_CV_BYTES) return notPdf;
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -119,24 +148,39 @@ export async function submitApplication(
   const address = fromAddress(headers);
   if (!address) return closed;
   const admin = createAdminSupabase({ channel: "system" });
+  // A file is taken away again only when we know nothing names it: kept, or a refusal. After anything
+  // unclear it is left to the daily sweep, because the application may have been saved.
   let path: string | null = null;
-  let keep = false;
+  const discard = () => {
+    const name = path;
+    if (!name) return;
+    // After the answer, so that how long it took says nothing.
+    after(async () => {
+      const removed = await admin.storage.from(CV_BUCKET).remove([name]);
+      if (removed.error) console.error("applications.cv_remove_failed:", removed.error.name);
+    });
+  };
   try {
     const claim = await admin.rpc("claim_public_application", {
       p_code: code,
       p_address: address,
+      p_cv_bytes: cv?.bytes.length ?? 0,
     });
     if (claim.error) throw new Error(`claim ${claim.error.code}`);
     if (!claim.data) return closed;
+    const room = claimRow.parse(claim.data);
 
-    const fileId = cv ? randomUUID() : null;
-    if (cv) {
-      path = `${claim.data}/${fileId}.pdf`;
+    // No room for the file: the rest is still taken, and they are told.
+    const kept = room.file_id ? cv : null;
+    if (kept) {
+      const name = `${room.organisation_id}/p-${room.file_id}.pdf`;
       const stored = await admin.storage
         .from(CV_BUCKET)
-        .upload(path, cv.bytes, { contentType: "application/pdf", upsert: false });
+        .upload(name, kept.bytes, { contentType: "application/pdf", upsert: false });
       if (stored.error) throw new Error("upload failed");
+      path = name;
     }
+    const sent: ApplicationResult = { ok: true, ...(cv && !kept ? { withoutCv: true } : {}) };
     const { data, error } = await admin.rpc("record_public_application", {
       p_code: code,
       p_notice_version: APPLICANT_NOTICE.version,
@@ -145,28 +189,26 @@ export async function submitApplication(
       p_email: a.email || undefined,
       p_phone: a.phone || undefined,
       p_summary: a.message || undefined,
-      p_file_id: fileId ?? undefined,
-      p_file_name: cv?.fileName,
-      p_size_bytes: cv?.bytes.length,
-      p_sha256: cv ? createHash("sha256").update(cv.bytes).digest("hex") : undefined,
+      p_file_id: kept ? room.file_id! : undefined,
+      p_file_name: kept?.fileName,
+      p_size_bytes: kept?.bytes.length,
+      p_sha256: kept ? createHash("sha256").update(kept.bytes).digest("hex") : undefined,
     });
     // Two sent at once: the first stands.
-    if (error?.code === "23505") return { ok: true };
+    if (error?.code === "23505") {
+      discard();
+      return sent;
+    }
     if (error?.code === "23514" || error?.code === "MLHG2") {
+      discard();
       return { ok: false, message: "Check what you typed, then send it again." };
     }
     if (error) throw new Error(`record ${error.code}`);
-    keep = data === "added";
+    if (data !== "added") discard();
     // "kept" answers as "added" does, so nobody learns who has applied.
-    return data === "added" || data === "kept" ? { ok: true } : closed;
+    return data === "added" || data === "kept" ? sent : closed;
   } catch (error) {
     console.error("applications.failed:", errorSummary(error));
     return { ok: false, message: "That didn't work. Try again in a minute." };
-  } finally {
-    if (path && !keep) {
-      // The daily sweep takes it if this doesn't.
-      const removed = await admin.storage.from(CV_BUCKET).remove([path]);
-      if (removed.error) console.error("applications.cv_remove_failed:", removed.error.name);
-    }
   }
 }

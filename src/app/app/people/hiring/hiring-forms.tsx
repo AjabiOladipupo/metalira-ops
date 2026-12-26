@@ -507,10 +507,13 @@ export function PublicPage({
   opening,
   unlocked,
   link,
+  cvRoom,
 }: {
   opening: Opening;
   unlocked: boolean;
   link: string | null;
+  /** False when the public page can take no more CVs for this opening just now. */
+  cvRoom: boolean;
 }) {
   const { save, error, saved, pending } = useSave();
   if (!unlocked && !link) {
@@ -553,6 +556,12 @@ export function PublicPage({
           Make a link to share. What people send arrives in this opening as New.
         </p>
       )}
+      {link && !cvRoom ? (
+        <p role="status" className="m-0 text-sm font-medium">
+          The page isn&apos;t taking CVs just now: the space or today&apos;s limit for them is used
+          up. People can still apply without one. Deleting old applications makes room.
+        </p>
+      ) : null}
       {unlocked ? (
         <>
           <Field
@@ -563,7 +572,7 @@ export function PublicPage({
             defaultValue={opening.privacyEmail ?? ""}
           />
           <Field
-            label="Your privacy notice (optional, https://)"
+            label="Your full notice for applicants (https://)"
             name="privacyUrl"
             type="url"
             maxLength={300}

@@ -113,7 +113,10 @@ export const publicPageSchema = z.object({
       .string()
       .trim()
       .max(300)
-      .regex(/^https:\/\/[^\s<>"'\\]+$/, "Type a web address starting with https://."),
+      .regex(
+        /^https:\/\/[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(\/[^\s<>"'\\]*)?$/,
+        "Type a web address starting with https://.",
+      ),
   ),
 });
 export const publicPageSpec: MutationSpec<typeof publicPageSchema, null> = {
@@ -123,6 +126,9 @@ export const publicPageSpec: MutationSpec<typeof publicPageSchema, null> = {
   roles: HIRING_ROLES,
   run: async ({ supabase, organisationId, data }) => {
     // The server's half of the lock; turning a link off always works.
+    if (data.on && !data.privacyUrl) {
+      throw new MutationError("invalid", "Add the web address of your full notice for applicants.");
+    }
     if (data.on && !applicationPageUnlocked()) {
       throw new MutationError(
         "invalid",

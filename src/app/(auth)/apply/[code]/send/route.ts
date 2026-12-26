@@ -1,10 +1,15 @@
-import { MAX_APPLICATION_BYTES, NOT_TAKING, type ApplicationResult } from "@/lib/applications";
+import {
+  CV_TOO_BIG,
+  MAX_APPLICATION_BYTES,
+  NOT_TAKING,
+  type ApplicationResult,
+} from "@/lib/applications";
 import { isCrossSiteRequest } from "@/lib/cross-site";
 import { submitApplication } from "@/server/people/application-public";
 
 /**
  * Where the signed-out application page sends (slice 5.4b). A route, not a Server Function, so that a CV
- * of up to 4 MB fits without raising the limit for every other one.
+ * of up to 2 MB fits without raising the limit for every other one.
  */
 const answer = (result: ApplicationResult, status = 200) =>
   Response.json(result, { status, headers: { "cache-control": "no-store" } });
@@ -14,10 +19,7 @@ export async function POST(request: Request, context: RouteContext<"/apply/[code
   // The length is checked before the body is read.
   const length = Number(request.headers.get("content-length") ?? Number.NaN);
   if (!Number.isFinite(length) || length > MAX_APPLICATION_BYTES) {
-    return answer(
-      { ok: false, field: "cv", message: "Attach your CV as a PDF of 4 MB or less." },
-      413,
-    );
+    return answer({ ok: false, field: "cv", message: CV_TOO_BIG }, 413);
   }
   let form: FormData;
   try {

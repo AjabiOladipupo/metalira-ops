@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import {
   applicantNotice,
   APPLY_PATH,
+  CV_TOO_BIG,
   MAX_PUBLIC_CV_BYTES,
+  NO_CV_ROOM,
   RECEIVED,
   type ApplicationResult,
   type PublicOpening,
@@ -23,7 +25,7 @@ export function ApplyForm({
   reportEmail?: string;
 }) {
   const [refused, setRefused] = useState<{ message: string; field?: string }>();
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ withoutCv?: boolean }>();
   const [pending, start] = useTransition();
   const messageId = useId();
   const cvId = useId();
@@ -33,6 +35,7 @@ export function ApplyForm({
       <>
         <h1 className="m-0 type-h1">Application sent</h1>
         <p role="status" className="m-0 text-[15px]">
+          {sent.withoutCv ? "Your CV was not kept: there is no room for it just now. " : ""}
           {RECEIVED} To change or delete it, write to {opening.privacyEmail}.
         </p>
       </>
@@ -58,14 +61,14 @@ export function ApplyForm({
           setRefused(undefined);
           const cv = body.get("cv");
           if (cv instanceof File && cv.size > MAX_PUBLIC_CV_BYTES) {
-            setRefused({ field: "cv", message: "Attach your CV as a PDF of 4 MB or less." });
+            setRefused({ field: "cv", message: CV_TOO_BIG });
             return;
           }
           start(async () => {
             try {
               const response = await fetch(`${APPLY_PATH}/${code}/send`, { method: "POST", body });
               const result = (await response.json()) as ApplicationResult;
-              if (result.ok) setSent(true);
+              if (result.ok) setSent(result);
               else setRefused(result);
             } catch {
               setRefused({ message: "That didn't work. Check your connection and try again." });
@@ -119,18 +122,22 @@ export function ApplyForm({
             className="rounded-lg border border-input bg-transparent p-3 text-[15px]"
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={cvId} className="text-[13px] font-medium">
-            Your CV (PDF, 4 MB or less)
-          </label>
-          <input
-            id={cvId}
-            name="cv"
-            type="file"
-            accept="application/pdf,.pdf"
-            className="text-sm"
-          />
-        </div>
+        {opening.cvOpen ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={cvId} className="text-[13px] font-medium">
+              Your CV (PDF, 2 MB or less)
+            </label>
+            <input
+              id={cvId}
+              name="cv"
+              type="file"
+              accept="application/pdf,.pdf"
+              className="text-sm"
+            />
+          </div>
+        ) : (
+          <p className="m-0 text-[13px]">{NO_CV_ROOM}</p>
+        )}
         {/* For programs that fill every box; people never see it. */}
         <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
           <label>
@@ -144,13 +151,11 @@ export function ApplyForm({
               {paragraph}
             </p>
           ))}
-          {opening.privacyUrl ? (
-            <p className="m-0">
-              <a href={opening.privacyUrl} target="_blank" rel="noopener noreferrer nofollow">
-                Read the company&apos;s privacy notice
-              </a>
-            </p>
-          ) : null}
+          <p className="m-0">
+            <a href={opening.privacyUrl} target="_blank" rel="noopener noreferrer nofollow">
+              Read the company&apos;s full notice for applicants
+            </a>
+          </p>
         </section>
         <p className="m-0 text-[13px] font-medium">
           Never pay anybody to apply for a job. Metalira doesn&apos;t check this company.

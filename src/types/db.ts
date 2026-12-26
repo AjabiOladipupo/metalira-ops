@@ -9458,7 +9458,7 @@ isOneToOne: false
             }[]
                            },
 "claim_public_application":
-{ Args: { "p_address": string,"p_code": string }; Returns: string
+{ Args: { "p_address": string,"p_code": string,"p_cv_bytes"?: number }; Returns: Json
                            },
 "claim_receipt_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_receipt_id": string }; Returns: Json
@@ -10621,6 +10621,9 @@ isOneToOne: false
 "open_worker_document":
 { Args: { "p_document_id": string,"p_organisation_id": string,"p_own"?: boolean }; Returns: undefined
                            },
+"opening_cv_room":
+{ Args: { "p_opening_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
 "org_bank_account_as_of":
 { Args: { "p_at"?: string,"p_organisation_id": string }; Returns: {
               "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_name": string,"id": string,"in_force_from": string
@@ -11196,6 +11199,9 @@ isOneToOne: false
                            },
 "propose_pay_grade_change":
 { Args: { "p_from": string,"p_grade_id": string,"p_organisation_id": string,"p_rate": Json,"p_step": number }; Returns: string
+                           },
+"prune_applicant_tries":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "prune_bank_verification_uploads":
 { Args: { "p_older_than_minutes"?: number }; Returns: number
