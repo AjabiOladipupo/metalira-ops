@@ -1,7 +1,7 @@
 /**
  * Slice 6.3b against the real database: a second person approves a bill; someone who prepared none
  * of them makes the bank file; parts split the tax and VAT to the kobo; a paid part is one cost,
- * undone when the bank didn't pay. The company has Pay staff off throughout.
+ * undone when the bank didn't pay. The company has Pay staff and billing off throughout.
  */
 import { randomUUID } from "node:crypto";
 
@@ -178,9 +178,10 @@ beforeAll(async () => {
     p_enabled: true,
   });
   expect(on.error).toBeNull();
-  await db.query("update public.organisations set payroll_enabled = false where id = $1", [
-    owner.orgId,
-  ]);
+  await db.query(
+    "update public.organisations set payroll_enabled = false, billing_enabled = false where id = $1",
+    [owner.orgId],
+  );
   Object.assign(home, await supplier("Home Supplies Ltd", true));
   Object.assign(abroad, await supplier("Overseas Ltd", false));
 }, 120_000);

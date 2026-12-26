@@ -194,3 +194,38 @@ Defaults chosen here, for the owner to change:
 - A non-resident's VAT is never in the bank file (`net_kobo` leaves it out); list it (`vat_to_remit_kobo`) with
   its date, the 21st of the month after payment.
 - The small-company exemption is not built.
+
+## What 6.3b built
+
+Migration `20270119120000_supplier_payments.sql`. Screens: the bill page (approve, reject, warnings, payments),
+`/app/costs/bills/pay` and `/app/costs/bills/tax`. Registry entries `bills.*`, all `agent: false`.
+
+- **Approve:** an owner or confirmed Finance who never recorded or changed the bill. Refused while the supplier's
+  name, tax number, residency or tax authority differ from the bill, its purchase request isn't approved, today's
+  tax rate differs, or no account is past its 72 hours. A rejection needs a note.
+- **Bank file:** the contractor file's format and account checks; an owner or confirmed Finance who never recorded
+  or changed any bill in it. Download, void, mark paid and "the bank didn't pay" follow 3.10. The same checks run
+  again when the file is made.
+- **Parts:** tax and VAT are split in proportion to what is paid, half up to the kobo; the last part takes the rest.
+- **Costs:** each paid part is one overhead cost ("Supplier bills", "Supplier bill paid", no supplier name), dated the
+  day paid: amount before VAT, plus VAT that can't be claimed. It is reversed only by "the bank didn't pay".
+- **To send:** tax withheld by authority and non-resident VAT, by month paid, due the 21st of the next month; CSVs
+  of that and of VAT paid to suppliers with its claimable mark.
+- **Warnings, never blocks:** the supplier also has contractor payments; bills on one purchase request come to more
+  than its estimate.
+- **Pay staff or billing off:** neither blocks supplier accounts or payments (tested). Only a custom role that hides
+  Payroll can't enter accounts or make, download or mark files, and the screen says so.
+
+Defaults chosen here, for the owner to change:
+
+1. The tax rate is re-checked at approval and when the file is made, not changed: if it differs, the bill is
+   cancelled and entered again. A typed tax is kept as typed.
+2. Once a file is made, later changes to the supplier, request or rate don't stop it; void it if needed.
+3. A part is at least ₦1 and leaves at least ₦1.
+4. An approved bill that should not be paid is stopped by an owner or confirmed Finance with a reason; what was
+   paid stays in Costs.
+5. A bill with nothing to pay after tax, or over ₦10 billion, can't be approved.
+6. Costs from bills are not tagged to a site or project.
+7. The preparer of a supplier's account may approve that supplier's bill; the account still has its own second
+   approver.
+8. No emails or inbox notices.

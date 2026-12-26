@@ -162,6 +162,11 @@ A company can propose a raise for a group and have a second person approve it (o
 [LAWYER: confirm that the privacy texts name suppliers and contractors, the lawful basis, and whether a supplier
 who is a person needs a notice.]
 
+**Approving and paying (slice 6.3b).** Keeps who approved each bill, the bank file (full account numbers, private
+storage, 60-second link), each payment with its tax and VAT share, and monthly downloads with supplier names and tax
+numbers. Read by owner, super admin and Finance (payments also by an operations manager, without account details).
+The company uploads the file to its own bank; Metalira sends nothing to the supplier, the bank or a tax authority.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
