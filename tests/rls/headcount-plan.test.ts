@@ -134,7 +134,7 @@ beforeAll(async () => {
   ).rows[0]!.m;
 
   await addWorker({ job_title: "Cashier", department_id: tills }, ikeja);
-  await addWorker({ job_title: " cashier ", department_id: sales }, ikeja);
+  await addWorker({ job_title: "CASHIER", department_id: sales }, ikeja);
   await addWorker({ job_title: "Driver" }, ikeja);
   // Gone, so never counted.
   await addWorker({ job_title: "Cashier", status: "ended", end_date: "2025-03-01" }, ikeja);

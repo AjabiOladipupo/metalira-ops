@@ -109,6 +109,15 @@ provisions on DPIAs to cite.]
 - **Measures:** off by default; a one-time code and a secret stored only as a hash; switch off at once; the PIN's 15-minute lock as in the worker app (a lock set by a try at a tablet never counts towards a hold), and a limit for each tablet; only a live photo, never one from a file; the photo lets a manager check; photos seen only by managers allowed to see selfies; punches marked as from a tablet.
 - **Not offered:** a worker without a PIN, or who will not use the tablet, is clocked in by a supervisor.
 
+### 1.3e Headcount plan (draft, for the lawyer to confirm)
+
+[LAWYER: confirm that planning numbers need no new notice to workers.]
+
+- **What:** only where a company switches it on. Owners, super admins and HR enter how many people a branch or department should have, and see it against how many it has.
+- **Data:** place, job title, month and a number. The actual figure is a count of employment, department, job title and branch mapping already held. No names and no pay figures are shown or stored.
+- **Risks to workers:** a count for a small place or a one-person job title points at a person, but only to people who already read their records.
+- **Retention:** entries are kept as history while the company uses the app and deleted with everything else when it leaves.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
