@@ -118,6 +118,10 @@ provisions on DPIAs to cite.]
 - **Risks to workers:** a count for a small place or a one-person job title points at a person, but only to people who already read their records.
 - **Retention:** entries are kept as history while the company uses the app and deleted with everything else when it leaves.
 
+### 1.3f Pay reviews (draft, for the lawyer to confirm)
+
+A company can propose a raise for a group and have a second person approve it (off until switched on). It keeps, per person, the pay rate before and after and who proposed and decided it. It uses only data already held on pay rates; nothing new is collected from the person, nothing is sent outside and no automated decision is made (people choose who and by how much). Only owners, super admins, HR and Finance read it; a person's data copy includes their lines, rejected and withdrawn proposals included. Kept with the company's records. [LAWYER: confirm that showing a person rejected proposals about them in a data copy is right.]
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
