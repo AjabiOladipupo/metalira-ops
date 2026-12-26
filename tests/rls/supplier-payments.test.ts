@@ -318,6 +318,35 @@ describe("paying supplier bills", () => {
     expect(live.reduce((t, p) => t + p.vat_kobo, 0)).toBe(750_000);
   });
 
+  it("stops each person who says a part wasn't paid, on a bill already waiting", async () => {
+    const id = await bill(staff.ops.client, home.id);
+    expect((await decide(owner.client, id)).error).toBeNull();
+    const net = (await read(id)).net_kobo!;
+    for (const amount of [1_000_000, net - 1_000_000]) {
+      const made = await make(owner.client, [[id, amount, home.account]]);
+      expect(made.error).toBeNull();
+      await download(owner.client, made.batch);
+      expect((await markPaid(owner.client, made.batch)).error).toBeNull();
+    }
+    const parts = await payments(id);
+    for (const [who, part] of [
+      [owner, parts[0]!],
+      [staff.finance, parts[1]!],
+    ] as const) {
+      const back = await who.client.rpc("record_supplier_bounce", {
+        p_organisation_id: owner.orgId,
+        p_payment_id: part.id,
+        p_reason: "Account closed",
+      });
+      expect(back.error).toBeNull();
+    }
+    const after = await read(id);
+    expect(after.status).toBe("waiting");
+    expect(after.touched_by).toEqual(expect.arrayContaining([owner.id, staff.finance.id]));
+    expect((await decide(owner.client, id)).error?.code).toBe("MLBI9");
+    expect((await decide(staff.finance.client, id)).error?.code).toBe("MLBI9");
+  });
+
   it("keeps a non-resident's VAT out of the file and lists it to send", async () => {
     const id = await bill(staff.ops.client, abroad.id);
     expect((await decide(owner.client, id)).error).toBeNull();

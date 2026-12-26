@@ -856,7 +856,7 @@ begin
   set status = 'waiting', decided_by = null, decided_at = null, decision_note = null,
     touched_by = case when v_uid = any (b.touched_by) then b.touched_by else b.touched_by || v_uid end,
     updated_at = now()
-  where b.id = v_part.bill_id and b.status in ('approved', 'paid');
+  where b.id = v_part.bill_id and b.status in ('waiting', 'approved', 'paid');
 end;
 $$;
 
