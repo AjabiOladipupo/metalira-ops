@@ -7,6 +7,8 @@
 --     (private.survey_box), together with a sorted list of who has answered, so nobody answers twice.
 --   * No time, date, address, device, login or staff number is stored with an answer, and answering
 --     writes nothing else: no audit row, no notice, no other table.
+--   * A saved group needs 10 people asked (everyone needs 5); only logins that have signed in count, and
+--     logins sharing an email are one person. While open, the runner sees the count only in steps of 5.
 --   * Nobody can read the box: no grant, no policy, no function returns it. Results are written once, when
 --     the survey is closed, and only for a question with at least 5 answers. Fewer are destroyed unread.
 --     Closing destroys the box and the list of who was asked, and a closed survey never reopens.
@@ -16,6 +18,7 @@
 -- Error codes: MLQS0 never through Lira; MLQS1 the survey's wording; MLQS2 not found; MLQS3 not the right
 -- state; MLQS4 already answered; MLQS5 the answers; MLQS6 fewer than 5 people; MLQS7 a long number in a
 -- written answer; MLQS8 a limit; MLQS9 the plan.
+-- None of this stops somebody who knows or controls the other answers from working one out.
 
 set local lock_timeout = '5s';
 
@@ -146,8 +149,10 @@ create table public.surveys (
     constraint surveys_audience_value check (audience in ('everyone', 'group')),
   group_id uuid,
   people_asked integer,
-  -- Set once, at closing. While open the count lives in the box.
-  answers integer,
+  -- The saved group's name as it was at opening, shown to whoever answers.
+  group_name text,
+  -- Set once, at closing, and only from 5. While open the count lives in the box.
+  answers integer constraint surveys_answers_five check (answers >= 5),
   created_by uuid not null,
   created_at timestamptz not null default now(),
   opened_at timestamptz,
@@ -242,14 +247,17 @@ begin
     execute format('revoke all on table public.%I from anon, authenticated, service_role', t.table_name);
     execute format('grant select on table public.%I to authenticated, service_role', t.table_name);
     execute format('create trigger %I after insert on public.%I referencing new table as new_rows
-      for each statement execute function private.area_write_guard()', t.table_name || '_area_ins', t.table_name);
+      for each statement when (current_setting(''metalira.survey_closing'', true) is distinct from ''on'')
+      execute function private.area_write_guard()', t.table_name || '_area_ins', t.table_name);
     execute format('create trigger %I after update on public.%I referencing old table as old_rows new table as new_rows
-      for each statement execute function private.area_write_guard()', t.table_name || '_area_upd', t.table_name);
+      for each statement when (current_setting(''metalira.survey_closing'', true) is distinct from ''on'')
+      execute function private.area_write_guard()', t.table_name || '_area_upd', t.table_name);
     execute format('create trigger %I after delete on public.%I referencing old table as old_rows
       for each statement when (not private.deleting_company()) execute function private.area_write_guard()',
       t.table_name || '_area_del', t.table_name);
     execute format('create trigger %I before insert on public.%I
-      for each row execute function private.section_new_row_guard(''surveys'')',
+      for each row when (current_setting(''metalira.survey_closing'', true) is distinct from ''on'')
+      execute function private.section_new_row_guard(''surveys'')',
       t.table_name || '_section_new', t.table_name);
     execute format('create trigger %I before truncate on public.%I
       for each statement execute function private.append_only_no_truncate()',
@@ -413,35 +421,53 @@ begin
     raise exception 'The group was deleted. Choose who is asked again.' using errcode = 'MLQS1';
   end if;
 
+  -- Only logins that have signed in. One person is one: the same employee record, or the same confirmed
+  -- login email (or that email on the only employee record that carries it).
+  with m as (
+    select m.user_id, m.worker_id, coalesce(m.worker_id, m.user_id)::text as key,
+      case when u.email_confirmed_at is not null and u.email not ilike '%@workers.metalira.invalid'
+        then lower(btrim(u.email)) end as login_email,
+      case when (select count(*) from public.workers x
+          where x.organisation_id = p_organisation_id and lower(btrim(x.email)) = lower(btrim(w.email))) = 1
+        then lower(btrim(w.email)) end as record_email
+    from public.memberships m
+    join auth.users u on u.id = m.user_id and u.last_sign_in_at is not null
+    left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
+    where m.organisation_id = p_organisation_id and not coalesce(m.branch_limited, false)
+      and (w.id is null or w.status = 'active')
+      and (v_survey.audience = 'everyone'
+        or m.worker_id in (select private.group_worker_ids(p_organisation_id, v_survey.group_id)))
+  ), e as (
+    select key, login_email as email, true as verified from m where login_email is not null
+    union select key, record_email, false from m where record_email is not null
+  ), same as (
+    select a.key, min(b.key) as other from e a
+    join e b on b.email = a.email and (a.verified or b.verified)
+    group by a.key
+  )
   insert into private.survey_invites (organisation_id, survey_id, user_id, person)
-  select p_organisation_id, p_survey_id, m.user_id, coalesce(m.worker_id, m.user_id)
-  from public.memberships m
-  left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
-  where m.organisation_id = p_organisation_id and not coalesce(m.branch_limited, false)
-    and (w.id is null or w.status = 'active')
-    and (v_survey.audience = 'everyone'
-      or m.worker_id in (select private.group_worker_ids(p_organisation_id, v_survey.group_id)));
+  select p_organisation_id, p_survey_id, m.user_id, least(coalesce(same.other, m.key), m.key)::uuid
+  from m left join same on same.key = m.key;
+
   select count(distinct i.person) into v_people from private.survey_invites i where i.survey_id = p_survey_id;
-  if v_people < 5 then
-    raise exception 'A survey needs at least 5 people who can sign in, so that no answer stands out.'
+  if v_people < (case when v_survey.audience = 'group' then 10 else 5 end) then
+    raise exception 'A survey needs at least 5 people who have signed in, or 10 in a saved group.'
       using errcode = 'MLQS6';
   end if;
   insert into private.survey_box (survey_id, organisation_id) values (p_survey_id, p_organisation_id);
-  update public.surveys s set status = 'open', opened_at = now(), people_asked = v_people where s.id = p_survey_id;
-
-  insert into public.inbox_items (organisation_id, worker_id, kind, title, body, link_path)
-  select distinct on (i.person) p_organisation_id, i.person, 'survey', 'A survey is waiting',
-    'Your answers are anonymous. Open it in the app.', '/m/me/surveys'
-  from private.survey_invites i
-  join public.workers w on w.organisation_id = p_organisation_id and w.id = i.person
-  where i.survey_id = p_survey_id;
+  update public.surveys s set status = 'open', opened_at = now(), people_asked = v_people,
+    group_name = (select g.name from public.people_groups g
+      where g.organisation_id = p_organisation_id and g.id = s.group_id)
+  where s.id = p_survey_id;
+  -- No notice is written: an inbox row would record who was asked and when each read it.
   return v_people;
 end;
 $$;
 
 -- Closing is final. Results are written only now, only for a question 5 or more people answered; the box,
--- with everything else in it, and the list of who was asked are destroyed.
-create function private.close_survey(p_organisation_id uuid, p_survey_id uuid)
+-- with everything else in it, and the list of who was asked are destroyed. No check of who is asking: the
+-- two callers below are the only ones.
+create function private.finish_survey(p_organisation_id uuid, p_survey_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -452,7 +478,6 @@ declare
   v_box private.survey_box%rowtype;
   v_answers integer;
 begin
-  perform private.survey_run_check(p_organisation_id);
   select s.status into v_status from public.surveys s
   where s.organisation_id = p_organisation_id and s.id = p_survey_id for update;
   if not found then
@@ -463,6 +488,8 @@ begin
   end if;
   select b.* into v_box from private.survey_box b where b.survey_id = p_survey_id for update;
   v_answers := cardinality(v_box.answered);
+  -- Surveys may be switched off by now: closing must still work, so the private row never stays.
+  perform set_config('metalira.survey_closing', 'on', true);
   if v_answers >= 5 then
     insert into public.survey_results (organisation_id, survey_id, question_id, answers, counts, texts)
     select p_organisation_id, p_survey_id, q.id, (t.v ->> 'n')::integer, coalesce(t.v -> 'counts', '{}'),
@@ -470,15 +497,64 @@ begin
     from public.survey_questions q
     cross join lateral (select v_box.tally -> q.id::text as v) t
     where q.survey_id = p_survey_id and coalesce((t.v ->> 'n')::integer, 0) >= 5;
+  else
+    v_answers := null;
   end if;
   delete from private.survey_box b where b.survey_id = p_survey_id;
   delete from private.survey_invites i where i.survey_id = p_survey_id;
   update public.surveys s set status = 'closed', closed_at = now(), answers = v_answers where s.id = p_survey_id;
+  perform set_config('metalira.survey_closing', '', true);
   return jsonb_build_object('answers', v_answers);
 end;
 $$;
+revoke all on function private.finish_survey(uuid, uuid) from public, anon, authenticated, service_role;
 
--- How many have answered each open survey. A number, never who.
+create function private.close_survey(p_organisation_id uuid, p_survey_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if private.from_lira_card()
+    or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'Surveys are run on screen, not through Lira.' using errcode = 'MLQS0';
+  end if;
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr']) then
+    raise exception 'Only an owner, a super admin or HR run surveys.' using errcode = '42501';
+  end if;
+  -- Allowed while Surveys or People is off or locked.
+  if not private.section_off(p_organisation_id, 'surveys') then
+    perform private.assert_area_visible(p_organisation_id, 'people');
+  end if;
+  return private.finish_survey(p_organisation_id, p_survey_id);
+end;
+$$;
+
+-- Nightly: a company that switched Surveys or People off (or was locked) has its open surveys closed.
+create function private.close_switched_off_surveys()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+begin
+  for r in
+    select s.organisation_id, s.id from public.surveys s
+    where s.status = 'open' and private.section_off(s.organisation_id, 'surveys')
+  loop
+    perform private.finish_survey(r.organisation_id, r.id);
+  end loop;
+end;
+$$;
+revoke all on function private.close_switched_off_surveys() from public, anon, authenticated, service_role;
+select cron.schedule('survey-switched-off', '23 2 * * *', $$select private.close_switched_off_surveys()$$);
+
+-- How many have answered each open survey, in steps of 5 (0 means fewer than 5): an exact live count
+-- could be watched to tell when one person answered. A number, never who.
 create function private.survey_progress(p_organisation_id uuid)
 returns jsonb
 language plpgsql
@@ -488,7 +564,7 @@ set search_path = ''
 as $$
 begin
   perform private.survey_run_check(p_organisation_id);
-  return coalesce((select jsonb_object_agg(b.survey_id, cardinality(b.answered))
+  return coalesce((select jsonb_object_agg(b.survey_id, cardinality(b.answered) / 5 * 5)
     from private.survey_box b where b.organisation_id = p_organisation_id), '{}'::jsonb);
 end;
 $$;
@@ -507,6 +583,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', s.id, 'title', s.title, 'intro', s.intro, 'answered', i.person = any (b.answered),
+      'asked', s.people_asked, 'group', s.group_name,
       'questions', case when i.person = any (b.answered) then '[]'::jsonb else (
         select jsonb_agg(jsonb_build_object('id', q.id, 'kind', q.kind, 'prompt', q.prompt, 'options', q.options)
           order by q.position)
@@ -518,6 +595,7 @@ as $$
   where i.user_id = auth.uid() and i.organisation_id = p_organisation_id
     and p_organisation_id in (select private.user_org_ids())
     and not private.section_off(p_organisation_id, 'surveys')
+    and private.surveys_plan_ok(p_organisation_id)
 $$;
 
 -- No error here ever repeats what was answered: errors reach server logs.
@@ -547,6 +625,9 @@ begin
     raise exception 'Not allowed.' using errcode = '42501';
   end if;
   perform private.assert_section_on(p_organisation_id, 'surveys');
+  if not private.surveys_plan_ok(p_organisation_id) then
+    raise exception 'Surveys come with the Workforce, Operations and Complete plans.' using errcode = 'MLQS9';
+  end if;
   select i.person into v_person from private.survey_invites i
   join public.memberships m on m.organisation_id = i.organisation_id and m.user_id = i.user_id
   left join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id

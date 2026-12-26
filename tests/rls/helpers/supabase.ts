@@ -99,9 +99,12 @@ export function adminClient(): Client {
 }
 
 /** Publishable-key client with no session (the anon role). */
-export function anonClient(): Client {
+export function anonClient(headers?: Record<string, string>): Client {
   const { apiUrl, publishableKey } = loadLocalEnv();
-  return createClient<Database>(apiUrl, publishableKey, { auth: noSession });
+  return createClient<Database>(apiUrl, publishableKey, {
+    auth: noSession,
+    ...(headers ? { global: { headers } } : {}),
+  });
 }
 
 export interface TestUser {

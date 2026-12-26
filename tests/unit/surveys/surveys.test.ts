@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { canAccessHref, staffPartForHref } from "@/lib/nav";
-import { ANONYMITY_NOTICE, resultRows, saveSurveySchema, type SurveyQuestion } from "@/lib/surveys";
+import {
+  ANONYMITY_NOTICE,
+  answeredText,
+  resultRows,
+  saveSurveySchema,
+  type SurveyQuestion,
+} from "@/lib/surveys";
 
 const q = (kind: SurveyQuestion["kind"], options: string[] = []): SurveyQuestion => ({
   id: "q",
@@ -25,9 +31,22 @@ describe("surveys", () => {
 
   it("tells people before they answer what is kept and what could identify them", () => {
     const text = ANONYMITY_NOTICE.join(" ");
-    for (const words of ["anonymous", "at least 5", "wording could identify you", "12 months"]) {
+    for (const words of [
+      "anonymous",
+      "at least 5",
+      "wording could identify you",
+      "12 months",
+      "other answers",
+    ]) {
       expect(text).toContain(words);
     }
+  });
+
+  it("never gives a runner an exact count while open", () => {
+    expect(answeredText("open", 0, 12)).toBe("Fewer than 5 of 12 answered");
+    expect(answeredText("open", 5, 12)).toBe("At least 5 of 12 answered");
+    expect(answeredText("closed", null, 12)).toBe("Fewer than 5 of 12 answered");
+    expect(answeredText("closed", 9, 12)).toBe("9 of 12 answered");
   });
 
   it("refuses an empty or oversized survey", () => {

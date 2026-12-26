@@ -4,11 +4,17 @@ import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { ANONYMITY_NOTICE, type MySurvey, type SurveyQuestion } from "@/lib/surveys";
+import { ANONYMITY_NOTICE, askedLine, type MySurvey, type SurveyQuestion } from "@/lib/surveys";
 import { submitSurveyAction } from "@/server/surveys/actions";
 
 /** The surveys waiting for one person (slice 5.5): the anonymity notice, then the questions. */
-export function SurveyAnswerList({ surveys }: { surveys: MySurvey[] }) {
+export function SurveyAnswerList({
+  surveys,
+  from,
+}: {
+  surveys: MySurvey[];
+  from: "worker" | "manager";
+}) {
   if (surveys.length === 0) {
     return (
       <p className="m-0 text-[15px] text-fg-muted" data-testid="surveys-none">
@@ -20,14 +26,14 @@ export function SurveyAnswerList({ surveys }: { surveys: MySurvey[] }) {
     <ul className="m-0 flex list-none flex-col gap-4 p-0">
       {surveys.map((s) => (
         <li key={s.id} className="rounded-xl border border-line p-4">
-          <SurveyAnswerForm survey={s} />
+          <SurveyAnswerForm survey={s} from={from} />
         </li>
       ))}
     </ul>
   );
 }
 
-function SurveyAnswerForm({ survey }: { survey: MySurvey }) {
+function SurveyAnswerForm({ survey, from }: { survey: MySurvey; from: "worker" | "manager" }) {
   const [answers, setAnswers] = useState<Record<string, number | boolean | string>>({});
   const [error, setError] = useState<string>();
   const [sent, setSent] = useState(survey.answered);
@@ -39,7 +45,7 @@ function SurveyAnswerForm({ survey }: { survey: MySurvey }) {
     if (Object.keys(given).length === 0) return setError("Answer at least one question.");
     setError(undefined);
     start(async () => {
-      const result = await submitSurveyAction({ id: survey.id, answers: given });
+      const result = await submitSurveyAction({ from, id: survey.id, answers: given });
       if (result.ok) {
         setAnswers({});
         setSent(true);
@@ -61,6 +67,7 @@ function SurveyAnswerForm({ survey }: { survey: MySurvey }) {
             className="m-0 flex flex-col gap-1 rounded-lg bg-surface py-3 pr-3 pl-7 text-sm"
             data-testid="survey-anonymity"
           >
+            <li>{askedLine(survey.asked, survey.group)}</li>
             {ANONYMITY_NOTICE.map((line) => (
               <li key={line}>{line}</li>
             ))}

@@ -6,6 +6,7 @@ import { z } from "zod";
  * here is repeated there (migration 20270118110000_surveys).
  */
 export const MIN_ANSWERS = 5;
+export const MIN_GROUP = 10;
 export const MAX_QUESTIONS = 10;
 
 export const QUESTION_KINDS = [
@@ -29,6 +30,9 @@ export interface MySurvey {
   title: string;
   intro: string | null;
   answered: boolean;
+  /** How many people were asked, and the saved group's name (null: everyone). */
+  asked: number;
+  group: string | null;
   questions: SurveyQuestion[];
 }
 
@@ -37,8 +41,28 @@ export const ANONYMITY_NOTICE = [
   "Your answers are anonymous. They're not saved with your name, staff ID, device or the time.",
   `Results show only after the survey closes, and only when at least ${MIN_ANSWERS} people have answered.`,
   "Written answers are shown word for word, so your wording could identify you. Don't write names or anything only you would say. They're deleted 12 months after the survey closes.",
+  "Someone who knows or controls the other answers could work yours out.",
   "Once sent, an answer can't be changed or taken back.",
 ];
+
+export function askedLine(asked: number, group: string | null): string {
+  return group
+    ? `${asked} people in the group "${group}" were asked.`
+    : `${asked} people were asked, from everyone who had signed in.`;
+}
+
+/**
+ * The count a runner sees: in steps of 5 while open (0 means fewer than 5), exact once closed,
+ * null once closed with fewer than 5.
+ */
+export function answeredText(
+  status: "open" | "closed",
+  answers: number | null,
+  asked: number | null,
+): string {
+  if (!answers) return `Fewer than ${MIN_ANSWERS} of ${asked} answered`;
+  return `${status === "open" ? "At least " : ""}${answers} of ${asked} answered`;
+}
 
 export const saveSurveySchema = z.object({
   id: z.uuid().nullable(),
@@ -61,6 +85,8 @@ export const saveSurveySchema = z.object({
 export const surveyIdSchema = z.object({ id: z.uuid() });
 
 export const submitSurveySchema = z.object({
+  /** Which app the answer was sent from: it picks the signed-in company. */
+  from: z.enum(["worker", "manager"]),
   id: z.uuid(),
   answers: z.record(z.uuid(), z.union([z.number().int(), z.boolean(), z.string().max(500)])),
 });

@@ -26,6 +26,7 @@ let other: TenantUser;
 let hr: TestUser;
 let finance: TestUser;
 const workers: Client[] = [];
+const workerIds: string[] = [];
 let org: string;
 
 const code = async (q: PromiseLike<{ error: { code?: string } | null }>) =>
@@ -45,6 +46,7 @@ async function workerLogin(n: number): Promise<Client> {
     .select("id")
     .single();
   expect(worker.error).toBeNull();
+  workerIds.push(worker.data!.id);
   const email = `rls-sv-${randomUUID()}@example.test`;
   const password = `${randomUUID()}a1`;
   const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
@@ -204,7 +206,7 @@ describe("surveys", () => {
       );
     }
     const progress = await hr.client.rpc("survey_progress", { p_organisation_id: org });
-    expect(progress.data).toEqual({ [id]: 6 });
+    expect(progress.data).toEqual({ [id]: 5 });
     expect(await code(finance.client.rpc("survey_progress", { p_organisation_id: org }))).toBe(
       "42501",
     );
@@ -241,7 +243,7 @@ describe("surveys", () => {
     const { id, q } = await make();
     await open(id);
     for (const w of workers.slice(0, 4)) await submit(w, id, { [q[1]!]: true });
-    expect((await close(id)).data).toEqual({ answers: 4 });
+    expect((await close(id)).data).toEqual({ answers: null });
     expect(
       await counts("select count(*) as n from public.survey_results where survey_id = $1", [id]),
     ).toBe(0);
@@ -303,5 +305,130 @@ describe("surveys", () => {
     });
     await close(id);
     expect(await mine()).not.toContainEqual(expect.objectContaining({ id }));
+  });
+
+  const enable = (on: boolean) =>
+    owner.client.rpc("set_staff_part", {
+      p_organisation_id: org,
+      p_part: "surveys",
+      p_enabled: on,
+    });
+  const boxes = (id: string) =>
+    counts("select count(*) as n from private.survey_box where survey_id = $1", [id]);
+
+  it("can be closed, but not answered, once switched off, and are closed overnight", async () => {
+    const byHand = await make();
+    const overnight = await make();
+    await open(byHand.id);
+    await open(overnight.id);
+    for (const w of workers.slice(0, 5)) {
+      expect((await submit(w, byHand.id, { [byHand.q[1]!]: true })).error).toBeNull();
+    }
+    expect((await enable(false)).error).toBeNull();
+    expect(await code(submit(workers[5]!, byHand.id, { [byHand.q[1]!]: true }))).toBe("MLAR1");
+    expect((await close(byHand.id)).data).toEqual({ answers: 5 });
+    expect(await boxes(byHand.id)).toBe(0);
+    await db.query("select private.close_switched_off_surveys()");
+    expect(await boxes(overnight.id)).toBe(0);
+    expect((await enable(true)).error).toBeNull();
+  });
+
+  it("take no answer on the Services plan", async () => {
+    const { id, q } = await make();
+    await open(id);
+    const plan = (value: string | null) =>
+      db.query(
+        `update public.company_subscriptions set chosen_plan_code = $2::text,
+           chosen_cycle = case when $2::text is null then null else 'monthly' end
+         where organisation_id = $1`,
+        [org, value],
+      );
+    await plan("services");
+    expect(await code(submit(workers[0]!, id, { [q[1]!]: true }))).toBe("MLQS9");
+    await plan(null);
+    await close(id);
+  });
+
+  it("never run or answer through Lira", async () => {
+    const { id, q } = await make();
+    await open(id);
+    const { data } = await hr.client.auth.getSession();
+    const lira = anonClient({
+      Authorization: `Bearer ${data.session!.access_token}`,
+      "x-metalira-lira-card": "1",
+    });
+    expect(
+      await code(
+        lira.rpc("save_survey", {
+          p_organisation_id: org,
+          p_title: "A",
+          p_questions: questions,
+        }),
+      ),
+    ).toBe("MLQS0");
+    expect(await code(lira.rpc("close_survey", { p_organisation_id: org, p_survey_id: id }))).toBe(
+      "MLQS0",
+    );
+    expect(await code(submit(lira, id, { [q[1]!]: true }))).toBe("MLQS0");
+    await close(id);
+  });
+
+  it("leave out a branch-limited login, and count one person's two logins once", async () => {
+    const limited = await createTestUser("sv-branch");
+    const added = await insertMembership(admin, {
+      organisation_id: org,
+      user_id: limited.id,
+      role: "ops_manager",
+    });
+    expect(added.error).toBeNull();
+    await db.query("update public.memberships set branch_limited = true where user_id = $1", [
+      limited.id,
+    ]);
+    // HR's login email on a worker's record: one person with two unlinked logins.
+    await db.query(
+      "update public.workers set email = (select email from auth.users where id = $2) where id = $1",
+      [workerIds[0], hr.id],
+    );
+    const { id, q } = await make();
+    expect((await open(id)).data).toBe(8);
+    expect(await code(submit(limited.client, id, { [q[1]!]: true }))).toMatch(/MLBH1|MLQS2|42501/);
+    expect((await limited.client.rpc("my_surveys", { p_organisation_id: org })).data ?? []).toEqual(
+      [],
+    );
+    expect((await submit(workers[0]!, id, { [q[1]!]: true })).error).toBeNull();
+    expect(await code(submit(hr.client, id, { [q[1]!]: true }))).toBe("MLQS4");
+    await close(id);
+  });
+
+  it("need 10 people for a saved group, and say who was asked", async () => {
+    for (let n = 7; n <= 10; n += 1) workers.push(await workerLogin(n));
+    const group = await db.query<{ id: string }>(
+      `insert into public.people_groups (organisation_id, name, job_titles)
+       values ($1, 'Night team', array['Night']) returning id`,
+      [org],
+    );
+    const inGroup = (ids: string[]) =>
+      db.query("update public.workers set job_title = 'Night' where id = any ($1)", [ids]);
+    const saved = await hr.client.rpc("save_survey", {
+      p_organisation_id: org,
+      p_title: "Nights",
+      p_questions: questions,
+      p_audience: "group",
+      p_group_id: group.rows[0]!.id,
+    });
+    expect(saved.error).toBeNull();
+    await inGroup(workerIds.slice(0, 9));
+    expect(await code(open(saved.data!))).toBe("MLQS6");
+    await inGroup(workerIds.slice(0, 10));
+    expect((await open(saved.data!)).data).toBe(10);
+    const mine = await workers[1]!.rpc("my_surveys", { p_organisation_id: org });
+    expect(mine.data).toContainEqual(
+      expect.objectContaining({ id: saved.data, asked: 10, group: "Night team" }),
+    );
+    // No inbox row records who was asked or when they read about it.
+    expect(await counts("select count(*) as n from public.inbox_items where kind = 'survey'")).toBe(
+      0,
+    );
+    await close(saved.data!);
   });
 });

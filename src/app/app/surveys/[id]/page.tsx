@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
-import { MIN_ANSWERS, resultRows } from "@/lib/surveys";
+import { answeredText, MIN_ANSWERS, resultRows } from "@/lib/surveys";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadSurvey, type SurveyDetail } from "@/server/surveys/data";
 import { loadGroupChoices } from "@/server/surveys/groups";
@@ -83,7 +83,7 @@ async function Survey({ params }: { params: Promise<{ id: string }> }) {
       description={
         survey.status === "draft"
           ? "Draft. Nobody has been asked yet."
-          : `${survey.status === "open" ? "Open" : "Closed"}. ${survey.answers ?? 0} of ${survey.asked} answered.`
+          : `${survey.status === "open" ? "Open" : "Closed"}. ${answeredText(survey.status, survey.answers, survey.asked)}.`
       }
     />
   );
@@ -117,8 +117,9 @@ async function Survey({ params }: { params: Promise<{ id: string }> }) {
       {survey.status === "open" ? (
         <>
           <p className="m-0 text-[15px]">
-            Results show after you close it, once {MIN_ANSWERS} or more have answered. Nobody can
-            see who has or hasn&apos;t answered.
+            Results show after you close it, once {MIN_ANSWERS} or more have answered. The count
+            moves in steps of {MIN_ANSWERS}, and the app doesn&apos;t show who has answered. Someone
+            who knows or controls the other answers could still work one out.
           </p>
           <SurveyControl id={survey.id} step="close" />
         </>

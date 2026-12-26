@@ -18,7 +18,7 @@ async function Mine() {
     return <p className="m-0 text-[15px]">Your company doesn&apos;t run surveys in the app now.</p>;
   }
   const mine = await loadMySurveys(await createServerSupabase(), session.organisationId);
-  return <SurveyAnswerList surveys={mine} />;
+  return <SurveyAnswerList surveys={mine} from="worker" />;
 }
 
 /** Me > Surveys (slice 5.5): answering, anonymously. */

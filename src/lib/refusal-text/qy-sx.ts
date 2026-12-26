@@ -647,9 +647,9 @@ export const QY_SX: RefusalEntries = {
   MLQS4: ["You've answered this survey already.", "", "Nothing more to do."],
   MLQS5: ["Check your answers.", "", "Answer at least one question and send again."],
   MLQS6: [
-    "A survey needs at least 5 people who can sign in, so that no answer stands out.",
+    "A survey needs at least 5 people who have signed in, or 10 in a saved group.",
     "An owner, a super admin or HR.",
-    "Choose a bigger group, or invite more people to the app.",
+    "Choose a bigger group, or ask people to sign in first.",
   ],
   MLQS7: [
     "Leave phone, account and ID numbers out of your answer.",

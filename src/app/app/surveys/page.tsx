@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { SurveyAnswerList } from "@/app/app/surveys/answer-list";
 import { Button } from "@/components/ui/button";
 import { canAccessHref } from "@/lib/nav";
-import { MIN_ANSWERS } from "@/lib/surveys";
+import { answeredText } from "@/lib/surveys";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { loadMySurveys, loadSurveys } from "@/server/surveys/data";
@@ -37,7 +37,7 @@ async function Surveys() {
       <PageHeader title="Surveys" description="Short, anonymous questions." />
       <section className="flex w-full max-w-2xl flex-col gap-3">
         <h2 className="m-0 text-lg font-semibold">For you</h2>
-        <SurveyAnswerList surveys={mine} />
+        <SurveyAnswerList surveys={mine} from="manager" />
       </section>
       {runs ? (
         <section className="flex w-full max-w-2xl flex-col gap-3">
@@ -61,10 +61,10 @@ async function Surveys() {
                       <span className="text-base font-semibold break-words">{s.title}</span>
                       <span className="text-sm text-fg-muted">
                         {STATUS[s.status]}
-                        {s.status === "draft" ? null : `, ${s.answers ?? 0} of ${s.asked} answered`}
-                        {s.status === "closed" && (s.answers ?? 0) < MIN_ANSWERS
-                          ? ", too few to show"
-                          : null}
+                        {s.status === "draft"
+                          ? null
+                          : `. ${answeredText(s.status, s.answers, s.asked)}`}
+                        {s.status === "closed" && !s.answers ? ", too few to show" : null}
                       </span>
                     </Link>
                   </li>

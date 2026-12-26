@@ -7161,14 +7161,14 @@ isOneToOne: false
                   ]
                 },"surveys": {
                   Row: {
-                    "answers": number | null,"audience": string,"closed_at": string | null,"created_at": string,"created_by": string,"group_id": string | null,"id": string,"intro": string | null,"opened_at": string | null,"organisation_id": string,"people_asked": number | null,"status": string,"title": string
+                    "answers": number | null,"audience": string,"closed_at": string | null,"created_at": string,"created_by": string,"group_id": string | null,"group_name": string | null,"id": string,"intro": string | null,"opened_at": string | null,"organisation_id": string,"people_asked": number | null,"status": string,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answers"?: number | null,"audience"?: string,"closed_at"?: string | null,"created_at"?: string,"created_by": string,"group_id"?: string | null,"id"?: string,"intro"?: string | null,"opened_at"?: string | null,"organisation_id": string,"people_asked"?: number | null,"status"?: string,"title": string
+                    "answers"?: number | null,"audience"?: string,"closed_at"?: string | null,"created_at"?: string,"created_by": string,"group_id"?: string | null,"group_name"?: string | null,"id"?: string,"intro"?: string | null,"opened_at"?: string | null,"organisation_id": string,"people_asked"?: number | null,"status"?: string,"title": string
                   }
                   Update: {
-                    "answers"?: number | null,"audience"?: string,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string,"group_id"?: string | null,"id"?: string,"intro"?: string | null,"opened_at"?: string | null,"organisation_id"?: string,"people_asked"?: number | null,"status"?: string,"title"?: string
+                    "answers"?: number | null,"audience"?: string,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string,"group_id"?: string | null,"group_name"?: string | null,"id"?: string,"intro"?: string | null,"opened_at"?: string | null,"organisation_id"?: string,"people_asked"?: number | null,"status"?: string,"title"?: string
                   }
                   Relationships: [
                     {

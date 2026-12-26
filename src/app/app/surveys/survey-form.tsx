@@ -5,7 +5,13 @@ import { useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { MAX_QUESTIONS, MIN_ANSWERS, QUESTION_KINDS, type QuestionKind } from "@/lib/surveys";
+import {
+  MAX_QUESTIONS,
+  MIN_ANSWERS,
+  MIN_GROUP,
+  QUESTION_KINDS,
+  type QuestionKind,
+} from "@/lib/surveys";
 import { saveSurveyAction } from "@/server/surveys/actions";
 
 export interface DraftSurvey {
@@ -93,7 +99,7 @@ export function SurveyForm({
           { value: "", label: "Everyone who can sign in" },
           ...groups.map((g) => ({ value: g.id, label: `Group: ${g.name}` })),
         ]}
-        hint={`At least ${MIN_ANSWERS} people. Results need ${MIN_ANSWERS} answers, so a small group may get none.`}
+        hint={`Everyone: at least ${MIN_ANSWERS} people who have signed in. A group: at least ${MIN_GROUP}. Results need ${MIN_ANSWERS} answers.`}
       />
       {form.questions.map((q, i) => (
         <fieldset key={i} className="m-0 flex flex-col gap-3 rounded-xl border border-line p-4">

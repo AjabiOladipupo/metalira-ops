@@ -58,19 +58,24 @@ export async function deleteSurveyAction(input: unknown) {
   return run(deleteSpec, input);
 }
 
-/** One's own answers, from the worker app or the manager app. The company comes from the session. */
+/**
+ * One's own answers. The screen says which app it is (`from`), and the company comes from that app's
+ * session; the database still checks the person was asked.
+ */
 export async function submitSurveyAction(input: unknown): Promise<Result> {
-  const session = await getSession();
-  let organisationId = session?.active?.organisationId;
-  if (!organisationId) {
+  const parsed = submitSurveySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Check your answers." };
+  let organisationId: string | undefined;
+  if (parsed.data.from === "worker") {
     const worker = await lookupWorkerSession();
     if (worker.type === "signed_out") redirect(WORKER_SIGN_IN_PATH);
     if (worker.type === "worker") organisationId = worker.session.organisationId;
+  } else {
+    const session = await getSession();
+    if (!session) redirect(SIGN_IN_PATH);
+    organisationId = session.active?.organisationId;
   }
-  if (!session && !organisationId) redirect(SIGN_IN_PATH);
   if (!organisationId) return { ok: false, message: "That was not sent. Reload the page." };
-  const parsed = submitSurveySchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "Check your answers." };
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("submit_survey", {
     p_organisation_id: organisationId,

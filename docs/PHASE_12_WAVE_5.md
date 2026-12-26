@@ -143,8 +143,8 @@ About **1 to 2 days** of my building, review and fixes for all 8 slices, two at 
 Surveys, migration `20270118110000_surveys.sql`. A switch of its own on Settings > App and features (**Surveys**, under Personal files), off for every company, on Workforce, Operations and Complete, not Services; Metalira support can lock it.
 
 - **Run:** owner, super admin, HR (area People). Draft, open, close at `/app/surveys`; up to 10 questions (scale 1 to 5, yes or no, pick one, written).
-- **Answer:** `/app/surveys` for managers, Me > Surveys (`/m/me/surveys`) for workers, who also get an inbox notice. Branch-limited managers are not asked and see nothing.
-- **Anonymity:** no row per answer or respondent. Each open survey is one private row holding who answered (sorted) and running totals; it is deleted at closing. Results only after closing, only from 5 answers, per question too; no breakdowns; no reopening. Answering writes nothing else. `docs/legal/dpia.md` 1.3e says what it does not protect against.
+- **Answer:** `/app/surveys` for managers, Me > Surveys (`/m/me/surveys`) for workers, who see "1 survey to answer" on the worker app's Home (no inbox notice is stored). Branch-limited managers are not asked and see nothing.
+- **Anonymity:** no row per answer or respondent. Each open survey is one private row holding who answered (sorted) and running totals; it is deleted at closing. Results only after closing, only from 5 answers, per question too; a saved group needs 10 people asked; only logins that have signed in count, and logins sharing an email are one; the runner sees the open count in steps of 5; switched off, open surveys are closed overnight; no breakdowns; no reopening. Answering writes nothing else. `docs/legal/dpia.md` 1.3e says what it does not protect against.
 - **Elsewhere:** turning surveys on and writing, opening or closing one are in the activity log; answers never are. Lira has nothing. The person's data copy holds nothing from surveys, because nothing is kept about their answers. The company export holds surveys, questions and results.
 - Codes MLQS0 to MLQS9. Tests: `tests/rls/surveys.test.ts`, `tests/unit/surveys/surveys.test.ts`.
 
@@ -158,5 +158,5 @@ Defaults taken (the safer choice each time), for the owner to change:
 6. Results go to owner, super admin and HR only; they aren't shared with staff from the app.
 7. 10 questions, 2 to 8 choices, 500 characters a written answer, 50 drafts.
 8. Long numbers (phone, account, ID) are refused in questions and answers.
-9. Only workers get an inbox notice; managers see the menu item. No emails or reminders.
+9. No inbox notices, emails or reminders: workers see a row on Home, managers the menu item.
 10. There is no help page for the worker app; the notice on the survey says what matters.
