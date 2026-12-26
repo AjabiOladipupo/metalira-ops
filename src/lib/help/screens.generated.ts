@@ -293,6 +293,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Health plan register"
   },
   {
+    "screen": "/app/people/hiring",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
+    "screen": "/app/people/hiring/[id]",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
+    "screen": "/app/people/hiring/applicants/[id]",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
     "screen": "/app/people/id-cards",
     "slug": "id-cards",
     "title": "ID cards"

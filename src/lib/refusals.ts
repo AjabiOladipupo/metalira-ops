@@ -193,6 +193,10 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLQS2: "a survey not found, closed, or not asked of the person (slice 5.5)",
   MLQS3: "a survey not a draft or not open for that step (slice 5.5)",
   MLNH1: "a headcount place, month, number or job title that can't be used (slice 5.3a)",
+  MLHG1: "an opening or application not found or not open for that (slice 5.4a)",
+  MLHG2: "an application's details or CV that can't be used (slice 5.4a)",
+  MLHG3: "a hiring step that doesn't follow, or changing what is kept (slice 5.4a)",
+  MLHG5: "too many openings, applicants, notes or CVs (slice 5.4a)",
   MLXA6:
     "approval settings edited in place, or a request's own approval steps changed (slice 4.2a)",
   MLPY4: "a contractor account, payment or bank file that was already decided or used (slice 3.10)",

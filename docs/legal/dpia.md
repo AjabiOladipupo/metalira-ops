@@ -246,3 +246,15 @@ alone). Who reads it: the person, their line manager, HR, the owner and super ad
 unless they line-manage the person. Nothing is scored or worked out by the app, and no goal changes pay or
 starts any disciplinary step. It is in the person's data copy, stays with a leaver's staff file and is deleted
 with the company's data. Confirm with the lawyer that the worker privacy notice covers it.
+
+### Job applications (slice 5.4a), for the lawyer
+
+What is kept: the applicant's name, email address or phone number, a short text on why they may suit the job, their
+CV (which may hold more than is asked for), stage, notes by the company, and the reason if it is kept for a dispute.
+The company is the controller and Metalira the processor. Basis: steps before a contract at the person's request and
+legitimate interests, not consent. Who reads it: owner, super admin and HR. Kept: unsuccessful and withdrawn
+applications are deleted automatically 6 months from the decision, longer only while marked for a live dispute; one
+left untouched for 12 months is marked unsuccessful first. No talent pool. Applications the company types in have no
+notice from the app: the screen tells the user to tell the applicant (the public page of slice 5.4b will carry a
+notice above Submit). To confirm: how long a hired person's application is kept; what happens to a job offer's copy
+of the name and address; whether the company's own notice needs wording for CVs it was sent.

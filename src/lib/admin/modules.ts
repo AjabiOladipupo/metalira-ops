@@ -28,6 +28,7 @@ export const PLATFORM_MODULES = [
   { id: "surveys", name: "Surveys", needs: "people" },
   { id: "headcount", name: "Headcount plan", needs: "people" },
   { id: "goals", name: "Goals", needs: "people" },
+  { id: "hiring", name: "Hiring", needs: "people" },
 ] as const;
 
 /** Modules support takes away or gives back, and only the company itself turns on. */

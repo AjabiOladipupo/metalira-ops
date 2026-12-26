@@ -666,6 +666,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "The register is off until an owner, a super admin or HR switches it on in [Settings > Health plans](/app/settings/health-plans). Only those three see it.\n\nIt is a list only. You still enrol people with the health plan provider. Record the plan's name, the person's member number and the dates. Don't write anything about anyone's health.\n\n## Add your plans\n\nIn [Settings > Health plans](/app/settings/health-plans), add each provider and plan name you use. Retire a plan nobody new should join: people already on it stay listed.\n\n## Add people\n\n1. Open the [register](/app/people/health-plans).\n2. Under **Add someone**, choose the person and the plan, and enter the start date. The member number can wait until the provider sends it.\n3. Select **Add**.\n\nWhen someone leaves a plan, open their line and set the end date. Use **Remove** only for a line added by mistake.\n\n**Download CSV** gives the whole register, with member numbers in full. The download is recorded in the change history. Keep the file safe."
   },
   {
+    "slug": "hiring",
+    "title": "Hiring",
+    "summary": "Add the jobs you're filling, keep track of who applied and see where each one stands.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 13,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/hiring",
+      "/app/people/hiring/[id]",
+      "/app/people/hiring/applicants/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Hiring is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. Only owners, super admins and HR see it.\n\n## Add an opening\n\nOpen [People > Hiring](/app/people/hiring) and add the job: its title and, if you like, the department, the place and how many people you need. The app doesn't post it to job websites.\n\n## Add applicants\n\nOpen the opening and add each person with their name and an email address or phone number. Then attach their CV, as a PDF of 5 MB or less. The app doesn't check files for viruses.\n\nKeep only what you need to choose. Keep out health, religion, age, state of origin, photos and ID, bank or pension numbers. Tell applicants you keep their details to fill this job.\n\n## Stages\n\nMove each person along: New, Shortlisted, Interview, Offer, Hired, Not successful or Withdrawn. At **Offer**, if Letters is on, you can send them a job offer. Their name and email address are filled in for you.\n\nWhen someone is hired, add them under People as you would anyone.\n\n## How long applications are kept\n\nAn application marked **Not successful** or **Withdrawn** is deleted by itself 6 months from that day, with its notes and CV. Closing an opening marks everyone still at New, Shortlisted or Interview as not successful. An application nobody has moved for 12 months is marked not successful too.\n\nIf there is a live dispute about an application, use **Keep it for a dispute** and say why. It is kept until you release it.\n\n**Delete this application** removes one at once, for example when the person asks you to. Copies you downloaded are yours to delete.\n\nNobody works on their own application."
+  },
+  {
     "slug": "id-cards",
     "title": "ID cards",
     "summary": "Give each person a digital ID card that anyone can scan to check they work for you today.",

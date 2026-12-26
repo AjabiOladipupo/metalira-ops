@@ -10,6 +10,7 @@ import { runExpenseReceiptSweep } from "@/server/people/expense-receipt-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { runStaffDocumentSweep } from "@/server/people/staff-document-sweep";
 import { runIdCardPhotoSweep } from "@/server/people/id-card-photos";
+import { runApplicantRetention } from "@/server/people/hiring-retention";
 import { runProfilePhotoSweep } from "@/server/people/profile-photos";
 import { tidyPhoneAlerts } from "@/server/alerts/send";
 import { isCronRequest } from "@/server/people/imports/sweep";
@@ -152,6 +153,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 5.4a: unsuccessful job applications 6 months from the decision, and their CVs.
+  let applicantsDeleted: number | null = null;
+  try {
+    applicantsDeleted = (await runApplicantRetention()).deleted;
+  } catch (error) {
+    console.error(
+      "people.applicant_retention_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -168,6 +179,7 @@ async function handle(request: Request): Promise<Response> {
     profilePhotosDeleted,
     idCardPhotosDeleted,
     alertDevicesDeleted,
+    applicantsDeleted,
   });
 }
 

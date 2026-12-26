@@ -226,6 +226,11 @@ describe("forms", () => {
       `$l$', 'goals']$l$`,
     );
     expect(STAFF_PART_IDS).toContain("goals");
+    // Slice 5.4a adds Hiring.
+    expect(readFileSync("supabase/migrations/20270118140000_hiring.sql", "utf8")).toContain(
+      "add_part_to_check",
+    );
+    expect(STAFF_PART_IDS).toContain("hiring");
     expect(staffFile).toContain("or p_module = any (private.staff_parts()))");
     // The company turns those on itself, so a new company never starts with them.
     expect(PROVISION_MODULE_IDS.filter((m) => (STAFF_PART_IDS as string[]).includes(m))).toEqual(

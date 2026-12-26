@@ -16,6 +16,7 @@ const ROOT = process.cwd();
 /** Exports that belong to no area of the manager app. */
 const AREA_FREE: Record<string, string> = {
   // Signing in and out, and choosing a company.
+  "src/app/app/people/hiring/applicants/[id]/cv/route.ts GET": "the database checks the area",
   "src/app/auth/callback/route.ts GET": "auth",
   "src/app/auth/confirm/route.ts GET": "auth",
   "src/server/identity/actions.ts signInWithPassword": "auth",
