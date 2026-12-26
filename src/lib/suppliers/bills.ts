@@ -117,7 +117,7 @@ export interface BillLike {
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const nameWords = (s: string) =>
+export const nameWords = (s: string) =>
   s
     .toLocaleLowerCase("en-NG")
     .split(/[^\p{L}\p{N}]+/u)

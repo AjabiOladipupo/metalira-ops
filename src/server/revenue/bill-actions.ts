@@ -9,6 +9,15 @@ import { formFields } from "@/server/identity/schemas";
 import { errorTag } from "@/server/payroll/error-tag";
 import type { z } from "zod";
 
+import type { PreviewRow } from "@/lib/suppliers/upload";
+
+import {
+  confirmSupplierFileSpec,
+  previewSupplierFileSpec,
+  readSupplierFileSpec,
+  type ReadSupplierFile,
+  type UploadSaved,
+} from "./bill-upload";
 import {
   addBillSpec,
   addSupplierSpec,
@@ -119,6 +128,39 @@ export async function billFileAction(input: {
   try {
     const url = await signBillFile(await mutate(billFileLinkSpec, input));
     return url ? { ok: true, url } : { ok: false, message: "The file couldn't be opened." };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+export async function readSupplierFileAction(
+  form: FormData,
+): Promise<({ ok: true } & ReadSupplierFile) | { ok: false; message: string }> {
+  try {
+    return { ok: true, ...(await mutate(readSupplierFileSpec, { file: form.get("file") })) };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+export async function previewSupplierFileAction(
+  input: unknown,
+): Promise<{ ok: true; rows: PreviewRow[] } | { ok: false; message: string }> {
+  try {
+    return { ok: true, rows: await mutate(previewSupplierFileSpec, input) };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+export async function confirmSupplierFileAction(
+  input: unknown,
+): Promise<({ ok: true } & UploadSaved) | { ok: false; message: string }> {
+  try {
+    const saved = await mutate(confirmSupplierFileSpec, input);
+    revalidatePath("/app/costs/bills");
+    revalidatePath("/app/costs/suppliers");
+    return { ok: true, ...saved };
   } catch (error) {
     return refusal(error);
   }

@@ -142,6 +142,11 @@ import {
   cancelBillSpec,
   startBillFileSpec,
 } from "@/server/revenue/bills";
+import {
+  confirmSupplierFileSpec,
+  previewSupplierFileSpec,
+  readSupplierFileSpec,
+} from "@/server/revenue/bill-upload";
 import { marginsSeen } from "@/server/revenue/margins";
 import {
   loadOverhead,
@@ -7343,6 +7348,39 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(cancelBillSpec),
     changes: "one",
     action: at("revenue/bill-actions", "cancelBillAction"),
+    agent: false,
+    agentNote: "Supplier bills and accounts are entered by a person (slice 6.3a).",
+  },
+  {
+    name: "bills.read_supplier_file",
+    description: "Read an uploaded list of suppliers to be paid, keeping nothing.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(readSupplierFileSpec),
+    changes: "none",
+    action: at("revenue/bill-actions", "readSupplierFileAction"),
+    agent: false,
+    agentNote: "Supplier bills and accounts are entered by a person (slice 6.3a).",
+  },
+  {
+    name: "bills.preview_supplier_file",
+    description: "Check the rows of an uploaded supplier list.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(previewSupplierFileSpec),
+    changes: "none",
+    action: at("revenue/bill-actions", "previewSupplierFileAction"),
+    agent: false,
+    agentNote: "Supplier bills and accounts are entered by a person (slice 6.3a).",
+  },
+  {
+    name: "bills.add_from_file",
+    description: "Record the confirmed bills from an uploaded supplier list.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmSupplierFileSpec),
+    changes: "many",
+    action: at("revenue/bill-actions", "confirmSupplierFileAction"),
     agent: false,
     agentNote: "Supplier bills and accounts are entered by a person (slice 6.3a).",
   },

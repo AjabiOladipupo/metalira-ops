@@ -1640,6 +1640,7 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   // Costs, stores, projects
   "cost.evidence_opened": did("opened the receipt for a cost"),
   "supplier_bills.file_opened": did("opened a supplier's invoice"),
+  "supplier_bills.list_uploaded": did("added bills from an uploaded supplier list"),
   "projects.lira_plan_run": did("added a project plan drafted by Lira"),
   "project_stage.marked_done": did("marked a project stage done", "amount_kobo"),
   "project_review_link.issued": did("sent a client a link to accept a stage"),
@@ -1765,6 +1766,7 @@ export const WRITTEN_BY_APP: Readonly<Record<string, "own" | "said">> = {
   "clients.exported": "own",
   "cost.evidence_opened": "own",
   "supplier_bills.file_opened": "own",
+  "supplier_bills.list_uploaded": "said",
   "data_export.company_finished": "own",
   "data_export.company_started": "own",
   "data_export.files_part_finished": "own",
