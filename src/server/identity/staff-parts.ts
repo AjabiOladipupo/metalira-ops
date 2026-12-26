@@ -30,7 +30,7 @@ export async function readStaffParts(
     const { data, error } = await supabase
       .from("organisations")
       .select(
-        "people_enabled, documents_enabled, letters_enabled, checklists_enabled, equipment_enabled, training_enabled",
+        "people_enabled, documents_enabled, letters_enabled, checklists_enabled, equipment_enabled, training_enabled, hiring_enabled",
       )
       .eq("id", organisationId)
       .maybeSingle();
@@ -41,6 +41,7 @@ export async function readStaffParts(
       checklists: data.checklists_enabled === true,
       equipment: data.equipment_enabled === true,
       training: data.training_enabled === true,
+      hiring: data.hiring_enabled === true,
     };
   } catch {
     return NO_STAFF_PARTS;

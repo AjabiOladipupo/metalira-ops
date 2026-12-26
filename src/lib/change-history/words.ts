@@ -416,6 +416,9 @@ export const HISTORY_FIELDS: Readonly<Record<string, readonly [label: string, ty
   checklists_enabled: ["Checklists", "yes"],
   equipment_enabled: ["Equipment", "yes"],
   training_enabled: ["Training", "yes"],
+  hiring_enabled: ["Hiring", "yes"],
+  positions: ["How many to hire", "number"],
+  stage: ["Stage", "text"],
   health_plans_enabled: ["Health plan register", "yes"],
   contractors_enabled: ["Contractor payments", "yes"],
   provider_name: ["Provider", "text"],
@@ -552,6 +555,12 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   ),
   worker_documents: part("a staff document", "document_type_id expires_on status"),
   worker_document_requests: part("a request for a staff document", "document_type_id status"),
+  // Hiring: the log holds no names, addresses, notes or files of an applicant.
+  job_openings: part("a job opening", "title status positions department_id site_id", {
+    named: "title",
+  }),
+  job_applicants: part("a job application", "stage"),
+  job_applicant_notes: part("a note on a job application"),
   training_courses: part("a course", "name link certificate_type_id valid_months status", {
     named: "name",
   }),
@@ -938,7 +947,7 @@ export const PARTS: Readonly<Record<string, PartWords>> = {
   // Company settings and plan
   organisations: part(
     "the company settings",
-    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
+    "name legal_name trading_name industry business_type head_office_state app_mode project_tools place_word people_word leave_half_days leave_accrual leave_borrow_days chat_mode brief_mode brief_time alert_work_from alert_work_to people_enabled shifts_enabled payroll_enabled weekly_pay_enabled billing_enabled projects_enabled revenue_enabled costs_enabled stores_enabled documents_enabled letters_enabled checklists_enabled equipment_enabled training_enabled hiring_enabled health_plans_enabled lira_enabled shift_swaps_enabled shift_swap_notice_hours tablet_clock_in_enabled modules_locked pay_cycle_start_day pay_day payment_terms_days late_grace_minutes no_show_after_minutes standard_shift_minutes work_days_per_week default_work_days auto_email_receipts vat_registered vat_registered_from invoice_number_start contractors_enabled reminders_on",
     { added: "set up the company", start: "name industry business_type" },
   ),
   company_setup_answers: part(
@@ -1082,6 +1091,15 @@ export const EVENTS: Readonly<Record<string, EventWords>> = {
   "letter_policy.sent": did("sent a letter to a group", "name audience people new_joiners"),
   "letter_policy.stopped": did("stopped a letter going to people who join", "name"),
   // 2.2b. Answered from an emailed link, with nobody signed in: never "signed".
+  "applicant.added": did("added a job applicant", "stage"),
+  "applicant.changed": did("changed a job applicant's details"),
+  "applicant.moved": did("moved a job applicant to another stage", "stage"),
+  "applicant.held": did("kept a job application for a dispute"),
+  "applicant.released": did("released a job application kept for a dispute"),
+  "applicant.cv_added": did("added a CV to a job application"),
+  "applicant.cv_opened": did("opened a job applicant's CV", "copy"),
+  "applicant.deleted": did("deleted a job application"),
+  "applicant.note_added": did("added a note on a job applicant"),
   "offer.sent": did("sent a job offer"),
   "offer.accepted": did(
     "recorded that a job offer was accepted, from the link sent to that address",

@@ -1027,6 +1027,25 @@ export const EXTRA_PAGES: readonly {
   // Slice 5.2: courses and who has finished them. A line manager has their own team's; the database decides.
   { href: "/app/people/training", roles: MANAGERS, areas: ["people"], part: "training" },
   { href: "/app/people/training/[id]", roles: MANAGERS, areas: ["people"], part: "training" },
+  // Slice 5.4a: openings and applicants, for the same people as job offers. Nobody else is told.
+  {
+    href: "/app/people/hiring",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  {
+    href: "/app/people/hiring/[id]",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  {
+    href: "/app/people/hiring/applicants/[id]",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
   // Slice 2.3: the joiner and leaver lists a company keeps.
   {
     href: "/app/settings/checklists",

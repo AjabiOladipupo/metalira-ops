@@ -4,6 +4,7 @@ import {
   FileText,
   IdCard,
   GraduationCap,
+  UserSearch,
   KeyRound,
   ListChecks,
   Mail,
@@ -48,6 +49,7 @@ export function PeopleActions({
   canLetters,
   canEquipment,
   canTraining,
+  canHiring,
   canChecklists,
   canExpenses,
   canGroups,
@@ -74,6 +76,8 @@ export function PeopleActions({
   canEquipment: boolean;
   /** Slice 5.2: once the company has Training on. */
   canTraining: boolean;
+  /** Slice 5.4a: once the company has Hiring on; owner, super admin and HR. */
+  canHiring: boolean;
   /** Slice 2.3: once the company has Checklists on. */
   canChecklists: boolean;
   /** Slice 3.2: once the company takes expense claims. */
@@ -119,6 +123,14 @@ export function PeopleActions({
           <Link href="/app/people/equipment">
             <KeyRound strokeWidth={1.75} aria-hidden />
             Equipment
+          </Link>
+        </Button>
+      ) : null}
+      {canHiring ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/hiring">
+            <UserSearch strokeWidth={1.75} aria-hidden />
+            Hiring
           </Link>
         </Button>
       ) : null}
