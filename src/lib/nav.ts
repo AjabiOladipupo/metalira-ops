@@ -389,6 +389,21 @@ export const CHAT_NAV_ITEM: NavItem = {
   empty: "No chats yet.",
 };
 
+/** Slice 5.5: surveys waiting for you, and running them; only while the company has Surveys on. */
+export const SURVEYS_NAV_ITEM: NavItem = {
+  label: "Surveys",
+  href: "/app/surveys",
+  icon: "people",
+  roles: MANAGERS,
+  description: "Short, anonymous questions.",
+  empty: "No surveys yet.",
+};
+
+/** The sidebar with Surveys last, on its own. */
+export function withSurveys(groups: NavGroup[], on: boolean): NavGroup[] {
+  return on ? [...groups, { label: null, items: [SURVEYS_NAV_ITEM] }] : groups;
+}
+
 /** The sidebar with Chat straight after Home. */
 export function withChat(groups: NavGroup[], on: boolean): NavGroup[] {
   if (!on) return groups;
@@ -1058,6 +1073,25 @@ export const EXTRA_PAGES: readonly {
   // Slice 5.1a: goals. A line manager has their own team's; the database decides.
   { href: "/app/people/goals", roles: MANAGERS, areas: ["people"], part: "goals" },
   { href: "/app/people/goals/[id]", roles: MANAGERS, areas: ["people"], part: "goals" },
+  // Slice 5.4a: openings and applicants, for the same people as job offers. Nobody else is told.
+  {
+    href: "/app/people/hiring",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  {
+    href: "/app/people/hiring/[id]",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
+  {
+    href: "/app/people/hiring/applicants/[id]",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "hiring",
+  },
   // Slice 5.1b: review rounds. A line manager has their own team's; the database decides.
   { href: "/app/people/reviews", roles: MANAGERS, areas: ["people"], part: "reviews" },
   { href: "/app/people/reviews/[id]", roles: MANAGERS, areas: ["people"], part: "reviews" },
@@ -1303,6 +1337,13 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "admin", "hr"],
     areas: ["people"],
   },
+  // Slice 5.3a: planned people against actual. Owner and HR only.
+  {
+    href: "/app/people/headcount",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "headcount",
+  },
   // Slice 2.2a: letters sent, who has answered, and sending one.
   {
     href: "/app/people/letters",
@@ -1338,6 +1379,14 @@ export const EXTRA_PAGES: readonly {
   },
   // After the named pages, which win the tie.
   { href: "/app/people/equipment/[id]", roles: MANAGERS, areas: ["people"], part: "equipment" },
+  // Slice 5.5: surveys. Every manager answers; owner, super admin and HR run them.
+  { href: "/app/surveys", roles: MANAGERS, areas: [], part: "surveys" },
+  {
+    href: "/app/surveys/new",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+    part: "surveys",
+  },
   // Slice 3.2: expense claims to approve. The page shows each viewer only the claims the database
   // lets them read (their team's, or every one for owner, super admin, Finance and HR).
   { href: "/app/expenses", roles: MANAGERS, areas: ["people"] },

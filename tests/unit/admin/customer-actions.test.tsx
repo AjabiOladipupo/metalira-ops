@@ -212,11 +212,25 @@ describe("forms", () => {
       `'equipment', 'training']`,
     );
     expect(STAFF_PART_IDS).toContain("training");
+    // Slice 5.5 adds Surveys after Training.
+    expect(readFileSync("supabase/migrations/20270118110000_surveys.sql", "utf8")).toContain(
+      "$l$'training', 'surveys']$l$",
+    );
+    // Slice 5.3a adds the headcount plan to that list.
+    expect(readFileSync("supabase/migrations/20270118120000_headcount_plan.sql", "utf8")).toContain(
+      `'headcount', 'documents', `,
+    );
+    expect(STAFF_PART_IDS).toContain("headcount");
     // Slice 5.1a adds Goals.
     expect(readFileSync("supabase/migrations/20270118130000_goals.sql", "utf8")).toContain(
       `$l$', 'goals']$l$`,
     );
     expect(STAFF_PART_IDS).toContain("goals");
+    // Slice 5.4a adds Hiring.
+    expect(readFileSync("supabase/migrations/20270118140000_hiring.sql", "utf8")).toContain(
+      "add_part_to_check",
+    );
+    expect(STAFF_PART_IDS).toContain("hiring");
     // Slice 5.1b adds Review rounds.
     expect(readFileSync("supabase/migrations/20270118150000_reviews.sql", "utf8")).toContain(
       `$l$', 'reviews']$l$`,

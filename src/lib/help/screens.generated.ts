@@ -278,6 +278,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Sign in with Google"
   },
   {
+    "screen": "/app/people/headcount",
+    "slug": "headcount-plan",
+    "title": "Headcount plan"
+  },
+  {
     "screen": "/app/people/health-plans",
     "slug": "health-plans",
     "title": "Health plan register"
@@ -286,6 +291,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/health-plans",
     "slug": "health-plans",
     "title": "Health plan register"
+  },
+  {
+    "screen": "/app/people/hiring",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
+    "screen": "/app/people/hiring/[id]",
+    "slug": "hiring",
+    "title": "Hiring"
+  },
+  {
+    "screen": "/app/people/hiring/applicants/[id]",
+    "slug": "hiring",
+    "title": "Hiring"
   },
   {
     "screen": "/app/people/id-cards",
@@ -531,6 +551,21 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/subscription",
     "slug": "subscription",
     "title": "Your subscription"
+  },
+  {
+    "screen": "/app/surveys",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/new",
+    "slug": "surveys",
+    "title": "Surveys"
+  },
+  {
+    "screen": "/app/surveys/[id]",
+    "slug": "surveys",
+    "title": "Surveys"
   },
   {
     "screen": "/app/switched-off",

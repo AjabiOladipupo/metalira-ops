@@ -1058,6 +1058,7 @@ import {
   saidDoneSchema,
   saveCourseSpec,
 } from "@/server/people/training";
+import { setHeadcountSpec } from "@/server/people/headcount";
 import {
   decideGoalSpec,
   editGoalSpec,
@@ -1067,6 +1068,18 @@ import {
   setGoalSpec,
   withdrawGoalSchema,
 } from "@/server/people/goals";
+import {
+  addApplicantSpec,
+  attachCvSpec,
+  deleteApplicantSpec,
+  holdSpec,
+  noteSpec,
+  openingStatusSpec,
+  saveOpeningSpec,
+  stageSpec,
+  startCvSpec,
+  updateApplicantSpec,
+} from "@/server/people/hiring";
 import {
   addReviewPeopleSpec,
   archiveReviewFormSpec,
@@ -1093,6 +1106,8 @@ import {
   stopEquipmentItemSpec,
   undoEquipmentSpec,
 } from "@/server/people/equipment";
+import { submitSurveySchema } from "@/lib/surveys";
+import { closeSpec, deleteSpec, openSpec, saveSpec } from "@/server/surveys/specs";
 import {
   cancelExpenseSpec,
   costExpenseSpec,
@@ -1268,6 +1283,7 @@ const at = (module: string, name: string): ActionRef => ({
 
 const CONTRACTORS_NOTE =
   "Contractor payments are kept on screen; Lira doesn't read or change them (slice 3.10).";
+const SURVEYS_NOTE = "Surveys are run and answered on screen; Lira doesn't read them (slice 5.5).";
 const HEALTH_REGISTER_NOTE =
   "The health plan register and pension file columns are kept on screen; Lira doesn't read or change them (slice 3.8).";
 const ALLOWANCES_NOTE = "Allowances change what people are paid, so they are set on screen.";
@@ -1337,6 +1353,7 @@ const STAFF_DOCUMENTS =
   "Staff documents are handled on screen by a person. Lira never adds, checks, asks for, corrects or opens one.";
 const EQUIPMENT =
   "Equipment is recorded on screen, with the thing in your hand. Lira never gives, takes back, confirms or changes anything in the register.";
+const HIRING = "Hiring holds job applicants' own details, so it is done on screen.";
 const TRAINING =
   "Training is given and confirmed on screen by a person. Lira never adds, assigns, confirms or cancels a course.";
 const GOALS =
@@ -1344,6 +1361,7 @@ const GOALS =
 const REVIEWS =
   "Reviews are written, shared and signed on screen by a person. Lira never reads or writes one.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
+const HEADCOUNT_NOTE = "The headcount plan is kept on screen. Lira never reads or changes it.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
 const RATES = "Changes what clients are billed (kind money): kept to people.";
@@ -6681,6 +6699,17 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: OFFERS_NOTE,
   },
   {
+    name: "people.set_headcount",
+    description: "Set how many people a branch or department should have from a month.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setHeadcountSpec),
+    changes: "one",
+    action: at("people/headcount-actions", "setHeadcountAction"),
+    agent: false,
+    agentNote: HEADCOUNT_NOTE,
+  },
+  {
     name: "people.save_group",
     description: "Make or change a saved group of people.",
     kind: "write",
@@ -7462,6 +7491,173 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-equipment-actions", "answerEquipmentAction"),
     agent: false,
     agentNote: EQUIPMENT,
+  },
+  // Slice 5.5, surveys: on screen only. Lira neither runs nor answers them.
+  {
+    name: "surveys.save",
+    description: "Write or change a draft survey.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveSpec),
+    changes: "one",
+    action: at("surveys/actions", "saveSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.open",
+    description: "Open a survey to the people it asks.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(openSpec),
+    changes: "one",
+    action: at("surveys/actions", "openSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.close",
+    description: "Close a survey for good and work out its results.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeSpec),
+    changes: "one",
+    action: at("surveys/actions", "closeSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "surveys.delete_draft",
+    description: "Delete a draft survey.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(deleteSpec),
+    changes: "one",
+    action: at("surveys/actions", "deleteSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "me.answer_survey",
+    description: "Answer a survey one was asked, without one's name.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: submitSurveySchema,
+    changes: "one",
+    action: at("surveys/actions", "submitSurveyAction"),
+    agent: false,
+    agentNote: SURVEYS_NOTE,
+  },
+  {
+    name: "hiring.save_opening",
+    description: "Add or change a job opening.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveOpeningSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "saveOpeningAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.opening_status",
+    description: "Close a job opening, or open it again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(openingStatusSpec),
+    changes: "many",
+    action: at("people/hiring-actions", "openingStatusAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.add_applicant",
+    description: "Add a job applicant.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addApplicantSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "addApplicantAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.update_applicant",
+    description: "Change a job applicant's details.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(updateApplicantSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "updateApplicantAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.move_applicant",
+    description: "Move a job applicant to another stage.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stageSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "applicantStageAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.keep_application",
+    description: "Keep a job application for a dispute, or release it.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(holdSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "applicantHoldAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.add_note",
+    description: "Add a note on a job applicant.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(noteSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "applicantNoteAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.delete_application",
+    description: "Delete a job application.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(deleteApplicantSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "deleteApplicantAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.start_cv",
+    description: "Start uploading an applicant's CV.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startCvSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "startCvAction"),
+    agent: false,
+    agentNote: HIRING,
+  },
+  {
+    name: "hiring.attach_cv",
+    description: "Attach the uploaded CV to an application.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(attachCvSpec),
+    changes: "one",
+    action: at("people/hiring-actions", "attachCvAction"),
+    agent: false,
+    agentNote: HIRING,
   },
   {
     name: "training.save_course",

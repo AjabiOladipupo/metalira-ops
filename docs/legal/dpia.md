@@ -109,6 +109,42 @@ provisions on DPIAs to cite.]
 - **Measures:** off by default; a one-time code and a secret stored only as a hash; switch off at once; the PIN's 15-minute lock as in the worker app (a lock set by a try at a tablet never counts towards a hold), and a limit for each tablet; only a live photo, never one from a file; the photo lets a manager check; photos seen only by managers allowed to see selfies; punches marked as from a tablet.
 - **Not offered:** a worker without a PIN, or who will not use the tablet, is clocked in by a supervisor.
 
+### 1.3e Staff surveys (slice 5.5; draft, for the lawyer to confirm)
+
+[LAWYER: confirm this entry, the lawful basis (the contract and legitimate interests, never consent, as answered on 26 Dec 2026), that the notice shown before answering is enough, and write how surveys work and the 5-answer rule into the worker privacy notice before a company turns them on.]
+
+- **What:** only where a company switches it on. An owner, super admin or HR writes up to 10 questions and asks everyone who has signed in (at least 5 people) or a saved group (at least 10). A person is counted by their employee record, which holds one login at most, else by their login. Email addresses are never used to merge people: a mistyped or shared one could join two different people, shutting one out or showing when the other answered. People answer on their phone or in the manager app.
+- **Data:** for each open survey, the list of who has answered (so nobody answers twice) and running totals of the answers. No answer or set of answers is kept for a person: no name, login, staff ID, device, IP address, user agent or answer time, not even a date, is stored with any answer. Answering writes no activity log entry, notice or email.
+- **How it stops linking:** the list of who answered is stored sorted, the totals carry no order, and written answers are reshuffled on every write. Neither is readable by anybody through the app or its API, the company's owner included. Closing works out the results, then deletes the list, the running totals and the list of who was asked. No inbox notice or email is written, so no record of who was asked, or of when anyone read a notice, is left; what stays is the number asked and the group's name. Surveys left open in a company that switched Surveys or People off are closed overnight. A survey closed with fewer than 5 answers keeps no answers and no exact count. A question fewer than 5 answered gives no result.
+- **Who sees what:** while open, only how many have answered, in steps of 5 ("fewer than 5", then "at least 5", "at least 10"). After closing, the owner, super admin and HR see counts per choice and written answers in random order. No breakdown by place, department, group or person, and a closed survey can't be reopened.
+- **Before answering:** the person is told how many were asked and the group's name, that somebody who knows or controls the other answers could work theirs out, that it is anonymous, the 5-answer rule, that written answers are shown word for word so their wording could identify them, the 12 months, and that an answer can't be changed.
+- **Retention:** written answers are deleted 12 months after the survey closes; counts and the questions are kept until the company's data is deleted. A company data export taken before then keeps what it held.
+- **Lira:** none. Nothing is sent to any AI model.
+- **Risks that remain (not removed by the design):**
+  - **whoever knows or controls the other answers can isolate one person's answer**: colleagues who compare what they sent, people who answer as agreed with the runner, or a runner who resets workers' PINs and answers as them. The minimums (5, and 10 for a group) make this harder, not impossible;
+  - one person may still count twice, or answer twice, where they have two logins (a manager login not linked to their employee record and a phone login, say) or two employee records;
+  - somebody with direct access to the database or its backups (Metalira or its host, never the company) could compare two copies of an open survey's totals and infer what one answer added;
+  - server access logs show that a login sent an answer, and when, though not what it said;
+  - when everyone answers the same way, the totals show each person's answer;
+  - a written answer's content or style can identify its writer;
+  - an owner could ask two overlapping audiences the same question and compare the two sets of totals (the overlap isn't checked).
+
+  [LAWYER: say whether any of these is a high residual risk that needs the NDPC consulted first.]
+- **Review:** every 6 to 12 months, with the rest of this assessment.
+
+**Proposed wording for the Worker Privacy Notice (for the lawyer; the published, versioned notice is not changed):**
+
+> **Staff surveys.** Your employer may ask you to answer short surveys in the app. Answering is your choice. Your answers are not saved with your name, staff ID, device or the time; only running totals are kept, and a list of who has answered so that nobody answers twice. That list and the running totals are deleted when the survey closes. Results are shown to the owner and HR only after closing, and only when at least 5 people have answered. A survey of one group asks at least 10 people. Written answers are shown word for word, so your wording could identify you, and they are deleted 12 months after the survey closes. Anonymity has limits: someone who knows or controls the other people's answers could work yours out, and if everyone answers the same way, the result shows your answer. [LAWYER: the lawful basis, rights and complaint route as in the rest of the notice.]
+
+### 1.3f Headcount plan (draft, for the lawyer to confirm)
+
+[LAWYER: confirm that planning numbers need no new notice to workers.]
+
+- **What:** only where a company switches it on. Owners, super admins and HR enter how many people a branch or department should have, and see it against how many it has.
+- **Data:** place, job title, month and a number. The actual figure is a count of employment, department, job title and branch mapping already held. No names and no pay figures are shown or stored.
+- **Risks to workers:** a count for a small place or a one-person job title points at a person, but only to people who already read their records.
+- **Retention:** entries are kept as history while the company uses the app and deleted with everything else when it leaves.
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
@@ -210,6 +246,18 @@ alone). Who reads it: the person, their line manager, HR, the owner and super ad
 unless they line-manage the person. Nothing is scored or worked out by the app, and no goal changes pay or
 starts any disciplinary step. It is in the person's data copy, stays with a leaver's staff file and is deleted
 with the company's data. Confirm with the lawyer that the worker privacy notice covers it.
+
+### Job applications (slice 5.4a), for the lawyer
+
+What is kept: the applicant's name, email address or phone number, a short text on why they may suit the job, their
+CV (which may hold more than is asked for), stage, notes by the company, and the reason if it is kept for a dispute.
+The company is the controller and Metalira the processor. Basis: steps before a contract at the person's request and
+legitimate interests, not consent. Who reads it: owner, super admin and HR. Kept: unsuccessful and withdrawn
+applications are deleted automatically 6 months from the decision, longer only while marked for a live dispute; one
+left untouched for 12 months is marked unsuccessful first. No talent pool. Applications the company types in have no
+notice from the app: the screen tells the user to tell the applicant (the public page of slice 5.4b will carry a
+notice above Submit). To confirm: how long a hired person's application is kept; what happens to a job offer's copy
+of the name and address; whether the company's own notice needs wording for CVs it was sent.
 
 ### Review rounds (slice 5.1b), for the lawyer
 

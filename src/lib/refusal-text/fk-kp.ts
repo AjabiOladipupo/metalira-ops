@@ -1,7 +1,25 @@
 import type { RefusalEntries } from "./types";
 
-/** MLFI to MLKP: chat files, pause switches, final pay, holidays, offices, imports, billing, invoices, incidents, jobs, simple projects, KPIs. */
+/** MLFI to MLKP: chat files, hiring, pause switches, final pay, holidays, offices, imports, billing, invoices, incidents, jobs, simple projects, KPIs. */
 export const FK_KP: RefusalEntries = {
+  MLHG0: ["Hiring is not done through Lira.", "Use the Hiring page.", "Open People > Hiring."],
+  MLHG1: [
+    "That opening or application wasn't found, or is closed.",
+    "Reload the page.",
+    "Then try again.",
+  ],
+  MLHG2: ["Something in the details isn't allowed.", "Check each box.", "Then save again."],
+  MLHG3: [
+    "That step doesn't follow from where this stands now.",
+    "A kept application is released first.",
+    "Reload the page.",
+  ],
+  MLHG4: [
+    "Nobody works on their own job application.",
+    "Ask another owner or HR.",
+    "They can do it.",
+  ],
+  MLHG5: ["That is more than the limit.", "Close or delete old ones.", "Then try again."],
   MLKI0: ["Lira can't set up clock-in tablets.", "", "Do it on screen."],
   MLKI1: [
     "This tablet is switched off.",

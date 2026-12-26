@@ -623,6 +623,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
   },
   {
+    "slug": "headcount-plan",
+    "title": "Headcount plan",
+    "summary": "Say how many people each branch or department should have, and see where you are short.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/headcount"
+    ],
+    "updated": "2026-12-26",
+    "body": "Headcount plan is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. Only owners, super admins and HR see it.\n\n## Set a number\n\n1. Open [People > Headcount plan](/app/people/headcount) and go to **Set a number**.\n2. Choose a branch or a department. A department includes the departments under it.\n3. Add a job title if the number is only for that job, such as Cashier. Leave it empty to count everyone there.\n4. Choose the month it starts and type how many people you need. Select **Save**.\n\nA number stays until a later one. To change it, save a new number from the month it changes. Nothing already entered is rewritten. To stop planning a line, tick **Stop planning this line from that month**.\n\n## Read the page\n\n- The top lines say where you are short, such as \"3 short in Ikeja (Cashier) from March 2027\".\n- **Actual** is who is employed on the month's last day, or today for this month. For later months it counts people already on record, so leavers with an end date drop out.\n- A branch counts the people mapped to it. Job titles and departments are as recorded now, also for past months.\n- A job title must be spelt as on people's records (capitals and extra spaces don't matter).\n- There are no pay figures here."
+  },
+  {
     "slug": "health-plans",
     "title": "Health plan register",
     "summary": "Keep the list of who is on which HMO plan.",
@@ -643,6 +664,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-25",
     "body": "The register is off until an owner, a super admin or HR switches it on in [Settings > Health plans](/app/settings/health-plans). Only those three see it.\n\nIt is a list only. You still enrol people with the health plan provider. Record the plan's name, the person's member number and the dates. Don't write anything about anyone's health.\n\n## Add your plans\n\nIn [Settings > Health plans](/app/settings/health-plans), add each provider and plan name you use. Retire a plan nobody new should join: people already on it stay listed.\n\n## Add people\n\n1. Open the [register](/app/people/health-plans).\n2. Under **Add someone**, choose the person and the plan, and enter the start date. The member number can wait until the provider sends it.\n3. Select **Add**.\n\nWhen someone leaves a plan, open their line and set the end date. Use **Remove** only for a line added by mistake.\n\n**Download CSV** gives the whole register, with member numbers in full. The download is recorded in the change history. Keep the file safe."
+  },
+  {
+    "slug": "hiring",
+    "title": "Hiring",
+    "summary": "Add the jobs you're filling, keep track of who applied and see where each one stands.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 13,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/hiring",
+      "/app/people/hiring/[id]",
+      "/app/people/hiring/applicants/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Hiring is off until an owner or an admin turns it on in [Settings > App and features](/app/settings/app), under **Personal files**. Only owners, super admins and HR see it.\n\n## Add an opening\n\nOpen [People > Hiring](/app/people/hiring) and add the job: its title and, if you like, the department, the place and how many people you need. The app doesn't post it to job websites.\n\n## Add applicants\n\nOpen the opening and add each person with their name and an email address or phone number. Then attach their CV, as a PDF of 5 MB or less. The app doesn't check files for viruses.\n\nKeep only what you need to choose. Keep out health, religion, age, state of origin, photos and ID, bank or pension numbers. Tell applicants you keep their details to fill this job.\n\n## Stages\n\nMove each person along: New, Shortlisted, Interview, Offer, Hired, Not successful or Withdrawn. At **Offer**, if Letters is on, you can send them a job offer. Their name and email address are filled in for you.\n\nWhen someone is hired, add them under People as you would anyone.\n\n## How long applications are kept\n\nAn application marked **Not successful** or **Withdrawn** is deleted by itself 6 months from that day, with its notes and CV. Closing an opening marks everyone still at New, Shortlisted or Interview as not successful. An application nobody has moved for 12 months is marked not successful too.\n\nIf there is a live dispute about an application, use **Keep it for a dispute** and say why. It is kept until you release it.\n\n**Delete this application** removes one at once, for example when the person asks you to. Copies you downloaded are yours to delete.\n\nNobody works on their own application."
   },
   {
     "slug": "id-cards",
@@ -1483,6 +1527,33 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Open [Settings > Your Metalira plan](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
+  },
+  {
+    "slug": "surveys",
+    "title": "Surveys",
+    "summary": "Ask your staff short questions and see the totals, without names.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 12,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager",
+      "line_manager",
+      "finance"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/surveys",
+      "/app/surveys/new",
+      "/app/surveys/[id]"
+    ],
+    "updated": "2026-12-26",
+    "body": "Surveys are off until an owner or an admin turns them on in [Settings > App and features](/app/settings/app), under **Personal files**. They come with the Workforce, Operations and Complete plans.\n\n## Run one\n\nAn owner, a super admin or HR runs surveys.\n\n1. Open [Surveys](/app/surveys) and select **New survey**.\n2. Write up to 10 questions: a scale of 1 to 5, yes or no, a pick from your list, or a written answer.\n3. Choose everyone (at least 5 people who have signed in), or one of your saved groups (at least 10).\n4. **Save draft**, then **Open the survey**. Who is asked is fixed at that moment.\n5. **Close the survey** when you're ready. Closing is final, and the results appear then.\n\nPeople answer under **Me > Surveys** on their phone, or under **Surveys** in the manager app. A row on the phone's Home says one is waiting; no email or inbox notice is sent. Before answering they see how many were asked, and the group's name.\n\nTurning Surveys off stops answers at once. Open surveys are then closed overnight.\n\n## How answers are kept anonymous\n\n- Only totals are kept, never one person's set of answers.\n- Nothing is shown until the survey closes and 5 or more people have answered. A question fewer than 5 answered stays hidden.\n- There are no breakdowns by place, department or person.\n- While open you see how many answered in steps of 5, never who. The app doesn't record when each person answered.\n\nSomeone who knows or controls the other answers could work a person's answer out. Ask only what people can safely say on those terms.\n- Written answers appear in random order, exactly as typed, so a person's wording can give them away. They're deleted 12 months after closing; the totals stay."
   },
   {
     "slug": "switch-off-parts",
