@@ -117,12 +117,14 @@ async function Contractors() {
       ) : null}
       {p.status === "paid" && !bounces.has(p.id) ? (
         <>
-          <a
-            className="inline-flex min-h-11 items-center text-sm underline"
-            href={`${PATH}/certificate/${p.id}`}
-          >
-            Tax certificate (PDF)
-          </a>
+          {p.wht_kobo > 0 ? (
+            <a
+              className="inline-flex min-h-11 items-center text-sm underline"
+              href={`${PATH}/certificate/${p.id}`}
+            >
+              Tax certificate (PDF)
+            </a>
+          ) : null}
           {canApprove ? <BounceForm paymentId={p.id} /> : null}
         </>
       ) : null}

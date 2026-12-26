@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { possibleDuplicate, rateText, sameName, whtDueDate } from "@/lib/contractors";
+import {
+  CONTRACTOR_SERVICES,
+  possibleDuplicate,
+  rateText,
+  sameName,
+  SERVICE_LABELS,
+  whtDueDate,
+} from "@/lib/contractors";
 
 describe("contractor withholding tax words and dates", () => {
   it("is due on the 21st of the next month, across a year end", () => {
     expect(whtDueDate("2026-11")).toBe("2026-12-21");
     expect(whtDueDate("2026-12")).toBe("2027-01-21");
+  });
+
+  it("offers goods apart from construction and other services", () => {
+    expect(CONTRACTOR_SERVICES).toContain("goods");
+    expect(SERVICE_LABELS.other).toBe("Construction or other services");
   });
 
   it("writes rates from basis points", () => {
