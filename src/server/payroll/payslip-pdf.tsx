@@ -62,7 +62,8 @@ const money = (k: Kobo) => formatNaira(k);
 
 function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
-    <View style={last ? [g.row, g.rowLast] : g.row}>
+    // Never split: a two-line row at a page break would leave its amount without its words.
+    <View style={last ? [g.row, g.rowLast] : g.row} wrap={false}>
       <Text style={g.label}>{label}</Text>
       <Text style={g.amount}>{value}</Text>
     </View>
