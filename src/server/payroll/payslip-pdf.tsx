@@ -52,7 +52,9 @@ const g = StyleSheet.create({
     borderBottomColor: PDF_GREYS.line,
   },
   rowLast: { borderBottomWidth: 0, fontWeight: 600 },
-  amount: { textAlign: "right" },
+  // A long line wraps beside its amount; without these it printed over the figure.
+  label: { flex: 1 },
+  amount: { textAlign: "right", flexShrink: 0 },
   box: { marginTop: 14, padding: 10 },
 });
 
@@ -61,7 +63,7 @@ const money = (k: Kobo) => formatNaira(k);
 function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
     <View style={last ? [g.row, g.rowLast] : g.row}>
-      <Text>{label}</Text>
+      <Text style={g.label}>{label}</Text>
       <Text style={g.amount}>{value}</Text>
     </View>
   );

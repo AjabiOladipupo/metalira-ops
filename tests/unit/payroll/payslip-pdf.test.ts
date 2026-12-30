@@ -127,6 +127,39 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
   return parts.join(" ").replace(/\s+/g, " ");
 }
 
+/** Every piece of text on the first page, with where it starts, where it ends and its line. */
+async function pdfRuns(bytes: Uint8Array) {
+  const doc = await getDocument({ data: bytes.slice(), useSystemFonts: false }).promise;
+  const content = await (await doc.getPage(1)).getTextContent();
+  const runs = content.items.flatMap((i) =>
+    "str" in i && i.str.trim()
+      ? [{ str: i.str, x: i.transform[4] as number, y: i.transform[5] as number, w: i.width }]
+      : [],
+  );
+  await doc.destroy();
+  return runs;
+}
+
+describe("payslip PDF with a long line", () => {
+  const long = "Off-day work, 2 days of 8 h at ₦593.75 an hour, agreed for the December cover";
+
+  it("wraps the words instead of printing them over the amount", async () => {
+    const json = musaViewJson();
+    json.lines = json.lines.map((l, i) => (i === 0 ? { ...l, label: long } : l));
+    const bytes = await renderPayslipPdf(parsePayslipView(json), { madeOn: "2026-10-25" });
+    const runs = await pdfRuns(bytes);
+    const overlaps = runs.flatMap((a) =>
+      runs
+        // Amounts only: the reader splits some figures into two runs that touch.
+        .filter((b) => a !== b && /^−?₦/.test(b.str))
+        .filter((b) => Math.abs(a.y - b.y) < 4 && a.x <= b.x && a.x + a.w > b.x + 1)
+        .map((b) => `"${a.str}" over "${b.str}"`),
+    );
+    expect(overlaps).toEqual([]);
+    expect(runs.map((r) => r.str).join(" ")).toContain("December cover");
+  }, 30_000);
+});
+
 describe("payslip PDF", () => {
   let view: PayslipView;
   let text: string;
