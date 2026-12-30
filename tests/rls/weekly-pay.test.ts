@@ -335,7 +335,13 @@ describe("weekly pay", () => {
     const { data: seen } = await hr.client.rpc("weekly_attention", {
       p_organisation_id: owner.orgId,
     });
-    expect(seen).toMatchObject({ unpaid: [{ week_start: "2026-11-23", days: 1 }] });
+    // Only weeks before this one are listed: the week of 21 December has been one since the 28th.
+    expect(seen).toMatchObject({
+      unpaid: [
+        { week_start: "2026-11-23", days: 1 },
+        { week_start: "2026-12-21", days: 1 },
+      ],
+    });
     const { data: month } = await admin
       .from("payroll_runs")
       .select("id")
